@@ -46,7 +46,7 @@ import {
   POWERSHELL_CWD_PROMPT,
   WSL_BASH_CWD_BOOTSTRAP,
 } from '../../lib/local-terminal';
-import { createHostAgentTerminalProcess } from '../../lib/host-agent-terminal';
+import { createManagedHostAgentProcess } from '../../lib/host-agent-terminal';
 const { getSshConnectParams } = lazyService(() => import('../../services/ops/ssh-profiles.service'));
 
 /** 终端会话监控权限码 */
@@ -284,27 +284,13 @@ async function createManagedHostProcess(
 ): Promise<{ process: TerminalProcess; label: string }> {
   const agentHost = await getHostAgentConnection(hostId);
   if (agentHost) {
-    const process = await createHostAgentTerminalProcess({
-      file: 'default',
-      args: [],
-      ...(cwd?.startsWith('/') ? { cwd } : {}),
-      cols: 80,
-      rows: 24,
-      onData: emit,
-      onExit: () => {
-        const session = getSess();
-        if (!session) return;
-        try {
-          session.currentWs?.send(JSON.stringify({ type: 'terminal:exit' }));
-          session.currentWs?.close(1000, 'Process exited');
-        } catch {
-          /* ignore */
-        }
-        endSession(session.sessionId, 'process_exited');
-      },
+    return createManagedHostAgentProcess({
       connection: agentHost.connection,
+      hostLabel: agentHost.label,
+      ...(cwd ? { cwd } : {}),
+      getSess,
+      emit,
     });
-    return { process, label: `主机:${agentHost.label}` };
   }
   const target = await getHostSshConnectionOptions(hostId);
   const SshClient = await loadSshClient();

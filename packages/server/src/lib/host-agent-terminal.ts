@@ -1,4 +1,8 @@
-import type { TerminalProcess } from './terminal-session-registry';
+import {
+  endSession,
+  type TerminalProcess,
+  type TerminalSession,
+} from './terminal-session-registry';
 import {
   killHostAgentPty,
   openHostAgentPty,
@@ -98,4 +102,35 @@ export async function createHostAgentTerminalProcess(input: HostAgentTerminalInp
       enqueue(() => killHostAgentPty(opened.sessionKey, input.connection));
     },
   };
+}
+
+/** 经 Host Agent 打开的远程托管主机终端：PTY 在远程 Agent 进程内运行 */
+export async function createManagedHostAgentProcess(input: {
+  connection: HostAgentConnection;
+  hostLabel: string;
+  cwd?: string;
+  getSess: () => TerminalSession | null;
+  emit: (data: string) => void;
+}): Promise<{ process: TerminalProcess; label: string }> {
+  const process = await createHostAgentTerminalProcess({
+    file: 'default',
+    args: [],
+    ...(input.cwd?.startsWith('/') ? { cwd: input.cwd } : {}),
+    cols: 80,
+    rows: 24,
+    onData: input.emit,
+    onExit: () => {
+      const session = input.getSess();
+      if (!session) return;
+      try {
+        session.currentWs?.send(JSON.stringify({ type: 'terminal:exit' }));
+        session.currentWs?.close(1000, 'Process exited');
+      } catch {
+        /* ignore */
+      }
+      endSession(session.sessionId, 'process_exited');
+    },
+    connection: input.connection,
+  });
+  return { process, label: `主机:${input.hostLabel}` };
 }

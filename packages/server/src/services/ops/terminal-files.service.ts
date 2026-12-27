@@ -10,15 +10,16 @@ import { HTTPException } from 'hono/http-exception';
 import { formatDateTime } from '../../lib/datetime';
 import { MAX_EDIT_SIZE, assertNotStale, atomicWriteFile, fileEtag, isBinaryBuffer } from '../../lib/fs-text';
 import { getSettings } from '../../lib/settings';
-import { isHostAgentEnabled } from '../../lib/host-agent-client';
-import { execHostFile } from '../../lib/host-command';
 import {
   createHostReadStream,
   createHostWriteStream,
   hostFs as fs,
   readHostFileBuffer,
 } from '../../lib/host-fs';
+import { ArchiveCancelledError, runArchiveCommand } from './terminal-archive';
 import { isErrno, rethrowFileReadError } from './terminal-file-errors';
+
+export { ArchiveCancelledError };
 
 const execFileAsync = promisify(execFile);
 
@@ -546,14 +547,6 @@ export interface ArchiveOptions {
   isCancelled?: () => Promise<boolean>;
 }
 
-/** 取消归档操作时抛出，由任务处理器识别为「已取消」而非失败 */
-export class ArchiveCancelledError extends Error {
-  constructor() {
-    super('操作已取消');
-    this.name = 'ArchiveCancelledError';
-  }
-}
-
 /**
  * 将多个文件/目录压缩为 ZIP。
  *
@@ -636,55 +629,6 @@ export async function chmodEntry(filePath: string, mode: number): Promise<void> 
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     throw new HTTPException(400, { message: `chmod 失败: ${msg}` });
-  }
-}
-
-const EXEC_OPTS = { timeout: 180_000, maxBuffer: 64 * 1024 * 1024 } as const;
-
-/**
- * 执行解压命令，支持协作式取消。
- *
- * 用 execFile 拿到子进程句柄后周期性询问是否已请求取消，取消时 kill 子进程；
- * `execFileAsync` 一旦发出就无法中止，用户点了取消也只能干等。
- */
-async function runArchiveCommand(file: string, args: string[], isCancelled?: () => Promise<boolean>): Promise<void> {
-  if (isHostAgentEnabled()) {
-    // Agent 模式由独立进程执行归档命令；取消检查仍在完成后返回，中断能力受 RPC 限制
-    await execHostFile(file, args, EXEC_OPTS);
-    return;
-  }
-  const child = execFile(file, args, EXEC_OPTS);
-  let cancelled = false;
-  let timer: ReturnType<typeof setInterval> | null = null;
-  if (isCancelled) {
-    timer = setInterval(() => {
-      void isCancelled()
-        .then((requested) => {
-          if (!requested || cancelled) return;
-          cancelled = true;
-          child.kill('SIGTERM');
-        })
-        .catch(() => undefined);
-    }, 2000);
-    timer.unref();
-  }
-  try {
-    await new Promise<void>((resolve, reject) => {
-      child.on('error', reject);
-      child.on('close', (code) => {
-        if (cancelled) {
-          reject(new ArchiveCancelledError());
-          return;
-        }
-        if (code === 0) {
-          resolve();
-          return;
-        }
-        reject(new Error(`命令退出码 ${code}`));
-      });
-    });
-  } finally {
-    if (timer) clearInterval(timer);
   }
 }
 
