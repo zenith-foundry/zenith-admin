@@ -18,7 +18,7 @@ export type CmsModelDefinitionResolver = {
   } | null>;
 };
 
-/** The server and Demo share compilation; only immutable-version and dictionary reads are injected. */
+/** Shared compilation; only immutable-version and dictionary reads are injected. */
 export async function resolveCmsFieldDefinitions<T extends CmsFieldDefinition>(
   input: readonly T[],
   options: { ownerSiteId: number | null; componentId?: number },

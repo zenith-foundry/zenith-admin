@@ -1,6 +1,6 @@
 /**
  * 分片上传的纯算术：分片大小裁定与各片期望字节数。
- * 服务端用它校验客户端上传的每一片，Mock 用它模拟服务端对 init 请求的裁定。
+ * 服务端用它校验客户端上传的每一片。
  */
 import { UPLOAD_CHUNK_MAX_BYTES, UPLOAD_CHUNK_MIN_BYTES, UPLOAD_MAX_CHUNKS } from './constants';
 

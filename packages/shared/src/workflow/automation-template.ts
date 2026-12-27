@@ -154,7 +154,7 @@ function validateJsonStrings(value: unknown): void {
   if (value !== null && typeof value === 'object') Object.values(value).forEach(validateJsonStrings);
 }
 
-/** Save-time syntax validation is shared by Server and Demo; missing input is checked at execution. */
+/** Save-time syntax validation; missing input is checked at execution. */
 export function assertWorkflowAutomationTemplateSyntax(action: WorkflowAutomationAction): void {
   switch (action.type) {
     case 'startWorkflow':

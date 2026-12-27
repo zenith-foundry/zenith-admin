@@ -1,6 +1,6 @@
 import type { CanonicalEntityType } from './entity-catalog';
 
-/** Canonical business identities shared by relation providers and Demo data. */
+/** Canonical business identities shared by relation providers and workflow business data. */
 export const WORKFLOW_BUSINESS_ENTITY_TYPES = [
   { entityType: 'biz.leave', bizType: 'biz_leave', reverseRelation: 'business-leave' },
   { entityType: 'cms.content', bizType: 'cms_content', reverseRelation: 'business-content' },

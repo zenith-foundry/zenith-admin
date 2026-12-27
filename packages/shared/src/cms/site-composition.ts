@@ -91,7 +91,7 @@ export const CMS_MODEL_DISPLAY_ROLES: Record<
   ],
 };
 
-/** Theme capabilities are shared with Demo; unknown slots are never accepted by fallback. */
+/** Theme widget slot capabilities; unknown slots are never accepted by fallback. */
 export const CMS_DEFAULT_THEME_WIDGET_SLOTS = [
   { key: 'home.main', label: '首页主区', allowedTypes: ['manual-list'], rendererKeys: ['list-grid', 'list-carousel'] },
   {

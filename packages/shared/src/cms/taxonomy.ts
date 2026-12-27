@@ -53,7 +53,7 @@ export function cmsTermSubtreeHeight(
   }
   return height;
 }
-/** Resolve ancestors through the owning store; the same cycle, site and depth policy applies to API and Demo. */
+/** Resolve ancestors through the owning store; the same cycle, site and depth policy applies to all callers. */
 export async function inspectCmsTermHierarchy(
   siteId: number,
   input: { vocabularyId?: number | null; parentId?: number | null },

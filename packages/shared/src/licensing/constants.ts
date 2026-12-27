@@ -2,7 +2,7 @@ import { createLabelOptionsFromMap } from '../core/enum-options';
 
 // ─── License 运行模式 ─────────────────────────────────────────────────────────
 /**
- * off      默认。完全不启用授权体系，License 表可为空，dev/demo/CI 零感知。
+ * off      默认。完全不启用授权体系，License 表可为空，dev/CI 零感知。
  * warn     全功能可用；未授权功能横幅告警并记录 license_events（推荐生产默认）。
  * required 强制执行：未授权功能拒绝访问，License 失效进入受限模式。
  */

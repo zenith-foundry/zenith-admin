@@ -3,7 +3,7 @@ import type { WORKFLOW_EVENT_DELIVERY_JOB_STATUSES } from './constants';
 
 export type WorkflowEventDeliveryJobStatus = (typeof WORKFLOW_EVENT_DELIVERY_JOB_STATUSES)[number];
 
-/** 投递执行事实与作业调度状态保持分离；服务端和 Demo 共享操作门禁。 */
+/** 投递执行事实与作业调度状态保持分离；操作门禁统一在此判定。 */
 export function workflowEventDeliveryState(input: {
   executionId: number;
   executionStatus: WorkflowJobExecutionStatus;

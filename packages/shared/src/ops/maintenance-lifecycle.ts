@@ -1,4 +1,4 @@
-/** Pure clock decision shared by worker and Demo; every execution re-reads the current open period. */
+/** Pure clock decision shared across callers; every execution re-reads the current open period. */
 export function maintenanceClockAction(
   period: {
     status: string;

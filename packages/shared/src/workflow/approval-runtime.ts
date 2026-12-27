@@ -3,7 +3,7 @@ import type { WORKFLOW_TASK_WAIT_REASONS } from './constants';
 
 export type WorkflowApprovalWaitReason = (typeof WORKFLOW_TASK_WAIT_REASONS)[number];
 
-/** 纯评估器：只处理正式席位，不读取任务事实、意见文字或历史轮。Server 与 Demo 共用。 */
+/** 纯评估器：只处理正式席位，不读取任务事实、意见文字或历史轮。 */
 export function evaluateWorkflowApprovalActivation(input: WorkflowNodeActivation): {
   activation: WorkflowNodeActivation;
   waitReasons: Record<number, WorkflowApprovalWaitReason | null>;

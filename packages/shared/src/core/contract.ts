@@ -87,7 +87,7 @@ export const MULTIPART_CONTENT_TYPE = 'multipart/form-data';
 
 /**
  * 标记请求体为 multipart：schema 仅用于描述字段（OpenAPI），服务端以 `c.req.parseBody()` 读取，
- * 客户端提交 `FormData`，Mock 收到 `FormData`。文件字段用 `fileField()` 声明。
+ * 客户端提交 `FormData`，服务端收到 `FormData`。文件字段用 `fileField()` 声明。
  */
 export function multipart<S extends z.ZodType>(schema: S): MultipartBody<S> {
   return schema.meta({ contentType: MULTIPART_CONTENT_TYPE }) as MultipartBody<S>;

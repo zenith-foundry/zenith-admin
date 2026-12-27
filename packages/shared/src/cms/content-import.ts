@@ -1,7 +1,7 @@
 import type { ImportColumnMeta } from '../tasks/contracts/import-jobs';
 import { createCmsContentSchema } from './validation';
 
-/** 模板、真实导入与 Demo 共用字段定义。素材使用站内引用或资源 URL。 */
+/** 模板与真实导入共用的字段定义。素材使用站内引用或资源 URL。 */
 export const CMS_CONTENT_IMPORT_COLUMNS: ImportColumnMeta[] = [
   { key: 'title', header: '标题', required: true, example: '街角的一天' },
   { key: 'channelCode', header: '栏目编码', note: '留空使用导入时选择的栏目' },

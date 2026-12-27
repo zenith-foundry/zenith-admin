@@ -55,7 +55,7 @@ export const ASYNC_TASK_STATUS_OPTIONS = ASYNC_TASK_STATUSES.map((value) => ({
   label: ASYNC_TASK_STATUS_LABELS[value],
 }));
 
-/** 已进入终态（不再变化、可清理 / 重跑）的任务状态；server / web / mock 判定「任务是否结束」的唯一口径 */
+/** 已进入终态（不再变化、可清理 / 重跑）的任务状态；server / web 判定「任务是否结束」的唯一口径 */
 export const ASYNC_TASK_TERMINAL_STATUSES = [
   'success',
   'failed',

@@ -162,7 +162,7 @@ const envSchema = z
     HOST_AGENT_TUNNEL_HOST: z.string().default('127.0.0.1'),
     HOST_AGENT_TUNNEL_PORT: z.coerce.number().int().min(0).max(65535).default(3304),
     MULTI_TENANT_MODE: envBool(false),
-    /** License 执行模式：off = 不检查（默认，开发/演示零感知）；warn = 全功能可用但记录并提示；required = 强制校验 */
+    /** License 执行模式：off = 不检查（默认，开发 / CI 零感知）；warn = 全功能可用但记录并提示；required = 强制校验 */
     LICENSE_MODE: z.enum(['off', 'warn', 'required']).default('off'),
     /** License 验签公钥（base64 SPKI DER，Ed25519）。留空时使用内置测试公钥（仅限非生产评估） */
     LICENSE_ISSUER_PUBLIC_KEY: z.string().default(''),

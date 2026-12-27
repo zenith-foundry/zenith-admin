@@ -17,7 +17,7 @@ export { usingTestIssuerKey, TEST_KEY_ID } from './keys';
 /**
  * License 功能门控。
  *
- * - `off` 模式（默认）：不做任何检查，全部功能可用——开发 / 演示 / CI 零感知。
+ * - `off` 模式（默认）：不做任何检查，全部功能可用——开发 / CI 零感知。
  * - `warn` 模式：全放行；未授权功能限流记录 license_events 供状态页展示。
  * - `required` 模式：只放行已授权功能；License 失效进入受限模式（全部可授权功能关闭）。
  *

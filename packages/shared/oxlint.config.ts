@@ -77,7 +77,7 @@ export default defineConfig({
             selector:
               "Property[key.name=/Id$/] > CallExpression[callee.property.name='optional'][callee.object.callee.property.name='int'][callee.object.callee.object.callee.property.name='number'][callee.object.callee.object.callee.object.property.name='coerce']",
             message:
-              '查询串里的关联 ID 筛选请用 idQuery(description?)（core/api-schemas），不要写 z.coerce.number().int().optional()——前端筛选控件与 Mock 过滤都靠它的 x-filter 语义。',
+              '查询串里的关联 ID 筛选请用 idQuery(description?)（core/api-schemas），不要写 z.coerce.number().int().optional()——前端筛选控件与 OpenAPI 文档都靠它的 x-filter 语义。',
           },
           {
             selector:

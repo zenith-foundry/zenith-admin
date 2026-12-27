@@ -1,6 +1,6 @@
 import type { JobMonitorOverview, JobSourceSummary } from './contracts/job-monitor';
 
-/** Shared by the platform collector and Demo so mirror rows cannot inflate execution totals. */
+/** Shared by the platform collector and monitor pages so mirror rows cannot inflate execution totals. */
 export function sumJobMonitorCounts(
   sources: (Pick<JobSourceSummary, 'health' | 'counts'> & { stuckOnly?: boolean })[],
 ): JobMonitorOverview['totals'] {

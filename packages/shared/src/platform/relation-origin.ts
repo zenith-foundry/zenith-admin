@@ -1,6 +1,6 @@
 import type { EntityRelationSectionDescriptor } from './contracts/entity-relations';
 
-/** Public explanations of the registered relation predicates, shared with Demo. */
+/** Public explanations of the registered relation predicates shared across consumers. */
 export function explainEntityRelation(
   section: Pick<EntityRelationSectionDescriptor, 'key' | 'kind' | 'labelKey'>,
 ): string {
