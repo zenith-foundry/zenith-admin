@@ -8,7 +8,6 @@ allowBuilds:
   es5-ext: true
   esbuild: true
   fsevents: true
-  msw: true
   node-pty: true
   protobufjs: true
   ssh2: true
