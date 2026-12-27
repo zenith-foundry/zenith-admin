@@ -4,6 +4,24 @@
 
 ---
 
+## v4.21.0 - 2026-12-27
+
+### Changed
+
+#### 依赖升级
+- 前后端与工具链直接依赖升级至最新可用版本（含 major/minor）：`@xmldom/xmldom` 0.9、`nodemailer` 11、`undici` 8、`domhandler` 6、`sonic-boom` 5、Hono 5.0.5、Semi UI 2.106、Univer 1.7、file-viewer 3.4.3、html-to-image 2.3.7、TanStack Router 1.172、lucide-react 1.96、Vite 8.4.6 等；Web 端 OpenTelemetry API / Resources 保持兼容版本。
+- 适配 `@xmldom/xmldom` 0.9 的 `onError` 解析回调与 DOM 类型，补充损坏 XML 回归测试；修正 Vite 开发预构建中 `decimal.js` 的嵌套依赖解析，并重新生成 Iconify 静态资产。
+- pnpm 升级至 12.31.0，同步 Dockerfile、CI 缓存键、README 与开发文档。
+- 校准依赖升级后的 Web bundle 预算与基线例外：`index.html` 全部 JS 实测 49.6 MB，总包上限 49→50 MB；`member.html` 实测 65 个 chunk、`approval.html` 实测 168 个 chunk / 22.7 MB。
+
+#### 数据库迁移基准
+- 按当前完整 schema 重建 `0000_security-bootstrap.sql`、`0001_baseline.sql`、`0002_integrity-triggers.sql`、`0003_rls-enforcement.sql` 四条基准迁移，收敛原 `0004`–`0006` 增量迁移与历史快照。
+- 基线直接包含命令账本 v2（`commands` / `command_results` / `command_effects`）、Cron 错过策略与调度精度字段，以及 `command_effects` / `app_webhook_deliveries` 的 `trace_parent` / `trace_state` 追踪字段；当前共 559 张表、391 张租户表、426 条静态 RLS 策略。
+
+### 数据库说明
+
+- 本版本再次重建数据库迁移基准，旧库 `__drizzle_migrations` 记录与新迁移链不兼容。已有环境升级前请按[迁移基线重建](../guide/deployment.md#迁移基线重建)指引备份数据，在空库执行 `pnpm run db:migrate` 与 `pnpm run db:seed` 后再导入业务数据；全新安装不受影响。
+
 ## v4.20.0 - 2026-12-26
 
 ### Added
