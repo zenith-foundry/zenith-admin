@@ -2,9 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as z from 'zod';
 import type { AnyOperation, ApiResponse } from '@zenith/shared/core';
 import { defineContract, op } from '@zenith/shared/core';
-import { apiRaw, type ApiClient } from '@/lib/contract-query';
+import { apiRaw, resolveCommandClientKey, type ApiClient } from '@/lib/contract-query';
 import { clearDirectIntentStatesForTest } from '@/lib/command-idempotency';
 import { getCommandRecordsSnapshot, rememberCommandRecord, resetCommandRecordsForTest } from '@/lib/command-status';
+import { request } from '@/utils/request';
+import { memberRequest } from '@/member/utils/member-request';
+import { approvalRequest } from '@/approval/lib/approval-request';
 
 const contract = defineContract('/api/command-client-probe', {
   create: op.post('/', {
@@ -211,6 +214,16 @@ describe('recorded command helper', () => {
       commandId: '33333333-3333-4333-8333-333333333333',
       clientKey: 'public',
     });
+  });
+});
+
+describe('command client partition', () => {
+  it('reads the declared client key without importing entry clients in shared query layer', () => {
+    expect(resolveCommandClientKey(undefined, undefined)).toBe('admin');
+    expect(resolveCommandClientKey(request, undefined)).toBe('admin');
+    expect(resolveCommandClientKey(memberRequest, undefined)).toBe('member');
+    expect(resolveCommandClientKey(approvalRequest, undefined)).toBe('approval');
+    expect(resolveCommandClientKey(memberRequest, { skipAuth: true })).toBe('public');
   });
 });
 

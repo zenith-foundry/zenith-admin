@@ -51,8 +51,6 @@ import {
   rememberCommandRecord,
   type CommandClientKey,
 } from '@/lib/command-status';
-import { memberRequest } from '@/member/utils/member-request';
-import { approvalRequest } from '@/approval/lib/approval-request';
 
 /**
  * 契约驱动的数据访问层。
@@ -70,6 +68,8 @@ import { approvalRequest } from '@/approval/lib/approval-request';
 
 /** 与 `@/utils/request` 及会员端 / 审批端客户端共有的最小请求接口 */
 export interface ApiClient {
+  /** 命令幂等账户分区；行政端缺省，会员 / 移动审批入口在自己客户端实例上声明 */
+  readonly commandClientKey?: CommandClientKey;
   get<T>(url: string, opts?: RequestOptions): Promise<ApiResponse<T>>;
   post<T>(url: string, body?: unknown, opts?: RequestOptions): Promise<ApiResponse<T>>;
   put<T>(url: string, body?: unknown, opts?: RequestOptions): Promise<ApiResponse<T>>;
@@ -183,9 +183,7 @@ export function resolveCommandClientKey(
 ): CommandClientKey {
   if (options?.skipAuth) return 'public';
   const effective = client ?? request;
-  if (effective === memberRequest) return 'member';
-  if (effective === approvalRequest) return 'approval';
-  return 'admin';
+  return effective.commandClientKey ?? 'admin';
 }
 
 function abortableDelay(ms: number, signal?: AbortSignal): Promise<void> {

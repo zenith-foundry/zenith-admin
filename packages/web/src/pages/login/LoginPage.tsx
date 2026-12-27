@@ -24,7 +24,6 @@ import { readMfaHandoff } from '@/lib/mfa-handoff';
 import { rememberOAuthPending } from '@/lib/oauth-pending';
 import { resolveSafeInternalPath } from '@/lib/safe-redirect';
 import { beginEnterpriseLogin } from './enterprise-login';
-import MfaLoginForm from './MfaLoginForm';
 import { useAuth, type LoginOptions } from '@/hooks/useAuth';
 import { UserAvatar } from '@/components/UserAvatar';
 import AppLogo from '@/components/AppLogo';
@@ -45,6 +44,7 @@ import './LoginPage.css';
 const ForgotPasswordModal = lazy(() => import('./ForgotPasswordModal'));
 const DirectoryLoginModal = lazy(() => import('./DirectoryLoginModal'));
 const SessionConflictModal = lazy(() => import('./SessionConflictModal'));
+const MfaLoginForm = lazy(() => import('./MfaLoginForm'));
 
 const { Title, Text } = Typography;
 
@@ -650,20 +650,22 @@ export default function LoginPage({ onLogin, onVerifyMfa, onRegister }: Readonly
     if (mfaChallenge) {
       return (
         <div style={{ marginBottom: 12 }}>
-          <MfaLoginForm
-            challenge={mfaChallenge}
-            code={mfaCode}
-            error={mfaError}
-            loading={loading}
-            rememberDevice={rememberDevice}
-            onCodeChange={(value) => {
-              setMfaCode(value);
-              if (mfaError) setMfaError(undefined);
-            }}
-            onRememberDeviceChange={setRememberDevice}
-            onSubmit={() => void handleMfaVerify()}
-            onLeave={leaveMfa}
-          />
+          <Suspense fallback={<Spin />}>
+            <MfaLoginForm
+              challenge={mfaChallenge}
+              code={mfaCode}
+              error={mfaError}
+              loading={loading}
+              rememberDevice={rememberDevice}
+              onCodeChange={(value) => {
+                setMfaCode(value);
+                if (mfaError) setMfaError(undefined);
+              }}
+              onRememberDeviceChange={setRememberDevice}
+              onSubmit={() => void handleMfaVerify()}
+              onLeave={leaveMfa}
+            />
+          </Suspense>
         </div>
       );
     }

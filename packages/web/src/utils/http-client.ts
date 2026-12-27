@@ -105,6 +105,8 @@ export interface HttpClientConfig {
   handleMaintenance?: boolean;
   /** 本端的登录终端类型（网页 / 移动审批 / 桌面端），随每个请求以 X-Zenith-Client 上报；服务端据此展示会话终端并按终端分别计算并发 */
   clientKind?: SessionClientKind | (() => SessionClientKind);
+  /** 契约命令幂等账户分区；缺省 admin，会员 / 移动审批入口在自己客户端实例上声明 */
+  commandClientKey?: 'admin' | 'member' | 'approval' | 'public';
 }
 
 /**
@@ -126,6 +128,7 @@ export class HttpClient {
   private readonly unauthorizedFallbackMessage: string;
   private readonly handleMaintenance: boolean;
   private readonly clientKind?: SessionClientKind | (() => SessionClientKind);
+  readonly commandClientKey: 'admin' | 'member' | 'approval' | 'public';
   private session?: RequestSession;
 
   constructor(config: HttpClientConfig) {
@@ -140,6 +143,7 @@ export class HttpClient {
     this.unauthorizedFallbackMessage = config.unauthorizedFallbackMessage ?? '未授权';
     this.handleMaintenance = config.handleMaintenance ?? false;
     this.clientKind = config.clientKind;
+    this.commandClientKey = config.commandClientKey ?? 'admin';
   }
 
   protected getHeaders(body?: BodyInit | null, overrides?: HeadersInit): Headers {

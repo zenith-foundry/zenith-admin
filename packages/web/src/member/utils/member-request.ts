@@ -27,6 +27,7 @@ export const memberRequest = new HttpClient({
   refreshTokenKey: MEMBER_REFRESH_TOKEN_KEY,
   refreshPath: memberAuthContract.refresh.fullPath,
   loginUrl: memberLoginUrl,
+  commandClientKey: 'member',
   onUnauthorized: () => {
     globalThis.dispatchEvent(new Event(MEMBER_SESSION_INVALIDATED_EVENT));
     globalThis.location.replace(memberLoginUrl());

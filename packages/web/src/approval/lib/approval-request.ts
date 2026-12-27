@@ -41,4 +41,5 @@ export const approvalRequest = new ApprovalRequest({
   loginUrl: approvalLoginUrl,
   logoutClearKeys: [TOKEN_KEY, REFRESH_TOKEN_KEY],
   clientKind: 'mobile',
+  commandClientKey: 'approval',
 });
