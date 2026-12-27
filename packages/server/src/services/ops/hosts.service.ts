@@ -173,9 +173,6 @@ export async function updateOpsHost(id: number, input: UpdateOpsHostInput): Prom
   } else {
     const effectivePassword = input.password === undefined ? existing.passwordEncrypted : input.password;
     const effectivePrivateKey = input.keyContent === undefined ? existing.keyContentEncrypted : input.keyContent;
-    if (input.transport === 'ssh' && existing.transport === 'agent') {
-      throw new HTTPException(400, { message: '切换回 SSH 传输时需同时重新提交认证凭据' });
-    }
     if (targetAuthType === 'password' && !effectivePassword) {
       throw new HTTPException(400, { message: '密码认证方式必须保留有效密码' });
     }

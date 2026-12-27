@@ -34,6 +34,7 @@ describe('Host Agent client integration', () => {
 
   beforeAll(async () => {
     server = http.createServer((req: IncomingMessage, res: ServerResponse) => {
+      res.setHeader('x-zenith-agent-protocol', '1');
       void (async () => {
         const body = await readJsonBody(req);
         requests.push({

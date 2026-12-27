@@ -2,7 +2,13 @@ import * as nodeFs from 'node:fs';
 import type { Dirent, Stats } from 'node:fs';
 import type { Readable, Writable } from 'node:stream';
 import { HTTPException } from 'hono/http-exception';
-import { createHostAgentReadStream, createHostAgentWriteStream, hostAgentFsCall, isHostAgentEnabled } from './host-agent-client';
+import {
+  createHostAgentReadStream,
+  createHostAgentWriteStream,
+  hostAgentFsCall,
+  isHostAgentEnabled,
+  type HostAgentConnection,
+} from './host-agent-client';
 
 const localFs = nodeFs.promises;
 
@@ -151,8 +157,8 @@ async function agentWriteFile(path: string, data: unknown, options?: unknown, op
   });
 }
 
-function isAgent(): boolean {
-  return isHostAgentEnabled();
+function isAgent(connection?: HostAgentConnection): boolean {
+  return connection !== undefined || isHostAgentEnabled();
 }
 
 /**

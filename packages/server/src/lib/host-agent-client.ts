@@ -2,7 +2,15 @@ import http, { type ClientRequest, type IncomingMessage, type OutgoingHttpHeader
 import https from 'node:https';
 import fs from 'node:fs';
 import { PassThrough, Writable, type Readable } from 'node:stream';
+import { createHmac, randomUUID } from 'node:crypto';
 import { config } from '../config';
+import { HOST_AGENT_PROTOCOL_VERSION, hostAgentSignaturePayload } from '@zenith/shared/host-agent';
+import {
+  HOST_AGENT_NONCE_HEADER,
+  HOST_AGENT_PROTOCOL_HEADER,
+  HOST_AGENT_SIGNATURE_HEADER,
+  HOST_AGENT_TIMESTAMP_HEADER,
+} from '@zenith/shared/host-agent';
 import type {
   HostAgentDockerRequest,
   HostAgentExecRequest,
@@ -85,6 +93,13 @@ function createAgentRequest(
     authorization: `Bearer ${token}`,
     ...extraHeaders,
   };
+  const timestamp = String(Date.now());
+  const nonce = randomUUID();
+  headers[HOST_AGENT_TIMESTAMP_HEADER] = timestamp;
+  headers[HOST_AGENT_NONCE_HEADER] = nonce;
+  headers[HOST_AGENT_SIGNATURE_HEADER] = createHmac('sha256', token)
+    .update(hostAgentSignaturePayload(method, path, timestamp, nonce))
+    .digest('hex');
   if (socketPath) {
     const options: RequestOptions = { socketPath, path, method, headers };
     return { request: http.request(options), module: http, options };
@@ -114,6 +129,15 @@ function createAgentRequest(
   };
   const mod = isHttps ? https : http;
   return { request: mod.request(options), module: mod, options };
+}
+
+function assertAgentProtocol(res: IncomingMessage): void {
+  const protocol = res.headers[HOST_AGENT_PROTOCOL_HEADER];
+  if (protocol !== String(HOST_AGENT_PROTOCOL_VERSION)) {
+    throw new Error(
+      `Host Agent protocol mismatch: expected ${HOST_AGENT_PROTOCOL_VERSION}, received ${String(protocol ?? 'none')}`,
+    );
+  }
 }
 
 async function readResponseText(res: IncomingMessage, limit = 1024 * 1024): Promise<string> {
@@ -178,6 +202,12 @@ async function hostAgentRequestJson<T>(
     req.on('response', (res) => {
       void readResponseText(res)
         .then((text) => {
+          try {
+            assertAgentProtocol(res);
+          } catch (error) {
+            finish(() => reject(error));
+            return;
+          }
           const status = res.statusCode ?? 0;
           if (status < 200 || status >= 300) {
             const payload = parseErrorPayload(text, status);
@@ -253,6 +283,16 @@ export function streamHostAgentExec(
     if (event.type === 'exit') notifyExit(event.code);
   };
   activeReq.on('response', (res) => {
+    try {
+      assertAgentProtocol(res);
+    } catch (error) {
+      if (!aborted) {
+        handlers.onData(`[host-agent] ${error instanceof Error ? error.message : String(error)}\n`);
+        notifyExit(null);
+      }
+      res.resume();
+      return;
+    }
     const status = res.statusCode ?? 0;
     if (status < 200 || status >= 300) {
       void readResponseText(res).then((text) => {
@@ -352,6 +392,13 @@ export function subscribeHostAgentPty(
       handlers.onClose?.();
     };
     req.on('response', (res) => {
+      try {
+        assertAgentProtocol(res);
+      } catch (error) {
+        reject(error);
+        res.resume();
+        return;
+      }
       const status = res.statusCode ?? 0;
       if (status < 200 || status >= 300) {
         void readResponseText(res).then((text) => {
@@ -430,14 +477,15 @@ export async function hostAgentDockerCall<T>(
   return hostAgentRequestJson<T>('POST', '/v1/docker', body, timeout, connection);
 }
 
-export async function hostAgentFsCall<T>(request: HostAgentFsRequest): Promise<T> {
-  return hostAgentRequestJson<T>('POST', '/v1/fs/op', request);
+export async function hostAgentFsCall<T>(request: HostAgentFsRequest, connection?: HostAgentConnection): Promise<T> {
+  return hostAgentRequestJson<T>('POST', '/v1/fs/op', request, undefined, connection);
 }
 
 /** 创建经 Host Agent 读取文件内容的可读流（支持 start/end 字节区间） */
 export function createHostAgentReadStream(
   filePath: string,
   options: { start?: number; end?: number } = {},
+  connection?: HostAgentConnection,
 ): Readable {
   const pass = new PassThrough();
   const query = new URLSearchParams({ path: filePath });
@@ -445,12 +493,19 @@ export function createHostAgentReadStream(
   if (options.end !== undefined) query.set('end', String(options.end));
   let req: ClientRequest;
   try {
-    ({ request: req } = createAgentRequest('GET', `/v1/fs/download?${query.toString()}`));
+    ({ request: req } = createAgentRequest('GET', `/v1/fs/download?${query.toString()}`, {}, connection));
   } catch (error) {
     pass.destroy(error instanceof Error ? error : new Error(String(error)));
     return pass;
   }
   req.on('response', (res) => {
+    try {
+      assertAgentProtocol(res);
+    } catch (error) {
+      res.resume();
+      pass.destroy(error instanceof Error ? error : new Error(String(error)));
+      return;
+    }
     const status = res.statusCode ?? 0;
     if (status < 200 || status >= 300) {
       void readResponseText(res).then((text) => {
@@ -472,6 +527,7 @@ export function createHostAgentReadStream(
 export function createHostAgentWriteStream(
   filePath: string,
   options: { flags?: string; mode?: number } = {},
+  connection?: HostAgentConnection,
 ): Writable {
   const query = new URLSearchParams({ path: filePath });
   if (options.flags) query.set('flag', options.flags);
@@ -480,10 +536,17 @@ export function createHostAgentWriteStream(
   let responsePromise: Promise<void> | null = null;
   const start = () => {
     if (req) return;
-    ({ request: req } = createAgentRequest('PUT', `/v1/fs/upload?${query.toString()}`));
+    ({ request: req } = createAgentRequest('PUT', `/v1/fs/upload?${query.toString()}`, {}, connection));
     const activeReq = req;
     responsePromise = new Promise<void>((resolve, reject) => {
       activeReq.on('response', (res) => {
+        try {
+          assertAgentProtocol(res);
+        } catch (error) {
+          res.resume();
+          reject(error);
+          return;
+        }
         void readResponseText(res).then((text) => {
           const status = res.statusCode ?? 0;
           if (status >= 200 && status < 300) {

@@ -74,6 +74,8 @@ export interface HostExecutor {
 
 /** 远端执行器额外暴露 SFTP(文件管理 / 日志下载使用,与命令通道共享连接) */
 export interface RemoteHostExecutor extends HostExecutor {
+  /** Agent 传输时暴露远程连接配置，供文件流/部署上传等能力复用 */
+  readonly agentConnection?: HostAgentConnection;
   /**
    * 持有 SFTP 租约期间连接不会被空闲回收；流式下载必须在 close/error/end 时 release。
    */
@@ -521,7 +523,7 @@ class RemoteAgentExecutor implements RemoteHostExecutor {
 
   constructor(
     readonly hostId: number,
-    private readonly connection: HostAgentConnection,
+    readonly agentConnection: HostAgentConnection,
   ) {}
 
   async exec(file: string, args: readonly string[] = [], opts: ExecOptions = {}): Promise<ExecResult> {
@@ -532,7 +534,7 @@ class RemoteAgentExecutor implements RemoteHostExecutor {
         timeoutMs: opts.timeoutMs ?? DEFAULT_TIMEOUT_MS,
         maxBuffer: opts.maxBuffer ?? DEFAULT_MAX_BUFFER,
       },
-      this.connection,
+      this.agentConnection,
     );
     if (result.error) throw new HostExecError(result.error, result.stdout, result.stderr, result.code);
     if (result.code !== 0) throw new HostExecError(`Command failed: ${file}`, result.stdout, result.stderr, result.code);
@@ -546,7 +548,7 @@ class RemoteAgentExecutor implements RemoteHostExecutor {
         onData: (data) => opts.onData(data),
         onExit: (code) => opts.onExit?.(code),
       },
-      this.connection,
+      this.agentConnection,
     );
   }
 

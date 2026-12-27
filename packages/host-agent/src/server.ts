@@ -1,17 +1,23 @@
 import fs from 'node:fs';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import https from 'node:https';
 import os from 'node:os';
 import type { AddressInfo } from 'node:net';
 import {
   HOST_AGENT_CAPABILITIES,
+  HOST_AGENT_NONCE_HEADER,
+  HOST_AGENT_PROTOCOL_HEADER,
   HOST_AGENT_PROTOCOL_VERSION,
+  HOST_AGENT_SIGNATURE_HEADER,
+  HOST_AGENT_TIMESTAMP_HEADER,
   hostAgentDockerRequestSchema,
   hostAgentExecRequestSchema,
   hostAgentFsRequestSchema,
   hostAgentPtyInputSchema,
   hostAgentPtyOpenRequestSchema,
   hostAgentPtyResizeSchema,
+  hostAgentSignaturePayload,
 } from '@zenith/shared/host-agent';
 import type { HostAgentConfig } from './config';
 import { isAllowedBinary } from './config';
@@ -58,8 +64,41 @@ function readJson(req: IncomingMessage): Promise<unknown> {
   });
 }
 
-function requireAuth(req: IncomingMessage, token: string): boolean {
-  return req.headers.authorization === `Bearer ${token}`;
+function requireAuth(
+  req: IncomingMessage,
+  token: string,
+  skewMs: number,
+  nonces: Map<string, number>,
+): { ok: true } | { ok: false; message: string } {
+  if (req.headers.authorization !== `Bearer ${token}`) return { ok: false, message: 'Unauthorized' };
+  const timestamp = req.headers[HOST_AGENT_TIMESTAMP_HEADER];
+  const nonce = req.headers[HOST_AGENT_NONCE_HEADER];
+  const signature = req.headers[HOST_AGENT_SIGNATURE_HEADER];
+  if (typeof timestamp !== 'string' || typeof nonce !== 'string' || typeof signature !== 'string') {
+    return { ok: false, message: 'Missing Host Agent request signature headers' };
+  }
+  const ts = Number(timestamp);
+  const now = Date.now();
+  if (!Number.isFinite(ts) || Math.abs(now - ts) > skewMs) {
+    return { ok: false, message: 'Host Agent request timestamp outside allowed window' };
+  }
+  const expected = createHmac('sha256', token)
+    .update(hostAgentSignaturePayload(req.method ?? 'GET', req.url ?? '/', timestamp, nonce))
+    .digest('hex');
+  const expectedBuf = Buffer.from(expected, 'utf8');
+  const providedBuf = Buffer.from(signature, 'utf8');
+  if (expectedBuf.length !== providedBuf.length || !timingSafeEqual(expectedBuf, providedBuf)) {
+    return { ok: false, message: 'Invalid Host Agent request signature' };
+  }
+  const existing = nonces.get(nonce);
+  if (existing !== undefined && existing > now) {
+    return { ok: false, message: 'Host Agent request nonce replay detected' };
+  }
+  for (const [key, expiresAt] of nonces) {
+    if (expiresAt <= now) nonces.delete(key);
+  }
+  nonces.set(nonce, now + skewMs * 2);
+  return { ok: true };
 }
 
 export interface HostAgentServerHandle {
@@ -71,6 +110,16 @@ export interface HostAgentServerHandle {
 
 export function createHostAgentServer(config: HostAgentConfig): HostAgentServerHandle {
   const startedAt = new Date().toISOString();
+  const nonces = new Map<string, number>();
+  let activeExec = 0;
+  let auditQueue: Promise<void> = Promise.resolve();
+  const appendAudit = (entry: Record<string, unknown>) => {
+    if (!config.auditLogPath) return;
+    const line = `${JSON.stringify({ ts: new Date().toISOString(), ...entry })}\n`;
+    auditQueue = auditQueue
+      .then(() => fs.promises.appendFile(config.auditLogPath!, line, 'utf8'))
+      .catch(() => undefined);
+  };
   const ptyManager = new PtySessionManager({
     allowedShells: config.allowedShells,
     idleTtlMs: config.idleTtlMs,
@@ -83,9 +132,21 @@ export function createHostAgentServer(config: HostAgentConfig): HostAgentServerH
     throw new Error('HOST_AGENT_TLS_CERT and HOST_AGENT_TLS_KEY must be configured together');
   }
   const requestHandler = async (req: IncomingMessage, res: ServerResponse) => {
+    const auditStartedAt = Date.now();
+    res.setHeader(HOST_AGENT_PROTOCOL_HEADER, String(HOST_AGENT_PROTOCOL_VERSION));
+    res.on('finish', () => {
+      appendAudit({
+        method: req.method,
+        path: (req.url ?? '/').split('?')[0],
+        status: res.statusCode,
+        durationMs: Date.now() - auditStartedAt,
+      });
+    });
     try {
-      if (!requireAuth(req, config.token)) {
-        writeJson(res, 401, { error: 'Unauthorized' });
+      const auth = requireAuth(req, config.token, config.requestSkewMs, nonces);
+      if (!auth.ok) {
+        appendAudit({ method: req.method, path: (req.url ?? '/').split('?')[0], status: auth.message === 'Unauthorized' ? 401 : 403, reason: auth.message });
+        writeJson(res, auth.message === 'Unauthorized' ? 401 : 403, { error: auth.message });
         return;
       }
       const url = new URL(req.url ?? '/', 'http://host-agent.local');
@@ -98,6 +159,7 @@ export function createHostAgentServer(config: HostAgentConfig): HostAgentServerH
           protocolVersion: HOST_AGENT_PROTOCOL_VERSION,
           version: config.version,
           hostname: os.hostname(),
+          home: os.homedir(),
           platform: process.platform,
           arch: process.arch,
           pid: process.pid,
@@ -108,52 +170,55 @@ export function createHostAgentServer(config: HostAgentConfig): HostAgentServerH
         return;
       }
 
-      if (method === 'POST' && pathname === '/v1/exec') {
-        const body = hostAgentExecRequestSchema.parse(await readJson(req));
-        if (!isAllowedBinary(body.file, config.allowedBinaries)) {
-          writeJson(res, 403, { error: `Binary not allowed: ${body.file}` });
+      if (method === 'POST' && (pathname === '/v1/exec' || pathname === '/v1/exec-stream')) {
+        if (activeExec >= config.maxConcurrentExec) {
+          writeJson(res, 429, { error: 'Host Agent concurrent exec limit exceeded' });
           return;
         }
-        const controller = new AbortController();
-        res.on('close', () => {
-          if (!res.writableEnded) controller.abort();
-        });
-        const result = await executeCommand(body, {
-          signal: controller.signal,
-          defaultTimeoutMs: config.defaultExecTimeoutMs,
-          defaultMaxBuffer: config.defaultExecMaxBuffer,
-        });
-        writeJson(res, 200, result);
-        return;
-      }
-
-      if (method === 'POST' && pathname === '/v1/exec-stream') {
-        const body = hostAgentExecRequestSchema.parse(await readJson(req));
-        if (!isAllowedBinary(body.file, config.allowedBinaries)) {
-          writeJson(res, 403, { error: `Binary not allowed: ${body.file}` });
-          return;
-        }
-        res.statusCode = 200;
-        res.setHeader('content-type', 'application/x-ndjson; charset=utf-8');
-        res.setHeader('cache-control', 'no-store');
-        res.setHeader('connection', 'keep-alive');
-        res.flushHeaders?.();
-        const controller = new AbortController();
-        req.on('close', () => {
-          if (!res.writableEnded) controller.abort();
-        });
-        await executeCommand(body, {
-          signal: controller.signal,
-          defaultTimeoutMs: config.defaultExecTimeoutMs,
-          defaultMaxBuffer: config.defaultExecMaxBuffer,
-          stream: {
-            onEvent: (event) => {
-              if (!res.destroyed && !res.writableEnded) res.write(`${JSON.stringify(event)}\n`);
+        activeExec += 1;
+        try {
+          const body = hostAgentExecRequestSchema.parse(await readJson(req));
+          if (!isAllowedBinary(body.file, config.allowedBinaries)) {
+            writeJson(res, 403, { error: `Binary not allowed: ${body.file}` });
+            return;
+          }
+          if (pathname === '/v1/exec') {
+            const controller = new AbortController();
+            res.on('close', () => {
+              if (!res.writableEnded) controller.abort();
+            });
+            const result = await executeCommand(body, {
+              signal: controller.signal,
+              defaultTimeoutMs: config.defaultExecTimeoutMs,
+              defaultMaxBuffer: config.defaultExecMaxBuffer,
+            });
+            writeJson(res, 200, result);
+            return;
+          }
+          res.statusCode = 200;
+          res.setHeader('content-type', 'application/x-ndjson; charset=utf-8');
+          res.setHeader('cache-control', 'no-store');
+          res.setHeader('connection', 'keep-alive');
+          res.flushHeaders?.();
+          const controller = new AbortController();
+          req.on('close', () => {
+            if (!res.writableEnded) controller.abort();
+          });
+          await executeCommand(body, {
+            signal: controller.signal,
+            defaultTimeoutMs: config.defaultExecTimeoutMs,
+            defaultMaxBuffer: config.defaultExecMaxBuffer,
+            stream: {
+              onEvent: (event) => {
+                if (!res.destroyed && !res.writableEnded) res.write(`${JSON.stringify(event)}\n`);
+              },
             },
-          },
-        });
-        if (!res.writableEnded) res.end();
-        return;
+          });
+          if (!res.writableEnded) res.end();
+          return;
+        } finally {
+          activeExec -= 1;
+        }
       }
 
       if (method === 'POST' && pathname === '/v1/fs/op') {

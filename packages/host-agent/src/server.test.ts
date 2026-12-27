@@ -1,8 +1,15 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createHmac, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
+import {
+  HOST_AGENT_NONCE_HEADER,
+  HOST_AGENT_SIGNATURE_HEADER,
+  HOST_AGENT_TIMESTAMP_HEADER,
+  hostAgentSignaturePayload,
+} from '@zenith/shared/host-agent';
 import type { HostAgentConfig } from './config';
 import { createHostAgentServer, type HostAgentServerHandle } from './server';
 
@@ -18,6 +25,8 @@ function createTestConfig(overrides: Partial<HostAgentConfig> = {}): HostAgentCo
     allowedBinaries: ['*'],
     allowedFsRoots: ['*'],
     requireClientCert: false,
+    requestSkewMs: 60_000,
+    maxConcurrentExec: 16,
     idleTtlMs: 5_000,
     exitedRetentionMs: 5_000,
     maxPtySessions: 4,
@@ -44,26 +53,57 @@ describe('host-agent HTTP server', () => {
     await handle.close();
   });
 
-  const authHeaders = { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' };
+  function signatureHeaders(method: string, requestPath: string, timestamp = String(Date.now()), nonce = randomUUID()) {
+    const signature = createHmac('sha256', TOKEN).update(hostAgentSignaturePayload(method, requestPath, timestamp, nonce)).digest('hex');
+    return {
+      authorization: `Bearer ${TOKEN}`,
+      [HOST_AGENT_TIMESTAMP_HEADER]: timestamp,
+      [HOST_AGENT_NONCE_HEADER]: nonce,
+      [HOST_AGENT_SIGNATURE_HEADER]: signature,
+    };
+  }
 
-  it('rejects unauthenticated requests', async () => {
-    const res = await fetch(`${baseUrl}/v1/health`);
-    expect(res.status).toBe(401);
+  function agentFetch(requestPath: string, init: RequestInit = {}) {
+    const method = (init.method ?? 'GET').toUpperCase();
+    const headers: Record<string, string> = {
+      ...signatureHeaders(method, requestPath),
+      ...(init.body !== undefined ? { 'content-type': 'application/json' } : {}),
+      ...(init.headers as Record<string, string> | undefined),
+    };
+    return fetch(`${baseUrl}${requestPath}`, { ...init, headers });
+  }
+
+  it('rejects unauthenticated and unsigned requests', async () => {
+    expect((await fetch(`${baseUrl}/v1/health`)).status).toBe(401);
+    const bearerOnly = await fetch(`${baseUrl}/v1/health`, { headers: { authorization: `Bearer ${TOKEN}` } });
+    expect(bearerOnly.status).toBe(403);
+  });
+
+  it('rejects replayed nonce and tampered path signatures', async () => {
+    const timestamp = String(Date.now());
+    const nonce = randomUUID();
+    const headers = { ...signatureHeaders('GET', '/v1/health', timestamp, nonce) };
+    expect((await fetch(`${baseUrl}/v1/health`, { headers })).status).toBe(200);
+    expect((await fetch(`${baseUrl}/v1/health`, { headers })).status).toBe(403);
+
+    const tampered = signatureHeaders('GET', '/v1/health');
+    expect((await fetch(`${baseUrl}/v1/other`, { headers: tampered })).status).toBe(403);
   });
 
   it('reports health and capabilities', async () => {
-    const res = await fetch(`${baseUrl}/v1/health`, { headers: authHeaders });
+    const res = await agentFetch('/v1/health');
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { ok: boolean; capabilities: string[]; protocolVersion: number };
+    expect(res.headers.get('x-zenith-agent-protocol')).toBe('1');
+    const body = (await res.json()) as { ok: boolean; capabilities: string[]; protocolVersion: number; home: string };
     expect(body.ok).toBe(true);
     expect(body.protocolVersion).toBe(1);
-    expect(body.capabilities).toEqual(expect.arrayContaining(['system', 'exec', 'pty']));
+    expect(typeof body.home).toBe('string');
+    expect(body.capabilities).toEqual(expect.arrayContaining(['system', 'exec', 'pty', 'fs', 'docker']));
   });
 
   it('executes commands and returns stdout / non-zero exit codes', async () => {
-    const ok = await fetch(`${baseUrl}/v1/exec`, {
+    const ok = await agentFetch('/v1/exec', {
       method: 'POST',
-      headers: authHeaders,
       body: JSON.stringify({ file: process.execPath, args: ['-e', 'console.log("hello-agent")'] }),
     });
     expect(ok.status).toBe(200);
@@ -72,9 +112,8 @@ describe('host-agent HTTP server', () => {
     expect(okBody.code).toBe(0);
     expect(okBody.error).toBeUndefined();
 
-    const nonZero = await fetch(`${baseUrl}/v1/exec`, {
+    const nonZero = await agentFetch('/v1/exec', {
       method: 'POST',
-      headers: authHeaders,
       body: JSON.stringify({ file: process.execPath, args: ['-e', 'process.exit(3)'] }),
     });
     const nonZeroBody = (await nonZero.json()) as { code: number | null };
@@ -82,9 +121,8 @@ describe('host-agent HTTP server', () => {
   });
 
   it('enforces timeout and records error text', async () => {
-    const res = await fetch(`${baseUrl}/v1/exec`, {
+    const res = await agentFetch('/v1/exec', {
       method: 'POST',
-      headers: authHeaders,
       body: JSON.stringify({
         file: process.execPath,
         args: ['-e', 'setTimeout(() => {}, 3000)'],
@@ -97,9 +135,8 @@ describe('host-agent HTTP server', () => {
   });
 
   it('streams exec output as ndjson events', async () => {
-    const res = await fetch(`${baseUrl}/v1/exec-stream`, {
+    const res = await agentFetch('/v1/exec-stream', {
       method: 'POST',
-      headers: authHeaders,
       body: JSON.stringify({ file: process.execPath, args: ['-e', 'process.stdout.write("stream-ok")'] }),
     });
     expect(res.status).toBe(200);
@@ -115,37 +152,34 @@ describe('host-agent HTTP server', () => {
   it('supports fs operations and streaming upload/download', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'host-agent-fs-'));
     try {
-      const mkdir = await fetch(`${baseUrl}/v1/fs/op`, {
+      const mkdir = await agentFetch('/v1/fs/op', {
         method: 'POST',
-        headers: authHeaders,
         body: JSON.stringify({ op: 'mkdir', path: dir, options: { recursive: true } }),
       });
       expect(mkdir.status).toBe(200);
       const filePath = path.join(dir, 'upload.txt');
-      const upload = await fetch(`${baseUrl}/v1/fs/upload?path=${encodeURIComponent(filePath)}&flag=wx`, {
+      const uploadPath = `/v1/fs/upload?path=${encodeURIComponent(filePath)}&flag=wx`;
+      const upload = await agentFetch(uploadPath, {
         method: 'PUT',
-        headers: { authorization: `Bearer ${TOKEN}` },
         body: 'hello-fs',
+        headers: { 'content-type': 'text/plain' },
       });
       expect(upload.status).toBe(200);
 
-      const download = await fetch(`${baseUrl}/v1/fs/download?path=${encodeURIComponent(filePath)}`, {
-        headers: { authorization: `Bearer ${TOKEN}` },
-      });
+      const downloadPath = `/v1/fs/download?path=${encodeURIComponent(filePath)}`;
+      const download = await agentFetch(downloadPath);
       expect(download.status).toBe(200);
       expect(await download.text()).toBe('hello-fs');
 
-      const read = await fetch(`${baseUrl}/v1/fs/op`, {
+      const read = await agentFetch('/v1/fs/op', {
         method: 'POST',
-        headers: authHeaders,
         body: JSON.stringify({ op: 'readFile', path: filePath }),
       });
       const readBody = (await read.json()) as { dataBase64: string };
       expect(Buffer.from(readBody.dataBase64, 'base64').toString('utf8')).toBe('hello-fs');
 
-      const readdir = await fetch(`${baseUrl}/v1/fs/op`, {
+      const readdir = await agentFetch('/v1/fs/op', {
         method: 'POST',
-        headers: authHeaders,
         body: JSON.stringify({ op: 'readdir', path: dir, options: { withFileTypes: true } }),
       });
       const readdirBody = (await readdir.json()) as { entries: Array<{ name: string; type: string }> };
@@ -158,9 +192,8 @@ describe('host-agent HTTP server', () => {
   it('runs a short-lived pty session and replays output to late subscribers', async () => {
     const shell = process.platform === 'win32' ? process.env.ComSpec || 'cmd.exe' : '/bin/sh';
     const args = process.platform === 'win32' ? ['/c', 'echo pty-ok'] : ['-c', 'echo pty-ok'];
-    const open = await fetch(`${baseUrl}/v1/pty/open`, {
+    const open = await agentFetch('/v1/pty/open', {
       method: 'POST',
-      headers: authHeaders,
       body: JSON.stringify({ sessionKey: 'test-pty-session-1', file: shell, args }),
     });
     expect(open.status).toBe(200);
@@ -168,9 +201,8 @@ describe('host-agent HTTP server', () => {
     expect(opened.sessionKey).toBe('test-pty-session-1');
     expect(opened.pid).toBeGreaterThan(0);
 
-    // 稍等进程退出，验证 exited 会话的输出与退出事件仍可重放
     await new Promise((resolve) => setTimeout(resolve, 300));
-    const stream = await fetch(`${baseUrl}/v1/pty/test-pty-session-1/stream?afterSeq=0`, { headers: authHeaders });
+    const stream = await agentFetch('/v1/pty/test-pty-session-1/stream?afterSeq=0');
     expect(stream.status).toBe(200);
     const text = await stream.text();
     const events = text

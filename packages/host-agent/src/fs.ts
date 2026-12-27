@@ -80,12 +80,42 @@ function serializeDirent(entry: fs.Dirent) {
   return { name: entry.name, type };
 }
 
+async function assertRealPathWithinRoots(resolved: string, allowedRoots: readonly string[]): Promise<void> {
+  if (allowedRoots.includes('*')) return;
+  let current = resolved;
+  for (;;) {
+    try {
+      await fsp.lstat(current);
+      break;
+    } catch {
+      const parent = path.dirname(current);
+      if (parent === current) return;
+      current = parent;
+    }
+  }
+  let real: string;
+  try {
+    real = await fsp.realpath(current);
+  } catch {
+    return;
+  }
+  const normalized = normalizeForCompare(real);
+  const allowed = allowedRoots.some((root) => {
+    const rootPath = normalizeForCompare(path.resolve(root));
+    return normalized === rootPath || normalized.startsWith(rootPath.endsWith(path.sep) ? rootPath : rootPath + path.sep);
+  });
+  if (!allowed) throw new HostAgentRequestError('Resolved path escapes allowed filesystem roots', 403);
+}
+
 export async function handleFsOp(request: HostAgentFsRequest, config: HostAgentConfig): Promise<unknown> {
   const resolved = resolveFsPath(request.path, config.allowedFsRoots);
+  await assertRealPathWithinRoots(resolved, config.allowedFsRoots);
   const options = request.options ?? {};
-  const resolveSecond = () => {
+  const resolveSecond = async () => {
     if (!request.path2) throw new HostAgentRequestError('Missing second path', 400);
-    return resolveFsPath(request.path2, config.allowedFsRoots);
+    const second = resolveFsPath(request.path2, config.allowedFsRoots);
+    await assertRealPathWithinRoots(second, config.allowedFsRoots);
+    return second;
   };
   try {
     switch (request.op) {
@@ -124,10 +154,10 @@ export async function handleFsOp(request: HostAgentFsRequest, config: HostAgentC
         await fsp.rm(resolved, { recursive: Boolean(options.recursive), force: Boolean(options.force) });
         return { ok: true };
       case 'rename':
-        await fsp.rename(resolved, resolveSecond());
+        await fsp.rename(resolved, await resolveSecond());
         return { ok: true };
       case 'cp':
-        await fsp.cp(resolved, resolveSecond(), {
+        await fsp.cp(resolved, await resolveSecond(), {
           recursive: Boolean(options.recursive),
           ...(typeof options.force === 'boolean' ? { force: options.force } : {}),
           ...(typeof options.errorOnExist === 'boolean' ? { errorOnExist: options.errorOnExist } : {}),
@@ -167,6 +197,7 @@ export async function streamFsDownload(
   config: HostAgentConfig,
 ): Promise<void> {
   const resolved = resolveFsPath(rawPath, config.allowedFsRoots);
+  await assertRealPathWithinRoots(resolved, config.allowedFsRoots);
   let stat: fs.Stats;
   try {
     stat = await fsp.stat(resolved);
@@ -204,6 +235,7 @@ export async function streamFsUpload(
   config: HostAgentConfig,
 ): Promise<void> {
   const resolved = resolveFsPath(rawPath, config.allowedFsRoots);
+  await assertRealPathWithinRoots(resolved, config.allowedFsRoots);
   const flag = query.flag?.trim() || 'w';
   const mode = query.mode ? Number(query.mode) : undefined;
   const writeStream = fs.createWriteStream(resolved, {

@@ -8,11 +8,21 @@ export const HOST_AGENT_PROTOCOL_VERSION = 1;
 export const HOST_AGENT_CAPABILITIES = ['system', 'exec', 'pty', 'fs', 'docker'] as const;
 export type HostAgentCapability = (typeof HOST_AGENT_CAPABILITIES)[number];
 
+export const HOST_AGENT_PROTOCOL_HEADER = 'x-zenith-agent-protocol';
+export const HOST_AGENT_TIMESTAMP_HEADER = 'x-zenith-agent-timestamp';
+export const HOST_AGENT_NONCE_HEADER = 'x-zenith-agent-nonce';
+export const HOST_AGENT_SIGNATURE_HEADER = 'x-zenith-agent-signature';
+
+export function hostAgentSignaturePayload(method: string, path: string, timestamp: string, nonce: string): string {
+  return `${method.toUpperCase()}\n${path}\n${timestamp}\n${nonce}`;
+}
+
 export const hostAgentHealthSchema = z.object({
   ok: z.literal(true),
   protocolVersion: z.number().int().positive(),
   version: z.string(),
   hostname: z.string(),
+  home: z.string(),
   platform: z.string(),
   arch: z.string(),
   pid: z.number().int().positive(),

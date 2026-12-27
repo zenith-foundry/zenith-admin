@@ -10,8 +10,9 @@
  */
 import * as nodePath from 'node:path';
 import { HTTPException } from 'hono/http-exception';
-import { getRemoteExecutor, resolveExecutor, type StreamHandle } from '../../lib/host-exec';
+import { getHostAgentConnection, getRemoteExecutor, resolveExecutor, type StreamHandle } from '../../lib/host-exec';
 import { createHostReadStream, hostFs } from '../../lib/host-fs';
+import { createRemoteHostFs } from '../../lib/remote-agent-fs';
 import {
   collectTailLines,
   createLineSplitter,
@@ -167,6 +168,22 @@ export async function openLogForDownload(
 ): Promise<{ filename: string; size: number; stream: NodeJS.ReadableStream & { destroy(): void } }> {
   const target = await resolveLogPath(filePath, hostId);
   if (hostId != null) {
+    const agentHost = await getHostAgentConnection(hostId);
+    if (agentHost) {
+      const fs = createRemoteHostFs(agentHost.connection);
+      const stat = await fs.stat(target);
+      if (!stat.isFile()) throw new HTTPException(400, { message: '目标不是常规文件' });
+      if (stat.size > maxBytes) {
+        throw new Error(
+          `文件过大（${(stat.size / 1024 / 1024).toFixed(1)}MB），超出下载上限 ${maxBytes / 1024 / 1024}MB`,
+        );
+      }
+      return {
+        filename: nodePath.posix.basename(target),
+        size: stat.size,
+        stream: fs.createReadStream(target) as NodeJS.ReadableStream & { destroy(): void },
+      };
+    }
     const lease = await (await getRemoteExecutor(hostId)).acquireSftp();
     const sftp = lease.sftp;
     let stat: { size: number; isFile(): boolean };

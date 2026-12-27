@@ -36,16 +36,23 @@ HOST_AGENT_TOKEN=<共享令牌>
 ## Agent 配置
 
 ```env
-HOST_AGENT_TOKEN=<共享令牌>          # 必填
+HOST_AGENT_TOKEN=<共享令牌>          # 必填；所有请求需 Bearer + HMAC 签名
 HOST_AGENT_HOST=127.0.0.1
 HOST_AGENT_PORT=3302
 # HOST_AGENT_SOCKET=/run/zenith-host-agent.sock
 HOST_AGENT_ALLOWED_SHELLS=powershell.exe,pwsh.exe,cmd.exe,bash.exe,wsl.exe,docker.exe,psql.exe
-HOST_AGENT_ALLOWED_BINARIES=*        # 生产建议收紧为运维所需命令白名单
+HOST_AGENT_ALLOWED_BINARIES=*        # 建议收紧为运维所需命令白名单
+HOST_AGENT_ALLOWED_FS_ROOTS=*        # 文件系统 RPC 允许根目录（逗号分隔；* 表示默认不限制）
+HOST_AGENT_DOCKER_SOCKET=            # 留空使用 dockerode 默认 socket；容器内通常为 /var/run/docker.sock
 HOST_AGENT_IDLE_TTL_MS=300000        # 无订阅 PTY 会话空闲回收
 HOST_AGENT_MAX_SESSIONS=32
 HOST_AGENT_PTY_BUFFER_BYTES=131072
+HOST_AGENT_MAX_CONCURRENT_EXEC=16
+HOST_AGENT_REQUEST_SKEW_MS=60000
+# HOST_AGENT_AUDIT_LOG=/var/log/zenith-host-agent-audit.jsonl
 ```
+
+Server 对每个请求附加 `x-zenith-agent-timestamp`、`x-zenith-agent-nonce`、`x-zenith-agent-signature`（HMAC-SHA256），Agent 校验时间窗与 nonce 防重放；响应统一携带 `x-zenith-agent-protocol`，Server 检查协议版本一致。Agent 可选写 JSONL 审计日志，并限制并发 exec 数。
 
 ## 协议与能力
 
@@ -62,7 +69,7 @@ Server 侧仍负责 JWT/权限码、License、审计、终端会话表与录制�
 
 ## 远程主机与 TLS / mTLS
 
-运维主机（`ops_hosts`）支持两种传输：`ssh`（默认）与 `agent`。在「系统运维 → 主机管理」将连接方式切换为 Host Agent，填写控制面地址（`http(s)://host:port`）与 Agent Token 后，该主机的探测、命令执行、日志查看与终端通过 Host Agent 转发。
+运维主机（`ops_hosts`）支持两种传输：`ssh` 与 `agent`。在「系统运维 → 主机管理」选择 Host Agent，填写控制面地址（`http(s)://host:port`）与 Agent Token 后，该主机的探测、命令执行、终端、文件读写/上传下载、日志查看与部署制品上传通过对应 Host Agent 转发。
 
 Agent 支持 HTTPS 与双向 TLS：
 
@@ -78,6 +85,4 @@ HOST_AGENT_TLS_CERT=/etc/zenith/server-client.crt
 HOST_AGENT_TLS_KEY=/etc/zenith/server-client.key
 ```
 
-> 当前实现为 Server 主动连接远程 Agent 的 HTTPS/Token 传输（支持 mTLS 证书校验）；Agent 主动外连隧道与一次性注册令牌暂未实现。远程 Agent 主机的文件/SFTP 通道目前仍由 SSH 提供（`acquireSftp` 会返回 501）。
-
-> 当前阶段：宿主命令执行、Web 终端 PTY、文件系统、Docker 与多主机 Agent 传输已接入；Server 包已移除 `node-pty` / `dockerode` 依赖，本地 PTY 回退已移除。
+远程 Agent 传输由 Server 主动连接 Agent 的 HTTP/HTTPS 控制面，通过共享 Token 与请求签名鉴权，可使用 CA 校验和双向 TLS 客户端证书。Agent 协议版本固定为 `1`，Server 在每次响应校验协议版本头。

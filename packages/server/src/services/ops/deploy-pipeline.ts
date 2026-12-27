@@ -26,6 +26,8 @@ import {
   type DeployStep,
 } from '@zenith/shared/ops';
 import { HostExecError, type ExecResult, type RemoteHostExecutor } from '../../lib/host-exec';
+import type { HostAgentConnection } from '../../lib/host-agent-client';
+import { createHostAgentWriteStream } from '../../lib/host-agent-client';
 
 // ─── 输入 / 输出 ─────────────────────────────────────────────────────────────
 
@@ -447,7 +449,8 @@ async function upload(s: HostSession, remoteFile: string): Promise<{ skipped: bo
     'upload',
     `上传 ${artifact.fileName}（${(artifact.size / 1024 / 1024).toFixed(1)} MB）→ ${remoteFile}`,
   );
-  const { sftp, release } = await s.exec.acquireSftp();
+  const agentConnection = (s.exec as { agentConnection?: HostAgentConnection }).agentConnection;
+  const lease = agentConnection ? null : await s.exec.acquireSftp();
   const hash = createHash('sha256');
   let sent = 0;
   let nextMark = 0.25;
@@ -465,9 +468,12 @@ async function upload(s: HostSession, remoteFile: string): Promise<{ skipped: bo
         cb(null, chunk);
       },
     });
-    await pipeline(source, counter, sftp.createWriteStream(remoteFile));
+    const destination = agentConnection
+      ? createHostAgentWriteStream(remoteFile, {}, agentConnection)
+      : lease!.sftp.createWriteStream(remoteFile);
+    await pipeline(source, counter, destination as NodeJS.WritableStream);
   } finally {
-    release();
+    lease?.release();
   }
   const localSha = hash.digest('hex');
   if (expected && localSha !== expected) throw new Error('制品内容与登记的 sha256 不一致，存储侧文件可能已损坏');

@@ -14,6 +14,9 @@ export interface HostAgentConfig {
   tlsKeyPath?: string;
   tlsCaPath?: string;
   requireClientCert: boolean;
+  auditLogPath?: string;
+  requestSkewMs: number;
+  maxConcurrentExec: number;
   idleTtlMs: number;
   exitedRetentionMs: number;
   maxPtySessions: number;
@@ -65,6 +68,9 @@ export function loadHostAgentConfig(env: NodeJS.ProcessEnv = process.env): HostA
     tlsKeyPath: env.HOST_AGENT_TLS_KEY?.trim() || undefined,
     tlsCaPath: env.HOST_AGENT_TLS_CA?.trim() || undefined,
     requireClientCert: env.HOST_AGENT_REQUIRE_CLIENT_CERT === 'true' || env.HOST_AGENT_REQUIRE_CLIENT_CERT === '1',
+    auditLogPath: env.HOST_AGENT_AUDIT_LOG?.trim() || undefined,
+    requestSkewMs: positiveInt(env.HOST_AGENT_REQUEST_SKEW_MS, 60_000, 1000),
+    maxConcurrentExec: positiveInt(env.HOST_AGENT_MAX_CONCURRENT_EXEC, 16, 1),
     idleTtlMs: positiveInt(env.HOST_AGENT_IDLE_TTL_MS, 5 * 60 * 1000, 1000),
     exitedRetentionMs: positiveInt(env.HOST_AGENT_EXITED_RETENTION_MS, 30 * 1000, 1000),
     maxPtySessions: positiveInt(env.HOST_AGENT_MAX_SESSIONS, 32),
