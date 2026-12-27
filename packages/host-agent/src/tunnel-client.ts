@@ -96,6 +96,8 @@ export function startHostAgentTunnelClient(
         req.destroy(error);
         reject(error);
       });
+      // 流式源可能暂时没有响应体（如等待输入的 PTY）：先刷出请求头，让上游立即建立结果流
+      req.flushHeaders();
       source.pipe(req);
     });
   };

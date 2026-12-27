@@ -108,7 +108,7 @@ function toBuffer(data: unknown, encoding?: unknown): Buffer {
         : typeof encoding === 'object' && encoding !== null && 'encoding' in encoding
           ? ((encoding as { encoding?: BufferEncoding }).encoding ?? 'utf8')
           : 'utf8';
-    return Buffer.from(data, enc === 'buffer' as unknown as BufferEncoding ? 'utf8' : enc);
+    return Buffer.from(data, enc === ('buffer' as unknown as BufferEncoding) ? 'utf8' : enc);
   }
   throw new TypeError('Unsupported file data type');
 }
@@ -127,7 +127,8 @@ async function agentStat(path: string, op: 'stat' | 'lstat'): Promise<Stats> {
 }
 
 async function agentReaddir(path: string, options?: unknown): Promise<string[] | Dirent[]> {
-  const withFileTypes = typeof options === 'object' && options !== null && Boolean((options as { withFileTypes?: unknown }).withFileTypes);
+  const withFileTypes =
+    typeof options === 'object' && options !== null && Boolean((options as { withFileTypes?: unknown }).withFileTypes);
   const result = await hostAgentFsCall<{ entries: string[] | RawDirent[] }>({
     op: 'readdir',
     path,
@@ -143,7 +144,12 @@ async function agentReadFile(path: string, options?: unknown): Promise<Buffer | 
   return encoding ? buffer.toString(encoding) : buffer;
 }
 
-async function agentWriteFile(path: string, data: unknown, options?: unknown, op: 'writeFile' | 'appendFile' = 'writeFile'): Promise<void> {
+async function agentWriteFile(
+  path: string,
+  data: unknown,
+  options?: unknown,
+  op: 'writeFile' | 'appendFile' = 'writeFile',
+): Promise<void> {
   const opts = optionsRecord(options);
   await hostAgentFsCall({
     op,
@@ -192,9 +198,11 @@ export const hostFs = {
   },
   mkdir(path: string, options?: unknown): Promise<string | undefined> {
     if (isAgent()) {
-      return hostAgentFsCall<{ ok: true }>({ op: 'mkdir', path, options: { recursive: Boolean(optionsRecord(options).recursive) } }).then(
-        () => undefined,
-      );
+      return hostAgentFsCall<{ ok: true }>({
+        op: 'mkdir',
+        path,
+        options: { recursive: Boolean(optionsRecord(options).recursive) },
+      }).then(() => undefined);
     }
     return localFs.mkdir(path, options as never) as Promise<string | undefined>;
   },
@@ -210,7 +218,8 @@ export const hostFs = {
     return localFs.rm(path, options as never);
   },
   rename(oldPath: string, newPath: string): Promise<void> {
-    if (isAgent()) return hostAgentFsCall<{ ok: true }>({ op: 'rename', path: oldPath, path2: newPath }).then(() => undefined);
+    if (isAgent())
+      return hostAgentFsCall<{ ok: true }>({ op: 'rename', path: oldPath, path2: newPath }).then(() => undefined);
     return localFs.rename(oldPath, newPath);
   },
   cp(src: string, dest: string, options?: unknown): Promise<void> {
@@ -235,7 +244,9 @@ export const hostFs = {
   },
   chmod(path: string, mode: number | string): Promise<void> {
     if (isAgent()) {
-      return hostAgentFsCall<{ ok: true }>({ op: 'chmod', path, options: { mode: Number(mode) } }).then(() => undefined);
+      return hostAgentFsCall<{ ok: true }>({ op: 'chmod', path, options: { mode: Number(mode) } }).then(
+        () => undefined,
+      );
     }
     return localFs.chmod(path, mode);
   },
@@ -258,7 +269,9 @@ export const hostFs = {
   open(path: string, flags: string | number, mode?: number): Promise<unknown> {
     if (isAgent()) {
       if (flags !== 'r' && flags !== nodeFs.constants.O_RDONLY) {
-        return Promise.reject(new HTTPException(400, { message: 'Host Agent 文件写句柄请使用 writeFile / createHostWriteStream' }));
+        return Promise.reject(
+          new HTTPException(400, { message: 'Host Agent 文件写句柄请使用 writeFile / createHostWriteStream' }),
+        );
       }
       return Promise.resolve({
         createReadStream: (options?: { start?: number; end?: number; autoClose?: boolean }) =>

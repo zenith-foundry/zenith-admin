@@ -2,11 +2,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import type { ServerResponse } from 'node:http';
 import type { IPty } from 'node-pty';
-import type {
-  HostAgentPtyEvent,
-  HostAgentPtyOpenRequest,
-  HostAgentPtyOpenResult,
-} from '@zenith/shared/host-agent';
+import type { HostAgentPtyEvent, HostAgentPtyOpenRequest, HostAgentPtyOpenResult } from '@zenith/shared/host-agent';
 import { isAllowedBinary } from './config';
 
 export class HostAgentRequestError extends Error {

@@ -25,9 +25,7 @@ describe('Host Agent client integration', () => {
   let server: http.Server;
   let baseUrl: string;
   const requests: MockRequest[] = [];
-  let execResponse:
-    | { status: number; body: unknown }
-    | ((body: unknown) => { status: number; body: unknown }) = {
+  let execResponse: { status: number; body: unknown } | ((body: unknown) => { status: number; body: unknown }) = {
     status: 200,
     body: { stdout: 'agent-ok\n', stderr: '', code: 0 },
   };

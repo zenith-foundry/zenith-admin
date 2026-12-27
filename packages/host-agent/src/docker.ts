@@ -45,7 +45,10 @@ async function execInContainer(docker: Dockerode, containerId: string, cmd: stri
   });
 }
 
-function parseLsLa(output: string, basePath: string): Array<{ name: string; path: string; type: string; size: number }> {
+function parseLsLa(
+  output: string,
+  basePath: string,
+): Array<{ name: string; path: string; type: string; size: number }> {
   const entries: Array<{ name: string; path: string; type: string; size: number }> = [];
   for (const line of output.trim().split('\n')) {
     if (!line || line.startsWith('total') || line.includes('cannot access') || line.includes('No such file')) continue;
@@ -140,7 +143,9 @@ export async function handleDockerAction(
         return { content: await execInContainer(docker, id, ['cat', '--', target]) };
       }
       case 'containers.exec': {
-        const cmd = Array.isArray(payload.cmd) ? payload.cmd.filter((item): item is string => typeof item === 'string') : [];
+        const cmd = Array.isArray(payload.cmd)
+          ? payload.cmd.filter((item): item is string => typeof item === 'string')
+          : [];
         return { output: await execInContainer(docker, id, cmd) };
       }
       case 'containers.prune': {
@@ -243,8 +248,14 @@ export async function handleDockerAction(
       }
       case 'system.prune': {
         const [c, i, n] = await Promise.all([
-          handleDockerAction('containers.prune', {}, config) as Promise<{ containersDeleted: number; spaceReclaimed: number }>,
-          handleDockerAction('images.prune', { all: false }, config) as Promise<{ imagesDeleted: number; spaceReclaimed: number }>,
+          handleDockerAction('containers.prune', {}, config) as Promise<{
+            containersDeleted: number;
+            spaceReclaimed: number;
+          }>,
+          handleDockerAction('images.prune', { all: false }, config) as Promise<{
+            imagesDeleted: number;
+            spaceReclaimed: number;
+          }>,
           handleDockerAction('networks.prune', {}, config) as Promise<{ networksDeleted: number }>,
         ]);
         return {
@@ -261,6 +272,10 @@ export async function handleDockerAction(
   } catch (error) {
     if (error instanceof HostAgentRequestError) throw error;
     const err = error as NodeJS.ErrnoException;
-    throw new HostAgentRequestError(err?.message ?? String(error), 502, typeof err?.code === 'string' ? err.code : undefined);
+    throw new HostAgentRequestError(
+      err?.message ?? String(error),
+      502,
+      typeof err?.code === 'string' ? err.code : undefined,
+    );
   }
 }

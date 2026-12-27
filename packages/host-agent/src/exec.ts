@@ -1,9 +1,5 @@
 import { spawn } from 'node:child_process';
-import type {
-  HostAgentExecRequest,
-  HostAgentExecResult,
-  HostAgentExecStreamEvent,
-} from '@zenith/shared/host-agent';
+import type { HostAgentExecRequest, HostAgentExecResult, HostAgentExecStreamEvent } from '@zenith/shared/host-agent';
 
 export interface ExecuteOptions {
   stream?: {
@@ -90,7 +86,13 @@ export function executeCommand(request: HostAgentExecRequest, options: ExecuteOp
         ...(timedOut ? { timedOut: true } : {}),
         ...(errorText ? { error: errorText } : {}),
       };
-      emit({ type: 'exit', code, signal, ...(timedOut ? { timedOut: true } : {}), ...(errorText ? { error: errorText } : {}) });
+      emit({
+        type: 'exit',
+        code,
+        signal,
+        ...(timedOut ? { timedOut: true } : {}),
+        ...(errorText ? { error: errorText } : {}),
+      });
       resolve(result);
     };
 

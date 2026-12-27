@@ -28,7 +28,11 @@ export function resolveFsPath(rawPath: string, allowedRoots: readonly string[]):
 function toFsError(error: unknown): HostAgentRequestError {
   if (error instanceof HostAgentRequestError) return error;
   const err = error as NodeJS.ErrnoException;
-  return new HostAgentRequestError(err?.message ?? String(error), 400, typeof err?.code === 'string' ? err.code : undefined);
+  return new HostAgentRequestError(
+    err?.message ?? String(error),
+    400,
+    typeof err?.code === 'string' ? err.code : undefined,
+  );
 }
 
 function serializeStat(stat: fs.Stats) {
@@ -102,7 +106,9 @@ async function assertRealPathWithinRoots(resolved: string, allowedRoots: readonl
   const normalized = normalizeForCompare(real);
   const allowed = allowedRoots.some((root) => {
     const rootPath = normalizeForCompare(path.resolve(root));
-    return normalized === rootPath || normalized.startsWith(rootPath.endsWith(path.sep) ? rootPath : rootPath + path.sep);
+    return (
+      normalized === rootPath || normalized.startsWith(rootPath.endsWith(path.sep) ? rootPath : rootPath + path.sep)
+    );
   });
   if (!allowed) throw new HostAgentRequestError('Resolved path escapes allowed filesystem roots', 403);
 }
