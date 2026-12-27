@@ -4,6 +4,38 @@
 
 ---
 
+## v4.22.0 - 2026-12-27
+
+### Added
+
+#### Host Agent 出站隧道与远程主机运维
+- 新增 Host Agent 主动外连隧道：Server 提供独立控制面与内部 HTTP 代理（`HOST_AGENT_TUNNEL_HOST` / `HOST_AGENT_TUNNEL_PORT`），Agent 通过长轮询拉取请求并以流式 POST 回传状态码、响应头与响应体，远端 Agent 无需开放入站端口；支持 `tunnel://` 运维主机地址，转发到 Agent 本机控制面的请求仍携带 Bearer + HMAC 签名与协议版本校验。
+- 新增隧道 Token 校验与凭证轮换吊销：Server 按 `ops_hosts` 当前启用状态与加密 Token 鉴权；更新主机 Token / 地址 / 传输方式、停用或删除主机时立即断开活跃轮询并拒绝在途代理请求，旧 Token 返回 `401`，轮换后新 Token 重新连接即可恢复。
+- Agent 健康接口补充上报 `platform`、`home`、`drives`、`shells` 与 `defaultShell`；`OPS_RUNTIME=agent` 时 Web 终端的 shell 列表与本机文件管理器根信息同步使用 Agent 系统信息。
+- 新增 Agent `/v1/net/op` 网络探测能力（`portCheck`、`dns`、`reverse`、`httpProbe`、`interfaces`），并将 `net` 纳入 Agent 能力声明。
+
+#### 多 API 实例终端接管
+- 终端 WebSocket 重连带 `sessionId` 时，本进程未命中会按归属用户与 `active` / `detached` 状态从 `terminal_sessions` 恢复会话，并向 Host Agent 以 `sessionKey=sessionId` 重新 attach，重放已有输出，继续处理输入、resize 与 kill。
+- 恢复会话时更新 `node_id` 归属与活跃状态；持久化与活跃度回写按 `node_id` 栅栏，旧实例空闲超时或停机时仅释放本地执行流，不再杀死已被其他实例接管的共享 PTY。
+
+#### 数据库管理 psql 短时凭据
+- `db-admin` psql 终端每次新建会话签发带随机密码与 `VALID UNTIL` 的短时 PostgreSQL 登录角色，并在到期后自动 `DROP`；只读模式角色为 `NOSUPERUSER` 并加入 `zenith_readonly`，读写模式为 `SUPERUSER`，长期数据库密码不再下发到 Host Agent / PTY 环境。
+- 新增 `DB_TERMINAL_CREDENTIAL_TTL_MS`（默认 `120000` 毫秒）配置短时角色有效期，过期凭据不可复用。
+
+#### 远程 Windows 主机完整运维适配
+- 进程列表、详情、结束与优先级、监听端口按目标平台选择 PowerShell/CIM 或 POSIX 实现；Windows 路径使用 `Get-Process`、`Win32_Process`、`Get-NetTCPConnection`、`Stop-Process`、`PriorityClass` 与 `netstat -ano`。
+- 网络诊断接口支持可选 `hostId` 并在页面增加主机选择：Host Agent 目标的 ping/traceroute 参数按目标平台选择，nslookup 在目标执行，端口检测、DNS 解析/反查、HTTP(S) 探测与网卡信息经目标 Agent `/v1/net/op` 发起。
+- 远程主机文件管理器适配 Windows 路径语义、盘符导航与 `home` 接口扩展字段（`isWindows`、`drives`、`shells`、`defaultShell`）。
+
+### Fixed
+
+- 修复隧道代理流式响应在首个响应体分块到达前不刷出响应头，导致 PTY/NDJSON 等长期流订阅阻塞的问题。
+
+### CI / 文档
+
+- `pnpm run verify:agent` 扩展覆盖 outbound 隧道请求转发与流式回传、Token 轮换吊销、跨实例 PTY 接管、Windows 平台解析契约，以及真实 PostgreSQL + psql 的短时数据库凭据和 `terminal_sessions` 会话恢复；CI `Test Host Agent` 作业新增 PostgreSQL 服务与 `psql` 客户端安装。
+- 更新 Host Agent、主机运维、终端与数据平台文档及 `.env.example`，补充隧道配置、跨实例重连、短时数据库角色与目标平台适配规范。
+
 ## v4.21.0 - 2026-12-27
 
 ### Changed
