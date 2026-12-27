@@ -1,0 +1,73 @@
+import path from 'node:path';
+
+export interface HostAgentConfig {
+  host: string;
+  port: number;
+  socketPath?: string;
+  token: string;
+  allowedShells: string[];
+  allowedBinaries: string[];
+  idleTtlMs: number;
+  exitedRetentionMs: number;
+  maxPtySessions: number;
+  ptyBufferBytes: number;
+  defaultExecTimeoutMs: number;
+  defaultExecMaxBuffer: number;
+  version: string;
+}
+
+function splitList(value: string | undefined): string[] | undefined {
+  if (value === undefined) return undefined;
+  const parts = value
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+  return parts.length > 0 ? parts : undefined;
+}
+
+function defaultAllowedShells(): string[] {
+  if (process.platform === 'win32') {
+    return ['powershell.exe', 'pwsh.exe', 'cmd.exe', 'bash.exe', 'wsl.exe', 'docker.exe', 'psql.exe'];
+  }
+  return ['sh', 'bash', 'zsh', 'docker', 'psql'];
+}
+
+function positiveInt(value: string | undefined, fallback: number, min = 1): number {
+  if (!value) return fallback;
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed >= min ? parsed : fallback;
+}
+
+export function loadHostAgentConfig(env: NodeJS.ProcessEnv = process.env): HostAgentConfig {
+  const token = env.HOST_AGENT_TOKEN?.trim();
+  if (!token) {
+    throw new Error('HOST_AGENT_TOKEN is required');
+  }
+  const socketPath = env.HOST_AGENT_SOCKET?.trim() || undefined;
+  const port = positiveInt(env.HOST_AGENT_PORT, 3302);
+  return {
+    host: env.HOST_AGENT_HOST?.trim() || '127.0.0.1',
+    port,
+    socketPath,
+    token,
+    allowedShells: splitList(env.HOST_AGENT_ALLOWED_SHELLS) ?? defaultAllowedShells(),
+    allowedBinaries: splitList(env.HOST_AGENT_ALLOWED_BINARIES) ?? ['*'],
+    idleTtlMs: positiveInt(env.HOST_AGENT_IDLE_TTL_MS, 5 * 60 * 1000, 1000),
+    exitedRetentionMs: positiveInt(env.HOST_AGENT_EXITED_RETENTION_MS, 30 * 1000, 1000),
+    maxPtySessions: positiveInt(env.HOST_AGENT_MAX_SESSIONS, 32),
+    ptyBufferBytes: positiveInt(env.HOST_AGENT_PTY_BUFFER_BYTES, 128 * 1024, 1024),
+    defaultExecTimeoutMs: positiveInt(env.HOST_AGENT_DEFAULT_EXEC_TIMEOUT_MS, 120_000, 1000),
+    defaultExecMaxBuffer: positiveInt(env.HOST_AGENT_DEFAULT_EXEC_MAX_BUFFER, 4 * 1024 * 1024, 1024),
+    version: env.npm_package_version || '0.0.0',
+  };
+}
+
+export function isAllowedBinary(file: string, allowed: readonly string[]): boolean {
+  if (allowed.includes('*')) return true;
+  const normalized = file.replaceAll('\\', '/').toLowerCase();
+  const base = path.posix.basename(normalized);
+  return allowed.some((entry) => {
+    const candidate = entry.replaceAll('\\', '/').toLowerCase();
+    return candidate === base || candidate === normalized;
+  });
+}

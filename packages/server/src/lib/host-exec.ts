@@ -22,6 +22,8 @@ import { db } from '../db';
 import { opsHosts } from '../db/schema';
 import { decryptSecret } from './secret-crypto';
 import logger from './logger';
+import { config } from '../config';
+import { hostAgentExec, streamHostAgentExec } from './host-agent-client';
 
 // ─── shell 编码（SshExecutor 注入防线,单测穷举覆盖）─────────────────────────────
 
@@ -156,7 +158,85 @@ class LocalExecutor implements HostExecutor {
   }
 }
 
-export const localExecutor: HostExecutor = new LocalExecutor();
+const directLocalExecutor: HostExecutor = new LocalExecutor();
+
+/** 经独立 Host Agent 执行的宿主命令实现（OPS_RUNTIME=agent） */
+class HostAgentExecutor implements HostExecutor {
+  readonly hostId = null;
+  readonly isRemote = false;
+
+  async exec(file: string, args: readonly string[] = [], opts: ExecOptions = {}): Promise<ExecResult> {
+    const result = await hostAgentExec({
+      file,
+      args: [...args],
+      timeoutMs: opts.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+      maxBuffer: opts.maxBuffer ?? DEFAULT_MAX_BUFFER,
+    });
+    if (result.error) {
+      throw new HostExecError(result.error, result.stdout, result.stderr, result.code);
+    }
+    if (result.code !== 0) {
+      throw new HostExecError(`Command failed: ${file}`, result.stdout, result.stderr, result.code);
+    }
+    return { stdout: result.stdout, stderr: result.stderr };
+  }
+
+  async execStream(file: string, args: readonly string[], opts: StreamOptions): Promise<StreamHandle> {
+    return streamHostAgentExec(
+      { file, args: [...args], timeoutMs: 0 },
+      {
+        onData: (data) => opts.onData(data),
+        onExit: (code) => opts.onExit?.(code),
+      },
+    );
+  }
+}
+
+class DisabledExecutor implements HostExecutor {
+  readonly hostId = null;
+  readonly isRemote = false;
+
+  exec(): Promise<ExecResult> {
+    return Promise.reject(new HTTPException(503, { message: '宿主运维能力已禁用（OPS_RUNTIME=disabled）' }));
+  }
+
+  execStream(): Promise<StreamHandle> {
+    return Promise.reject(new HTTPException(503, { message: '宿主运维能力已禁用（OPS_RUNTIME=disabled）' }));
+  }
+}
+
+const hostAgentExecutor = new HostAgentExecutor();
+const disabledExecutor = new DisabledExecutor();
+
+function activeLocalExecutor(): HostExecutor {
+  if (config.hostAgent.mode === 'agent') return hostAgentExecutor;
+  if (config.hostAgent.mode === 'disabled') return disabledExecutor;
+  return directLocalExecutor;
+}
+
+/**
+ * 进程内“本机执行器”入口：按 OPS_RUNTIME 路由到 Agent / 禁用 / 直连实现。
+ * 保持 HostExecutor 外形，原有默认参数和调用点无需感知底层实现。
+ */
+class RoutedLocalExecutor implements HostExecutor {
+  get hostId(): null {
+    return null;
+  }
+
+  get isRemote(): false {
+    return false;
+  }
+
+  exec(file: string, args?: readonly string[], opts?: ExecOptions): Promise<ExecResult> {
+    return activeLocalExecutor().exec(file, args, opts);
+  }
+
+  execStream(file: string, args: readonly string[], opts: StreamOptions): Promise<StreamHandle> {
+    return activeLocalExecutor().execStream(file, args, opts);
+  }
+}
+
+export const localExecutor: HostExecutor = new RoutedLocalExecutor();
 
 // ─── SSH 远端实现 ─────────────────────────────────────────────────────────────
 

@@ -138,6 +138,16 @@ const envSchema = z
     PSQL_PATH: z.string().default(''),
     /** pg_dump 可执行文件路径；留空时按 PATH 查找，用于数据库备份 */
     PG_DUMP_PATH: z.string().default(''),
+    /** 宿主运维执行模式：local=API 进程内直连；agent=经独立 Host Agent；disabled=禁用宿主运维 */
+    OPS_RUNTIME: z.enum(['local', 'agent', 'disabled']).optional(),
+    /** Host Agent HTTP 控制面地址（如 http://127.0.0.1:3302） */
+    HOST_AGENT_URL: z.string().default(''),
+    /** Host Agent Unix socket / Windows named pipe 路径；与 HOST_AGENT_URL 二选一 */
+    HOST_AGENT_SOCKET: z.string().default(''),
+    /** Host Agent 共享令牌（随请求 Authorization: Bearer 发送） */
+    HOST_AGENT_TOKEN: z.string().default(''),
+    /** Host Agent 普通请求超时（毫秒） */
+    HOST_AGENT_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(300_000).default(30_000),
     MULTI_TENANT_MODE: envBool(false),
     /** License 执行模式：off = 不检查（默认，开发/演示零感知）；warn = 全功能可用但记录并提示；required = 强制校验 */
     LICENSE_MODE: z.enum(['off', 'warn', 'required']).default('off'),
@@ -450,6 +460,34 @@ function buildMethodOverrides(
  * - full:    全量：access + Headers + Body（对标 Logbook 默认模式）
  */
 
+// ─── Host Agent Runtime ─────────────────────────────────────────────────────
+
+const hostAgentBaseUrl = env.HOST_AGENT_URL.trim() || undefined;
+const hostAgentSocketPath = env.HOST_AGENT_SOCKET.trim() || undefined;
+const hostAgentMode = env.OPS_RUNTIME ?? (hostAgentBaseUrl || hostAgentSocketPath ? 'agent' : 'local');
+if (hostAgentMode === 'agent') {
+  if (!hostAgentBaseUrl && !hostAgentSocketPath) {
+    console.error('❌ OPS_RUNTIME=agent 需要配置 HOST_AGENT_URL 或 HOST_AGENT_SOCKET');
+    process.exit(1);
+  }
+  if (!env.HOST_AGENT_TOKEN.trim()) {
+    console.error('❌ OPS_RUNTIME=agent 需要配置 HOST_AGENT_TOKEN');
+    process.exit(1);
+  }
+  if (hostAgentBaseUrl && !/^https?:\/\//.test(hostAgentBaseUrl)) {
+    console.error('❌ HOST_AGENT_URL 必须以 http:// 或 https:// 开头');
+    process.exit(1);
+  }
+}
+
+const hostAgent = {
+  mode: hostAgentMode,
+  baseUrl: hostAgentBaseUrl,
+  socketPath: hostAgentSocketPath,
+  token: env.HOST_AGENT_TOKEN.trim(),
+  requestTimeoutMs: env.HOST_AGENT_REQUEST_TIMEOUT_MS,
+};
+
 // ─── Config Object ────────────────────────────────────────────────────────────
 
 export const config = {
@@ -497,6 +535,8 @@ export const config = {
   psqlPath: env.PSQL_PATH || undefined,
   /** 数据库备份 pg_dump：可执行文件路径覆盖（留空按 PATH 查找） */
   pgDumpPath: env.PG_DUMP_PATH || undefined,
+  /** 独立宿主运维 Agent 连接配置；mode=agent 时命令执行与本地终端经 Agent 转发 */
+  hostAgent,
   multiTenantMode: env.MULTI_TENANT_MODE,
   licenseMode: env.LICENSE_MODE,
   licenseIssuerPublicKey: env.LICENSE_ISSUER_PUBLIC_KEY,

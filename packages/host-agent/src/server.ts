@@ -1,0 +1,243 @@
+import http, { type IncomingMessage, type ServerResponse } from 'node:http';
+import os from 'node:os';
+import type { AddressInfo } from 'node:net';
+import {
+  HOST_AGENT_CAPABILITIES,
+  HOST_AGENT_PROTOCOL_VERSION,
+  hostAgentExecRequestSchema,
+  hostAgentPtyInputSchema,
+  hostAgentPtyOpenRequestSchema,
+  hostAgentPtyResizeSchema,
+} from '@zenith/shared/host-agent';
+import type { HostAgentConfig } from './config';
+import { isAllowedBinary } from './config';
+import { executeCommand } from './exec';
+import { HostAgentRequestError, PtySessionManager } from './pty-sessions';
+
+const MAX_BODY_BYTES = 1024 * 1024;
+
+function writeJson(res: ServerResponse, status: number, payload: unknown): void {
+  const body = JSON.stringify(payload);
+  res.statusCode = status;
+  res.setHeader('content-type', 'application/json; charset=utf-8');
+  res.setHeader('content-length', Buffer.byteLength(body));
+  res.end(body);
+}
+
+function readJson(req: IncomingMessage): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    let total = 0;
+    const chunks: Buffer[] = [];
+    req.on('data', (chunk: Buffer) => {
+      total += chunk.length;
+      if (total > MAX_BODY_BYTES) {
+        reject(new HostAgentRequestError('Request body too large', 413));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      if (chunks.length === 0) {
+        resolve({});
+        return;
+      }
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+      } catch {
+        reject(new HostAgentRequestError('Invalid JSON body', 400));
+      }
+    });
+    req.on('error', (error) => reject(error));
+  });
+}
+
+function requireAuth(req: IncomingMessage, token: string): boolean {
+  return req.headers.authorization === `Bearer ${token}`;
+}
+
+export interface HostAgentServerHandle {
+  server: http.Server;
+  ptyManager: PtySessionManager;
+  listen(): Promise<void>;
+  close(): Promise<void>;
+}
+
+export function createHostAgentServer(config: HostAgentConfig): HostAgentServerHandle {
+  const startedAt = new Date().toISOString();
+  const ptyManager = new PtySessionManager({
+    allowedShells: config.allowedShells,
+    idleTtlMs: config.idleTtlMs,
+    exitedRetentionMs: config.exitedRetentionMs,
+    maxSessions: config.maxPtySessions,
+    bufferBytes: config.ptyBufferBytes,
+  });
+
+  const server = http.createServer(async (req, res) => {
+    try {
+      if (!requireAuth(req, config.token)) {
+        writeJson(res, 401, { error: 'Unauthorized' });
+        return;
+      }
+      const url = new URL(req.url ?? '/', 'http://host-agent.local');
+      const pathname = url.pathname;
+      const method = req.method ?? 'GET';
+
+      if (method === 'GET' && pathname === '/v1/health') {
+        writeJson(res, 200, {
+          ok: true,
+          protocolVersion: HOST_AGENT_PROTOCOL_VERSION,
+          version: config.version,
+          hostname: os.hostname(),
+          platform: process.platform,
+          arch: process.arch,
+          pid: process.pid,
+          startedAt,
+          capabilities: [...HOST_AGENT_CAPABILITIES],
+          activePtySessions: ptyManager.activeCount,
+        });
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/v1/exec') {
+        const body = hostAgentExecRequestSchema.parse(await readJson(req));
+        if (!isAllowedBinary(body.file, config.allowedBinaries)) {
+          writeJson(res, 403, { error: `Binary not allowed: ${body.file}` });
+          return;
+        }
+        const controller = new AbortController();
+        res.on('close', () => {
+          if (!res.writableEnded) controller.abort();
+        });
+        const result = await executeCommand(body, {
+          signal: controller.signal,
+          defaultTimeoutMs: config.defaultExecTimeoutMs,
+          defaultMaxBuffer: config.defaultExecMaxBuffer,
+        });
+        writeJson(res, 200, result);
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/v1/exec-stream') {
+        const body = hostAgentExecRequestSchema.parse(await readJson(req));
+        if (!isAllowedBinary(body.file, config.allowedBinaries)) {
+          writeJson(res, 403, { error: `Binary not allowed: ${body.file}` });
+          return;
+        }
+        res.statusCode = 200;
+        res.setHeader('content-type', 'application/x-ndjson; charset=utf-8');
+        res.setHeader('cache-control', 'no-store');
+        res.setHeader('connection', 'keep-alive');
+        res.flushHeaders?.();
+        const controller = new AbortController();
+        req.on('close', () => {
+          if (!res.writableEnded) controller.abort();
+        });
+        await executeCommand(body, {
+          signal: controller.signal,
+          defaultTimeoutMs: config.defaultExecTimeoutMs,
+          defaultMaxBuffer: config.defaultExecMaxBuffer,
+          stream: {
+            onEvent: (event) => {
+              if (!res.destroyed && !res.writableEnded) res.write(`${JSON.stringify(event)}\n`);
+            },
+          },
+        });
+        if (!res.writableEnded) res.end();
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/v1/pty/open') {
+        const body = hostAgentPtyOpenRequestSchema.parse(await readJson(req));
+        const result = await ptyManager.open(body);
+        writeJson(res, 200, result);
+        return;
+      }
+
+      const ptyMatch = /^\/v1\/pty\/([^/]+)\/(stream|input|resize|kill)$/.exec(pathname);
+      if (ptyMatch) {
+        const key = decodeURIComponent(ptyMatch[1]!);
+        const action = ptyMatch[2];
+        if (action === 'stream' && method === 'GET') {
+          const afterSeq = Number(url.searchParams.get('afterSeq') ?? '0');
+          ptyManager.subscribe(key, Number.isFinite(afterSeq) && afterSeq >= 0 ? afterSeq : 0, res);
+          return;
+        }
+        if (action === 'input' && method === 'POST') {
+          const body = hostAgentPtyInputSchema.parse(await readJson(req));
+          ptyManager.write(key, body.data);
+          writeJson(res, 200, { ok: true });
+          return;
+        }
+        if (action === 'resize' && method === 'POST') {
+          const body = hostAgentPtyResizeSchema.parse(await readJson(req));
+          ptyManager.resize(key, body.cols, body.rows);
+          writeJson(res, 200, { ok: true });
+          return;
+        }
+        if (action === 'kill' && method === 'POST') {
+          const found = ptyManager.kill(key);
+          writeJson(res, 200, { ok: true, found });
+          return;
+        }
+      }
+
+      writeJson(res, 404, { error: 'Not found' });
+    } catch (error) {
+      if (res.headersSent) {
+        if (!res.writableEnded) res.end();
+        return;
+      }
+      if (error instanceof HostAgentRequestError) {
+        writeJson(res, error.status, { error: error.message });
+        return;
+      }
+      if (error instanceof Error && error.name === 'ZodError') {
+        writeJson(res, 400, { error: `Invalid request: ${error.message}` });
+        return;
+      }
+      const message = error instanceof Error ? error.message : String(error);
+      writeJson(res, 500, { error: message });
+    }
+  });
+
+  // 长连接流式终端/日志允许长时间保持
+  server.requestTimeout = 0;
+  server.headersTimeout = 0;
+  server.timeout = 0;
+
+  return {
+    server,
+    ptyManager,
+    listen() {
+      return new Promise((resolve, reject) => {
+        const onError = (error: Error) => {
+          server.off('listening', onListening);
+          reject(error);
+        };
+        const onListening = () => {
+          server.off('error', onError);
+          resolve();
+        };
+        server.once('error', onError);
+        server.once('listening', onListening);
+        if (config.socketPath) server.listen(config.socketPath);
+        else server.listen(config.port, config.host);
+      });
+    },
+    close() {
+      return new Promise((resolve) => {
+        ptyManager.dispose();
+        server.close(() => resolve());
+        // 关闭仍挂起的流式连接，避免 close 一直等待
+        server.closeAllConnections?.();
+      });
+    },
+  };
+}
+
+export function describeAddress(handle: HostAgentServerHandle, config: HostAgentConfig): string {
+  if (config.socketPath) return `unix://${config.socketPath}`;
+  const address = handle.server.address() as AddressInfo | null;
+  return address ? `http://${address.address}:${address.port}` : `http://${config.host}:${config.port}`;
+}
