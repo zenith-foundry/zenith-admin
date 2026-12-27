@@ -632,7 +632,7 @@ export interface SeedWorkflowDefinition {
 }
 
 // 业务模块通过 startWorkflowForBiz 发起并关联；viewComponent 只渲染业务数据，
-// 流程预览与运行信息由公共流程容器承载。DB 初始化显式写入 id，Demo 按自身 ID 空间派生。
+// 流程预览与运行信息由公共流程容器承载。DB 初始化显式写入 id。
 export const SEED_WORKFLOW_DEFINITIONS: SeedWorkflowDefinition[] = [
   {
     id: 1,

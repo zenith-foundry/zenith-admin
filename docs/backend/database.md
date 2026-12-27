@@ -37,7 +37,7 @@ pnpm run db:generate
 pnpm run db:migrate
 ```
 
-如需初始化演示 / 内置数据：
+如需初始化种子 / 内置数据：
 
 ```bash
 pnpm run db:seed

@@ -212,7 +212,7 @@ export function settingsUpdateOp<M extends SettingsModuleKey>(module: M): Settin
 }
 
 /**
- * 信封公共字段从 schema 派生，仅对模块与设置正文参数化，保留 hooks / Mock 循环调用的精确类型。
+ * 信封公共字段从 schema 派生，仅对模块与设置正文参数化，保留 hooks 循环调用的精确类型。
  */
 export type SettingsEnvelope<M extends SettingsModuleKey> = z.infer<typeof settingsEnvelopeMetaSchema> & {
   module: M;

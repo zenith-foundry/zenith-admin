@@ -235,7 +235,7 @@ const API_SCOPE_ROWS: Omit<ApiScope, 'usedByAppCount'>[] = [
   },
 ];
 
-/** 引用计数由服务端按应用配置实时统计；种子与 Demo 初始态均为未被引用 */
+/** 引用计数由服务端按应用配置实时统计；种子初始态均为未被引用 */
 export const SEED_API_SCOPES: ApiScope[] = API_SCOPE_ROWS.map((row) => ({ ...row, usedByAppCount: 0 }));
 
 // ─── 开放平台：限流套餐 ───────────────────────────────────────────────────────

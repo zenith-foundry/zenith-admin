@@ -847,7 +847,7 @@ export async function assignRolesToUser(userId: number, roleIds: number[]) {
 
 // ─── 用户级数据权限 ────────────────────────────────────────────────────────────
 
-/** 取最宽松范围：口径见 `@zenith/shared/identity` 的 `mostPermissiveDataScope`（前端展示与 Mock 同源） */
+/** 取最宽松范围：口径见 `@zenith/shared/identity` 的 `mostPermissiveDataScope`（前端展示同源） */
 const getMostPermissiveScope = mostPermissiveDataScope;
 
 const groupRolesWith = enabledGroupRolesWith({

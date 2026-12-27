@@ -221,7 +221,7 @@ export const SEED_WIKI_DOCS: SeedWikiDoc[] = [
     isPinned: false,
     tagIds: [4],
     ownerId: 1,
-    // 落库 / Mock 时换算为 updatedAt = now - 200 天，进入「长期未更新」清单
+    // 落库时换算为 updatedAt = now - 200 天，进入「长期未更新」清单
     updatedDaysAgo: 200,
     content: '# 旧架构说明\n\n> 本文档已长期未更新，内容可能与现状不符。\n\n## 历史架构\n\n单体应用 + 直连数据库。\n',
   },

@@ -71,7 +71,7 @@ function buildOutputs(
 
 /**
  * 对决策表求值；scope 为输入上下文（input.expr 的取值环境，如 { form, starter }）。
- * 行匹配与 hit-policy 装配在 `@zenith/shared/rules`（与 Mock 同源），这里只提供表达式求值。
+ * 行匹配与 hit-policy 装配在 `@zenith/shared/rules`，这里只提供表达式求值。
  */
 export function evaluateDecisionTable(table: DecisionTableLike, scope: Record<string, unknown>): RuleEvaluateResult {
   const colValues = table.inputs.map((col) => evaluateExpression(col.expr, scope));

@@ -61,7 +61,7 @@ function statusLabel(status: string): string {
 }
 
 const MODE_DESCRIPTIONS: Record<string, string> = {
-  off: '未启用授权检查：全部功能可用（开发 / 演示模式）',
+  off: '未启用授权检查：全部功能可用（开发 / 体验模式）',
   warn: '观察模式：全部功能可用，未授权功能的调用会被记录到事件日志',
   required: '强制模式：仅已授权功能可用，License 失效将进入受限状态',
 };

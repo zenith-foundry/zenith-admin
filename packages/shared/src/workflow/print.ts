@@ -1,5 +1,5 @@
 /**
- * 审批单打印（纯逻辑，前后端 / Mock 共用）。
+ * 审批单打印（纯逻辑，前后端共用）。
  *
  * 三件事：
  * 1. `generateWorkflowPrintContent(fields)`：表单快照 → 报表打印网格版式（24 栏栅格），尊重 row 栅格 /

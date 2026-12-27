@@ -116,7 +116,7 @@ packages/web/src/hooks/queries/         # 服务端状态访问（由契约派�
 packages/web/src/pages/                 # 管理后台用户界面
 packages/web/src/member/                # 会员前台
 packages/web/src/approval/              # 移动审批
-packages/shared/src/seed/               # 初始配置与演示数据
+packages/shared/src/seed/               # 初始配置与种子数据
 ```
 
 主要能力群包括：

@@ -1,6 +1,6 @@
 /**
  * WebSocket 连接监控共享纯逻辑：活跃判定、断开原因分布、Topic 方向拆分、健康派生。
- * 服务端快照合并 / 前端监控页 / Mock 共用，禁止在 server 与 web 各写一份「对齐」的实现。
+ * 服务端快照合并 / 前端监控页共用同一实现，禁止在 server 与 web 各写一份「对齐」的实现。
  */
 import { percentOf } from '../core/math';
 import { WS_CONTROL_MESSAGE_TYPES } from './constants';

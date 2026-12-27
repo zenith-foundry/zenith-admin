@@ -81,7 +81,7 @@ export async function seedSystemConfigs(ctx: SeedContext): Promise<void> {
   logger.info('  ✔ Monitor alert rules seeded (onConflictDoNothing)');
 
   // ── 客户端应用（在线升级；桌面端/移动端是产品自带客户端形态，预置应用记录，
-  //    版本与制品由管理员真实发布产生，不种 demo 数据）──────────────────────────
+  //    版本与制品由管理员真实发布产生，不预置发布记录）──────────────────────────
   await db
     .insert(clientApps)
     .overridingSystemValue()

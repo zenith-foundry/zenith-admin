@@ -9,7 +9,7 @@ import {
 import type { Permission } from './permissions';
 
 /**
- * API 契约 DSL —— 前后端与 Mock 的唯一真相。
+ * API 契约 DSL —— 前后端的唯一真相。
  *
  * 一个操作（Operation）同时描述 HTTP 方法、路径、路径参数 / 查询参数 / 请求体 schema
  * 与响应载荷 schema。server 用它生成路由与 OpenAPI，web 用它构造请求与 query hooks，

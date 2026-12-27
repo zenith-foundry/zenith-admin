@@ -2,7 +2,7 @@ import * as z from 'zod';
 import { createLabelOptionsFromMap } from './enum-options';
 
 /**
- * 敏感字段契约：声明、发现与脱敏原语（纯函数，前后端与 Mock 共用）。
+ * 敏感字段契约：声明、发现与脱敏原语（纯函数，前后端共用）。
  *
  * - 契约实体里用 `sensitive(z.string(), 'phone')` 声明字段的敏感类别；这是「哪些字段是 PII」的唯一真相
  * - `collectSensitiveFields(responseSchema)` 静态遍历响应 schema，得到每个敏感字段在载荷中的路径、

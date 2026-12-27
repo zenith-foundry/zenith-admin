@@ -2,7 +2,7 @@ import type { DataScope } from './constants';
 
 /**
  * 数据权限范围的「宽松程度」排序：数值越大可见范围越广。
- * 用户最终有效范围 = 角色 / 用户组继承 / 用户直接指定 三者中最宽松者，服务端、前端展示与 Mock 共用同一口径。
+ * 用户最终有效范围 = 角色 / 用户组继承 / 用户直接指定 三者中最宽松者，服务端与前端展示共用同一口径。
  */
 export const DATA_SCOPE_PRIORITY: Readonly<Record<DataScope, number>> = {
   all: 5,

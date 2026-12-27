@@ -17,7 +17,7 @@ export const REGION_LEVEL_SHORT_LABELS: Record<RegionLevel, string> = {
 
 /**
  * 校验「层级 + 父级层级」组合是否符合行政层级约束；合法返回 null，否则返回给用户看的错误文案。
- * 服务端（抛 400）与 Mock 共用同一份规则与文案。
+ * 服务端（抛 400）使用同一份规则与文案。
  */
 export function validateRegionLevelHierarchy(level: RegionLevel, parentLevel: string | null): string | null {
   const expected = REGION_LEVEL_PARENT[level];
