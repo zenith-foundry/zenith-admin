@@ -144,6 +144,56 @@ const APP_SOURCE = /[\\/]packages[\\/](?:web|shared|analytics-sdk)[\\/]src[\\/]/
 // 其 test 必须排除 DateTimeText，否则会把本应进入 app-shared 的模块截胡、重新制造环。
 const APP_SHARED_LOGIC =
   /[\\/]packages[\\/]analytics-sdk[\\/]src[\\/]|[\\/]packages[\\/]web[\\/]src[\\/](?:hooks|lib|utils|providers|config)[\\/.]|[\\/]packages[\\/]web[\\/]src[\\/]components[\\/]DateTimeText\.tsx$/;
+
+// 管理后台壳层（登录后首屏）静态可达的 Shared 模块：集中为 shared-shell 独立 chunk，
+// 避免壳层仅引用少量契约却被迫加载整个 shared-common（全部业务域契约/校验）。
+// 新增壳层静态依赖的 Shared 模块时需同步维护此清单，否则会回落到 shared-common 拖累首屏。
+const SHARED_SHELL = new RegExp(
+  [
+    String.raw`[\\/]packages[\\/]shared[\\/]src[\\/]core[\\/]`,
+    String.raw`[\\/]packages[\\/]shared[\\/]src[\\/]preferences[\\/]`,
+    String.raw`[\\/]packages[\\/]shared[\\/]src[\\/]platform[\\/](?:constants|validation|cron-constants)\.ts$`,
+    String.raw`[\\/]packages[\\/]shared[\\/]src[\\/]platform[\\/]contracts[\\/](?:commands|data-mask|dicts|global-search|monitor-alerts|operation-logs)\.ts$`,
+    String.raw`[\\/]packages[\\/]shared[\\/]src[\\/]identity[\\/](?:validation|constants|admin-routes)\.ts$`,
+    String.raw`[\\/]packages[\\/]shared[\\/]src[\\/]identity[\\/]contracts[\\/](?:auth|departments|enterprise-auth|impersonation|login-logs|menus|oauth|positions|roles|scope-members|tenants|user-groups|user-preview|users)\.ts$`,
+    String.raw`[\\/]packages[\\/]shared[\\/]src[\\/]chat[\\/](?:constants|validation)\.ts$`,
+    String.raw`[\\/]packages[\\/]shared[\\/]src[\\/]chat[\\/]contracts[\\/](?:chat|chat-conversations|chat-custom-emojis|chat-messages|chat-quick-replies|chat-rtc|chat-scheduled-messages)\.ts$`,
+    String.raw`[\\/]packages[\\/]shared[\\/]src[\\/]messaging[\\/](?:constants|validation)\.ts$`,
+    String.raw`[\\/]packages[\\/]shared[\\/]src[\\/]messaging[\\/]contracts[\\/](?:announcements|channels|in-app-messages|in-app-templates)\.ts$`,
+    String.raw`[\\/]packages[\\/]shared[\\/]src[\\/]mp[\\/](?:constants|validation)\.ts$`,
+    String.raw`[\\/]packages[\\/]shared[\\/]src[\\/]licensing[\\/](?:constants|validation)\.ts$`,
+    String.raw`[\\/]packages[\\/]shared[\\/]src[\\/]tasks[\\/](?:constants|validation)\.ts$`,
+    String.raw`[\\/]packages[\\/]shared[\\/]src[\\/]tasks[\\/]contracts[\\/]async-tasks\.ts$`,
+    String.raw`[\\/]packages[\\/]shared[\\/]src[\\/]ops[\\/](?:constants|maintenance-validation)\.ts$`,
+    String.raw`[\\/]packages[\\/]shared[\\/]src[\\/]ops[\\/]contracts[\\/]maintenance\.ts$`,
+    String.raw`[\\/]packages[\\/]shared[\\/]src[\\/]settings[\\/](?:constants|module-def|projections)\.ts$`,
+    String.raw`[\\/]packages[\\/]shared[\\/]src[\\/]settings[\\/]modules[\\/](?:auth|drive|files|identity-security|rules|terminal|ui)\.ts$`,
+    String.raw`[\\/]packages[\\/]shared[\\/]src[\\/]analytics[\\/]contracts[\\/]dashboard\.ts$`,
+  ].join('|'),
+);
+
+// 管理后台壳层静态依赖的 Web 共享逻辑（hooks/lib/utils/providers），单独成组以免触发整个 app-shared。
+// 清单来自 AdminLayout / DashboardPage / 登录入口的静态闭包；新增壳层静态依赖时需同步维护。
+const APP_SHELL = new RegExp(
+  [
+    String.raw`[\\/]packages[\\/]web[\\/]src[\\/]config\.ts$`,
+    String.raw`[\\/]packages[\\/]web[\\/]src[\\/]components[\\/]DateTimeText\.tsx$`,
+    String.raw`[\\/]packages[\\/]web[\\/]src[\\/]providers[\\/](?:AuthProvider|ThemeProvider|theme-controller)\.tsx?$`,
+    String.raw`[\\/]packages[\\/]web[\\/]src[\\/]utils[\\/](?:http-client|date|request|notification-sound|table-sorters|format|desktop-notification|client-os|pinyin|confirm|avatar-color|download)\.ts$`,
+    String.raw`[\\/]packages[\\/]web[\\/]src[\\/]utils[\\/](?:table-columns|icons|request-toast)\.tsx$`,
+    String.raw`[\\/]packages[\\/]web[\\/]src[\\/]lib[\\/](?:contract-query|theme-color|entity-relation-navigation|command-status|lazy-public-pages|shell-prefetch|telemetry-config|list-url-state|brand-logo|theme-transition|router-core|command-idempotency|route-match|account-store|entity-relation-cache|typography|auth-device|query|route-index|preference-cache|enterprise-pending|impersonation-store|mfa-handoff|telemetry|tracker-boot|oauth-pending|border-radius|menu-routes|post-login|safe-redirect|breakpoints|abort-submit)\.ts$`,
+    String.raw`[\\/]packages[\\/]web[\\/]src[\\/]lib[\\/](?:list-page-state|page-route-context)\.tsx$`,
+    String.raw`[\\/]packages[\\/]web[\\/]src[\\/]hooks[\\/](?:useTabsStore|useWebSocket|useGlobalErrorHandler|useListUrl|useLockScreen|useReplaceRouterSearch|useAsyncTasks|useFavoriteMenus|useHeaderPopupTrigger|useTheme|useRecentMenus|useDictItems|useMediaQuery|usePageTracker|useTabMeta|usePermission|useNowTick|useEventCallback|useAuth|usePinyinReady)\.ts$`,
+    String.raw`[\\/]packages[\\/]web[\\/]src[\\/]hooks[\\/](?:useWorkflowNotifications|usePreferences)\.tsx$`,
+    String.raw`[\\/]packages[\\/]web[\\/]src[\\/]hooks[\\/]queries[\\/](?:chat|announcements|async-tasks|menus|in-app-messages|commands|departments|maintenance|inbox|dicts|roles|monitor-alerts|data-mask|auth-public|auth|scope-members|settings-projections|preferences|dashboard|tenants)\.ts$`,
+  ].join('|'),
+);
+
+// 富文本/Markdown 渲染依赖与通用小工具：只被页面按需使用，不应并入壳层也会加载的 vendor-common。
+const VENDOR_RICH_TEXT =
+  /node_modules[\\/](?:dompurify|micromark[^\\/]*|mdast-util-[^\\/]+|hast-util-[^\\/]+|unist-util-[^\\/]+|property-information|vfile[^\\/]*|unified|remark[^\\/]*|rehype-[^\\/]+|react-markdown|markdown-table|ccount|decode-named-character-reference|estree-util-[^\\/]+|html-url-attributes|inline-style-parser|longest-streak|space-separated-tokens|comma-separated-tokens|stringify-entities|style-to-object|trim-lines|bail|devlop|escape-string-regexp|is-plain-obj|trough|extend|@ungap[\\/]structured-clone|react-is)[\\/]/;
+const VENDOR_AUX =
+  /node_modules[\\/](?:hash-wasm|ipaddr\.js|jsonc-parser|qrcode\.react|topojson-client|@turf[\\/]|simplify-geometry|simplify-geojson|eventemitter3)[\\/]/;
 export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   // 仅用于 Vite dev server 代理目标，不会暴露到客户端
@@ -447,6 +497,29 @@ export default defineConfig(({ command, mode }) => {
                       name: 'workspace-tabs',
                       test: /[\\/]packages[\\/]web[\\/]src[\\/](?:utils[\\/]tab-list\.ts|layouts[\\/]admin[\\/]useSideTabsTransition\.ts)$/,
                       priority: 13,
+                    },
+                    {
+                      // 管理后台壳层静态可达的接口契约与基础校验，避免壳层加载整个 shared-common。
+                      name: 'shared-shell',
+                      test: SHARED_SHELL,
+                      priority: 9,
+                    },
+                    {
+                      // 管理后台壳层共享逻辑单独成组，避免壳层引用少量工具即拉入全部页面查询 hooks。
+                      name: 'app-shell',
+                      test: APP_SHELL,
+                      priority: 9,
+                    },
+                    {
+                      // 富文本/Markdown 渲染栈与通用小工具：按需加载，不进入壳层 vendor-common。
+                      name: 'vendor-rich-text',
+                      test: VENDOR_RICH_TEXT,
+                      priority: 11,
+                    },
+                    {
+                      name: 'vendor-aux',
+                      test: VENDOR_AUX,
+                      priority: 11,
                     },
                   ]
                 : []),
