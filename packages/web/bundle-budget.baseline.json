@@ -1,29 +1,29 @@
 {
   "$comment": "Bundle 基线（历史最优值，只降不升；由 scripts/bundle-baseline.mjs --write 逐项取较小值生成，禁止手改数字）。exceptions 为临时放宽：必须带 owner/reason/expires，过期自动失效回基线。",
-  "generatedAt": "2026-12-19T02:17:04.772Z",
+  "generatedAt": "2026-12-27T22:40:50.433Z",
   "dist": "packages/web/dist",
   "metrics": {
     "totals": {
-      "maxJsChunks": 1100
+      "maxJsChunks": 1099
     },
     "index.html": {
       "maxCriticalFiles": 5,
       "maxCriticalGzKB": 290,
-      "maxTotalJsChunks": 880,
+      "maxTotalJsChunks": 866,
       "maxTotalJsMB": 45.9,
       "routes": {
         "AdminLayout": {
-          "maxFiles": 37,
-          "maxGzKB": 665.8
+          "maxFiles": 30,
+          "maxGzKB": 396.6
         },
         "DashboardPage": {
-          "maxFiles": 16,
-          "maxGzKB": 614.3
+          "maxFiles": 14,
+          "maxGzKB": 337.1
         }
       },
       "authenticatedFirstScreen": {
-        "maxFiles": 49,
-        "maxGzKB": 982
+        "maxFiles": 40,
+        "maxGzKB": 725.1
       }
     },
     "member.html": {
@@ -42,41 +42,17 @@
   "exceptions": [
     {
       "metric": "index.html.maxTotalJsMB",
-      "value": 49.8,
+      "value": 49.6,
       "owner": "@frontend",
-      "reason": "全量启用 React Compiler 后后台全部 JS 实测 47.9 MB；v4.14.0 Command Kernel 客户端幂等与 durable 轮询逻辑后实测 48.1 MB；v4.21.0 全量依赖升级（Univer 1.7 / html-to-image 2 / Semi 2.106 等）后实测 49.6 MB，预算上限 49→50 MB",
+      "reason": "v4.23.0 全量构建实测 index 总 JS 49.6 MB；历史结构余量见 baseline metrics，此处锁住当前上限",
       "expires": "2027-06-30",
       "tracking": "React Compiler 全量接入 / v4.14.0 Command Kernel 客户端 / v4.21.0 全量依赖升级"
     },
     {
-      "metric": "index.html.routes.AdminLayout.maxGzKB",
-      "value": 727,
-      "owner": "@frontend",
-      "reason": "全量启用 React Compiler 后后台布局增量实测 717 KB gz；v4.14.0 Command Kernel 客户端后实测 726.1 KB gz",
-      "expires": "2027-06-30",
-      "tracking": "React Compiler 全量接入 / v4.14.0 Command Kernel 客户端"
-    },
-    {
-      "metric": "index.html.routes.DashboardPage.maxGzKB",
-      "value": 653,
-      "owner": "@frontend",
-      "reason": "全量启用 React Compiler 后工作台路由增量实测 643.9 KB gz；v4.12 列表状态深链等共享逻辑后实测 645.1 KB gz；v4.14.0 Command Kernel 客户端后实测 652.3 KB gz",
-      "expires": "2027-06-30",
-      "tracking": "React Compiler 全量接入 / v4.12 列表状态共享逻辑 / v4.14.0 Command Kernel 客户端"
-    },
-    {
-      "metric": "index.html.authenticatedFirstScreen.maxGzKB",
-      "value": 1070,
-      "owner": "@frontend",
-      "reason": "全量启用 React Compiler 后后台认证首屏实测 1044.7 KB gz；v4.14.0 Command Kernel 客户端后实测 1057.1 KB gz；v4.17.0 命令恢复账本与统一客户端后实测 1064.3 KB gz",
-      "expires": "2027-06-30",
-      "tracking": "React Compiler 全量接入 / v4.14.0 Command Kernel 客户端 / v4.17.0 命令恢复账本"
-    },
-    {
       "metric": "approval.html.maxCriticalGzKB",
-      "value": 255,
+      "value": 243.6,
       "owner": "@frontend",
-      "reason": "全量启用 React Compiler 后移动审批关键路径实测 233.3 KB gz；v4.14.0 Command Kernel 客户端后实测 236.5 KB gz；v4.17.0 命令恢复账本与统一客户端后实测 250.3 KB gz",
+      "reason": "v4.23.0 移除移动审批入口对管理员/会员请求客户端的共享层依赖后实测 243.6 KB gz；历史例外 255 / 231 已合并收紧",
       "expires": "2027-06-30",
       "tracking": "React Compiler 全量接入 / v4.14.0 Command Kernel 客户端 / v4.17.0 命令恢复账本"
     },
@@ -90,75 +66,11 @@
     },
     {
       "metric": "index.html.maxCriticalGzKB",
-      "value": 345,
+      "value": 321.4,
       "owner": "@frontend",
-      "reason": "Phase3 WS 可靠投递客户端逻辑(hello/ack/游标)与 v3.86.0 TanStack Hotkeys 统一全局快捷键层引入使关键路径实测 330.8KB gz；v4.17.0 命令恢复账本接入后实测 337.9KB gz；v4.18.0 自研滑动拼图验证码接入登录首屏后实测 341.3KB gz，统一放宽至硬预算上限 345KB",
+      "reason": "v4.23.0 收敛登录关键路径（解耦入口请求客户端 / 懒加载 MFA 表单）后实测 321.4 KB gz；此前例外值 345 已无必要",
       "expires": "2027-12-31",
       "tracking": "② Phase3 WS reliable client / v3.86.0 TanStack Hotkeys 引入 / v4.17.0 命令恢复账本 / v4.18.0 自研滑动拼图验证码"
-    },
-    {
-      "metric": "index.html.authenticatedFirstScreen.maxGzKB",
-      "value": 1016,
-      "owner": "@frontend",
-      "reason": "Phase3 WS 可靠投递客户端与 v3.86.0 TanStack Hotkeys 统一快捷键层后，快捷提示、命令面板动作与修改偏好等界面代码使认证首屏实测 1013.2KB gz",
-      "expires": "2027-12-31",
-      "tracking": "② Phase3 WS reliable client / v3.86.0 TanStack Hotkeys 引入"
-    },
-    {
-      "metric": "index.html.routes.AdminLayout.maxFiles",
-      "value": 44,
-      "owner": "@frontend",
-      "reason": "v3.86.0 TanStack Hotkeys 统一快捷键层与后续浮层独占 scope / 快捷提示 / 改键界面拆分 chunk 后 AdminLayout 路由静态闭包实测 44 个文件",
-      "expires": "2027-12-31",
-      "tracking": "v3.86.0 TanStack Hotkeys 统一全局快捷键"
-    },
-    {
-      "metric": "index.html.authenticatedFirstScreen.maxFiles",
-      "value": 56,
-      "owner": "@frontend",
-      "reason": "同上：v3.86.0 快捷键体系增强（浮层独占 scope、快捷提示、改键）后认证首屏静态闭包实测 56 个文件",
-      "expires": "2027-12-31",
-      "tracking": "v3.86.0 TanStack Hotkeys 统一全局快捷键"
-    },
-    {
-      "metric": "index.html.routes.AdminLayout.maxGzKB",
-      "value": 690,
-      "owner": "@frontend",
-      "reason": "将登录后 Provider/快捷键移入惰性 AdminApp 后，部分原关键路径共享模块改计入 AdminLayout 增量；已登录首屏合计由 986.7 降至 982.0 KB gz，待后续壳层继续拆分偿还",
-      "expires": "2027-03-31",
-      "tracking": "v3.86.0 TanStack Hotkeys 统一全局快捷键"
-    },
-    {
-      "metric": "index.html.routes.DashboardPage.maxGzKB",
-      "value": 640,
-      "owner": "@frontend",
-      "reason": "同上：AdminApp 惰性化后共享 vendor-common 计入 Dashboard 路由增量，已登录首屏合计未增长",
-      "expires": "2027-03-31",
-      "tracking": "知识中心测试整改 v3.81.0 / v3.90.0 共享公式与统计预取"
-    },
-    {
-      "metric": "index.html.routes.DashboardPage.maxFiles",
-      "value": 17,
-      "owner": "@frontend",
-      "reason": "v3.86.0 快捷键体系增强后 DashboardPage 路由静态闭包实测 17 个文件（+1 共享 chunk）",
-      "expires": "2027-12-31",
-      "tracking": "v3.86.0 TanStack Hotkeys 统一全局快捷键"
-    },
-    {
-      "metric": "index.html.maxTotalJsMB",
-      "value": 47,
-      "owner": "@frontend",
-      "reason": "v3.97.0 调度与 WebSocket 拓扑改用粒子流场视图并抽取公共 flow-field 组件后 index 入口全部 JS 实测 46.1MB（关键路径与已登录首屏体积均未增长），预算上限由 46 调至 47MB",
-      "expires": "2027-03-31",
-      "tracking": "v3.97.0 调度 / WebSocket 拓扑粒子流场视图"
-    },
-    {
-      "metric": "index.html.maxTotalJsChunks",
-      "value": 918,
-      "owner": "@frontend",
-      "reason": "v3.97.0 调度与 WebSocket 拓扑改用粒子流场视图并抽取公共 flow-field 组件新增 1 个共享 chunk，index 入口总 chunk 实测 918，预算上限同步调为 918",
-      "expires": "2027-03-31",
-      "tracking": "v3.97.0 调度 / WebSocket 拓扑粒子流场视图 / 后台加载反馈"
     },
     {
       "metric": "member.html.maxCriticalGzKB",
@@ -185,28 +97,12 @@
       "tracking": "v4.6.0 TanStack Router 入口预算例外 / v4.14.0 Command Kernel 客户端"
     },
     {
-      "metric": "approval.html.maxCriticalGzKB",
-      "value": 231,
-      "owner": "@frontend",
-      "reason": "v4.9.0 HTTP 客户端会话刷新与外呼重试修复后 approval 关键路径实测 230.2KB gz（预算上限 235）",
-      "expires": "2027-12-31",
-      "tracking": "v4.9.0 HTTP 客户端会话刷新修复 / approval 入口预算例外"
-    },
-    {
       "metric": "approval.html.maxTotalJsChunks",
       "value": 168,
       "owner": "@frontend",
       "reason": "v4.6.0 TanStack Router 入口分包与工作区直接依赖显式声明后 approval 入口全部 JS chunk 数实测 165；v4.20.0 浏览器 OpenTelemetry 按需加载新增 2 个 chunk，实测 167；v4.21.0 全量依赖升级后实测 168（预算上限 190）",
       "expires": "2027-12-31",
       "tracking": "v4.6.0 TanStack Router 入口预算例外 / v4.20.0 浏览器 OpenTelemetry 遥测 / v4.21.0 全量依赖升级"
-    },
-    {
-      "metric": "totals.maxJsChunks",
-      "value": 1140,
-      "owner": "@frontend",
-      "reason": "v3.97.0 调度与 WebSocket 拓扑共用 flow-field 组件新增 1 个共享 chunk，全入口 chunk 总数实测 1,140，仍在预算上限 1,160 内",
-      "expires": "2027-03-31",
-      "tracking": "v3.97.0 调度 / WebSocket 拓扑粒子流场视图 / Bundle 基线棘轮"
     }
   ],
   "history": [
@@ -225,6 +121,14 @@
     {
       "at": "2026-12-19T02:17:04.772Z",
       "note": "baseline --write"
+    },
+    {
+      "at": "2026-12-27T22:40:40.230Z",
+      "note": "baseline --write"
+    },
+    {
+      "at": "2026-12-27T22:40:50.433Z",
+      "note": "v4.23.0 首屏 chunk 隔离后收紧基线并清理过期例外"
     }
   ]
 }

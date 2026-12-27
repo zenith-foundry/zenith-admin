@@ -44,6 +44,7 @@ VITE_DEPLOYMENT_ID=bundle-check pnpm --filter @zenith/web run build
 | `vendor` 微 chunk 合并 | `entriesAwareMergeThreshold: 768` 合并小于 768B 的动态图标/辅助子组，减少请求数 |
 | `vendor-approval-query`、`vendor-approval-pacer`、`approval-file-preview`、`approval-ui` | 移动审批入口的查询、调度、文件面板与轻量展示组件 |
 | `vendor-common`、`shared-common`、`app-shared` | 高复用第三方模块、Shared 契约与工具、Web 公共逻辑 |
+| `shared-shell`、`app-shell`、`vendor-rich-text`、`vendor-aux` | 管理后台壳层静态可达的 Shared 契约、Web 共享逻辑，以及按需使用的富文本/Markdown 与通用工具依赖，避免壳层被全局共享 chunk 拖入无关业务域 |
 | `vendor` 与页面 chunk | 其余第三方按消费入口分组，页面及其私有模块按路由加载 |
 
 ### 分层边界
@@ -97,11 +98,11 @@ HTML 入口使用重新验证缓存策略，带哈希的静态资源使用长期
 
 | 入口 | 关键路径 JS | 入口 CSS 文件数 | 入口全部 JS |
 | --- | --- | --- | --- |
-| `index.html` | ≤ 8 个，≤ 345 KB gz | ≤ 4 | ≤ 880 个，≤ 50 MB |
+| `index.html` | ≤ 8 个，≤ 330 KB gz | ≤ 4 | ≤ 880 个，≤ 50 MB |
 | `member.html` | ≤ 8 个，≤ 285 KB gz | ≤ 4 | ≤ 75 个，≤ 2.2 MB |
-| `approval.html` | ≤ 8 个，≤ 255 KB gz | ≤ 4 | ≤ 190 个，≤ 23 MB |
+| `approval.html` | ≤ 8 个，≤ 250 KB gz | ≤ 4 | ≤ 190 个，≤ 23 MB |
 
-全部入口 JS 合计最多 1,160 个 chunk。后台 `AdminLayout` 增量最多 48 个文件和 730 KB gz，`DashboardPage` 增量最多 30 个文件和 680 KB gz，认证首屏去重后最多 60 个文件和 1,070 KB gz。
+全部入口 JS 合计最多 1,160 个 chunk。后台 `AdminLayout` 增量最多 34 个文件和 410 KB gz，`DashboardPage` 增量最多 18 个文件和 350 KB gz，认证首屏去重后最多 44 个文件和 740 KB gz。
 
 React Compiler 全量接入时，用同一份源码按 CI 的 sourcemap 配置构建对照。后台全部 JS 从 46.1 MB 增至 47.9 MB，`AdminLayout` 增量从 684.6 KB gz 增至 717 KB gz，认证首屏从 1,004.2 KB gz 增至 1,044.7 KB gz。三项硬预算分别从 47 MB、690 KB gz、1,020 KB gz 调至 48 MB、720 KB gz、1,050 KB gz。历史基线保留原值，六项编译器例外记录在 `packages/web/bundle-budget.baseline.json`，有效期至 2027-06-30。
 
@@ -114,3 +115,5 @@ v4.18.0 自研滑动拼图验证码接入登录首屏后，按 CI 同一配置�
 v4.20.0 浏览器端 OpenTelemetry 遥测按需加载接入后，按 CI 同一配置构建实测：`member.html` 全部 JS 64 个 chunk、`approval.html` 全部 JS 167 个 chunk（各新增 2 个按需加载 chunk），均仍在硬预算内；基线例外同步放宽至 64 / 167，记录在 `packages/web/bundle-budget.baseline.json`。
 
 v4.21.0 全量依赖升级（Univer 1.7 / html-to-image 2 / Semi 2.106 等）后，按 CI 同一配置构建实测：`index.html` 全部 JS 49.6 MB、`member.html` 全部 JS 65 个 chunk、`approval.html` 全部 JS 168 个 chunk / 22.7 MB。预算校准为 `index.html` 总包 50 MB，对应基线例外同步记录在 `packages/web/bundle-budget.baseline.json`，其余入口仍在既有硬预算内。
+
+2026-12 首屏优化后，按 CI 同一配置构建实测：`index.html` 关键路径 JS 321.4 KB gz、`AdminLayout` 增量 30 个文件 / 396.6 KB gz、`DashboardPage` 增量 14 个文件 / 337.1 KB gz、认证首屏 40 个文件 / 725.1 KB gz（较优化前 1,060 KB gz 降低约 31%），`approval.html` 关键路径 243.6 KB gz、全量 JS 1,099 个 chunk。预算收紧为上述当前预算表数值，基线实测值与过期例外同步更新到 `packages/web/bundle-budget.baseline.json`。
