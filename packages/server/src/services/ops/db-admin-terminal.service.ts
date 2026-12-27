@@ -12,16 +12,13 @@
  * 只读模式通过 PGOPTIONS 设置 default_transaction_read_only=on 并切换到 zenith_readonly 角色——
  * 这是防误操作的安全默认值，不是权限边界（会话内可被 SET / RESET ROLE 覆盖）。
  */
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import { config } from '../../config';
 import type { DbScope } from '../../db/scope';
 import { requireDbScope } from '../../db/scoped-client';
 import { APP_TIME_ZONE } from '../../lib/datetime';
 import { DB_READONLY_ROLE, isDbReadonlyRoleAvailable } from '../../lib/db-readonly-role';
+import { execHostFile as execFileAsync } from '../../lib/host-command';
 import { parseDatabaseUrl, pgClientEnv, pgConnectionArgs, type DbConnectionParams } from '../../lib/pg-client';
-
-const execFileAsync = promisify(execFile);
 
 export type DbTerminalMode = 'ro' | 'rw';
 

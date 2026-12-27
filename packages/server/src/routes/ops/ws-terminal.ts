@@ -2,7 +2,7 @@ import { maintenanceRealtimeAllowed } from '../../lib/maintenance-realtime';
 import { Hono } from 'hono';
 import type { UpgradeWebSocket } from 'hono/ws';
 import * as os from 'node:os';
-import * as fs from 'node:fs';
+import { hostFs } from '../../lib/host-fs';
 import * as inspector from 'node:inspector';
 import { loadSshClient } from '../../lib/ssh-loader';
 import type { JwtPayload } from '../../middleware/auth';
@@ -40,9 +40,12 @@ import {
 import { parseDbTerminalShellType, resolveDbPsqlLaunch } from '../../services/ops/db-admin-terminal.service';
 import { getHostSshConnectionOptions, shellQuoteArg } from '../../lib/host-exec';
 import { lazyService } from '../../lib/lazy-service';
-import { POWERSHELL_CWD_PROMPT, WSL_BASH_CWD_BOOTSTRAP } from '../../lib/terminal-pty';
 import { isHostAgentEnabled, isHostOperationsDisabled } from '../../lib/host-agent-client';
-import { createLocalTerminalProcess } from '../../lib/local-terminal';
+import {
+  createLocalTerminalProcess,
+  POWERSHELL_CWD_PROMPT,
+  WSL_BASH_CWD_BOOTSTRAP,
+} from '../../lib/local-terminal';
 const { getSshConnectParams } = lazyService(() => import('../../services/ops/ssh-profiles.service'));
 
 /** 终端会话监控权限码 */
@@ -526,7 +529,7 @@ export function createWsTerminalRoute(upgradeWebSocket: UpgradeWebSocket) {
               if (!isWsl && !isDb && cwdParam) {
                 try {
                   // 单次异步 stat 即可判定存在性与目录类型，避免 existsSync+statSync 双重同步调用
-                  if ((await fs.promises.stat(cwdParam)).isDirectory()) {
+                  if ((await hostFs.stat(cwdParam)).isDirectory()) {
                     cwd = cwdParam;
                   }
                 } catch {

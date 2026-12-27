@@ -1,9 +1,6 @@
 import os from 'node:os';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import { localExecutor, resolveExecutor, type HostExecutor } from '../../lib/host-exec';
 
-const execFileAsync = promisify(execFile);
 const EXEC_OPTIONS = { timeout: 5000, maxBuffer: 1024 * 1024 } as const;
 
 type FirewallType = 'ufw' | 'firewalld' | 'iptables' | 'unknown';
@@ -61,9 +58,10 @@ async function execCommand(
   executor: HostExecutor = localExecutor,
 ): Promise<string | null> {
   try {
-    const { stdout, stderr } = executor.isRemote
-      ? await executor.exec(file, args, { timeoutMs: EXEC_OPTIONS.timeout, maxBuffer: EXEC_OPTIONS.maxBuffer })
-      : await execFileAsync(file, args, EXEC_OPTIONS);
+    const { stdout, stderr } = await executor.exec(file, args, {
+      timeoutMs: EXEC_OPTIONS.timeout,
+      maxBuffer: EXEC_OPTIONS.maxBuffer,
+    });
     return [stdout, stderr].filter(Boolean).join('\n').trim();
   } catch {
     return null;

@@ -5,9 +5,9 @@
  * 编辑约束、版本标识与原子写。
  */
 import { randomUUID } from 'node:crypto';
-import fs from 'node:fs/promises';
 import path from 'node:path';
 import { HTTPException } from 'hono/http-exception';
+import { hostFs as fs } from './host-fs';
 
 /** 在线编辑的文件大小上限；超过则拒绝读取，避免把大文件整份读进内存 */
 export const MAX_EDIT_SIZE = 5 * 1024 * 1024;

@@ -1,9 +1,6 @@
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import * as os from 'node:os';
 import { resolveExecutor } from '../../lib/host-exec';
-
-const execFileAsync = promisify(execFile);
+import { execHostFile as execFileAsync } from '../../lib/host-command';
 
 export interface PortEntry {
   protocol: string;

@@ -53,8 +53,11 @@ Agent 通过 HTTP/NDJSON 流式接口暴露：
 
 - `GET /v1/health`：协议版本、平台、能力与活跃 PTY 数；
 - `POST /v1/exec`、`POST /v1/exec-stream`：argv 形式命令执行与流式输出；
-- `POST /v1/pty/open`、`GET /v1/pty/:key/stream`、`POST /v1/pty/:key/input|resize|kill`：独立进程 PTY 会话，支持输出 seq 重放与断线期间的短时保留。
+- `POST /v1/pty/open`、`GET /v1/pty/:key/stream`、`POST /v1/pty/:key/input|resize|kill`：独立进程 PTY 会话，支持输出 seq 重放与断线期间的短时保留；
+- `POST /v1/fs/op`、`GET /v1/fs/download`、`PUT /v1/fs/upload`：文件系统 RPC 与流式上传下载（终端文件管理器、Nginx/SSL 配置、日志查看器、主机进程信息、SSH 私钥路径）；
+- `POST /v1/docker`：Docker 容器/镜像/网络/卷/文件浏览与清理操作（需 Agent 可访问 Docker socket）。
 
 Server 侧仍负责 JWT/权限码、License、审计、终端会话表与录制；Agent 不连接业务数据库。
+应用自有日志目录（`LOG_DIR` 的按日轮转日志、控制台日志）仍由 Server 本地读取；宿主运维文件（任意路径日志查看、文件管理器、Nginx/SSL、主机进程详情）经 Agent。
 
-> 当前阶段迁移范围：宿主命令执行（系统进程/端口/systemd/防火墙等经 `HostExecutor` 的路径）与本地 Web 终端 PTY。Docker、主机文件、远程多主机 Agent 管理属于后续阶段。
+> 当前阶段：宿主命令执行、本地 Web 终端 PTY、文件系统、Docker 已接入 Agent；Server 包已移除 `node-pty` / `dockerode` 依赖，本地 PTY 回退已移除。`OPS_RUNTIME=local` 仅保留为开发/测试下的命令与文件直连模式；`fs`/Docker/PTY 在 Agent 模式下工作。远程多主机 Agent 传输配置与认证扩展见后续阶段。

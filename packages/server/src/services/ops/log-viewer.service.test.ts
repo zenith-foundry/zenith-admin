@@ -9,9 +9,17 @@ const logDir = path.join(tmpRoot, 'logs');
 const extraRoot = path.join(tmpRoot, 'var-log');
 const outside = path.join(tmpRoot, 'secret.env');
 
+const configState = vi.hoisted(() => ({ logDir: '' }));
 vi.mock('../../config', () => ({
-  config: { log: { dir: logDir } },
+  config: {
+    log: {
+      get dir() {
+        return configState.logDir;
+      },
+    },
+  },
 }));
+configState.logDir = logDir;
 const remoteExec = vi.fn();
 const remoteExecStream = vi.fn();
 vi.mock('../../lib/host-exec', () => ({

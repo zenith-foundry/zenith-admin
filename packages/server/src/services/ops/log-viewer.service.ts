@@ -8,10 +8,10 @@
  * 读取内核与「日志文件」模块共用（`log-reader.ts`）：本机走 readline 环形缓冲 + 文件增长轮询，
  * 远端走 SSH `tail` / `grep` 管道与 `tail -f` 流式通道，两端输出同样的行数组 / SSE 逐行事件。
  */
-import * as fs from 'node:fs';
 import * as nodePath from 'node:path';
 import { HTTPException } from 'hono/http-exception';
 import { getRemoteExecutor, resolveExecutor, type StreamHandle } from '../../lib/host-exec';
+import { createHostReadStream, hostFs } from '../../lib/host-fs';
 import {
   collectTailLines,
   createLineSplitter,
@@ -37,11 +37,11 @@ export async function resolveLogPath(filePath: string, hostId?: number | null): 
   if (!nodePath.isAbsolute(input)) throw new HTTPException(400, { message: '路径必须为绝对路径' });
   let real: string;
   try {
-    real = await fs.promises.realpath(input);
+    real = await hostFs.realpath(input);
   } catch {
     throw new HTTPException(404, { message: '日志文件不存在' });
   }
-  const stat = await fs.promises.stat(real);
+  const stat = await hostFs.stat(real);
   if (!stat.isFile()) throw new HTTPException(400, { message: '目标不是常规文件' });
   return real;
 }
@@ -155,7 +155,7 @@ export async function followLogLines(
     await followRemoteLines(hostId, target, signal, emit);
     return;
   }
-  const position = (await fs.promises.stat(target)).size;
+  const position = (await hostFs.stat(target)).size;
   await watchTail(target, signal, position, (lines) => emit(lines));
 }
 
@@ -198,8 +198,12 @@ export async function openLogForDownload(
       stream,
     };
   }
-  const stat = await fs.promises.stat(target);
+  const stat = await hostFs.stat(target);
   if (stat.size > maxBytes)
     throw new Error(`文件过大（${(stat.size / 1024 / 1024).toFixed(1)}MB），超出下载上限 ${maxBytes / 1024 / 1024}MB`);
-  return { filename: nodePath.basename(target), size: stat.size, stream: fs.createReadStream(target) };
+  return {
+    filename: nodePath.basename(target),
+    size: stat.size,
+    stream: createHostReadStream(target) as NodeJS.ReadableStream & { destroy(): void },
+  };
 }

@@ -209,8 +209,9 @@ const hostAgentExecutor = new HostAgentExecutor();
 const disabledExecutor = new DisabledExecutor();
 
 function activeLocalExecutor(): HostExecutor {
-  if (config.hostAgent.mode === 'agent') return hostAgentExecutor;
-  if (config.hostAgent.mode === 'disabled') return disabledExecutor;
+  const mode = config.hostAgent?.mode ?? 'local';
+  if (mode === 'agent') return hostAgentExecutor;
+  if (mode === 'disabled') return disabledExecutor;
   return directLocalExecutor;
 }
 

@@ -1,7 +1,4 @@
-import { execFile } from 'node:child_process';
-import { promises as fsp } from 'node:fs';
 import path from 'node:path';
-import { promisify } from 'node:util';
 import { and, asc, desc, eq, isNull, sql, type SQL } from 'drizzle-orm';
 import { HTTPException } from 'hono/http-exception';
 import type { QueryOutputOf } from '@zenith/shared/core';
@@ -13,12 +10,13 @@ import { sslCertificates, users } from '../../db/schema';
 import type { SslCertificateRow } from '../../db/schema';
 import { rethrowPgUniqueViolation } from '../../lib/db-errors';
 import { formatDate, formatNullableDateTime, formatTimestamps } from '../../lib/datetime';
+import { execHostFile as execFileAsync } from '../../lib/host-command';
+import { hostFs as fsp } from '../../lib/host-fs';
 import { buildWhere, withPagination, keywordCondition } from '../../lib/where-helpers';
 import { requireFirstRow } from '../../lib/db-assert';
 import { buildListResult } from '../../lib/list-query';
 import { notify } from '../messaging/notification-outbox.service';
 
-const execFileAsync = promisify(execFile);
 const PEM_CERT_HEADER = '-----BEGIN CERTIFICATE-----';
 
 type SslCertStatus = 'valid' | 'expiring' | 'expired' | 'invalid';

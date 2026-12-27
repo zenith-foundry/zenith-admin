@@ -14,9 +14,11 @@
   },
   "dependencies": {
     "@zenith/shared": "workspace:*",
+    "dockerode": "^5.0.1",
     "node-pty": "^1.1.0"
   },
   "devDependencies": {
+    "@types/dockerode": "^4.0.2",
     "@types/node": "^26.6.12",
     "esbuild": "^0.28.2",
     "tsx": "^4.23.16",

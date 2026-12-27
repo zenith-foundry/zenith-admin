@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { promises as fs, createReadStream, createWriteStream, existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { Readable } from 'node:stream';
@@ -10,6 +10,14 @@ import { HTTPException } from 'hono/http-exception';
 import { formatDateTime } from '../../lib/datetime';
 import { MAX_EDIT_SIZE, assertNotStale, atomicWriteFile, fileEtag, isBinaryBuffer } from '../../lib/fs-text';
 import { getSettings } from '../../lib/settings';
+import { isHostAgentEnabled } from '../../lib/host-agent-client';
+import { execHostFile } from '../../lib/host-command';
+import {
+  createHostReadStream,
+  createHostWriteStream,
+  hostFs as fs,
+  readHostFileBuffer,
+} from '../../lib/host-fs';
 import { isErrno, rethrowFileReadError } from './terminal-file-errors';
 
 const execFileAsync = promisify(execFile);
@@ -158,7 +166,7 @@ export async function saveUploadedFile(dirPath: string, file: File): Promise<Ter
   const dest = path.join(resolved, path.basename(file.name));
   const tmp = `${dest}.uploading-${randomUUID().slice(0, 8)}`;
   try {
-    await pipeline(Readable.fromWeb(file.stream() as never), createWriteStream(tmp));
+    await pipeline(Readable.fromWeb(file.stream() as never), createHostWriteStream(tmp));
     await fs.rename(tmp, dest);
   } catch (err) {
     await fs.rm(tmp, { force: true }).catch(() => undefined);
@@ -334,7 +342,7 @@ export async function readTextFile(filePath: string): Promise<TerminalFileConten
   const stat = await fs.stat(resolved).catch(rethrowFileReadError);
   if (stat.isDirectory()) throw new HTTPException(400, { message: '不能读取目录内容' });
   if (stat.size > MAX_EDIT_SIZE) throw new HTTPException(400, { message: '文件过大，无法在线编辑（上限 5MB）' });
-  const buffer = await fs.readFile(resolved).catch(rethrowFileReadError);
+  const buffer = await readHostFileBuffer(resolved).catch(rethrowFileReadError);
   if (isBinaryBuffer(buffer)) throw new HTTPException(400, { message: '二进制文件无法在线编辑' });
   return { path: resolved, content: buffer.toString('utf-8'), size: stat.size, etag: fileEtag(stat) };
 }
@@ -577,7 +585,7 @@ export async function compressToZip(
   let cancelled = false;
   try {
     await new Promise<void>((resolve, reject) => {
-      const outStream = createWriteStream(dst);
+      const outStream = createHostWriteStream(dst);
       const archive = new ZipArchive({ zlib: { level: 6 } });
       outStream.on('close', resolve);
       outStream.on('error', reject);
@@ -640,6 +648,11 @@ const EXEC_OPTS = { timeout: 180_000, maxBuffer: 64 * 1024 * 1024 } as const;
  * `execFileAsync` 一旦发出就无法中止，用户点了取消也只能干等。
  */
 async function runArchiveCommand(file: string, args: string[], isCancelled?: () => Promise<boolean>): Promise<void> {
+  if (isHostAgentEnabled()) {
+    // Agent 模式由独立进程执行归档命令；取消检查仍在完成后返回，中断能力受 RPC 限制
+    await execHostFile(file, args, EXEC_OPTS);
+    return;
+  }
   const child = execFile(file, args, EXEC_OPTS);
   let cancelled = false;
   let timer: ReturnType<typeof setInterval> | null = null;
@@ -712,7 +725,7 @@ export async function extractArchive(
       const outName = path.basename(src).replace(/\.gz$/i, '') || 'extracted';
       // 流式解压：gunzipSync 会在解压期间完全占住事件循环，
       // 一个几百 MB 的 .gz 足以让整个服务在数秒内不响应任何请求。
-      await pipeline(createReadStream(src), zlib.createGunzip(), createWriteStream(path.join(dst, outName)));
+      await pipeline(createHostReadStream(src), zlib.createGunzip(), createHostWriteStream(path.join(dst, outName)));
     } else {
       // tar / tar.gz / tgz / tar.bz2 / tar.xz：tar 自动识别压缩格式
       await runArchiveCommand('tar', ['-xf', src, '-C', dst], isCancelled);
@@ -736,7 +749,7 @@ export async function computeChecksum(
   const crypto = await import('node:crypto');
   const hash = crypto.createHash(algo);
   await new Promise<void>((resolve, reject) => {
-    const s = createReadStream(src);
+    const s = createHostReadStream(src);
     s.on('data', (chunk) => hash.update(chunk));
     s.on('end', () => resolve());
     s.on('error', reject);

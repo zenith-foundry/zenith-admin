@@ -5,7 +5,7 @@ import * as z from 'zod';
  */
 export const HOST_AGENT_PROTOCOL_VERSION = 1;
 
-export const HOST_AGENT_CAPABILITIES = ['system', 'exec', 'pty'] as const;
+export const HOST_AGENT_CAPABILITIES = ['system', 'exec', 'pty', 'fs', 'docker'] as const;
 export type HostAgentCapability = (typeof HOST_AGENT_CAPABILITIES)[number];
 
 export const hostAgentHealthSchema = z.object({
@@ -80,5 +80,43 @@ export const hostAgentPtyResizeSchema = z.object({
 
 export const hostAgentErrorSchema = z.object({
   error: z.string(),
+  code: z.string().optional(),
 });
 export type HostAgentError = z.infer<typeof hostAgentErrorSchema>;
+
+export const HOST_AGENT_FS_OPS = [
+  'stat',
+  'lstat',
+  'readdir',
+  'readFile',
+  'writeFile',
+  'mkdir',
+  'rm',
+  'rename',
+  'cp',
+  'unlink',
+  'chmod',
+  'access',
+  'symlink',
+  'realpath',
+  'readlink',
+  'appendFile',
+] as const;
+export const hostAgentFsOpSchema = z.enum(HOST_AGENT_FS_OPS);
+export type HostAgentFsOp = z.infer<typeof hostAgentFsOpSchema>;
+
+export const hostAgentFsRequestSchema = z.object({
+  op: hostAgentFsOpSchema,
+  path: z.string().min(1),
+  path2: z.string().min(1).optional(),
+  target: z.string().min(1).optional(),
+  dataBase64: z.string().optional(),
+  options: z.record(z.string(), z.unknown()).optional(),
+});
+export type HostAgentFsRequest = z.infer<typeof hostAgentFsRequestSchema>;
+
+export const hostAgentDockerRequestSchema = z.object({
+  action: z.string().min(1),
+  payload: z.record(z.string(), z.unknown()).optional(),
+});
+export type HostAgentDockerRequest = z.infer<typeof hostAgentDockerRequestSchema>;

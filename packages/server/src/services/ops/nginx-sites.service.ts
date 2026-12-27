@@ -1,11 +1,10 @@
-import { execFile } from 'node:child_process';
-import { constants as fsConstants, promises as fsp } from 'node:fs';
+import { constants as fsConstants } from 'node:fs';
 import path from 'node:path';
-import { promisify } from 'node:util';
 import { HTTPException } from 'hono/http-exception';
 import { formatNullableDateTime } from '../../lib/datetime';
+import { execHostFile as execFileAsync } from '../../lib/host-command';
+import { hostFs as fsp } from '../../lib/host-fs';
 
-const execFileAsync = promisify(execFile);
 const isWindows = process.platform === 'win32';
 const isMac = process.platform === 'darwin';
 

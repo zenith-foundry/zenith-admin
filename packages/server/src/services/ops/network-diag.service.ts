@@ -1,11 +1,12 @@
-import { spawn, execFile } from 'node:child_process';
-import { promisify } from 'node:util';
+import { spawn } from 'node:child_process';
+import { PassThrough } from 'node:stream';
 import * as os from 'node:os';
 import * as net from 'node:net';
 import * as dns from 'node:dns/promises';
 import { httpRequest } from '../../lib/http-client';
-
-const execFileAsync = promisify(execFile);
+import { isHostAgentEnabled } from '../../lib/host-agent-client';
+import { execHostFile } from '../../lib/host-command';
+import { localExecutor } from '../../lib/host-exec';
 
 export type NetDiagType = 'ping' | 'traceroute';
 
@@ -31,6 +32,36 @@ export function spawnNetDiag(type: NetDiagType, host: string): { kill: () => voi
     args = platform === 'win32' ? ['-h', '30', host] : ['-m', '30', '-w', '3', host];
   }
 
+  if (isHostAgentEnabled()) {
+    const pass = new PassThrough();
+    let handle: { kill: () => void } | null = null;
+    let killed = false;
+    void localExecutor
+      .execStream(cmd, args, {
+        onData: (chunk) => {
+          if (!killed) pass.write(chunk);
+        },
+        onExit: () => {
+          if (!killed) pass.end();
+        },
+      })
+      .then((created) => {
+        handle = created;
+        if (killed) created.kill();
+      })
+      .catch((error) => {
+        if (!killed) pass.destroy(error instanceof Error ? error : new Error(String(error)));
+      });
+    return {
+      kill: () => {
+        killed = true;
+        handle?.kill();
+        pass.destroy();
+      },
+      lines: pass,
+    };
+  }
+
   const proc = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'] });
   // 合并 stderr 到输出
   proc.stderr?.on('data', (d: Buffer) => {
@@ -52,7 +83,7 @@ export function spawnNetDiag(type: NetDiagType, host: string): { kill: () => voi
 /** 执行 nslookup 并返回纯文本结果 */
 export async function runNslookup(host: string): Promise<string> {
   try {
-    const { stdout, stderr } = await execFileAsync('nslookup', [host], { timeout: 10000 });
+    const { stdout, stderr } = await execHostFile('nslookup', [host], { timeout: 10000 });
     return stdout + stderr;
   } catch (err) {
     const e = err as { stdout?: string; stderr?: string; message?: string };

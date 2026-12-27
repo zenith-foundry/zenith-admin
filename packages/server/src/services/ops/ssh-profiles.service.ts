@@ -1,6 +1,6 @@
 import { eq, and, asc } from 'drizzle-orm';
 import { HTTPException } from 'hono/http-exception';
-import { readFile } from 'node:fs/promises';
+import { hostFs } from '../../lib/host-fs';
 import { homedir } from 'node:os';
 import { db } from '../../db';
 import { sshProfiles } from '../../db/schema';
@@ -148,7 +148,7 @@ export async function getSshConnectParams(id: number, userId: number) {
     if (!keyPath) throw new HTTPException(400, { message: 'SSH 私钥路径未配置' });
     let privateKey: string;
     try {
-      privateKey = await readFile(keyPath, 'utf8');
+      privateKey = (await hostFs.readFile(keyPath, 'utf8')) as string;
     } catch {
       throw new HTTPException(400, { message: `无法读取私钥文件: ${keyPath}` });
     }

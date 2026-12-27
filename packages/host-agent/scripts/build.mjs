@@ -14,6 +14,6 @@ await build({
   target: 'node22',
   sourcemap: true,
   sourcesContent: true,
-  external: ['node-pty'],
+  external: ['node-pty', 'dockerode'],
   logLevel: 'info',
 });

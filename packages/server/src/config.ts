@@ -467,7 +467,8 @@ function buildMethodOverrides(
 
 const hostAgentBaseUrl = env.HOST_AGENT_URL.trim() || undefined;
 const hostAgentSocketPath = env.HOST_AGENT_SOCKET.trim() || undefined;
-const hostAgentMode = env.OPS_RUNTIME ?? (hostAgentBaseUrl || hostAgentSocketPath ? 'agent' : 'local');
+const hostAgentMode =
+  env.OPS_RUNTIME ?? (hostAgentBaseUrl || hostAgentSocketPath ? 'agent' : DEV || TEST ? 'local' : 'disabled');
 if (hostAgentMode === 'agent') {
   if (!hostAgentBaseUrl && !hostAgentSocketPath) {
     console.error('❌ OPS_RUNTIME=agent 需要配置 HOST_AGENT_URL 或 HOST_AGENT_SOCKET');

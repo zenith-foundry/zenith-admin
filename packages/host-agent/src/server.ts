@@ -4,14 +4,18 @@ import type { AddressInfo } from 'node:net';
 import {
   HOST_AGENT_CAPABILITIES,
   HOST_AGENT_PROTOCOL_VERSION,
+  hostAgentDockerRequestSchema,
   hostAgentExecRequestSchema,
+  hostAgentFsRequestSchema,
   hostAgentPtyInputSchema,
   hostAgentPtyOpenRequestSchema,
   hostAgentPtyResizeSchema,
 } from '@zenith/shared/host-agent';
 import type { HostAgentConfig } from './config';
 import { isAllowedBinary } from './config';
+import { handleDockerAction } from './docker';
 import { executeCommand } from './exec';
+import { handleFsOp, streamFsDownload, streamFsUpload } from './fs';
 import { HostAgentRequestError, PtySessionManager } from './pty-sessions';
 
 const MAX_BODY_BYTES = 1024 * 1024;
@@ -147,6 +151,55 @@ export function createHostAgentServer(config: HostAgentConfig): HostAgentServerH
         return;
       }
 
+      if (method === 'POST' && pathname === '/v1/fs/op') {
+        const body = hostAgentFsRequestSchema.parse(await readJson(req));
+        const result = await handleFsOp(body, config);
+        writeJson(res, 200, result);
+        return;
+      }
+
+      if (method === 'GET' && pathname === '/v1/fs/download') {
+        const target = url.searchParams.get('path');
+        if (!target) {
+          writeJson(res, 400, { error: 'Missing path' });
+          return;
+        }
+        await streamFsDownload(
+          target,
+          url.searchParams.get('start') ?? undefined,
+          url.searchParams.get('end') ?? undefined,
+          res,
+          config,
+        );
+        return;
+      }
+
+      if (method === 'PUT' && pathname === '/v1/fs/upload') {
+        const target = url.searchParams.get('path');
+        if (!target) {
+          writeJson(res, 400, { error: 'Missing path' });
+          return;
+        }
+        await streamFsUpload(
+          req,
+          target,
+          {
+            ...(url.searchParams.get('flag') ? { flag: url.searchParams.get('flag')! } : {}),
+            ...(url.searchParams.get('mode') ? { mode: url.searchParams.get('mode')! } : {}),
+          },
+          res,
+          config,
+        );
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/v1/docker') {
+        const body = hostAgentDockerRequestSchema.parse(await readJson(req));
+        const result = await handleDockerAction(body.action, body.payload ?? {}, config);
+        writeJson(res, 200, result);
+        return;
+      }
+
       if (method === 'POST' && pathname === '/v1/pty/open') {
         const body = hostAgentPtyOpenRequestSchema.parse(await readJson(req));
         const result = await ptyManager.open(body);
@@ -189,7 +242,7 @@ export function createHostAgentServer(config: HostAgentConfig): HostAgentServerH
         return;
       }
       if (error instanceof HostAgentRequestError) {
-        writeJson(res, error.status, { error: error.message });
+        writeJson(res, error.status, { error: error.message, ...(error.code ? { code: error.code } : {}) });
         return;
       }
       if (error instanceof Error && error.name === 'ZodError') {

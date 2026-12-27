@@ -11,7 +11,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const maintenance = vi.hoisted(() => ({ allowed: true }));
 vi.mock('../../lib/maintenance-realtime', () => ({ maintenanceRealtimeAllowed: async () => maintenance.allowed }));
 
-vi.mock('node-pty', () => ({ spawn: vi.fn() }));
 vi.mock('ssh2', () => ({ Client: vi.fn() }));
 vi.mock('node:inspector', () => ({ url: () => undefined }));
 vi.mock('../../lib/ws-auth', () => ({

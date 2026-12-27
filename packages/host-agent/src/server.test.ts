@@ -1,4 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import type { HostAgentConfig } from './config';
 import { createHostAgentServer, type HostAgentServerHandle } from './server';
@@ -13,6 +16,7 @@ function createTestConfig(overrides: Partial<HostAgentConfig> = {}): HostAgentCo
     token: TOKEN,
     allowedShells: [shell],
     allowedBinaries: ['*'],
+    allowedFsRoots: ['*'],
     idleTtlMs: 5_000,
     exitedRetentionMs: 5_000,
     maxPtySessions: 4,
@@ -105,6 +109,49 @@ describe('host-agent HTTP server', () => {
       .map((line) => JSON.parse(line) as { type: string; data?: string; code?: number });
     expect(events.some((event) => event.type === 'stdout' && event.data?.includes('stream-ok'))).toBe(true);
     expect(events.at(-1)).toMatchObject({ type: 'exit', code: 0 });
+  });
+
+  it('supports fs operations and streaming upload/download', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'host-agent-fs-'));
+    try {
+      const mkdir = await fetch(`${baseUrl}/v1/fs/op`, {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({ op: 'mkdir', path: dir, options: { recursive: true } }),
+      });
+      expect(mkdir.status).toBe(200);
+      const filePath = path.join(dir, 'upload.txt');
+      const upload = await fetch(`${baseUrl}/v1/fs/upload?path=${encodeURIComponent(filePath)}&flag=wx`, {
+        method: 'PUT',
+        headers: { authorization: `Bearer ${TOKEN}` },
+        body: 'hello-fs',
+      });
+      expect(upload.status).toBe(200);
+
+      const download = await fetch(`${baseUrl}/v1/fs/download?path=${encodeURIComponent(filePath)}`, {
+        headers: { authorization: `Bearer ${TOKEN}` },
+      });
+      expect(download.status).toBe(200);
+      expect(await download.text()).toBe('hello-fs');
+
+      const read = await fetch(`${baseUrl}/v1/fs/op`, {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({ op: 'readFile', path: filePath }),
+      });
+      const readBody = (await read.json()) as { dataBase64: string };
+      expect(Buffer.from(readBody.dataBase64, 'base64').toString('utf8')).toBe('hello-fs');
+
+      const readdir = await fetch(`${baseUrl}/v1/fs/op`, {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({ op: 'readdir', path: dir, options: { withFileTypes: true } }),
+      });
+      const readdirBody = (await readdir.json()) as { entries: Array<{ name: string; type: string }> };
+      expect(readdirBody.entries).toContainEqual(expect.objectContaining({ name: 'upload.txt', type: 'file' }));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('runs a short-lived pty session and replays output to late subscribers', async () => {

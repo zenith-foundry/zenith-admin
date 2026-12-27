@@ -1,10 +1,13 @@
 import http, { type ClientRequest, type IncomingMessage, type OutgoingHttpHeaders, type RequestOptions } from 'node:http';
 import https from 'node:https';
+import { PassThrough, Writable, type Readable } from 'node:stream';
 import { config } from '../config';
 import type {
+  HostAgentDockerRequest,
   HostAgentExecRequest,
   HostAgentExecResult,
   HostAgentExecStreamEvent,
+  HostAgentFsRequest,
   HostAgentHealth,
   HostAgentPtyEvent,
   HostAgentPtyOpenRequest,
@@ -15,6 +18,7 @@ export class HostAgentHttpError extends Error {
   constructor(
     message: string,
     public readonly status: number,
+    public readonly code?: string,
   ) {
     super(message);
     this.name = 'HostAgentHttpError';
@@ -22,15 +26,30 @@ export class HostAgentHttpError extends Error {
 }
 
 export function isHostAgentEnabled(): boolean {
-  return config.hostAgent.mode === 'agent';
+  return config.hostAgent?.mode === 'agent';
 }
 
 export function isHostOperationsDisabled(): boolean {
-  return config.hostAgent.mode === 'disabled';
+  return config.hostAgent?.mode === 'disabled';
+}
+
+function hostAgentConfig(): {
+  baseUrl?: string;
+  socketPath?: string;
+  token: string;
+  requestTimeoutMs: number;
+} {
+  const hostAgent = config.hostAgent;
+  return {
+    baseUrl: hostAgent?.baseUrl,
+    socketPath: hostAgent?.socketPath,
+    token: hostAgent?.token ?? '',
+    requestTimeoutMs: hostAgent?.requestTimeoutMs ?? 30_000,
+  };
 }
 
 function requireHostAgentOptions(): { baseUrl?: string; socketPath?: string; token: string } {
-  const { baseUrl, socketPath, token } = config.hostAgent;
+  const { baseUrl, socketPath, token } = hostAgentConfig();
   if (!baseUrl && !socketPath) throw new Error('Host Agent is not configured (HOST_AGENT_URL / HOST_AGENT_SOCKET missing)');
   if (!token) throw new Error('Host Agent token is not configured (HOST_AGENT_TOKEN missing)');
   return { baseUrl, socketPath, token };
@@ -79,21 +98,27 @@ async function readResponseText(res: IncomingMessage, limit = 1024 * 1024): Prom
   return Buffer.concat(chunks).toString('utf8');
 }
 
-function parseErrorMessage(body: string, status: number): string {
+function parseErrorPayload(body: string, status: number): { message: string; code?: string } {
   try {
-    const parsed = JSON.parse(body) as { error?: unknown };
-    if (typeof parsed.error === 'string' && parsed.error) return parsed.error;
+    const parsed = JSON.parse(body) as { error?: unknown; code?: unknown };
+    return {
+      message: typeof parsed.error === 'string' && parsed.error ? parsed.error : `Host Agent request failed with HTTP ${status}`,
+      ...(typeof parsed.code === 'string' && parsed.code ? { code: parsed.code } : {}),
+    };
   } catch {
-    /* 非 JSON 错误体 */
+    return { message: `Host Agent request failed with HTTP ${status}` };
   }
-  return `Host Agent request failed with HTTP ${status}`;
 }
 
-export async function hostAgentRequestJson<T>(
+function parseErrorMessage(body: string, status: number): string {
+  return parseErrorPayload(body, status).message;
+}
+
+async function hostAgentRequestJson<T>(
   method: string,
   path: string,
   body?: unknown,
-  timeoutMs = config.hostAgent.requestTimeoutMs,
+  timeoutMs = hostAgentConfig().requestTimeoutMs,
 ): Promise<T> {
   const payload = body === undefined ? undefined : JSON.stringify(body);
   const extraHeaders: OutgoingHttpHeaders = {};
@@ -124,7 +149,8 @@ export async function hostAgentRequestJson<T>(
         .then((text) => {
           const status = res.statusCode ?? 0;
           if (status < 200 || status >= 300) {
-            finish(() => reject(new HostAgentHttpError(parseErrorMessage(text, status), status)));
+            const payload = parseErrorPayload(text, status);
+            finish(() => reject(new HostAgentHttpError(payload.message, status, payload.code)));
             return;
           }
           try {
@@ -145,7 +171,12 @@ export async function getHostAgentHealth(): Promise<HostAgentHealth> {
 }
 
 export async function hostAgentExec(request: HostAgentExecRequest): Promise<HostAgentExecResult> {
-  return hostAgentRequestJson<HostAgentExecResult>('POST', '/v1/exec', request, (request.timeoutMs ?? config.hostAgent.requestTimeoutMs) + 5_000);
+  return hostAgentRequestJson<HostAgentExecResult>(
+    'POST',
+    '/v1/exec',
+    request,
+    (request.timeoutMs ?? hostAgentConfig().requestTimeoutMs) + 5_000,
+  );
 }
 
 export interface HostAgentExecStreamHandlers {
@@ -337,4 +368,116 @@ export async function resizeHostAgentPty(sessionKey: string, cols: number, rows:
 
 export async function killHostAgentPty(sessionKey: string): Promise<void> {
   await hostAgentRequestJson('POST', `/v1/pty/${encodeURIComponent(sessionKey)}/kill`, {});
+}
+
+export async function hostAgentDockerCall<T>(
+  action: string,
+  payload: Record<string, unknown> = {},
+): Promise<T> {
+  const body: HostAgentDockerRequest = { action, payload };
+  return hostAgentRequestJson<T>('POST', '/v1/docker', body, Math.max(hostAgentConfig().requestTimeoutMs, 120_000));
+}
+
+export async function hostAgentFsCall<T>(request: HostAgentFsRequest): Promise<T> {
+  return hostAgentRequestJson<T>('POST', '/v1/fs/op', request);
+}
+
+/** 创建经 Host Agent 读取文件内容的可读流（支持 start/end 字节区间） */
+export function createHostAgentReadStream(
+  filePath: string,
+  options: { start?: number; end?: number } = {},
+): Readable {
+  const pass = new PassThrough();
+  const query = new URLSearchParams({ path: filePath });
+  if (options.start !== undefined) query.set('start', String(options.start));
+  if (options.end !== undefined) query.set('end', String(options.end));
+  let req: ClientRequest;
+  try {
+    ({ request: req } = createAgentRequest('GET', `/v1/fs/download?${query.toString()}`));
+  } catch (error) {
+    pass.destroy(error instanceof Error ? error : new Error(String(error)));
+    return pass;
+  }
+  req.on('response', (res) => {
+    const status = res.statusCode ?? 0;
+    if (status < 200 || status >= 300) {
+      void readResponseText(res).then((text) => {
+        const payload = parseErrorPayload(text, status);
+        pass.destroy(new HostAgentHttpError(payload.message, status, payload.code));
+      });
+      return;
+    }
+    res.on('error', (error) => pass.destroy(error));
+    res.on('aborted', () => pass.destroy(new Error('Host Agent file stream aborted')));
+    res.pipe(pass);
+  });
+  req.on('error', (error) => pass.destroy(error));
+  req.end();
+  return pass;
+}
+
+/** 创建经 Host Agent 写入文件的可写流；finish 仅在 Agent 确认写完后触发 */
+export function createHostAgentWriteStream(
+  filePath: string,
+  options: { flags?: string; mode?: number } = {},
+): Writable {
+  const query = new URLSearchParams({ path: filePath });
+  if (options.flags) query.set('flag', options.flags);
+  if (options.mode !== undefined) query.set('mode', String(options.mode));
+  let req: ClientRequest | null = null;
+  let responsePromise: Promise<void> | null = null;
+  const start = () => {
+    if (req) return;
+    ({ request: req } = createAgentRequest('PUT', `/v1/fs/upload?${query.toString()}`));
+    const activeReq = req;
+    responsePromise = new Promise<void>((resolve, reject) => {
+      activeReq.on('response', (res) => {
+        void readResponseText(res).then((text) => {
+          const status = res.statusCode ?? 0;
+          if (status >= 200 && status < 300) {
+            resolve();
+            return;
+          }
+          const payload = parseErrorPayload(text, status);
+          reject(new HostAgentHttpError(payload.message, status, payload.code));
+        });
+      });
+      activeReq.on('error', (error) => reject(error));
+    });
+    responsePromise.catch(() => undefined);
+  };
+  return new Writable({
+    write(chunk: Buffer | string, encoding: BufferEncoding, callback: (error?: Error | null) => void) {
+      try {
+        start();
+      } catch (error) {
+        callback(error instanceof Error ? error : new Error(String(error)));
+        return;
+      }
+      const active = req!;
+      const ok = Buffer.isBuffer(chunk) ? active.write(chunk) : active.write(Buffer.from(chunk, encoding));
+      if (ok) {
+        callback();
+      } else {
+        active.once('drain', () => callback());
+      }
+    },
+    final(callback: (error?: Error | null) => void) {
+      try {
+        start();
+      } catch (error) {
+        callback(error instanceof Error ? error : new Error(String(error)));
+        return;
+      }
+      req!.end();
+      void responsePromise!.then(
+        () => callback(),
+        (error) => callback(error instanceof Error ? error : new Error(String(error))),
+      );
+    },
+    destroy(error: Error | null, callback: (error?: Error | null) => void) {
+      if (req && !req.destroyed) req.destroy();
+      callback(error);
+    },
+  });
 }

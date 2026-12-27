@@ -7,11 +7,10 @@
  * - 实时追踪：按文件增长轮询追加内容并逐批回调，不依赖 `tail` 二进制，Windows 同样可用；
  * - 行切分器：把分块到达的文本流（SSH `tail -f` 输出）拆成完整行，跨块的半行留待下一块。
  */
-import fs from 'node:fs';
-import fsp from 'node:fs/promises';
 import readline from 'node:readline';
 import zlib from 'node:zlib';
 import { matchesLogCorrelationId } from '@zenith/shared/ops';
+import { createHostReadStream, hostFs } from '../../lib/host-fs';
 
 /** 固定容量环形缓冲：流式读取时只保留最后 N 行，避免整文件驻留内存 */
 export class TailRingBuffer {
@@ -114,7 +113,7 @@ export async function collectTailLines(
  * 逐行经过环形缓冲，替代整文件 readFile / gunzip（大文件 OOM 风险）。
  */
 export async function readTailLinesStream(filepath: string, n: number, opts: TailReadOptions = {}): Promise<string[]> {
-  const source = fs.createReadStream(filepath);
+  const source = createHostReadStream(filepath);
   const input = filepath.endsWith('.gz') ? source.pipe(zlib.createGunzip()) : source;
   const rl = readline.createInterface({ input, crlfDelay: Infinity });
   try {
@@ -194,9 +193,9 @@ export async function watchTail(
     await sleep(TAIL_POLL_INTERVAL_MS, signal);
     if (signal.aborted) return;
 
-    let stat: Awaited<ReturnType<typeof fsp.stat>>;
+    let stat: Awaited<ReturnType<typeof hostFs.stat>>;
     try {
-      stat = await fsp.stat(filepath);
+      stat = await hostFs.stat(filepath);
     } catch {
       return; // 文件被删除/轮转
     }
@@ -204,11 +203,13 @@ export async function watchTail(
 
     const newBytes = stat.size - position;
     const buf = Buffer.alloc(newBytes);
-    const fh = await fsp.open(filepath, 'r');
-    try {
-      await fh.read(buf, 0, newBytes, position);
-    } finally {
-      await fh.close();
+    let offset = 0;
+    const stream = createHostReadStream(filepath, { start: position, end: stat.size - 1 });
+    for await (const chunk of stream as AsyncIterable<Buffer | string>) {
+      const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      if (offset + bytes.length > newBytes) break;
+      bytes.copy(buf, offset);
+      offset += bytes.length;
     }
     position = stat.size;
     const newLines = splitLogLines(buf.toString('utf-8'));

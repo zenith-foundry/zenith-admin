@@ -1,13 +1,11 @@
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-import { promises as fsp } from 'node:fs';
 import os from 'node:os';
 import { HTTPException } from 'hono/http-exception';
 import { formatDateTime } from '../../lib/datetime';
+import { execHostFile as execFileAsync } from '../../lib/host-command';
+import { hostFs as fsp } from '../../lib/host-fs';
 import { localExecutor, resolveExecutor, type HostExecutor } from '../../lib/host-exec';
 import type { ProcessInfo, ProcessListResponse, ProcessNetConn, SetProcessPriorityInput } from '@zenith/shared/ops';
 
-const execFileAsync = promisify(execFile);
 const MAX_BUFFER = 20 * 1024 * 1024;
 const PLATFORM = os.platform();
 
@@ -492,10 +490,9 @@ async function getConnectionsByPid(pid: number): Promise<ProcessNetConn[] | null
       return conns;
     } else {
       // Linux: ss -ntp
-      const { stdout } = await execFileAsync('ss', ['-ntp', `"( pid = ${pid} )"`], {
+      const { stdout } = await execFileAsync('ss', ['-ntp', `( pid = ${pid} )`], {
         maxBuffer: 512 * 1024,
         timeout: 6000,
-        shell: true,
       });
       const conns: ProcessNetConn[] = [];
       for (const line of stdout.split('\n').slice(1)) {
