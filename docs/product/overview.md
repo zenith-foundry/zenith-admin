@@ -23,7 +23,6 @@ Zenith Admin 面向企业后台、运营平台和 SaaS 管理端。团队可以�
 | CMS 站点 | 访客访问站点内容。Server 按站点配置提供动态渲染或静态化产物。 [CMS 渲染与静态化](../cms/static-and-render.md) |
 | 公开与嵌入页面 | 按发布或分享配置访问报表、收款链接、网盘外链与 AI 对话分享页。 [功能模块](./features.md) |
 | PWA 与 Electron | Web 可配置为可安装的 PWA。Electron 封装管理后台，连接已部署的 Server 并支持在线升级。 [PWA](../guide/pwa.md) [Electron 客户端](../guide/electron.md) |
-| Demo 演示站 | 在浏览器内使用模拟接口体验管理后台、会员前台和移动审批。 [Demo 演示模式](../guide/demo-mode.md) |
 
 ## 运行与扩展
 
@@ -37,7 +36,7 @@ Server 是基于 Hono 的模块化单体，以 PostgreSQL 保存业务数据，�
 | 桌面 | Electron 45、electron-builder、electron-updater |
 | 契约与文档 | 共享 Zod schema、OpenAPI、VitePress |
 
-共享 API 契约由对应业务域维护，Server 路由、Web 请求、OpenAPI 和 Demo Mock 共同使用。需要增加业务模块时，可按契约、路由、服务与页面的链路查找入口。 [本地开发](../guide/development.md) [AI 辅助开发](../ai/index.md)
+共享 API 契约由对应业务域维护，Server 路由、Web 请求和 OpenAPI 共同使用。需要增加业务模块时，可按契约、路由、服务与页面的链路查找入口。 [本地开发](../guide/development.md) [AI 辅助开发](../ai/index.md)
 
 ## 开始使用
 

@@ -86,7 +86,7 @@ export const usePurgeXxxs = () =>
 
 会员端 / 审批端用同一套函数，通过 `requestOptions: { client: memberRequest }` 指定请求实例。
 
-> 关联下拉源属于**所有者域**：需要全量 Yyy 列表时，在 Yyy 契约声明 `all` 并实现服务端与 Mock，
+> 关联下拉源属于**所有者域**：需要全量 Yyy 列表时，在 Yyy 契约声明 `all` 并实现服务端，
 > 随后从 Yyy 域 hooks 导出 `useAllYyys`。
 
 ---

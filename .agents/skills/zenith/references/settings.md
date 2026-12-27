@@ -43,7 +43,6 @@
 3. 运行 `pnpm --filter @zenith/shared run test`，再 `pnpm --filter @zenith/shared run build`（server / web 类型检查依赖 dist）
 4. 服务端读取：`const { uploadMaxSizeMb } = await getSettings('files');`
 5. 声明了 `page` 的模块在其专用页面补一行 `SettingRow`；其余模块页面零改动
-6. Demo 模式无需改动：Mock 默认值来自 schema
 
 ## B. 新建模块
 
@@ -92,11 +91,6 @@ const policy = await getSettings('identitySecurity', { tenantId: user.tenantId }
 | 管理某模块（专用页面） | `useSettings(module)` 读信封，`useSettingsEditor(module, envelope)` 管理显式覆盖与固定并发基线；`SettingsEditorTools` 接历史、说明和继承管理，409 保留草稿。写协议与恢复语义见 [运行时设置](../../../../docs/backend/settings.md) |
 | 保存 / 恢复后有别的域受影响（如网盘配额影响空间列表） | 在 `hooks/queries/settings-effects.ts` 登记领域失效，由统一成功处理调用，确保通用页面恢复也能触发 |
 
-## E. Mock
-
-`mocks/handlers/settings.ts` 已覆盖全部模块的读写、`list` / `public` / `me`；新增模块自动生效。
-其它 handler 需要读设置时用 `getMockSettings(module)`（`mocks/data/settings.ts`）或已有镜像（`mockDriveSettings` / `mockWikiSettings`），不要再写字面量。
-
 ## 完成核对
 
 - [ ] 叶子 `.default()`、嵌套 `.prefault({})`、`.meta({ title, description })` 齐全
@@ -104,4 +98,4 @@ const policy = await getSettings('identitySecurity', { tenantId: user.tenantId }
 - [ ] `visibility` 与 `publicSettingsSchema` / `mySettingsSchema` 同步（如有）
 - [ ] `pnpm --filter @zenith/shared run test` 通过；`pnpm --filter @zenith/shared run build` 后 server / web 类型检查通过
 - [ ] 服务端读取符合 [constraints.md → Service 层](./constraints.md#service-层step-5)（不在事务内、无 `??` 默认值、无环境变量兜底）
-- [ ] 通用设置页或专用页面能看到并保存该字段；Demo 模式同样可用
+- [ ] 通用设置页或专用页面能看到并保存该字段

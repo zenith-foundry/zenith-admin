@@ -11,7 +11,6 @@
 | `pnpm run dev:server` | 仅启动 Server，先迁移并按需 seed，再用 esbuild 预打包并监听源码变化启动 |
 | `pnpm run dev:web` | 仅启动 Vite，默认端口 `5373` |
 | `pnpm run dev:studio` | 启动 Mastra Studio，默认端口 `5380`，连接 `3300` 上的 `/api/mastra` |
-| `pnpm run dev:demo` | 用 Vite Demo 模式启动 Web。 [Demo 演示模式](./demo-mode.md) |
 | `pnpm run dev:electron` | 启动 Vite 与 Electron。 [Electron 桌面客户端](./electron.md) |
 
 开发时可在 `packages/web/.env.development.local` 覆盖 `VITE_PORT` 和 `VITE_API_PROXY_TARGET`。后者仅由 Vite 开发服务器读取。改动后端监听端口时同步调整代理地址。
@@ -30,7 +29,7 @@ pnpm run db:seed       # 强制写入内置管理员、菜单、字典及各业�
 
 ## 构建
 
-根 `build` 依次构建 `shared`、`analytics-sdk`、`server` 和 `web`。Web 的生产与 Demo 构建都需要 `VITE_DEPLOYMENT_ID`，示例使用 `local` 进行本机验证。实际部署需要使用该环境的稳定标识。见[子路径部署与存储隔离](./browser-storage-isolation.md)。
+根 `build` 依次构建 `shared`、`analytics-sdk`、`server` 和 `web`。Web 生产构建需要 `VITE_DEPLOYMENT_ID`，示例使用 `local` 进行本机验证。实际部署需要使用该环境的稳定标识。见[子路径部署与存储隔离](./browser-storage-isolation.md)。
 
 ::: code-group
 
@@ -45,7 +44,7 @@ pnpm run build
 
 :::
 
-Web 产物位于 `packages/web/dist/`，可通过 `pnpm --filter @zenith/web run preview` 本地预览。生产构建与 Demo 构建都会写入该目录，依次执行。Mastra Studio 静态资源用 `pnpm run build:studio` 加到 Web 产物中。桌面安装包的命令见[构建安装包](./electron.md#构建安装包)。
+Web 产物位于 `packages/web/dist/`，可通过 `pnpm --filter @zenith/web run preview` 本地预览。生产构建会写入该目录。Mastra Studio 静态资源用 `pnpm run build:studio` 加到 Web 产物中。桌面安装包的命令见[构建安装包](./electron.md#构建安装包)。
 
 ## TypeScript 工具链
 
@@ -82,7 +81,7 @@ VS Code 安装 TypeScript 7 原生预览扩展（`TypeScriptTeam.native-preview`
 1. 在 `packages/shared/src/{domain}/contracts/` 定义或更新操作契约，使用对应领域的校验 schema。
 2. 用 Server 路由绑定契约，在 Service 中维护业务规则与事务。涉及持久化结构时同步 schema 和迁移。
 3. Web 通过域查询 hooks 或契约调用层访问 API。涉及菜单和权限时检查 Shared seed。
-4. 对提供 Demo 的功能同步更新 MSW handler，按改动范围执行测试，更新受影响的使用文档。
+4. 按改动范围执行测试，更新受影响的使用文档。
 
 实施规则见仓库中的 `AGENTS.md`、`.agents/skills/zenith/SKILL.md` 和该技能的两份约束文件。目录、请求和缓存入口见[项目结构](./project-structure.md)与[前端数据获取](../frontend/data-fetching.md)。
 

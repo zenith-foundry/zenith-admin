@@ -13,7 +13,6 @@
 | 业务逻辑、查询条件、事务、快照统计、大列投影 | [Service 层](#service-层step-5) |
 | 路由、中间件、响应构造、审计快照 | [Route 层](#route-层step-6-7) |
 | 菜单条目、权限码、种子数据 | [菜单与权限配置](#菜单与权限配置step-9-10) |
-| MSW mock handler | [MSW Mock 层](#msw-mock-层step-11) |
 | 后端 test、测试选择器、领域装配、测试基准 | [后端测试](#后端测试) |
 | 时间格式与解析、图标、通用工具、数据脱敏、分页、重型依赖、异步任务、Outbox 排空、通知发送、进程级兜底 | [全局约束](#全局约束) |
 | 页面、域 hooks、组件、布局 | → [constraints-frontend.md](./constraints-frontend.md) |
@@ -74,7 +73,7 @@
   **禁止**在 server / web 中重复定义。若通用 `validation.ts` 已位于前端首屏静态依赖链，独立能力的校验会引入仅该能力使用的运行时，
   应拆到同域 `*-validation.ts` 叶子模块，由能力契约直接引用、域入口导出；不要再从通用 `validation.ts` 转导出。
   编号校验采用此边界，避免将模板渲染和业务注册表带入登录首屏；参见 [打包与首屏性能](../../../../docs/frontend/bundle-performance.md)。
-- **纯业务逻辑放 shared**：任何同时被服务端与前端 / Mock 需要的纯函数或常量（过滤谓词、树构建与层级约束、统计口径、
+- **纯业务逻辑放 shared**：任何同时被服务端与前端需要的纯函数或常量（过滤谓词、树构建与层级约束、统计口径、
   科目 / 分桶等元数据、消息分支树等算法）放在 `shared/src/{业务域}/` 的独立文件并从域入口导出，两端只导入；
   **禁止**在 server 与 web 各写一份「对齐」的实现
 - **枚举 SSOT 在 constants**：`XXX_TYPES` 常量数组 + 派生 union type + `XXX_LABELS` / `XXX_OPTIONS`
@@ -87,7 +86,7 @@
 - **API 契约是唯一真相**：实体形状与全部操作定义在 `shared/src/{业务域}/contracts/xxxs.ts`——
   `xxxSchema = z.object({...}).meta({ id: 'Xxx' })` + `type Xxx = z.infer<typeof xxxSchema>` +
   `xxxContract = defineContract('/api/xxxs', { list: op.get(...), ... })`（`@zenith/shared/core`）。
-  **禁止**手写 `interface Xxx`、**禁止**在 server 定义实体 DTO、**禁止**在 web / mock 书写 `/api/...` 路径字面量。
+  **禁止**手写 `interface Xxx`、**禁止**在 server 定义实体 DTO、**禁止**在 web 书写 `/api/...` 路径字面量。
 - **写命令元数据**：所有非 GET 契约操作必须声明 `command`（`execution: 'sync' | 'durable'`、`idempotency: 'required' | 'derived' | 'natural' | 'protocol'`）；同步命令只做数据库写入且 `maxExecutionMs <= 2000`，外部调用、长耗时或可失败副作用使用 `durable`。`natural` / `protocol` 必须提供 `idempotencyReason` 或登记在 `command-idempotency-policy.ts` 白名单；multipart 只允许白名单上传/只读理由；`durable` 仅允许 `required` / `derived` 且不支持 multipart；标准 `Idempotency-Key` 由 `command` 元数据推导，禁止写进契约 `headers`。详见 [idempotency.md](./idempotency.md)。
 - **查询参数类型由契约操作派生**：service 列表 / 统计函数的入参写 `q: QueryOutputOf<typeof xxxContract.list>`
   （`@zenith/shared/core`，解析后输出：`page` / `pageSize` 必填、`queryEnum` 空串已归一，与路由 `c.req.valid('query')` 同型）；
@@ -198,7 +197,7 @@
   RLS 是 `tenantCondition` / `tenantScope` 的数据库兜底，两者都不能省略；表类型与策略清单见 [多租户指南](../../../../docs/backend/multi-tenant.md)
 - **任务终态判定**：异步任务「是否已结束」一律用 `@zenith/shared/tasks` 的 `isAsyncTaskTerminal(status)` /
   `ASYNC_TASK_TERMINAL_STATUSES` / `ASYNC_TASK_ACTIVE_STATUSES`；列表筛选里的 `active` / `terminal` / 具体状态 → WHERE 条件用
-  `lib/task-center` 的 `asyncTaskStatusCondition(status)`。**禁止**在 service / 路由 / 导出定义 / 前端 / Mock 里内联 `['success', 'failed', 'cancelled']`
+  `lib/task-center` 的 `asyncTaskStatusCondition(status)`。**禁止**在 service / 路由 / 导出定义 / 前端里内联 `['success', 'failed', 'cancelled']`
 - **业务附件读取**：任何挂在业务记录上的附件（公告 / 工单 / 审批…）一律经 `services/files/business-files.service.ts` 的
   `listBusinessFiles(businessType, businessId)`（按 `sortOrder, id` 排序，带代理下载地址与公开直链），需要更窄形状时 `map` 投影到契约字段；
   **禁止**在业务 service 里再写 `businessFiles leftJoin managedFiles` + `getStorageConfigMap` + `buildPublicFileUrl` 的映射
@@ -347,42 +346,6 @@
   `CORE_MENU_ROOTS` 登记，禁止将未登记模块默认为核心；变更既有 `featureKey` 必须提供数据迁移。
   `menu-features.test.ts`、`feature-catalog.test.ts` 与 `app.contract.test.ts` 检查菜单覆盖及实际 API 门控
 
-## MSW Mock 层（Step 11）
-
-- **标准操作由契约派生**：契约上的 list / detail / create / update / remove / removeBatch 一律
-  `...mockResource(xxxContract, { store, notFound, keyword?, match?, dateField?, filter?, sort?, unique?, create?, update?, beforeRemove?, messages?, exclude? })`
-  （`mocks/utils/resource.ts`）：列表筛选由契约 query 的 `x-filter` 语义驱动（keyword 模糊、enum / bool / id 同名精确、
-  成对时间端点闭区间），`DELETE /batch` 自动先于 `/{id}`；写法与真实后端不同的操作放 `exclude` 后显式 `mock(op)`，
-  自定义操作与派生结果拼在同一数组。**禁止**再逐条手写与派生形态等价的 `requireItem → ok` / `Object.assign → ok` / `removeByIds → ok`
-- **handler 由契约绑定**：一律 `mock(xxxContract.op, ({ params, query, body, ok, paginate }) => ...)`
-  （`mocks/utils/contract.ts`）；路径、方法与入参解析来自契约，`ok(data)` 的载荷按契约响应类型检查。
-  **禁止** `http.get('/api/...')` 路径字面量、**禁止**自行 `new URL(request.url).searchParams` / `request.json()` 解析入参
-- **列表排序**：`mockResource` 读取契约中的排序参数，在分页前按行字段比较。
-  自定义 handler 对普通字段使用 `mocks/utils/resource.ts` 的 `sortMockRows`，派生值与业务枚举使用对应的业务比较逻辑。
-  Demo 与真实接口采用相同的默认序、业务顺序、空值位置和同值规则。
-- **失败响应统一**：`mocks/utils/handlers.ts` 的 `fail` / `badRequest` / `unauthorized` / `forbidden` / `notFound` /
-  `conflict` / `locked`；**禁止**内联 `HttpResponse.json({ code, message, data })`，**也禁止**在 handler 文件内自建同名局部 helper
-- **静态路径先于动态路径**：`mock(op)` 把 `{id}` 转成 `:id`，MSW 按数组顺序首个命中即返回——`all`（`/all`）、
-  `removeBatch`（`/batch`）等静态路径的 handler 必须排在 `detail` / `remove`（`/{id}`）**之前**
-- **自增 ID**：用 `nextIdFrom(list)`；**禁止**手写 `Math.max(...list.map((x) => x.id)) + 1`（空列表得 `-Infinity`）
-- **机械 CRUD 用工具**：关键词多字段过滤用 `filterByKeyword`、枚举 / ID / 布尔精确筛选用 `matchesFilter(actual, expected)`
-  （`mocks/utils/filter.ts`；`!query.x || item.x === query.x` 会把 `false` / `0` 当成未筛选，`src/mocks/**` 下 Oxlint 已封禁该写法），按 id 取 / 改 / 删 / 批删用
-  `requireItem` / `updateItem` / `removeItem` / `removeByIds`（`mocks/utils/crud.ts`，找不到抛 `MockHttpError`，`mock()` 映射为 404 响应；
-  主键可为 number 或 string），表单或 JSON 请求体用 `readFormOrJsonBody`；
-  声明 `command` 的 JSON 写操作由 `mock(op)` 自动委托 `runMockCommand` 处理 `Idempotency-Key` / 冲突 / 回放 / durable 202 与状态查询，handler 不得再手写幂等缓存；`resolveIdempotent` 仅用于无 `command` 或显式 `natural` / `protocol` 的少数自管理接口；
-  **禁止**在 handler 里手写 `find → notFound → Object.assign` / `findIndex → notFound → splice` / 多字段 `includes` 链。
-  仍以裸 `http.*` 注册的少数 handler（OAuth2 授权、CMS 公共广告、会员头像）没有 `MockHttpError` 映射，只能手写 `notFound`
-- **HTTP 状态码**：失败响应显式带 `{ status: N }`，与真实后端一致
-- **`data` 字段的有无是可观察差异**：`ok(x)` 省略 `data` 时响应体不含该字段，需要 `data: null` 就显式传 `null`
-- **数据源对齐**：初始数据从 `@zenith/shared/seed` 的 `SEED_XXXS` 派生，**禁止**在 mock 中重复写静态数组；
-  运行时设置的 Demo 存储在 `mocks/data/settings.ts`（默认值来自模块 schema，解析 / diff / 投影复用 `@zenith/shared/settings`），
-  依赖某设置的其它 handler 读 `getMockSettings(module)` 或其镜像对象，**禁止**再写一份设置字面量
-- **业务规则只导入不重写**：服务端已有的纯业务逻辑（过滤谓词、树构建、层级约束与文案、统计汇总、常量元数据、分支 / 路径算法）
-  必须位于 `@zenith/shared/{业务域}`，Mock handler 与前端页面从那里导入；**禁止**在 mock 里「照着服务端再写一遍」——
-  两份实现只靠约定同步，漂移无法被任何测试发现
-- **路径契约测试**：`packages/web/src/lib/api-conformance.test.ts` 对照服务端路由快照校验所有仍以字面量书写的
-  请求 URL 与 handler 路径；服务端尚无对应端点的调用必须登记在 `api-conformance.allowlist.ts` 并写明原因
-
 ---
 
 ## 全局约束
@@ -420,7 +383,7 @@
 
 ### 时间格式
 
-- **统一格式**：API 响应、入参、前端显示、MSW Mock 一律 `YYYY-MM-DD HH:mm:ss`
+- **统一格式**：API 响应、入参、前端显示一律 `YYYY-MM-DD HH:mm:ss`
 - **前端**：单点时间用 `formatDateTime()` / `formatDateTimeForApi()`；标准 `startTime` / `endTime`
   范围用 `formatDateTimeRangeForApi()`，非标准字段名（`startAt` / `endAt`）用
   `formatDateTimeRangeValuesForApi()` 后显式赋值（均来自 `@/utils/date`）。
@@ -446,7 +409,6 @@
   其它键名用 `dateRangeBound('说明', 'start' | 'end')`（均来自 `@zenith/shared/core`），
   同时接受 `YYYY-MM-DD` 与 `YYYY-MM-DD HH:mm:ss`；**禁止**裸 `z.string().optional()`——
   `?endTime=abc` 会被静默当成「无筛选」返回全量数据
-- **Mock**：`mockDateTime()`（`mocks/utils/date.ts`）
 - **禁止**：`toISOString()` / 原生 `toLocaleString()` / `toLocaleDateString()`
 
 ### 图标库
@@ -455,7 +417,7 @@
 
 ### 通用工具函数（`@zenith/shared/core`）
 
-前后端与 Mock 共用，**禁止**在页面 / service 内重写等价实现：
+前后端共用，**禁止**在页面 / service 内重写等价实现：
 
 | 场景 | 用 |
 | --- | --- |
@@ -536,8 +498,7 @@
 
 - 列表接口返回 `{ list, total, page, pageSize }`：契约用 `paginated(xxxSchema)` 声明，查询参数 `paginationQuery.extend({...})`
 - SQL-builder 分页用 `withPagination(query.$dynamic(), page, pageSize)`；RQB 分页用 `offset: pageOffset(page, pageSize)`；
-  服务层的 count + rows + 包络用 `listRows` / `buildListResult`，空短路用 `emptyListResult`（见 [Service 层](#service-层step-5)）；
-  MSW Mock 用契约上下文的 `paginate(list)` / `pageResult(list, page, pageSize)`
+  服务层的 count + rows + 包络用 `listRows` / `buildListResult`，空短路用 `emptyListResult`（见 [Service 层](#service-层step-5)）。
 - 禁止手写 `(page - 1) * pageSize`；禁止在 select-builder 链上手写 `.limit(pageSize).offset(pageOffset(page, pageSize))`
   （Oxlint 封禁 `.offset(pageOffset(...))` 链式调用；`pageOffset` 只出现在 RQB 的 `offset:` 属性）
 - `page` / `pageSize` 的取值范围与默认值只在契约 `paginationQuery`（默认 1 / 10，`pageSize` 1..200）声明并由路由校验；

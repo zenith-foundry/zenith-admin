@@ -47,7 +47,7 @@
 Worker 对账时将失联节点的 `running` 记录关闭为失败。
 
 执行概览的健康判定阈值（连续失败次数、成功率下限、P95 / 平均倍数、接近超时比例、未按计划执行容差）
-统一定义在 `packages/shared/src/platform/cron-health.ts`，服务端聚合与 Demo Mock 共用。
+统一定义在 `packages/shared/src/platform/cron-health.ts`，服务端聚合使用。
 
 ### 在 pg-boss 上的映射
 

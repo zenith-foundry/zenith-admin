@@ -172,7 +172,7 @@ export const positionsExportDefinition = defineExport({
 });
 ```
 
-查询 schema 应与传入 JSON 值兼容；含 queryBool 等字符串变换时，派生 JSON 校验，而非重复 parse 同一 URL query schema。资源型定义同时实现 `authorizeDownload`。权限码先在业务域 `permissions.ts` 登记，注册表与 Mock 共用 Shared 契约。
+查询 schema 应与传入 JSON 值兼容；含 queryBool 等字符串变换时，派生 JSON 校验，而非重复 parse 同一 URL query schema。资源型定义同时实现 `authorizeDownload`。权限码先在业务域 `permissions.ts` 登记，注册表共用 Shared 契约。
 
 ## 前端接入
 
@@ -209,6 +209,6 @@ export const positionsExportDefinition = defineExport({
 | GET / POST | `/api/export-jobs/presets` | 查询 / 保存模板 |
 | DELETE | `/api/export-jobs/presets/{id}` | 删除模板与后续调度 |
 
-请求字段以 `createExportJobSchema` 为准：`entity`、`format`、`query`、`columns`、`scope`、`rowIds`、`raw`、`watermark`、`executionMode`、`splitRows`；幂等键通过标准 `Idempotency-Key` Header 传递。`rowIds` 最多 50000 个、`columns` 最多 512 个且受平台列预算限制、`splitRows` 为 0..50000。前端/hooks/Mock 使用契约操作，不手写同形请求 DTO。
+请求字段以 `createExportJobSchema` 为准：`entity`、`format`、`query`、`columns`、`scope`、`rowIds`、`raw`、`watermark`、`executionMode`、`splitRows`；幂等键通过标准 `Idempotency-Key` Header 传递。`rowIds` 最多 50000 个、`columns` 最多 512 个且受平台列预算限制、`splitRows` 为 0..50000。前端/hooks 使用契约操作，不手写同形请求 DTO。
 
 接入验收应覆盖筛选/顺序与列表一致、行数预算边界、分卷计数与哈希、敏感值全文件扫描、生成后撤权、跨租户、运行中取消、旧轮次/强杀恢复、存储与 GC 失败重试，以及桌面/窄屏配置。PDF/DOCX 需要渲染逐页检查；真实基础设施测试与替身测试分开报告，不能以 HTTP 200 或文件签名代替完整产物验收。

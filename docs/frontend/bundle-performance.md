@@ -26,7 +26,7 @@ VITE_DEPLOYMENT_ID=bundle-check pnpm --filter @zenith/web run build
 2. 三个入口的 JS 分别写入 `dist/assets/`、`dist/assets-member/`、`dist/assets-approval/`。可共用的静态资源按内容哈希输出到 `dist/assets/`。
 3. `scripts/precompress.mjs` 生成 `.gz` 与 `.br` 副本，供反向代理直接下发。
 
-生产构建和 Demo 构建共用输出目录，应依次执行。开发服务器读取同一入口清单。新增入口同时登记 HTML、源码入口与预算，并核对实际分包。 [本地开发](../guide/development.md) [子路径部署与存储隔离](../guide/browser-storage-isolation.md)
+生产构建输出到该目录。开发服务器读取同一入口清单。新增入口同时登记 HTML、源码入口与预算，并核对实际分包。 [本地开发](../guide/development.md) [子路径部署与存储隔离](../guide/browser-storage-isolation.md)
 
 ## chunk 分层
 
@@ -67,7 +67,7 @@ VITE_DEPLOYMENT_ID=bundle-check pnpm --filter @zenith/web run build
   会话确认 → AdminRouteShell 读取用户菜单 → AdminPageHost 按菜单分发页面
 ```
 
-普通启动只以当前用户菜单树作为导航首载条件。兜底路由按需读取 `GET /api/menus/paths`，菜单管理页另行加载管理树。维护遮罩按状态加载，行为采集在空闲时初始化，MSW 仅由 Demo 入口按需引入。 [路由与菜单](./routing.md) [认证与请求](./auth-request.md)
+普通启动只以当前用户菜单树作为导航首载条件。兜底路由按需读取 `GET /api/menus/paths`，菜单管理页另行加载管理树。维护遮罩按状态加载，行为采集在空闲时初始化。 [路由与菜单](./routing.md) [认证与请求](./auth-request.md)
 
 登录页使用 `LoginField` 与独立的受控表单逻辑。找回密码与通讯录登录弹窗按需加载，业务页面中的完整 Semi Form 和编辑器等依赖留在各自页面。
 

@@ -25,8 +25,6 @@ const shots: Shot[] = [
   { src: '/screenshots/dark-mode.webp', alt: '深色模式', title: '深色模式', desc: '同一套页面与图表的暗色主题' },
 ]
 
-const demoUrl = 'https://zenith-foundry.github.io/zenith-admin/demo/'
-
 const activeIndex = ref<number | null>(null)
 const active = computed(() => (activeIndex.value === null ? null : shots[activeIndex.value]))
 const isOpen = computed(() => activeIndex.value !== null)
@@ -113,9 +111,6 @@ onBeforeUnmount(() => {
         </button>
       </div>
 
-      <p class="showcase__more">
-        <a class="zn-btn zn-btn--primary" :href="demoUrl" target="_blank" rel="noreferrer">打开在线演示 →</a>
-      </p>
     </div>
   </section>
 
@@ -228,11 +223,6 @@ onBeforeUnmount(() => {
   font-size: 13.5px;
   font-weight: 600;
   color: var(--zn-text-1);
-}
-
-.showcase__more {
-  margin: 24px 0 0;
-  text-align: center;
 }
 
 .zn-lightbox {

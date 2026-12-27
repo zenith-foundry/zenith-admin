@@ -23,6 +23,6 @@
 
 ## 开发入口
 
-共享契约位于 `packages/shared/src/iot/`，管理页面位于 `packages/web/src/pages/iot/`。API 操作与响应以共享契约和运行中的 `/api/docs` 为准。新增设备类型、接入字段或异步操作时，按 Zenith Skill 同步契约、服务端、前端、权限、seed 与 Mock。
+共享契约位于 `packages/shared/src/iot/`，管理页面位于 `packages/web/src/pages/iot/`。API 操作与响应以共享契约和运行中的 `/api/docs` 为准。新增设备类型、接入字段或异步操作时，按 Zenith Skill 同步契约、服务端、前端、权限与 seed。
 
 相关文档：[任务中心](../backend/task-center.md)、[运行时设置](../backend/settings.md)、[安全体系](../backend/security.md)。

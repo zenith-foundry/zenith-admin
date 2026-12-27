@@ -49,4 +49,4 @@ pnpm --filter @zenith/web run build
 2. 检查安装后的管理后台和真实 API 请求。同一个 scope 如需访问 `member.html`、`approval.html` 或其他独立页面，将相应路径加入 `navigateFallbackDenylist`，由静态站点提供这些页面。
 3. 给入口 HTML、Manifest 和 Service Worker 脚本设置可重新验证的缓存响应。使用仓库 Nginx 模板时，请给 `sw.js` 设置单独的缓存策略，避免落入静态 JS 的长期缓存规则。
 
-Demo 入口由 MSW 管理演示用 Service Worker，独立于用于安装 Web 站点的 PWA 配置。Electron 安装包使用桌面客户端的更新机制。 [Demo 演示模式](./demo-mode.md) [Electron 桌面客户端](./electron.md)
+Electron 安装包使用桌面客户端的更新机制。 [Electron 桌面客户端](./electron.md)

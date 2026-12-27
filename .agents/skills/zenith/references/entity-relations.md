@@ -17,7 +17,6 @@
 4. 对写入关系、解除关系和会影响关系结果的业务 mutation，调用 `invalidateEntityRelations()` 或域内具名失效 helper；不能只刷新当前列表。
 5. Web 列表使用 `entityRelationColumn()`；详情页使用 `EntityContextView` 直接展示关联分组和时间线。只有没有标准详情容器的场景才使用 `EntityRelationButton` 打开上下文抽屉。
 6. 关系项点击经 `EntityNavigationContext` 和 `entityDetailRoute()` 进入精确详情，复用会话内导航栈恢复来源对象、关联页签、展开组与滚动；标准列表筛选/分页由 `useListSearch` 注册快照。不要把返回依赖放在会被 query 消费清空的 Router state 上。带 Tab 的详情用 `useListDeepLink` 一次消费详情参数和目标页签。
-7. Demo 模式同步 MSW 的关系分组、关系项和 `summaryState`；Mock 不得用未经权限过滤的全量数据伪造摘要。
 
 ## 筛选、处理与关注
 

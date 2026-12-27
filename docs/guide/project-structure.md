@@ -7,7 +7,7 @@ zenith-admin/
 ├── packages/
 │   ├── shared/          # 领域契约、校验、常量与种子数据
 │   ├── server/          # API、Worker、Subscriber 与 CMS
-│   ├── web/             # 三个 React 入口与浏览器 Demo
+│   ├── web/             # 三个 React 入口
 │   ├── analytics-sdk/   # 浏览器埋点、性能与错误采集
 │   └── electron/        # 桌面窗口、preload 与在线升级
 ├── docs/                # VitePress 文档站
@@ -52,11 +52,11 @@ React 19、Vite 8 和 Semi Design v2 构成 Web 工作区。`entries.json` 定�
 - 路由树位于 `src/router/app-routes.tsx`（管理后台）、`src/approval/router.tsx` 和 `src/member/router.tsx`，统一使用 TanStack Router 代码路由；`src/router/admin-context-guard.ts`、`src/lib/page-route-context.tsx` 与 `src/lib/router-leave-guard.ts` 分别承载业务深链守卫、保活快照与离开确认。
 - `src/layouts/`、`src/components/` 和 `src/styles/` 分别维护后台布局、公共组件和全局样式。
 - `src/hooks/queries/` 维护域查询和变更 hooks，`src/lib/contract-query.ts` 按 Shared 契约派生调用。
-- `src/mocks/` 包含 Demo 的数据和 MSW handlers，`bundle-budget.json` 定义分包预算。见[打包与首屏性能](../frontend/bundle-performance.md)。
+- `bundle-budget.json` 定义分包预算。见[打包与首屏性能](../frontend/bundle-performance.md)。
 
 ## `packages/shared`
 
-`src/{domain}/contracts/` 保存实体 schema 以及操作的方法、路径、入参与响应。业务域同时维护相应的校验、常量和类型。Server 路由与 OpenAPI、Web 调用和 Demo handlers 使用同一套契约。
+`src/{domain}/contracts/` 保存实体 schema 以及操作的方法、路径、入参与响应。业务域同时维护相应的校验、常量和类型。Server 路由与 OpenAPI、Web 调用使用同一套契约。
 
 模块以 `@zenith/shared/{domain}` 子路径导入，公开入口以 `packages/shared/package.json` 的 `exports` 为准。`src/seed/` 提供菜单、权限配置和初始数据。运行时设置由 `src/settings/modules/` 和注册表维护。见[运行时设置](../backend/settings.md)。
 
@@ -74,4 +74,4 @@ React 19、Vite 8 和 Semi Design v2 构成 Web 工作区。`entries.json` 定�
 
 ## 分层原则
 
-常规业务调用从 Web 页面经域 hooks、契约调用层与请求适配器进入 API。Server 通过中间件与路由接收请求，再进入 Service 和数据库或外部适配器。Shared 位于依赖图底部，Server、Web 和 SDK 复用它的契约与类型。Demo 在浏览器 API 边界提供模拟响应，Electron 使用同一 Web 构建链路打包桌面界面。
+常规业务调用从 Web 页面经域 hooks、契约调用层与请求适配器进入 API。Server 通过中间件与路由接收请求，再进入 Service 和数据库或外部适配器。Shared 位于依赖图底部，Server、Web 和 SDK 复用它的契约与类型。Electron 使用同一 Web 构建链路打包桌面界面。

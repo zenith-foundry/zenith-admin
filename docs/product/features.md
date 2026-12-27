@@ -99,7 +99,7 @@
 
 - 管理后台支持主题和布局偏好、标签页、菜单收藏及页面状态深链，可切换已停靠的账号。 [多账号切换](../iam/index.md#多账号切换)
 - 内置请假、支付接入和异步任务示例，可查看业务状态与通用能力的接入方式。 [工作流业务接入](../workflow/business-integration.md) [支付接入示例](../payment/integration-example.md) [任务中心](../backend/task-center.md)
-- 管理后台、会员前台和移动审批都可在浏览器 Demo 中体验。真实接入可通过运行中的 `/api/docs` 和 `/api/openapi.json` 查看契约。 [Demo 演示模式](../guide/demo-mode.md) [Swagger / OpenAPI](../backend/swagger.md)
+- 管理后台、会员前台和移动审批统一接入真实 API，可通过运行中的 `/api/docs` 和 `/api/openapi.json` 查看契约。 [Swagger / OpenAPI](../backend/swagger.md)
 
 ## 路由领域口径
 

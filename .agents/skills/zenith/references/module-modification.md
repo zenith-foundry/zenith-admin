@@ -17,7 +17,7 @@
 3. **Zod Schema**（Step 3）：在 `shared/src/{业务域}/validation.ts` 的 `createXxxSchema` 中添加
    （`updateXxxSchema` 由 `partialForUpdate(createXxxSchema)` 自动派生，新字段的 `.default()` 只作用于创建）
 4. **契约实体**（Step 4）：在 `shared/src/{业务域}/contracts/xxxs.ts` 的 `xxxSchema` 中添加字段——
-   `Xxx` 类型、路由响应检查、OpenAPI 与 Mock 类型随之更新，无需再改其他声明
+   `Xxx` 类型、路由响应检查与 OpenAPI 随之更新，无需再改其他声明
 5. **Service**（Step 5）：在 `mapXxx()` 中映射，在 `createXxx()` / `updateXxx()` 中处理写入
 
 **前端**
@@ -32,8 +32,6 @@
   新增字段无需额外判断。仅当域内**手写**了带回填的 mutation 时，才按
   [query-cache.md → 落地要求](./query-cache.md#落地要求)重新判断新字段是否让写接口响应与详情接口不再同源
 
-**Mock**（如启用）：在 `mocks/data/xxxs.ts` 与 `mocks/handlers/xxxs.ts` 中添加字段。
-
 ---
 
 ## 场景 2：修改 API 接口
@@ -41,7 +39,7 @@
 **改请求参数**
 
 1. 请求体：修改 `shared/src/{业务域}/validation.ts` 中的 schema（Step 3）；查询 / 路径参数：修改契约操作的
-   `query` / `params`（Step 4）——路由校验、前端调用类型与 Mock 解析同步生效
+   `query` / `params`（Step 4）——路由校验与前端调用类型同步生效
 2. service 入参类型是 `QueryOutputOf<typeof xxxContract.op>`，随契约自动更新，只需补上新字段的处理逻辑
    （筛选字段加进 `buildXxxWhere` 的 `buildWhere(...)` 实参；Step 5）
 
@@ -61,7 +59,6 @@
 4. 刷新 `/api/docs` 验证新接口出现
 5. 在 `hooks/queries/xxxs.ts` 中用 `useApiQuery` / `useApiMutation(op, { invalidate })` 暴露，失效策略按
    [query-cache.md 的缓存一致性契约](./query-cache.md#缓存一致性契约)选择（Step 8a）
-6. 启用 Demo 模式时同步 `mock(xxxContract.op, ...)`（Step 11）
 
 ---
 
@@ -107,7 +104,6 @@
 2. **pgEnum**（Step 1）：在 `db/schema/{业务域}.ts` 的 `pgEnum` 中添加新值
 3. **迁移**（Step 2）：Drizzle 会生成 `ALTER TYPE ADD VALUE`
 4. **前端字典**（Step 8）：枚举值在字典中展示时，确认 `useDictItems` 或字典种子包含新值
-5. **MSW Mock**（Step 11）：如需要，更新 mock 数据中的枚举值
 
 `validation.ts` 通过 `z.enum(XXX_TYPES)` 引用常量数组，无需单独改动。
 
@@ -121,7 +117,6 @@
 2. **Service**（Step 5）：`mapXxx()` 与业务逻辑
 3. **Shared**（Step 3-4）：`validation.ts` 与契约 `contracts/xxxs.ts`
 4. **Schema**（Step 1）→ **迁移**（Step 2）
-5. **MSW Mock**（Step 11）
 
 > ⚠️ 删除数据库字段不可逆。生产环境建议先标记废弃，观察一段时间后再删除。
 
@@ -130,7 +125,7 @@
 ## 场景 6：业务模块接入审批
 
 按 [业务模块接入工作流](../../../../docs/workflow/business-integration.md) 实现业务表单内的流程预览、实际审批信息与轮次查看。
-该文档是本场景的唯一流程规范；公共容器接法、业务与工作流权限边界、契约、seed / Mock 同步要求不在此重复。
+该文档是本场景的唯一流程规范；公共容器接法、业务与工作流权限边界、契约与 seed 同步要求不在此重复。
 
 ---
 
@@ -143,7 +138,7 @@
    `shared/src/platform/contracts/entity-relations.ts` 定义。
 2. **Server 锚点与 Provider**：增加 Resolver / Provider，声明 source、target、权限和适用条件；列表、摘要和目标详情必须复用同一租户、数据范围和目标权限。摘要只返回 `has-data`、`empty`、`attention`、`unavailable`，不返回数量。
 3. **Web 入口**：列表列使用 `entityRelationColumn()`；标准详情 SideSheet / 面板直接嵌入 `EntityContextView`，关联项通过精确详情深链下钻。操作日志等已有专用关联列的页面，保留该列，详情弹窗不重复嵌入关联区。
-4. **缓存与 Mock**：关系写入、解除和业务状态变化后失效关系查询；Demo 模式同步关系分组、摘要状态和目标权限，不用全量数据绕过授权。
+4. **缓存**：关系写入、解除和业务状态变化后失效关系查询。
 5. **验证**：补契约 / Provider / 权限 / 缓存测试；浏览器检查空、有数据、异常三种摘要状态、详情下钻和刷新时内容位置稳定。
 
 ## 场景 8：调整租户归属或平台全局表
@@ -158,7 +153,7 @@
 
 Server 测试范围与新增用例归属按 [后端测试工作流](./testing.md) 执行；共享基础设施和测试工具变更保留全量门禁。
 
-按 [SKILL.md → CRUD 完成标准](../SKILL.md#crud-完成标准) 逐项核对（迁移 / build / lint / 测试 / 页面实测 / Mock / 约束对照），另加两项：
+按 [SKILL.md → CRUD 完成标准](../SKILL.md#crud-完成标准) 逐项核对（迁移 / build / lint / 测试 / 页面实测 / 约束对照），另加两项：
 
 - [ ] `/api/docs` 中接口定义已更新
 - [ ] 操作日志 diff 正常显示变更字段；写接口返回 `okBody(null, ...)` 但需展示变更后状态时，

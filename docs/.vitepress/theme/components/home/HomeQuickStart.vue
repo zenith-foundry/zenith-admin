@@ -35,7 +35,7 @@ pnpm run db:migrate &amp;&amp; pnpm run db:seed</pre>
       </div>
     </div>
     <p class="qs__more">
-      更多细节见 <a :href="withBase('/guide/getting-started')">快速开始</a>、<a :href="withBase('/guide/docker')">Docker 部署</a> 与 <a :href="withBase('/guide/demo-mode')">Demo 演示模式</a>。
+      更多细节见 <a :href="withBase('/guide/getting-started')">快速开始</a> 与 <a :href="withBase('/guide/docker')">Docker 部署</a>。
     </p>
   </section>
 </template>

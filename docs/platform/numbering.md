@@ -43,4 +43,4 @@
 
 「生成记录」保留正式编号、业务类型和关联单据，可以跳转查看业务。它是编号幂等与防重凭据，业务撤回、作废或删除允许删除的草稿时不回收已分配号码。
 
-后端接入规则、事务、权限和 Mock 的开发约束维护在 `.agents/skills/zenith/references/numbering.md`，开发流程入口见 [Zenith Skill](../ai/skills.md)。
+后端接入规则、事务和权限的开发约束维护在 `.agents/skills/zenith/references/numbering.md`，开发流程入口见 [Zenith Skill](../ai/skills.md)。

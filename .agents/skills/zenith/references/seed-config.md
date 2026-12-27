@@ -118,7 +118,7 @@ export const XXX_PERMISSIONS = definePermissions({
 
 ### 10a：先在 `shared/src/seed/{业务域}.ts` 声明常量
 
-初始数据**必须**先放到 shared，使 DB seed 和 MSW mock 共用同一份数据源：
+初始数据**必须**先放到 shared，供 DB seed 使用同一份数据源：
 
 ```ts
 import type { Xxx } from '../{业务域}/types';
@@ -137,7 +137,7 @@ export const SEED_XXXS: Xxx[] = [
 
 带「已发布快照」的资源（仪表盘 `publishedSnapshot`、填报模板 `publishedSchema` 等）在 seed 里没有草稿改动：
 把定义写成一份常量或工厂参数，快照用 `structuredClone(定义)` 派生（见 `seed/report.ts` 的 `publishedDashboard`），
-**禁止**把同一份 layout / widgets / fields 手抄两遍；深拷贝是为了 Demo 模式下编辑草稿不会连带改动快照。
+**禁止**把同一份 layout / widgets / fields 手抄两遍；深拷贝避免后续编辑影响已发布快照。
 
 ### 10b：在 `server/src/db/seed.ts` 中导入并插入
 
@@ -154,7 +154,7 @@ logger.info('  ✔ Xxxs seeded (onConflictDoNothing)');
 ```
 
 - **不需要 `setval` 与 `overridingSystemValue`** 的情况：不插入显式 `id`（完全使用 DB 自增）
-- **不需要 shared 常量**的情况：seed 数据与 mock 无关（管理员密码、china-division 地区数据等），
+- **不需要 shared 常量**的情况：仅服务端初始化的数据（管理员密码、china-division 地区数据等），
   可直接写在 seed.ts
 
 ### 菜单种子的更新方式

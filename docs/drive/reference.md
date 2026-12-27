@@ -34,7 +34,6 @@ flowchart LR
 | 业务服务 | `packages\server\src\services\drive\` | ACL 解析、目录树操作、上传 / 秒传 / 版本、外链会话、回收站、检索、治理、任务处理器 |
 | 前端页面 | `packages\web\src\pages\drive\` | 工作台、共享空间、治理页、公开外链页 |
 | 菜单权限 | `packages\shared\src\seed\menus\drive.ts` | `19000` 段企业网盘菜单与 `drive:*` 权限 |
-| 演示数据 | `packages\web\src\mocks\{data,handlers}\drive.ts` | Demo 模式内存实现 |
 
 ## 能力总览
 
@@ -181,4 +180,4 @@ flowchart LR
 | `/api/open/v1/drive/{spaces,nodes,nodes/{id},nodes/{id}/content}` | 开放 API：被授权空间、目录 / 搜索、元数据、内容下载、上传（`POST /api/open/v1/drive/nodes`） |
 
 完整参数与响应以 `packages\shared\src\drive\contracts\` 中的契约为准（`driveSpaceContract` / `driveNodeContract` / `driveShareLinkContract` /
-`driveTagContract` / `driveAdminContract` / `drivePublicShareContract` / `driveCollaborationContract` / `driveAccessRequestContract` / `openDriveContract`），服务端路由、前端 hooks、MSW mock 与运行中的 `/api/docs`（`企业网盘-*` 标签）均由其派生。
+`driveTagContract` / `driveAdminContract` / `drivePublicShareContract` / `driveCollaborationContract` / `driveAccessRequestContract` / `openDriveContract`），服务端路由、前端 hooks 与运行中的 `/api/docs`（`企业网盘-*` 标签）均由其派生。

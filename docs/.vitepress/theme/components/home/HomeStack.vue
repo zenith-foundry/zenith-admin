@@ -30,7 +30,6 @@ const layers = [
       ['pnpm workspace', '5 工作区'],
       ['Zod', '前后端共享校验'],
       ['OpenAPI / Swagger', '自动生成'],
-      ['MSW', 'Demo 模式'],
       ['OpenTelemetry', '可观测'],
       ['Electron', '桌面端'],
     ],

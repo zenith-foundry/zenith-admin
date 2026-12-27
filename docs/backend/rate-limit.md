@@ -41,7 +41,7 @@
 | `/api/files/*/content` | 中间的 `*` 占一个路径段 |
 | `/api/tree/*` | 该前缀本身及任意层级后缀 |
 
-方法与路径必须同时匹配。路径匹配不读取查询参数或请求体，接口选择器提供的路由模板可直接用于绑定。执行、配置诊断和 Demo 复用 `shared/src/platform/rate-limit.ts` 中的匹配器。
+方法与路径必须同时匹配。路径匹配不读取查询参数或请求体，接口选择器提供的路由模板可直接用于绑定。执行、配置诊断复用 `shared/src/platform/rate-limit.ts` 中的匹配器。
 
 ### 身份与规则组合
 
@@ -209,7 +209,7 @@
 - `packages/server/src/middleware/rate-limit.ts`、`src/lib/rate-limit-stage.ts`：计数、阶段调度与生效规则。
 - `packages/server/src/lib/rate-limit-redis.ts`、`rate-limit-stats.ts`：有界 Redis 客户端及遥测。
 - `packages/server/src/services/platform/rate-limit.service.ts`、`rate-limit-alert.service.ts`：配置、诊断、统计读取和通知。
-- `packages/web/src/hooks/queries/rate-limit.ts`、`src/pages/system/rate-limit/RateLimitPage.tsx`：契约访问与页面；Demo 复用相同契约。
+- `packages/web/src/hooks/queries/rate-limit.ts`、`src/pages/system/rate-limit/RateLimitPage.tsx`：契约访问与页面。
 
 ## 验收标准
 

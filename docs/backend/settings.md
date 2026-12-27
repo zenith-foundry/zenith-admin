@@ -67,7 +67,7 @@ flowchart LR
 
 唯一约束 `(module, tenant_id)` 使用 `NULLS NOT DISTINCT`（PostgreSQL ≥ 15），平台行不会重复。
 
-解析函数 `resolveSettings(module, layers)`（`@zenith/shared/settings`，服务端与 Demo Mock 共用）逐层深合并后 `schema.parse`；
+解析函数 `resolveSettings(module, layers)`（`@zenith/shared/settings`，服务端使用）逐层深合并后 `schema.parse`；
 通用解析失败时先丢弃校验失败的叶子再解析，仍失败则回落到完整默认值并记录 `error` 日志。
 IP 访问控制属于安全策略：运行时读取发现解析降级会拒绝使用结果，API 返回 503，不会把损坏策略视为关闭。
 具体失败处理与受控恢复见 [IP 访问控制](./ip-access.md#受控恢复)。
@@ -160,7 +160,6 @@ IP 策略保存及恢复还会检查服务端观察到的操作者来源 IP，�
 - `SettingsHistoryButton` 提供分页历史、快照、双版本比较和恢复预览；有脏草稿时仍可查看历史，但须先保存或放弃才能恢复。
 - 保存与恢复共用 `applySettingsSaved`：回填当前信封，失效本模块历史及 me/public/list，并触发网盘空间、知识库文档 / 治理、
   行为分析等相关查询失效。业务联动仅在写入时加载，避免扩大登录首屏依赖。
-- Demo 模式（MSW）由 `mocks/handlers/settings.ts` 提供相同协议及不可变历史，复用 shared 的覆盖校验、快照对比和投影函数。
 
 ## 新增设置项 / 新增模块
 

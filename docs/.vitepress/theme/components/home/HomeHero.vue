@@ -4,7 +4,6 @@ import { withBase } from 'vitepress'
 declare const __ZN_VERSION__: string
 
 const version = __ZN_VERSION__
-const demoUrl = 'https://zenith-foundry.github.io/zenith-admin/demo/'
 </script>
 
 <template>
@@ -18,7 +17,6 @@ const demoUrl = 'https://zenith-foundry.github.io/zenith-admin/demo/'
     </p>
     <div class="hero__actions">
       <a class="zn-btn zn-btn--primary" :href="withBase('/guide/getting-started')">快速开始 →</a>
-      <a class="zn-btn zn-btn--ghost" :href="demoUrl" target="_blank" rel="noreferrer">在线演示</a>
     </div>
   </header>
 </template>

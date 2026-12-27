@@ -1,6 +1,6 @@
 # 写命令与幂等（Command Kernel）
 
-涉及非 GET 写接口、请求幂等、`Idempotency-Key`、durable 异步执行、重试、命令状态查询、前端防重复提交或 MSW Mock 写操作时先读本文件。完整运行时约定见 [写命令与幂等](../../../../docs/backend/idempotency.md)。
+涉及非 GET 写接口、请求幂等、`Idempotency-Key`、durable 异步执行、重试、命令状态查询或前端防重复提交时先读本文件。完整运行时约定见 [写命令与幂等](../../../../docs/backend/idempotency.md)。
 
 ## 总原则
 
@@ -111,18 +111,8 @@ const customRoute = defineDurableContractRoute(xxxContract.archive, {
 - 管理后台、会员前台和移动审批根组件已挂载 `CommandRecoveryProvider`：全局轮询待恢复命令，终态后移除记录，成功时失效查询缓存。公开账本记录使用匿名 `publicRequest` 查询。
 - `apiRaw()` 等待 durable 终态最多约 30s；超时返回 504 并保留恢复记录。需要展示恢复状态时使用 `useRecoverableCommand(op, options)`；页面不另起定时器轮询命令状态。
 
-## MSW Mock
-
-- `mock(op, resolver)` 会对声明了 `command` 且 `kind === 'json'` 的操作自动套用 `runMockCommand`：
-  - 校验标准 `Idempotency-Key`（`derived` 使用 `deriveKey`）；
-  - canonical request hash 相同回放结果，不同返回 409；
-  - 同步命令返回 `Command-Id` / `Idempotency-Replayed` 响应头，并模拟 425 / 503 等内核错误；
-  - durable 命令返回 `202 Accepted` 写入内存账本，由 `GET /api/commands/{id}` handler 提供状态查询。
-- 有 `command` 元数据的 handler 不得再手写幂等缓存；`resolveIdempotent()` 仅用于未声明 `command` 或显式 `natural` / `protocol` 且确实需要自定义缓存回放的少数接口。
-- Mock 状态的 durable 数据与真实接口保持同一状态集合：`pending | succeeded | failed`，失败结果带 `resultStatus` 与 `errorCategory`。
-
 ## 数据库与测试
 
 - 命令账本表为 `commands` / `command_results` / `command_effects`；结果与 effect payload 使用 AES-256-GCM `[version][iv][tag][ciphertext]` 存储，AAD 绑定命令/effect 上下文。
-- 新写接口至少验证：契约 `command` 元数据、Idempotency-Key 缺失/非法/冲突、重复提交回放、同步失败回滚、durable 状态流转及前端/ Demo 重试语义。
+- 新写接口至少验证：契约 `command` 元数据、Idempotency-Key 缺失/非法/冲突、重复提交回放、同步失败回滚、durable 状态流转及前端重试语义。
 - 契约门禁：`packages/shared/src/contract-command-gates.test.ts`；Command Kernel 集成测试：`packages/server/src/lib/command-kernel/command-kernel.integration.test.ts`（需显式指定隔离 PostgreSQL 测试库）。

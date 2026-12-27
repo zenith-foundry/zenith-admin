@@ -43,7 +43,7 @@
 | 场景 | 必须使用 | 禁止的手写实现 | 漏写的代价 |
 | --- | --- | --- | --- |
 | 手写签名与个人模板 | `components/signature/SignatureField` + 身份域 `personal-signature` hooks；移动审批通过 `SignatureClientProvider` 使用本入口客户端，策略见[表单签名](../../../../docs/workflow/form-design.md#签名字段) | 页面自行缓存/复用 PNG、拼接签署人/时间、以节点操作字符串代替签名策略 | 模板归属或版本丢失，跨任务自动落签，桌面/移动规则分叉 |
-| 服务端调用 | `lib/contract-query.ts`：`api(op, input)` / `useApiQuery(op, input)` / `useApiMutation(op)`，`op` 来自 `@zenith/shared/{域}` 的契约 | `request.get<T>('/api/...')` 等路径字面量与响应泛型（`api-conformance.test.ts` 对照服务端路由表守住残留字面量） | 路径写错线上 404 而 Demo 全绿；响应类型与服务端漂移 |
+| 服务端调用 | `lib/contract-query.ts`：`api(op, input)` / `useApiQuery(op, input)` / `useApiMutation(op)`，`op` 来自 `@zenith/shared/{域}` 的契约 | `request.get<T>('/api/...')` 等路径字面量与响应泛型（`api-conformance.test.ts` 对照服务端路由表守住残留字面量） | 路径写错线上 404；响应类型与服务端漂移 |
 | 写命令幂等 / durable 命令恢复 | 契约调用层自动补齐并维护 `Idempotency-Key`；durable 受理记入 `zenith:commands:v2` 账本，由入口已挂载的 `CommandRecoveryProvider` 和 `hooks/queries/commands.ts` 的 `useCommandStatus` / `useRecoverableCommand()` 恢复；页面只通过 `api()` / `apiRaw()` / mutation hooks 提交写请求 | 手写 `Idempotency-Key` 生成 / 清空、失败 `catch` 里重置键、直接写 `sessionStorage` 命令账本、页面自建 `setInterval` 轮询 `/api/commands/{id}` | 重试换错键或丢失 durable 结果；刷新后命令状态无法恢复；请求绕过契约幂等生命周期 |
 | 标准 CRUD 域 hooks | `lib/contract-query.ts` 的 `createResourceQueries(xxxContract)` | 手抄 `xxxKeys` 与列表 / 详情 / 保存 / 删除 / 下拉源 | 保存后列表不变；已删记录重新打开弹窗时闪出旧数据 |
 | 非标准命名的新增 / 编辑对（`createRule` / `updateRule`、`slotCreate` / `slotUpdate`…） | `lib/contract-query.ts` 的 `useSaveMutation(createOp, updateOp, { invalidate, requestOptions })`，变量 `{ id?, values }` | 手写 `useMutation({ mutationFn: ({ id, values }) => id === undefined ? api(create, …) : api(update, …), onSuccess })` | create / update 的 requestOptions 与失效各写一份，两处漂移 |
@@ -88,7 +88,7 @@
 | 防抖 / 节流 | `@tanstack/react-pacer`：值防抖 `useDebouncedValue`，回调防抖 `useDebouncedCallback`（需手动 `cancel` / `flush` 时用 `useDebouncer`），节流 `useThrottledCallback`；`useEffect` 内等非 hook 上下文用 `Debouncer` / `Throttler` 类 | `setTimeout` + `clearTimeout` 手写防抖、`Date.now()` 差值手写节流、timer ref + 卸载清理样板 | 各处 wait / 边沿语义不一致；漏写卸载清理导致组件卸载后仍 setState / 发请求 |
 | 应用级键盘快捷键 | `lib/app-hotkeys.ts` 的 `appHotkeys`（`defineAppHotkeys` 统一声明，`HotkeysProvider` 由 `AdminRouteLoader` 提供并接入 `customHotkeys` 个人偏好与 `suspendCharacterKeys` / `enableCharacterShortcuts`）+ `@tanstack/react-hotkeys` 的 `useHotkey` / `useHotkeys`；设计器 / 仿真 / 数据库管理 / 文件管理在各自命名 `HotkeysProvider` scope 内注册，帮助面板从 `useAppHotkeyList` 派生并直接用 `useCustomHotkeys` / `useHotkeyRecorder` 录制改键，命令面板通过 `useAppHotkeyList` 触发当前可用动作；键帽文案与 `aria-keyshortcuts` 用 `HotkeyKbd` / `useHotkeyLabel` / `useHotkeyAria`；输入态用 `ignoreInputs`，按条件并存的 Esc 注册显式 `conflictBehavior: 'allow'`。公共浮层必须走 `AppModal` / `AppSideSheet` 或 `ExclusiveHotkeyScope` 的 exclusive scope 暂停背景快捷键；组件内局部键盘交互（表格网格方向键、菜单导航、编辑器内部键位）保持本地实现 | 手写 `window` / `document` `addEventListener('keydown')`、裸 `e.key` 匹配 `Mod` / `Alt` 组合、页面内自建快捷键说明清单或硬编码键帽文案、新增直接使用 Semi `Modal` / `SideSheet` 而不包 exclusive scope 的业务弹层 | macOS Option / 非拉丁布局 / 中文 IME 下快捷键失效；浮层与全局快捷键互抢；快捷键面板与实现漂移；改键结果无法跨设备同步 |
 | 复制 / 读取剪贴板 | `utils/clipboard.ts` 的 `copyText` / `copyTextWithToast` / `readClipboardText` / `canWriteClipboardItems` | 裸调 `navigator.clipboard.writeText` / `readText`（Oxlint 已封禁）、自写 textarea + `execCommand` | 内网 `http://ip` 访问不是安全上下文，`navigator.clipboard` 为 undefined，点复制直接 TypeError |
-| 带鉴权的非 JSON 请求（流式 / SSE / 二进制 / 第三方上传组件） | `request.fetchRaw(url, init)` 拿原生 Response；纯文本流 `streamText`、SSE 流 `readSseStream`（`utils/streaming.ts`）；二进制 `request.getBlob(url, init?)` / `request.download`；Semi `Upload` / wangEditor 等组件的 `headers` 传 `request.authHeaders()` | 裸 `fetch` + `localStorage.getItem(TOKEN_KEY)` 手拼 `Authorization`、自写 `getReader()` 循环与 `event:` / `data:` 帧解析 | token 过期不刷新直接 401、失败没有统一提示、Demo 模式拦不住；SSE 帧被拆到两个 chunk 时事件丢失 |
+| 带鉴权的非 JSON 请求（流式 / SSE / 二进制 / 第三方上传组件） | `request.fetchRaw(url, init)` 拿原生 Response；纯文本流 `streamText`、SSE 流 `readSseStream`（`utils/streaming.ts`）；二进制 `request.getBlob(url, init?)` / `request.download`；Semi `Upload` / wangEditor 等组件的 `headers` 传 `request.authHeaders()` | 裸 `fetch` + `localStorage.getItem(TOKEN_KEY)` 手拼 `Authorization`、自写 `getReader()` 循环与 `event:` / `data:` 帧解析 | token 过期不刷新直接 401、失败没有统一提示；SSE 帧被拆到两个 chunk 时事件丢失 |
 | 同域子路径部署的浏览器存储 | 入口 `polyfills.ts` 安装的 deployment-scoped Storage facade；构建配置使用唯一 `VITE_DEPLOYMENT_ID`，详细约定见 [browser-storage-isolation.md](../../../../docs/guide/browser-storage-isolation.md) | 直接调用 `localStorage.clear()`；新增未经过部署 namespace 的全局 storage / BroadcastChannel / Cache Storage key；用 `VITE_BASE_URL` 或 analytics `appId` 替代 deployment ID | 多个派生项目在同一 Origin 下串登录态、草稿、埋点队列或 PWA 缓存 |
 | 树形数据转换 | `@zenith/shared/core` 的 `buildTree` / `mapTree` / `flattenTree`（用法见 [constraints.md → 通用工具函数](./constraints.md#通用工具函数zenithsharedcore)）；CMS 栏目树用 `pages/cms/channel-tree.ts` 的 `channelsToTree` / `channelsToSelectTree` / `flattenChannels` | 手写 `Map` + `parent.children.push` 挂接、`nodes.map((n) => ({ ..., children: n.children ? fn(n.children) : undefined }))` 递归、`nodes.flatMap((n) => [n, ...flatten(n.children)])` | 各处对孤儿节点 / 空 children 的处理不一致，禁用规则（仅列表型栏目可选）漏抄 |
 | 图表 X 轴 / 趋势表的短日期标签（`YYYY-MM-DD` → `MM-DD`） | `utils/date.ts` 的 `shortDate`（`axis: { xLabel: shortDate }`） | 页面内 `function shortDate`、`xLabel: (v) => v.slice(5)` | 各页对短串 / 非日期串的处理不一 |
@@ -531,13 +531,10 @@ chunk 分层机理、度量脚本与预算数字见 [docs/frontend/bundle-perfor
   `emptyIllustration(name, size?)` 使用（返回 Semi `Empty` 的 `image` / `darkModeImage` 一对，内部 `lazy` + `Suspense` 且按名缓存）：
   `<Empty {...emptyIllustration('Idle', 120)} description="…" />`；**禁止**静态引入，也**禁止**在页面 / 组件里再写一份
   `lazy(() => import('@douyinfe/semi-illustrations')…)` + `Suspense` 样板
-- **Demo Mock 只在 Demo 模式进入产物**：`src/mocks/` 只能经入口文件的 `if (import.meta.env.VITE_DEMO_MODE === 'true') await import('./mocks')`
-  引入，任何业务模块**禁止**静态 `import` `mocks/**`
 - **业务模块禁止 import `@zenith/shared` 的聚合模块**：`@zenith/shared/contracts`、`@zenith/shared/permissions`、
   `@zenith/shared/permission-catalog` 这类把全部域收拢在一起的入口，任何一处静态 import 就会把 100 余个域契约模块拆进产物并让
   `app-shared` 膨胀。页面 / hooks 只 import 所需的域子路径（`@zenith/shared/identity`）或叶子模块
   （`@zenith/shared/permission-catalog-core`）；需要「全部契约派生」的数据（接口目录）由服务端接口下发。
-  `src/mocks/**` 例外——Demo 构建才进产物
 - **启动链路的新增网络请求必须并行**：认证后壳层所需的数据（当前用户菜单树、个人设置等）通过 `lib/shell-prefetch.ts`
   与 `/api/auth/me` 并行预取，**禁止**再往 `AdminRouteLoader` 首载 gate 里串行新增查询；
   只在错误 / 兜底路径使用的数据（如完整菜单树）由对应组件自行拉取

@@ -26,7 +26,7 @@ Zenith Admin 在仓库内维护面向 AI 编程工具的协作资产，目标是
 涉及代码改动时读取 constraints.md 或 constraints-frontend.md
     ↓
 按任务类型进入 Zenith Skill reference
-    ├─ CRUD 开发：crud-intake → crud-backend → query-cache → crud-frontend → seed-config → crud-mock
+    ├─ CRUD 开发：crud-intake → crud-backend → query-cache → crud-frontend → seed-config
     ├─ 修改模块：module-modification
     ├─ 异步任务：async-tasks
     ├─ 通知事件：notifications

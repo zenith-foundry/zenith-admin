@@ -75,7 +75,7 @@ flowchart LR
 - **Web 是交互边界**：负责界面、路由、客户端状态和 API 调用，不直接访问基础设施。
 - **Server 是业务权威边界**：负责认证授权、业务规则、事务、任务编排、CMS 渲染和外部集成。
 - **Shared 是契约边界**：每个业务域的 API 契约（实体 schema、操作的方法 / 路径 / 入参 / 响应）定义在
-  `shared/src/{domain}/contracts/`，服务端路由、前端数据访问、MSW Mock 与 OpenAPI 文档都由它派生；
+  `shared/src/{domain}/contracts/`，服务端路由、前端数据访问与 OpenAPI 文档都由它派生；
   另提供校验、常量和无基础设施依赖的工具，不承载应用级 I/O。
 - **PostgreSQL 是主数据源**：承载业务数据、领域事件 Outbox 与 pg-boss 作业队列；Redis 承载会话、限流和跨进程 pub/sub 等运行时状态；文件存储保存二进制对象。
 - **Worker 与 Subscriber 是后端运行时的一部分**：处理异步、可重试、调度和跨域副作用。
@@ -87,7 +87,7 @@ flowchart LR
 | 目录 | 架构职责 |
 | --- | --- |
 | `packages/server` | Hono API、CMS SSR/静态化、领域服务、持久化、后台任务、事件订阅与基础设施适配 |
-| `packages/web` | React 多入口应用、页面与组件、查询缓存、请求适配和 Demo 模式 |
+| `packages/web` | React 多入口应用、页面与组件、查询缓存和请求适配 |
 | `packages/shared` | 领域类型、Zod schema、常量、跨运行时工具和 seed |
 | `packages/analytics-sdk` | 浏览器行为、性能、错误与会话回放采集（含 CMS 采集入口） |
 | `packages/electron` | 桌面容器、主进程、preload 与在线升级，封装 Web 构建产物 |
@@ -117,7 +117,6 @@ packages/web/src/pages/                 # 管理后台用户界面
 packages/web/src/member/                # 会员前台
 packages/web/src/approval/              # 移动审批
 packages/shared/src/seed/               # 初始配置与演示数据
-packages/web/src/mocks/                 # 可选的 Demo API 替身（handler 绑定契约操作）
 ```
 
 主要能力群包括：
@@ -132,7 +131,7 @@ packages/web/src/mocks/                 # 可选的 Demo API 替身（handler �
 `settings`、`preferences`、`seed` 是跨业务域共享的运行设置、用户偏好与种子目录，不单独构成后端领域。
 
 这些领域共享部署单元和数据库，不是独立微服务。修改一个领域时，应评估其契约、服务端、
-前端、权限/seed 和 Mock 等所有相关表面。
+前端、权限与 seed 等所有相关表面。
 
 ---
 
@@ -176,7 +175,6 @@ TanStack Query 主要管理可缓存的服务端状态；页面保留交互状�
 流式请求、上传下载、终端和部分命令式操作会直接使用 Request Adapter 或专用传输。
 管理后台、会员前台与移动审批分别使用独立的请求实例与会话边界（`request` / `memberRequest` / `approvalRequest`）：
 会员凭证与管理员凭证隔离，移动审批在同一部署内复用管理员凭证但维护独立会话范围与查询缓存。
-Demo 模式通过 MSW 替换 API 边界，但继续复用真实接口契约，不是第二套业务模型。
 
 ---
 
@@ -184,7 +182,7 @@ Demo 模式通过 MSW 替换 API 边界，但继续复用真实接口契约，�
 
 | 关注点 | 架构策略 |
 | --- | --- |
-| 契约一致性 | 每个操作的路径、入参与响应 schema 在 `shared` 契约中定义一次：Server 用 `defineContractRoute` 生成路由与 OpenAPI，Web 用 `api()` / `createResourceQueries()` 发起调用，Mock 用 `mock(op)` 绑定 handler；仍以字面量书写的 URL 由 web 的 `lib/api-conformance.test.ts` 对照服务端路由快照校验 |
+| 契约一致性 | 每个操作的路径、入参与响应 schema 在 `shared` 契约中定义一次：Server 用 `defineContractRoute` 生成路由与 OpenAPI，Web 用 `api()` / `createResourceQueries()` 发起调用；仍以字面量书写的 URL 由 web 的 `lib/api-conformance.test.ts` 对照服务端路由快照校验 |
 | 身份与隔离 | 管理员和会员认证隔离，移动审批复用管理员凭证但拥有独立会话范围；租户与数据范围在服务端执行 |
 | 数据一致性 | 多步业务写入的事务边界主要位于 Service，数据库约束提供最终保护；领域事件与事务内通知通过 Outbox 随业务提交原子写入 |
 | 异步处理 | 任务中心、领域事件 Outbox 与 worker 负责调度、重试、进度和批量处理 |

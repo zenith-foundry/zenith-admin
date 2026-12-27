@@ -139,11 +139,11 @@ await db.transaction(async (tx) => {
 - 日期格式与周期计算使用同一规则时区，验证午夜、月末、年末。
 - 版本发布后序列延续，旧快照继续使用固定版本；已生成号码不变。
 - 长流水保持精度，达到长度或 bigint 上限时报错而不截断。
-- seed、Demo Mock、列表/详情编号展示和业务深链同步接入。
+- seed、列表/详情编号展示和业务深链同步接入。
 
 真实数据库验证执行 `pnpm --filter @zenith/server run verify:numbering`。`packages/server/scripts/verify-numbering.mts` 仅使用本机 PostgreSQL，自动创建临时库、执行迁移，并以单 worker 运行以下两组测试，结束后清理临时库；账号需有建库权限，不在正常业务库运行测试。
 
 - `services/platform/numbering-runtime.postgres.test.ts`：真实并发首取号、同键并发重试、参数冲突、事务回滚、租户 / owner 隔离、固定版本与流水延续、时区周期、超长流水，以及 PAY / DED / PAC 跨租户共享唯一域。
 - `services/biz-demo/biz-leave-numbering.postgres.test.ts`：调用真实请假创建服务，验证请假单与分配记录同事务持久化、编辑 / 删除草稿保留编号凭据，以及规则不能取号时请假业务行一起回滚。
 
-支付业务测试另覆盖退款幂等、转账资金预占回滚、同周期并发扣款、预授权捕获金额变化拒绝和 unknown 查单后原单重试。页面验收使用真实 API 与 Demo 两种模式核对业务编号、流程编号、绑定引用及生成记录；预览不消耗正式号码。
+支付业务测试另覆盖退款幂等、转账资金预占回滚、同周期并发扣款、预授权捕获金额变化拒绝和 unknown 查单后原单重试。页面验收使用真实 API 核对业务编号、流程编号、绑定引用及生成记录；预览不消耗正式号码。

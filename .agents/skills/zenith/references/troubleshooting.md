@@ -11,7 +11,6 @@
 | 403、页面可见但请求被拒 | [权限](#权限) |
 | 外呼流式响应 / SSE 约 5 分钟断开 | [外呼 HTTP](#外呼-http) |
 | 数据不刷新、弹窗数据丢失、重复提示、表格列宽异常 | [前端缓存与表单](#前端缓存与表单) |
-| MSW 不生效 | [Demo 模式](#demo-模式) |
 | 测试超时、启动缓慢 | [性能](#性能) |
 
 ---
@@ -282,22 +281,6 @@ beforeSave: (values) => {
   `ConfigurableTable` 按列宽之和自动推导；控制台的 `scroll.x … 已被忽略` 告警即指向此处
 - 操作按钮贴边、挤压相邻状态列：`width` 小于内容宽，控制台有 `操作列内容宽 … 超过列内可用宽` 告警，
   按 [ui-patterns.md → 操作列](./ui-patterns.md#操作列) 的公式重算，或用 `desktopInlineKeys` 收纳低频动作
-
----
-
-## Demo 模式
-
-### 前端请求仍然打到真实后端
-
-1. 确认 `VITE_DEMO_MODE=true`（检查 `packages/web/.env.demo` 或 `.env.development`）
-2. 确认 `mocks/index.ts` 中的 `enableMocking()` 被调用
-3. DevTools → Application → Service Workers，确认 MSW worker 已注册
-4. 新 handler 是否在 `mocks/handlers/index.ts` 中注册？
-5. 控制台是否有 MSW warning（如 "passthrough" 表示请求未被拦截）
-
-### Mock 数据与 seed 数据不一致
-
-mock 初始数据应从 `@zenith/shared/seed` 的 `SEED_XXXS` 派生，而非另写一份静态数组。
 
 ---
 

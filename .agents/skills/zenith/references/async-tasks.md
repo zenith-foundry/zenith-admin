@@ -110,7 +110,7 @@ return c.json(okBody(mapAsyncTask(row), '任务已提交'), 200);
 import { useMyAsyncTasks } from '@/hooks/useAsyncTasks';
 import AsyncTaskProgress from '@/components/AsyncTaskProgress';
 
-// WS 实时 + 3s 轮询兜底（Demo 模式纯轮询）；taskTypes 过滤本模块任务
+// WS 实时 + 3s 轮询兜底；taskTypes 过滤本模块任务
 const { tasks, loading, refresh } = useMyAsyncTasks({ taskTypes: ['xxx-batch-import'] });
 
 // 表格进度列直接用通用组件（确定进度=进度条，不定进度=Spin+说明）
@@ -119,15 +119,6 @@ const { tasks, loading, refresh } = useMyAsyncTasks({ taskTypes: ['xxx-batch-imp
 
 - 取消/恢复/重开直接 POST `/api/async-tasks/{id}/cancel|resume|restart`
 - 操作列布局参考 `TaskDemoPage.tsx`；顶栏 `TaskTray` 已全局挂载，提交后跨页面可见进度，无需额外处理
-
----
-
-## MSW Mock（Demo 模式）
-
-`packages/web/src/mocks/handlers/async-tasks.ts` 已模拟通用接口（按读取时间推进进度、自动重试、行级明细）。新增业务任务类型时：
-
-1. 在该文件 `taskTypes` 数组中追加类型元信息；
-2. 业务自己的**提交接口**需新增对应 handler（参考文件内 `/api/task-demo/submit`），创建任务对象后调用 `startSim(task)`。
 
 ---
 

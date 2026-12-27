@@ -5,7 +5,6 @@ import HomeShowcase from './HomeShowcase.vue'
 import HomeStats from './HomeStats.vue'
 import HomeQuickStart from './HomeQuickStart.vue'
 import HomeStack from './HomeStack.vue'
-import HomeCta from './HomeCta.vue'
 </script>
 
 <template>
@@ -16,7 +15,6 @@ import HomeCta from './HomeCta.vue'
     <HomeStats />
     <HomeQuickStart />
     <HomeStack />
-    <HomeCta />
   </div>
 </template>
 
@@ -49,18 +47,6 @@ import HomeCta from './HomeCta.vue'
 .zn-btn--primary:hover {
   background: transparent;
   color: var(--vp-c-brand-2);
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-
-.zn-btn--ghost {
-  background: transparent;
-  color: var(--zn-text-2);
-}
-
-.zn-btn--ghost:hover {
-  background: transparent;
-  color: var(--vp-c-brand-1);
   text-decoration: underline;
   text-underline-offset: 4px;
 }

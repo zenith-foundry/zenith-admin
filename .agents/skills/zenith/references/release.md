@@ -68,7 +68,7 @@ pnpm install --lockfile-only
 
 ## Step 5：验证（默认增量快验，CI 全量把关）
 
-CI（`ci.yml`）在每次 push master 时已全量跑 lint + test + build，Pages（`pages.yml`）构建文档站与 Demo。
+CI（`ci.yml`）在每次 push master 时已全量跑 lint + test + build，Pages（`pages.yml`）构建文档站。
 发布验证据此分两级：**本地只快验受影响的包，全量交给发布提交推送后的 CI**——Step 6 中 tag 只在
 CI 绿灯后才打；CI 红了就修复再推，tag 未推送就不会产生 Release，master 上的发布提交本身是惰性的。
 
@@ -94,7 +94,7 @@ git diff --name-only <上一版本tag>..HEAD
 ### 5b. 本地快验（仅受影响包）
 
 对受影响的包并行跑 lint + test，外加 docs 一路（Step 4 已改 changelog，docs 路必跑）；
-**不跑本地 build**——全量 build 由推送后的 CI 把关，Demo 由 Pages 构建：
+**不跑本地 build**——全量 build 由推送后的 CI 把关：
 
 ```bash
 # 例：仅 web 受影响时
@@ -119,12 +119,12 @@ Lint、测试、构建、文档站四类验证**互相独立**（只读源码、
 pnpm exec concurrently --group --timings --kill-others-on-fail -n lint,test,build,docs \
   "pnpm run lint" \
   "pnpm test" \
-  "VITE_DEPLOYMENT_ID=local pnpm run build && VITE_DEPLOYMENT_ID=local pnpm run build:demo" \
+  "VITE_DEPLOYMENT_ID=local pnpm run build" \
   "pnpm run docs:build"
 ```
 
-> 本地构建必须带 `VITE_DEPLOYMENT_ID`：`pnpm run build` / `build:demo` 都写 `packages/web/dist`，
-> 而生产构建缺这个标识会直接抛「生产构建必须设置唯一的 VITE_DEPLOYMENT_ID」（CI 由 workflow 注入 `ci-build` / `ci-demo`，
+> 本地构建必须带 `VITE_DEPLOYMENT_ID`：`pnpm run build` 写 `packages/web/dist`，
+> 缺这个标识会直接抛「生产构建必须设置唯一的 VITE_DEPLOYMENT_ID」（CI 由 workflow 注入 `ci-build`，
 > 本地用任意合规标识即可，如 `local`）。标识只在产物里烘焙一次，与 CI 注入值不同不影响验证。
 
 四路全部 `exit code 0` 方可继续。并行墙钟取决于最长的一路（通常是 test 或 build）。
@@ -150,8 +150,7 @@ vitest 的并发度、超时与隔离策略已在 `packages/server/vitest.config
 
 - **lint**：`pnpm run lint` 依次跑 shared / server / analytics-sdk / web 四包 oxlint，**0 error**（warning 不阻塞）
 - **test**：`pnpm test` 依次跑 Shared、Server（含选择器守卫）与 Web，全部通过
-- **build**：`pnpm run build`（shared → analytics-sdk → server → web，依赖链**必须**串行）成功后接 `pnpm run build:demo`。
-  ⚠️ `build` 与 `build:demo` 都写 `packages/web/dist` 与 tsbuildinfo，**两者之间禁止并行**，只能如上串联在同一路里
+- **build**：`pnpm run build`（shared → analytics-sdk → server → web，依赖链**必须**串行）成功即可。
 - **docs**：`pnpm run docs:build` 输出 `build complete`
 
 ---

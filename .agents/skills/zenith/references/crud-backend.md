@@ -92,7 +92,7 @@ export type UpdateXxxInput = z.infer<typeof updateXxxSchema>;
 
 ## Step 4：共享契约（`shared/src/{业务域}/contracts/xxxs.ts`）
 
-实体形状与全部操作在这里定义一次：server 路由、web hooks、MSW mock 与 OpenAPI 文档全部由它派生。
+实体形状与全部操作在这里定义一次：server 路由、web hooks 与 OpenAPI 文档全部由它派生。
 路径用 OpenAPI 风格 `{id}`；`response` 描述 `data` 载荷（`{ code, message, data }` 信封由传输层统一处理），
 省略即 `z.null()`。
 
@@ -139,7 +139,7 @@ export const xxxListQuery = paginationQuery.extend({
 
 // ─── 契约：键名即操作名（list / detail / create / update / remove 为标准 CRUD 约定）──
 //     每个登录令牌操作都声明 access（权限码 / 'authenticated' / platformOnly），写操作声明 audit；
-//     服务端路由据此自动装配门禁，前端按钮 / Mock / 文档 / 权限矩阵同源读取
+//     服务端路由据此自动装配门禁，前端按钮 / 文档 / 权限矩阵同源读取
 export const xxxContract = defineContract('/api/xxxs', {
   list:   op.get('/', { access: { permission: 'system:xxx:list' }, query: xxxListQuery, response: paginated(xxxSchema), summary: 'XXX 列表' }),
   // all:  op.get('/all', { access: { permission: 'system:xxx:list' }, response: z.array(xxxOptionSchema), summary: '全部启用 XXX（供下拉框）' }),

@@ -1,6 +1,6 @@
 # API 规范
 
-API 进程从 `packages/server/src/app.ts` 装配各域，`src/app-core.ts` 负责公共中间件、OpenAPI 和错误处理。常规业务接口挂在 `/api` 下，由 `packages/shared/src/{domain}/contracts/` 定义方法、路径、输入和响应。Server、Web、MSW 与 OpenAPI 使用同一份契约。
+API 进程从 `packages/server/src/app.ts` 装配各域，`src/app-core.ts` 负责公共中间件、OpenAPI 和错误处理。常规业务接口挂在 `/api` 下，由 `packages/shared/src/{domain}/contracts/` 定义方法、路径、输入和响应。Server、Web 与 OpenAPI 使用同一份契约。
 
 ## 统一响应格式
 
@@ -123,7 +123,7 @@ export const xxxSchema = z.object({
 export type Xxx = z.infer<typeof xxxSchema>;
 
 // 每个后台登录令牌操作必须声明 access（权限码 / 'authenticated' / platformOnly），写操作声明 audit；
-// 服务端门禁、前端按钮、Demo Mock、OpenAPI 与权限矩阵都从这里读取
+// 服务端门禁、前端按钮、OpenAPI 与权限矩阵都从这里读取
 export const xxxContract = defineContract('/api/xxxs', {
   list: op.get('/', { access: { permission: 'system:xxx:list' }, query: paginationQuery.extend({ keyword: z.string().optional() }), response: paginated(xxxSchema), summary: 'XXX 列表' }),
   detail: op.get('/{id}', { access: { permission: 'system:xxx:list' }, params: idParam, response: xxxSchema, summary: 'XXX 详情' }),

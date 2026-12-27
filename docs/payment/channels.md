@@ -114,4 +114,4 @@ POST /api/public/payment/notify/wechat/{callbackToken}/complaints
 3. 新建适配器，实现基础 6 个方法；扩展方法按需实现。
 4. 在 `packages/server/src/lib/payment/index.ts` 注册适配器。
 5. 更新公开回调路由的 `channel` 枚举与后台渠道配置表单。
-6. 同步支付方式种子、MSW mock 与展示映射。
+6. 同步支付方式种子与展示映射。

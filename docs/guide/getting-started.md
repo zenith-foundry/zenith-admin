@@ -1,6 +1,6 @@
 # 快速开始
 
-Zenith Admin 使用 Hono、React 和 PostgreSQL，源码由 pnpm workspace 管理。想先体验界面，可以打开在线 Demo，用 `admin` / `123456` 登录。需要实际的 API、数据库和后台任务时，按下面的步骤启动本地开发环境。[在线 Demo](https://zenith-foundry.github.io/zenith-admin/demo/)
+Zenith Admin 使用 Hono、React 和 PostgreSQL，源码由 pnpm workspace 管理。按下面的步骤启动本地开发环境。
 
 ## 1. 安装依赖 {#安装依赖}
 
@@ -62,5 +62,4 @@ Server 先应用数据库迁移、执行 seed（种子源码指纹未变化时�
 
 - 联调拆分进程、运行测试或启动文档站，见[本地开发](./development.md)。
 - 查找路由、契约、页面和配置，见[项目结构](./project-structure.md)。
-- 在本地启动纯前端演示，见[Demo 演示模式](./demo-mode.md)。
 - 部署实际环境，见[部署说明](./deployment.md)和[Docker 部署](./docker.md)。

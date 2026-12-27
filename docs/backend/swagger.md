@@ -1,6 +1,6 @@
 # Swagger / OpenAPI 文档
 
-API 进程通过 `@hono/zod-openapi` 从已装配的契约路由生成 OpenAPI 3.1。Server 的校验、Swagger UI、Web 和 MSW 复用同一份 Shared 操作定义。 [API 规范](./api-conventions.md)
+API 进程通过 `@hono/zod-openapi` 从已装配的契约路由生成 OpenAPI 3.1。Server 的校验、Swagger UI 和 Web 复用同一份 Shared 操作定义。 [API 规范](./api-conventions.md)
 
 ## 访问地址
 
