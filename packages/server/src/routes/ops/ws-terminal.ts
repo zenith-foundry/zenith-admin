@@ -41,6 +41,8 @@ import { parseDbTerminalShellType, resolveDbPsqlLaunch } from '../../services/op
 import { getHostSshConnectionOptions, shellQuoteArg } from '../../lib/host-exec';
 import { lazyService } from '../../lib/lazy-service';
 import { loadPty, POWERSHELL_CWD_PROMPT, WSL_BASH_CWD_BOOTSTRAP } from '../../lib/terminal-pty';
+import { isHostAgentEnabled, isHostOperationsDisabled } from '../../lib/host-agent-client';
+import { createHostAgentTerminalProcess } from '../../lib/host-agent-terminal';
 const { getSshConnectParams } = lazyService(() => import('../../services/ops/ssh-profiles.service'));
 
 /** 终端会话监控权限码 */
@@ -392,7 +394,8 @@ export function createWsTerminalRoute(upgradeWebSocket: UpgradeWebSocket) {
           // 当 inspector 激活时调用 pty.spawn() 会同步阻塞、冻结整个 Node 事件循环，
           // 导致后端所有请求无响应。检测到调试器时拒绝启动 pty，避免卡死整个服务。
           // 正常开发请用 `pnpm run dev`（已通过 scripts/dev.mjs 剖离 inspector）。
-          if (os.platform() === 'win32' && inspector.url() !== undefined) {
+          // 仅本地直连 PTY 受 Windows node-pty + Inspector 死锁影响；Agent 模式把 PTY 放在独立进程，可正常调试 API。
+          if (!isHostAgentEnabled() && os.platform() === 'win32' && inspector.url() !== undefined) {
             ws.send(
               JSON.stringify({
                 type: 'terminal:error',
@@ -437,6 +440,12 @@ export function createWsTerminalRoute(upgradeWebSocket: UpgradeWebSocket) {
             return;
           }
 
+          if (isHostOperationsDisabled()) {
+            ws.send(JSON.stringify({ type: 'terminal:error', message: '宿主运维能力已禁用（OPS_RUNTIME=disabled）' }));
+            ws.close(1011, 'Host operations disabled');
+            return;
+          }
+
           const quotaError = checkSessionQuota(payload.userId);
           if (quotaError) {
             ws.send(JSON.stringify({ type: 'terminal:error', message: quotaError }));
@@ -452,6 +461,7 @@ export function createWsTerminalRoute(upgradeWebSocket: UpgradeWebSocket) {
           const kind: TerminalKind =
             isSsh || requestedHostId != null ? 'ssh' : isDocker ? 'docker' : isDb ? 'db' : 'local';
           const clientIp = getClientIp(c);
+          const newSessionId = newTerminalSessionId();
 
           let termProcess: TerminalProcess;
           let label: string;
@@ -525,18 +535,7 @@ export function createWsTerminalRoute(upgradeWebSocket: UpgradeWebSocket) {
               }
               initialCwd = isWsl || isDocker || isDb ? undefined : cwd;
 
-              const ptyProcess = (await loadPty()).spawn(shellFile, shellArgs, {
-                name: 'xterm-256color',
-                cols: 80,
-                rows: 24,
-                cwd,
-                env: shellEnv ? { ...process.env, ...shellEnv } : process.env,
-              });
-
-              ptyProcess.onData((data) => {
-                emitOutput(data);
-              });
-              ptyProcess.onExit(() => {
+              const handleLocalExit = () => {
                 const currentSession = ownedSession.current;
                 if (!currentSession) return;
                 try {
@@ -547,20 +546,47 @@ export function createWsTerminalRoute(upgradeWebSocket: UpgradeWebSocket) {
                 }
                 // 用本连接持有的会话 ID 结束，避免误杀同名的他人会话
                 endSession(currentSession.sessionId, 'process_exited');
-              });
-
-              termProcess = {
-                write: (d) => ptyProcess.write(d),
-                resize: (cols, rows) => ptyProcess.resize(Math.max(1, cols), Math.max(1, rows)),
-                kill: () => {
-                  try {
-                    ptyProcess.kill();
-                  } catch {
-                    /* ignore */
-                  }
-                },
-                pid: ptyProcess.pid,
               };
+
+              if (isHostAgentEnabled()) {
+                termProcess = await createHostAgentTerminalProcess({
+                  sessionKey: newSessionId,
+                  file: shellFile,
+                  args: shellArgs,
+                  cwd,
+                  ...(shellEnv ? { env: shellEnv } : {}),
+                  cols: 80,
+                  rows: 24,
+                  onData: emitOutput,
+                  onExit: handleLocalExit,
+                });
+              } else {
+                const ptyProcess = (await loadPty()).spawn(shellFile, shellArgs, {
+                  name: 'xterm-256color',
+                  cols: 80,
+                  rows: 24,
+                  cwd,
+                  env: shellEnv ? { ...process.env, ...shellEnv } : process.env,
+                });
+
+                ptyProcess.onData((data) => {
+                  emitOutput(data);
+                });
+                ptyProcess.onExit(handleLocalExit);
+
+                termProcess = {
+                  write: (d) => ptyProcess.write(d),
+                  resize: (cols, rows) => ptyProcess.resize(Math.max(1, cols), Math.max(1, rows)),
+                  kill: () => {
+                    try {
+                      ptyProcess.kill();
+                    } catch {
+                      /* ignore */
+                    }
+                  },
+                  pid: ptyProcess.pid,
+                };
+              }
             }
           } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
@@ -577,7 +603,6 @@ export function createWsTerminalRoute(upgradeWebSocket: UpgradeWebSocket) {
             return;
           }
 
-          const newSessionId = newTerminalSessionId();
           const session = registerSession({
             sessionId: newSessionId,
             process: termProcess,

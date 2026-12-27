@@ -1,0 +1,96 @@
+import type { TerminalProcess } from './terminal-session-registry';
+import {
+  killHostAgentPty,
+  openHostAgentPty,
+  resizeHostAgentPty,
+  subscribeHostAgentPty,
+  writeHostAgentPty,
+  type HostAgentPtyStreamHandle,
+} from './host-agent-client';
+import logger from './logger';
+
+export interface HostAgentTerminalInput {
+  sessionKey?: string;
+  file: string;
+  args: readonly string[];
+  cwd?: string;
+  env?: Record<string, string>;
+  cols: number;
+  rows: number;
+  onData: (data: string) => void;
+  onExit: () => void;
+}
+
+/**
+ * 创建经 Host Agent 承载的本地终端代理。
+ * PTY 实际运行在 Agent 进程中；本对象只转发输入、resize、kill 与输出事件。
+ */
+export async function createHostAgentTerminalProcess(input: HostAgentTerminalInput): Promise<TerminalProcess> {
+  const opened = await openHostAgentPty({
+    ...(input.sessionKey ? { sessionKey: input.sessionKey } : {}),
+    file: input.file,
+    args: [...input.args],
+    ...(input.cwd ? { cwd: input.cwd } : {}),
+    ...(input.env ? { env: input.env } : {}),
+    cols: input.cols,
+    rows: input.rows,
+  });
+
+  let killed = false;
+  let exitNotified = false;
+  const notifyExit = () => {
+    if (exitNotified || killed) return;
+    exitNotified = true;
+    input.onExit();
+  };
+
+  let stream: HostAgentPtyStreamHandle;
+  try {
+    stream = await subscribeHostAgentPty(opened.sessionKey, 0, {
+      onEvent: (event) => {
+        if (killed) return;
+        if (event.type === 'data') {
+          input.onData(event.data);
+        } else {
+          notifyExit();
+        }
+      },
+      onError: (error) => {
+        if (killed) return;
+        logger.warn('[host-agent] terminal stream error', error);
+        notifyExit();
+      },
+      onClose: () => {
+        if (killed) return;
+        notifyExit();
+      },
+    });
+  } catch (error) {
+    await killHostAgentPty(opened.sessionKey).catch(() => undefined);
+    throw error;
+  }
+
+  let queue: Promise<void> = Promise.resolve();
+  const enqueue = (task: () => Promise<void>) => {
+    queue = queue.then(task).catch((error) => {
+      logger.debug('[host-agent] terminal request failed', error);
+    });
+  };
+
+  return {
+    write: (data: string) => {
+      if (killed) return;
+      enqueue(() => writeHostAgentPty(opened.sessionKey, data));
+    },
+    resize: (cols: number, rows: number) => {
+      if (killed) return;
+      enqueue(() => resizeHostAgentPty(opened.sessionKey, Math.max(1, cols), Math.max(1, rows)));
+    },
+    kill: () => {
+      if (killed) return;
+      killed = true;
+      stream.abort();
+      enqueue(() => killHostAgentPty(opened.sessionKey));
+    },
+  };
+}

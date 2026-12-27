@@ -5,9 +5,9 @@
 // 动态 import 按需拆 chunk，node_modules 保持 external。重建后先停止旧进程再启动新构建目录。
 //
 // Windows 下 node-pty 与 Node Inspector 附加存在已知死锁（microsoft/node-pty#640）：
-// `pnpm run dev` 是运行模式，不附加调试器；需要调试后端时使用 VS Code 的 "Debug: Server"
-// 启动配置（ws-terminal 会检测 inspector 并禁用 Web 终端）。
+// 开发态默认由独立 Host Agent 承载本地 PTY；OPS_RUNTIME=local 回退时 ws-terminal 会检测 inspector 并禁用 Web 终端。
 import { spawn, spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, promises as fs, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -48,6 +48,55 @@ if (process.platform === 'win32') {
   delete env.VSCODE_INSPECTOR_OPTIONS;
 }
 
+let exiting = false;
+let restarting = false;
+
+// 开发环境默认拉起独立 Host Agent：命令执行与本地 PTY 走独立进程，
+// 与生产拓扑保持一致；显式设置 OPS_RUNTIME=local/disabled 可关闭。
+const HOST_AGENT_ROOT = path.resolve(ROOT, '../host-agent');
+const explicitHostAgentEndpoint = Boolean(env.HOST_AGENT_URL || env.HOST_AGENT_SOCKET);
+const useDevHostAgent =
+  !explicitHostAgentEndpoint &&
+  env.OPS_RUNTIME !== 'local' &&
+  env.OPS_RUNTIME !== 'disabled' &&
+  existsSync(path.join(HOST_AGENT_ROOT, 'src', 'index.ts'));
+const devHostAgentPort = Number(env.HOST_AGENT_PORT || 3302);
+if (useDevHostAgent) {
+  env.OPS_RUNTIME = 'agent';
+  env.HOST_AGENT_URL = `http://127.0.0.1:${devHostAgentPort}`;
+  env.HOST_AGENT_TOKEN = env.HOST_AGENT_TOKEN || randomUUID();
+}
+let agentChild = null;
+let agentRestartTimer = null;
+function startDevHostAgent() {
+  if (!useDevHostAgent || exiting) return;
+  const child = spawn(process.execPath, ['--import', 'tsx', 'src/index.ts'], {
+    cwd: HOST_AGENT_ROOT,
+    env: {
+      ...env,
+      HOST_AGENT_HOST: '127.0.0.1',
+      HOST_AGENT_PORT: String(devHostAgentPort),
+    },
+    stdio: 'inherit',
+    windowsHide: true,
+  });
+  agentChild = child;
+  child.on('error', (error) => {
+    console.error('[dev] host-agent 进程启动失败:', error);
+  });
+  child.on('exit', (code, signal) => {
+    if (agentChild === child) agentChild = null;
+    if (exiting) return;
+    // 正常情况下 dev 运行期间保持 Agent 在线；异常退出时短暂退避后重启
+    console.error(`[dev] host-agent 退出（code=${code ?? 0}, signal=${signal ?? 'none'}），1s 后重启`);
+    agentRestartTimer = setTimeout(() => {
+      agentRestartTimer = null;
+      startDevHostAgent();
+    }, 1_000);
+    agentRestartTimer.unref?.();
+  });
+}
+
 /** 顺序执行初始化脚本，失败即退出。 */
 function runSync(command) {
   const result = spawnSync(command, { cwd: ROOT, stdio: 'inherit', env, shell: true });
@@ -58,6 +107,8 @@ function runSync(command) {
 runSync('tsx src/db/migrate.ts');
 runSync('node scripts/seed-state.mjs ensure');
 
+if (useDevHostAgent) startDevHostAgent();
+
 // 3) 清理上次构建目录并启动 esbuild watch + 子进程
 rmSync(DEV_ROOT, { recursive: true, force: true });
 
@@ -65,8 +116,6 @@ let buildSeq = 0;
 let currentOutDir = '';
 let currentDir = '';
 const children = new Set();
-let exiting = false;
-let restarting = false;
 
 function pause(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -258,6 +307,18 @@ if (!firstOk) console.error('[dev] 初始构建失败，继续监听源码变化
 async function shutdown() {
   if (exiting) return;
   exiting = true;
+  if (agentRestartTimer) {
+    clearTimeout(agentRestartTimer);
+    agentRestartTimer = null;
+  }
+  if (agentChild) {
+    try {
+      agentChild.kill();
+    } catch {
+      /* 已退出 */
+    }
+    agentChild = null;
+  }
   for (const child of children) {
     try {
       child.kill();

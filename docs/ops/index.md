@@ -9,6 +9,7 @@ Zenith Admin 的运维文档按能力拆分维护。运维能力覆盖服务器�
 | 文档 | 内容 |
 | --- | --- |
 | [终端与文件](./terminal.md) | Web 终端、SSH 配置、终端会话监控、终端录屏、SFTP、本机文件管理器 |
+| [Host Agent](./host-agent.md) | 独立宿主运维执行进程、`OPS_RUNTIME` 运行模式与能力协议 |
 | [主机与中间件](./host-infra.md) | 进程、端口、Docker、网络诊断、systemd、日志查看、日志文件、防火墙、Nginx、SSL、维护模式 |
 | [数据库、缓存与保留策略](./data-platform.md) | 数据库管理台、数据库备份、Redis 缓存管理、数据保留策略 |
 | [监控与告警](./observability.md) | 服务监控、时序指标、WebSocket 指标、告警规则、告警事件与通知闭环 |
