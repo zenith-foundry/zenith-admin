@@ -2,7 +2,7 @@ import * as z from 'zod';
 import { defineContract, op } from '../../core/contract';
 import { FS_ENTRY_TYPES } from '../constants';
 import { fsChmodSchema, fsCreateEntrySchema, fsRenameSchema, fsWriteTextSchema } from '../validation';
-import { fsOptionalPathQuery, fsPathQuery, fsUploadBody } from './terminal-files';
+import { fsOptionalPathQuery, fsPathQuery, fsUploadBody, terminalShellInfoSchema } from './terminal-files';
 
 // ─── 实体（SFTP：个人 SSH 配置目标主机 / 平台运维主机共用） ─────────────────────
 
@@ -44,6 +44,10 @@ export type SftpFileContent = z.infer<typeof sftpFileContentSchema>;
 export const sftpHomeSchema = z
   .object({
     home: z.string().meta({ description: '远程用户主目录' }),
+    isWindows: z.boolean().optional().meta({ description: '目标主机是否为 Windows' }),
+    drives: z.array(z.string()).optional().meta({ description: 'Windows 盘符列表' }),
+    shells: z.array(terminalShellInfoSchema).optional().meta({ description: '目标主机可用 Shell' }),
+    defaultShell: z.string().optional(),
   })
   .meta({ id: 'SftpHome' });
 

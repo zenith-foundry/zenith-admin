@@ -11,6 +11,7 @@ import { WS_AUTH_SUBPROTOCOL } from '@zenith/shared/platform';
 import { createApp } from '../app';
 import { config } from '../config';
 import logger from '../lib/logger';
+import { startHostAgentTunnelService } from '../lib/host-agent-tunnel';
 import { startWsFanoutSubscriber, stopWsFanoutSubscriber } from '../lib/ws-fanout';
 import { startPresenceSync, stopPresenceSync } from '../lib/ws-manager';
 import { startWsTrendSampling } from '../lib/ws-trend';
@@ -31,7 +32,17 @@ export interface ApiRoleHandle {
 }
 
 export async function startApiRole(): Promise<ApiRoleHandle> {
-  const [{ app }] = await Promise.all([Promise.resolve().then(createApp), bootstrapRateLimitRules()]);
+  const [{ app }, tunnelService] = await Promise.all([
+    Promise.resolve().then(createApp),
+    startHostAgentTunnelService({
+      host: config.hostAgentTunnel.host,
+      port: config.hostAgentTunnel.port,
+    }).catch((error) => {
+      logger.error('[host-agent-tunnel] 隧道控制面启动失败', error);
+      return null;
+    }),
+    bootstrapRateLimitRules(),
+  ]);
 
   logger.info(`Server starting on port ${config.port}...`);
   // WebSocket 由 @hono/node-server 内建支持：serve() 接管 upgrade 事件，
@@ -94,6 +105,7 @@ export async function startApiRole(): Promise<ApiRoleHandle> {
     warmupOpenApiDoc,
     async stopIngress() {
       stopWorkerWatchdog();
+      if (tunnelService) await withTimeout('closeHostAgentTunnel', tunnelService.close(), 3_000).catch(() => undefined);
       // 先宣告本进程用户离线（其他进程立刻更新镜像；此时 socket 仍在登记表里，宣告的集合完整），
       // 再主动关闭全部 WS 连接：升级后的 socket 不受 server.close() 管辖却会让它一直等待，
       // 不关就要烧满下面 10s 超时；1001 = Going Away，客户端按既有重连退避回到其他副本
@@ -120,11 +132,11 @@ export async function startApiRole(): Promise<ApiRoleHandle> {
       await withTimeout('flushIotIngestBuffer', flushIotIngestBuffer(), 5_000);
       const { drainIotDeviceWork } = await import('../services/iot/iot-ingest-queue');
       await withTimeout('drainIotDeviceWork', drainIotDeviceWork(4_000), 5_000);
-      // 结束全部终端会话：避免留下孤儿 PTY 进程与永远停留在 active 的记录
-      const { endAllSessions } = await import('../lib/terminal-session-registry');
-      const { stopTerminalSessionReaper } = await import('../services/ops/terminal-sessions.service');
+      // 释放本实例终端会话；已被其他 API 接管的 Agent 会话只断本地流，不杀共享 PTY
+      const { endSessionsForShutdown, stopTerminalSessionReaper } =
+        await import('../services/ops/terminal-sessions.service');
       stopTerminalSessionReaper();
-      endAllSessions('server_shutdown');
+      await withTimeout('endSessionsForShutdown', endSessionsForShutdown(), 5_000).catch(() => undefined);
       const { closeAllHostConnections } = await import('../lib/host-exec');
       closeAllHostConnections();
     },

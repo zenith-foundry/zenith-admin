@@ -1,8 +1,4 @@
-import {
-  endSession,
-  type TerminalProcess,
-  type TerminalSession,
-} from './terminal-session-registry';
+import { endSession, type TerminalProcess, type TerminalSession } from './terminal-session-registry';
 import {
   killHostAgentPty,
   openHostAgentPty,
@@ -55,25 +51,30 @@ export async function createHostAgentTerminalProcess(input: HostAgentTerminalInp
 
   let stream: HostAgentPtyStreamHandle;
   try {
-    stream = await subscribeHostAgentPty(opened.sessionKey, 0, {
-      onEvent: (event) => {
-        if (killed) return;
-        if (event.type === 'data') {
-          input.onData(event.data);
-        } else {
+    stream = await subscribeHostAgentPty(
+      opened.sessionKey,
+      0,
+      {
+        onEvent: (event) => {
+          if (killed) return;
+          if (event.type === 'data') {
+            input.onData(event.data);
+          } else {
+            notifyExit();
+          }
+        },
+        onError: (error) => {
+          if (killed) return;
+          logger.warn('[host-agent] terminal stream error', error);
           notifyExit();
-        }
+        },
+        onClose: () => {
+          if (killed) return;
+          notifyExit();
+        },
       },
-      onError: (error) => {
-        if (killed) return;
-        logger.warn('[host-agent] terminal stream error', error);
-        notifyExit();
-      },
-      onClose: () => {
-        if (killed) return;
-        notifyExit();
-      },
-    }, input.connection);
+      input.connection,
+    );
   } catch (error) {
     await killHostAgentPty(opened.sessionKey, input.connection).catch(() => undefined);
     throw error;
@@ -95,11 +96,74 @@ export async function createHostAgentTerminalProcess(input: HostAgentTerminalInp
       if (killed) return;
       enqueue(() => resizeHostAgentPty(opened.sessionKey, Math.max(1, cols), Math.max(1, rows), input.connection));
     },
+    detach: () => {
+      if (killed) return;
+      killed = true;
+      stream.abort();
+    },
     kill: () => {
       if (killed) return;
       killed = true;
       stream.abort();
       enqueue(() => killHostAgentPty(opened.sessionKey, input.connection));
+    },
+  };
+}
+
+/** 重新 attach 到已存在的 Agent PTY 会话（跨 API 实例/断线接管） */
+export async function attachHostAgentTerminalProcess(input: {
+  sessionKey: string;
+  connection?: HostAgentConnection;
+  cols: number;
+  rows: number;
+  afterSeq?: number;
+  onData: (data: string) => void;
+  onExit: () => void;
+}): Promise<TerminalProcess> {
+  let killed = false;
+  let exitNotified = false;
+  const notifyExit = () => {
+    if (exitNotified || killed) return;
+    exitNotified = true;
+    input.onExit();
+  };
+  const stream = await subscribeHostAgentPty(
+    input.sessionKey,
+    input.afterSeq ?? 0,
+    {
+      onEvent: (event) => {
+        if (killed) return;
+        if (event.type === 'data') input.onData(event.data);
+        else notifyExit();
+      },
+      onError: () => notifyExit(),
+      onClose: () => notifyExit(),
+    },
+    input.connection,
+  );
+  let queue = Promise.resolve();
+  const enqueue = (task: () => Promise<void>) => {
+    queue = queue.then(task).catch(() => undefined);
+  };
+  return {
+    write: (data) => {
+      if (killed) return;
+      enqueue(() => writeHostAgentPty(input.sessionKey, data, input.connection));
+    },
+    resize: (cols, rows) => {
+      if (killed) return;
+      enqueue(() => resizeHostAgentPty(input.sessionKey, Math.max(1, cols), Math.max(1, rows), input.connection));
+    },
+    detach: () => {
+      if (killed) return;
+      killed = true;
+      stream.abort();
+    },
+    kill: () => {
+      if (killed) return;
+      killed = true;
+      stream.abort();
+      enqueue(() => killHostAgentPty(input.sessionKey, input.connection));
     },
   };
 }

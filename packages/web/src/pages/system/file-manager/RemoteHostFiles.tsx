@@ -30,8 +30,24 @@ const sortByName = directoriesFirst(textSorter<SftpFileEntry>((entry) => entry.n
 const sortBySize = directoriesFirst(numberSorter<SftpFileEntry>((entry) => (entry.type === 'dir' ? null : entry.size)));
 const sortByMtime = directoriesFirst(dateTimeSorter<SftpFileEntry>((entry) => entry.mtime));
 
-function joinPath(dir: string, name: string): string {
+function joinPath(dir: string, name: string, isWindows = false): string {
+  if (isWindows) {
+    const sep = dir.includes('\\') ? '\\' : '/';
+    return dir.endsWith('\\') || dir.endsWith('/') ? `${dir}${name}` : `${dir}${sep}${name}`;
+  }
   return dir === '/' ? `/${name}` : `${dir.replace(/\/+$/, '')}/${name}`;
+}
+
+function parentPath(dir: string, isWindows = false): string {
+  if (isWindows) {
+    const normalized = dir.replace(/[\\/]+$/, '');
+    const index = Math.max(normalized.lastIndexOf('\\'), normalized.lastIndexOf('/'));
+    if (index <= 0) return normalized.slice(0, 2) + '\\';
+    const parent = normalized.slice(0, index);
+    return /^[a-zA-Z]:$/.test(parent) ? `${parent}\\` : parent;
+  }
+  const index = dir.lastIndexOf('/');
+  return index <= 0 ? '/' : dir.slice(0, index);
 }
 
 type ActionDialog =
@@ -42,6 +58,7 @@ type ActionDialog =
 
 export function RemoteHostFiles({ hostId }: Readonly<{ hostId: number }>) {
   const homeQuery = useHostFileHome(hostId);
+  const isWindows = homeQuery.data?.isWindows === true;
   const [currentPath, setCurrentPath] = useState('');
   const [pathDraft, setPathDraft] = useState('');
   const listQuery = useHostFileList(hostId, currentPath, !!currentPath);
@@ -135,20 +152,20 @@ export function RemoteHostFiles({ hostId }: Readonly<{ hostId: number }>) {
     if (!dialog) return;
     if (dialog.kind === 'create') {
       const name = dialogValue.trim();
-      if (!name || name.includes('/')) {
-        Toast.error('请输入不含 / 的名称');
+      if (!name || name.includes('/') || name.includes('\\')) {
+        Toast.error('请输入不含路径分隔符的名称');
         abortSubmit('validation');
       }
-      await mutation.mutateAsync({ kind: 'create', path: joinPath(currentPath, name), type: dialog.type });
+      await mutation.mutateAsync({ kind: 'create', path: joinPath(currentPath, name, isWindows), type: dialog.type });
       Toast.success(dialog.type === 'dir' ? '目录已创建' : '文件已创建');
     } else if (dialog.kind === 'rename') {
       const name = dialogValue.trim();
-      if (!name || name.includes('/')) {
-        Toast.error('请输入不含 / 的名称');
+      if (!name || name.includes('/') || name.includes('\\')) {
+        Toast.error('请输入不含路径分隔符的名称');
         abortSubmit('validation');
       }
-      const parent = dialog.entry.path.slice(0, dialog.entry.path.lastIndexOf('/')) || '/';
-      await mutation.mutateAsync({ kind: 'rename', from: dialog.entry.path, to: joinPath(parent, name) });
+      const parent = parentPath(dialog.entry.path, isWindows);
+      await mutation.mutateAsync({ kind: 'rename', from: dialog.entry.path, to: joinPath(parent, name, isWindows) });
       Toast.success('已重命名');
     } else {
       await mutation.mutateAsync({ kind: 'chmod', path: dialog.entry.path, mode: modeValue });
@@ -237,6 +254,11 @@ export function RemoteHostFiles({ hostId }: Readonly<{ hostId: number }>) {
         <Button icon={<RefreshCw size={14} />} onClick={() => void listQuery.refetch()} loading={listQuery.isFetching}>
           刷新
         </Button>
+        {(homeQuery.data?.drives ?? []).map((drive) => (
+          <Button key={drive} size="small" onClick={() => navigate(`${drive}\\`)}>
+            {drive}
+          </Button>
+        ))}
         <Button
           icon={<FolderPlus size={14} />}
           onClick={() => {

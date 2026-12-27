@@ -12,7 +12,9 @@
  * 只读模式通过 PGOPTIONS 设置 default_transaction_read_only=on 并切换到 zenith_readonly 角色——
  * 这是防误操作的安全默认值，不是权限边界（会话内可被 SET / RESET ROLE 覆盖）。
  */
+import { randomBytes, randomUUID } from 'node:crypto';
 import { config } from '../../config';
+import { adminPgClient } from '../../db';
 import type { DbScope } from '../../db/scope';
 import { requireDbScope } from '../../db/scoped-client';
 import { APP_TIME_ZONE } from '../../lib/datetime';
@@ -106,14 +108,74 @@ export async function getDbTerminalAvailability(): Promise<DbTerminalAvailabilit
   return { available: true, version: psql.version, reason: null };
 }
 
-/** 为 ws-terminal 解析 db 终端启动方式；不可用时抛出带用户可读信息的错误 */
+/** 短时数据库角色 SQL 构造（导出供单测断言权限边界与有效期） */
+export function buildShortLivedDbRoleCreateSql(input: {
+  username: string;
+  password: string;
+  mode: DbTerminalMode;
+  readonlyRoleAvailable: boolean;
+  expiresAt: string;
+}): string {
+  const safePassword = input.password.replaceAll("'", "''");
+  const safeExpiresAt = input.expiresAt.replaceAll("'", "''");
+  const useReadonlyRole = input.mode === 'ro' && input.readonlyRoleAvailable;
+  return (
+    `CREATE ROLE "${input.username}" LOGIN ${input.mode === 'rw' ? 'SUPERUSER' : 'NOSUPERUSER'} ` +
+    `${useReadonlyRole ? 'IN ROLE zenith_readonly ' : ''}` +
+    `PASSWORD '${safePassword}' VALID UNTIL '${safeExpiresAt}'`
+  );
+}
+
+export function buildShortLivedDbRoleDropSql(username: string): string {
+  return `DROP ROLE IF EXISTS "${username}"`;
+}
+
+export interface ShortLivedDbCredential {
+  username: string;
+  password: string;
+  expiresAt: string;
+}
+
+/**
+ * 为 psql 终端签发短时数据库登录角色，避免长期 DATABASE_URL 凭据进入 Host Agent。
+ * 角色带 VALID UNTIL 并在 TTL 后由本进程主动 DROP；仅短时角色凭据随 PTY 环境下发。
+ */
+export async function issueShortLivedDbCredential(
+  mode: DbTerminalMode,
+  readonlyRoleAvailable: boolean,
+  options: { ttlMs?: number; now?: number } = {},
+): Promise<ShortLivedDbCredential> {
+  const username = `zenith_psql_${randomUUID().replaceAll('-', '').slice(0, 16)}`;
+  const password = randomBytes(24).toString('base64url');
+  const ttlMs = options.ttlMs ?? config.dbTerminalCredentialTtlMs;
+  const expiresAtMs = (options.now ?? Date.now()) + ttlMs;
+  const expiresAt = new Date(expiresAtMs).toISOString();
+  await adminPgClient.unsafe(
+    buildShortLivedDbRoleCreateSql({ username, password, mode, readonlyRoleAvailable, expiresAt }),
+  );
+  const cleanup = setTimeout(() => {
+    void adminPgClient.unsafe(buildShortLivedDbRoleDropSql(username)).catch(() => undefined);
+  }, ttlMs + 1000);
+  cleanup.unref();
+  return { username, password, expiresAt };
+}
+
+/** 为 ws-terminal 解析 db 终端启动方式；每次签发短时数据库角色，不向 Agent 下发长期密码 */
 export async function resolveDbPsqlLaunch(mode: DbTerminalMode): Promise<PsqlLaunch> {
   const psql = await locatePsql();
   if (!psql) {
     throw new Error('服务端未安装 psql 客户端，无法打开数据库终端（可设置 PSQL_PATH 指定路径）');
   }
-  return buildPsqlLaunch(mode, psql.path, parseDatabaseUrl(config.adminDatabaseUrl ?? config.databaseUrl), {
-    readonlyRole: mode === 'ro' && (await isDbReadonlyRoleAvailable()),
-    scope: requireDbScope('db-terminal'),
-  });
+  const readonlyRoleAvailable = mode === 'ro' && (await isDbReadonlyRoleAvailable());
+  const baseParams = parseDatabaseUrl(config.adminDatabaseUrl ?? config.databaseUrl);
+  const credential = await issueShortLivedDbCredential(mode, readonlyRoleAvailable);
+  return buildPsqlLaunch(
+    mode,
+    psql.path,
+    { ...baseParams, user: credential.username, password: credential.password },
+    {
+      readonlyRole: readonlyRoleAvailable,
+      scope: requireDbScope('db-terminal'),
+    },
+  );
 }

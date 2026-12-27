@@ -136,6 +136,8 @@ const envSchema = z
     SETTINGS_CACHE_TTL_MS: z.coerce.number().int().min(1_000).default(30_000),
     /** psql 可执行文件路径；留空时按 PATH 查找，用于数据库管理页的 psql 终端 */
     PSQL_PATH: z.string().default(''),
+    /** db-admin psql 终端短时数据库角色有效期（毫秒），角色带 VALID UNTIL 且到期后自动 DROP */
+    DB_TERMINAL_CREDENTIAL_TTL_MS: z.coerce.number().int().min(1000).max(600_000).default(120_000),
     /** pg_dump 可执行文件路径；留空时按 PATH 查找，用于数据库备份 */
     PG_DUMP_PATH: z.string().default(''),
     /** 宿主运维执行模式：local=API 进程内直连；agent=经独立 Host Agent；disabled=禁用宿主运维 */
@@ -156,6 +158,9 @@ const envSchema = z
     HOST_AGENT_TLS_CERT: z.string().default(''),
     HOST_AGENT_TLS_KEY: z.string().default(''),
     HOST_AGENT_TLS_REJECT_UNAUTHORIZED: envBool(true),
+    /** Outbound 隧道控制面监听地址/端口（远程 Agent 主动连接 Server 此端口） */
+    HOST_AGENT_TUNNEL_HOST: z.string().default('127.0.0.1'),
+    HOST_AGENT_TUNNEL_PORT: z.coerce.number().int().min(0).max(65535).default(3304),
     MULTI_TENANT_MODE: envBool(false),
     /** License 执行模式：off = 不检查（默认，开发/演示零感知）；warn = 全功能可用但记录并提示；required = 强制校验 */
     LICENSE_MODE: z.enum(['off', 'warn', 'required']).default('off'),
@@ -548,10 +553,16 @@ export const config = {
   },
   /** 数据库管理页 psql 终端：可执行文件路径覆盖（留空按 PATH 查找） */
   psqlPath: env.PSQL_PATH || undefined,
+  /** db-admin psql 短时角色有效期（毫秒） */
+  dbTerminalCredentialTtlMs: env.DB_TERMINAL_CREDENTIAL_TTL_MS,
   /** 数据库备份 pg_dump：可执行文件路径覆盖（留空按 PATH 查找） */
   pgDumpPath: env.PG_DUMP_PATH || undefined,
   /** 独立宿主运维 Agent 连接配置；mode=agent 时命令执行与本地终端经 Agent 转发 */
   hostAgent,
+  hostAgentTunnel: {
+    host: env.HOST_AGENT_TUNNEL_HOST,
+    port: env.HOST_AGENT_TUNNEL_PORT,
+  },
   multiTenantMode: env.MULTI_TENANT_MODE,
   licenseMode: env.LICENSE_MODE,
   licenseIssuerPublicKey: env.LICENSE_ISSUER_PUBLIC_KEY,

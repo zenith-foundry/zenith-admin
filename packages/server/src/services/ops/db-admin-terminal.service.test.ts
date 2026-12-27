@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { APP_TIME_ZONE } from '../../lib/datetime';
-import { buildPsqlLaunch, parseDbTerminalShellType } from './db-admin-terminal.service';
+import {
+  buildPsqlLaunch,
+  buildShortLivedDbRoleCreateSql,
+  buildShortLivedDbRoleDropSql,
+  parseDbTerminalShellType,
+} from './db-admin-terminal.service';
 
 describe('parseDbTerminalShellType', () => {
   it('识别只读与读写标识', () => {
@@ -64,5 +69,40 @@ describe('buildPsqlLaunch', () => {
 
   it('连接串 sslmode 优先生效', () => {
     expect(buildPsqlLaunch('ro', 'psql', { ...params, sslMode: 'require' }).env.PGSSLMODE).toBe('require');
+  });
+});
+
+describe('short-lived psql credential SQL', () => {
+  const base = {
+    username: 'zenith_psql_abc',
+    password: "p'w",
+    expiresAt: '2026-12-27T10:02:00.000Z',
+  };
+
+  it('只读角色继承 zenith_readonly 且带 VALID UNTIL 与密码转义', () => {
+    const sql = buildShortLivedDbRoleCreateSql({
+      ...base,
+      mode: 'ro',
+      readonlyRoleAvailable: true,
+    });
+    expect(sql).toContain('"zenith_psql_abc" LOGIN NOSUPERUSER IN ROLE zenith_readonly');
+    expect(sql).toContain("PASSWORD 'p''w' VALID UNTIL '2026-12-27T10:02:00.000Z'");
+  });
+
+  it('读写角色与不可用只读角色边界', () => {
+    expect(buildShortLivedDbRoleCreateSql({ ...base, mode: 'rw', readonlyRoleAvailable: true })).toContain(
+      'LOGIN SUPERUSER PASSWORD',
+    );
+    const roWithoutRole = buildShortLivedDbRoleCreateSql({
+      ...base,
+      mode: 'ro',
+      readonlyRoleAvailable: false,
+    });
+    expect(roWithoutRole).toContain('LOGIN NOSUPERUSER');
+    expect(roWithoutRole).not.toContain('IN ROLE');
+  });
+
+  it('清理语句按短时用户名精确删除', () => {
+    expect(buildShortLivedDbRoleDropSql('zenith_psql_abc')).toBe('DROP ROLE IF EXISTS "zenith_psql_abc"');
   });
 });

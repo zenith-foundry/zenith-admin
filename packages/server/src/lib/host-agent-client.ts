@@ -1,4 +1,9 @@
-import http, { type ClientRequest, type IncomingMessage, type OutgoingHttpHeaders, type RequestOptions } from 'node:http';
+import http, {
+  type ClientRequest,
+  type IncomingMessage,
+  type OutgoingHttpHeaders,
+  type RequestOptions,
+} from 'node:http';
 import https from 'node:https';
 import fs from 'node:fs';
 import { PassThrough, Writable, type Readable } from 'node:stream';
@@ -18,6 +23,8 @@ import type {
   HostAgentExecStreamEvent,
   HostAgentFsRequest,
   HostAgentHealth,
+  HostAgentNetRequest,
+  HostAgentNetResult,
   HostAgentPtyEvent,
   HostAgentPtyOpenRequest,
   HostAgentPtyOpenResult,
@@ -104,7 +111,8 @@ function createAgentRequest(
     const options: RequestOptions = { socketPath, path, method, headers };
     return { request: http.request(options), module: http, options };
   }
-  const url = new URL(path, baseUrl);
+  const normalizedBase = (baseUrl ?? '').replace(/\/+$/, '');
+  const url = new URL(`${normalizedBase}${path.startsWith('/') ? path : `/${path}`}`);
   const isHttps = url.protocol === 'https:';
   if (!isHttps && url.protocol !== 'http:') {
     throw new Error(`Unsupported Host Agent URL protocol: ${url.protocol}`);
@@ -156,7 +164,10 @@ function parseErrorPayload(body: string, status: number): { message: string; cod
   try {
     const parsed = JSON.parse(body) as { error?: unknown; code?: unknown };
     return {
-      message: typeof parsed.error === 'string' && parsed.error ? parsed.error : `Host Agent request failed with HTTP ${status}`,
+      message:
+        typeof parsed.error === 'string' && parsed.error
+          ? parsed.error
+          : `Host Agent request failed with HTTP ${status}`,
       ...(typeof parsed.code === 'string' && parsed.code ? { code: parsed.code } : {}),
     };
   } catch {
@@ -450,8 +461,18 @@ export function subscribeHostAgentPty(
   });
 }
 
-export async function writeHostAgentPty(sessionKey: string, data: string, connection?: HostAgentConnection): Promise<void> {
-  await hostAgentRequestJson('POST', `/v1/pty/${encodeURIComponent(sessionKey)}/input`, { data }, undefined, connection);
+export async function writeHostAgentPty(
+  sessionKey: string,
+  data: string,
+  connection?: HostAgentConnection,
+): Promise<void> {
+  await hostAgentRequestJson(
+    'POST',
+    `/v1/pty/${encodeURIComponent(sessionKey)}/input`,
+    { data },
+    undefined,
+    connection,
+  );
 }
 
 export async function resizeHostAgentPty(
@@ -460,11 +481,24 @@ export async function resizeHostAgentPty(
   rows: number,
   connection?: HostAgentConnection,
 ): Promise<void> {
-  await hostAgentRequestJson('POST', `/v1/pty/${encodeURIComponent(sessionKey)}/resize`, { cols, rows }, undefined, connection);
+  await hostAgentRequestJson(
+    'POST',
+    `/v1/pty/${encodeURIComponent(sessionKey)}/resize`,
+    { cols, rows },
+    undefined,
+    connection,
+  );
 }
 
 export async function killHostAgentPty(sessionKey: string, connection?: HostAgentConnection): Promise<void> {
   await hostAgentRequestJson('POST', `/v1/pty/${encodeURIComponent(sessionKey)}/kill`, {}, undefined, connection);
+}
+
+export async function hostAgentNetCall<T = HostAgentNetResult>(
+  request: HostAgentNetRequest,
+  connection?: HostAgentConnection,
+): Promise<T> {
+  return hostAgentRequestJson<T>('POST', '/v1/net/op', request, undefined, connection);
 }
 
 export async function hostAgentDockerCall<T>(

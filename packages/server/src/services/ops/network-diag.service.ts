@@ -1,12 +1,25 @@
-import { spawn } from 'node:child_process';
 import { PassThrough } from 'node:stream';
 import * as os from 'node:os';
 import * as net from 'node:net';
 import * as dns from 'node:dns/promises';
+import { HTTPException } from 'hono/http-exception';
+import type {
+  HostAgentDnsResult,
+  HostAgentHttpProbeResult,
+  HostAgentNetRequest,
+  HostAgentNetworkInterface,
+  HostAgentPortCheckResult,
+  HostAgentReverseDnsResult,
+} from '@zenith/shared/host-agent';
 import { httpRequest } from '../../lib/http-client';
-import { isHostAgentEnabled } from '../../lib/host-agent-client';
-import { execHostFile } from '../../lib/host-command';
-import { localExecutor } from '../../lib/host-exec';
+import { hostAgentNetCall, isHostAgentEnabled, type HostAgentConnection } from '../../lib/host-agent-client';
+import {
+  getHostAgentConnection,
+  getRemoteHostPlatform,
+  localExecutor,
+  resolveExecutor,
+  type HostExecutor,
+} from '../../lib/host-exec';
 
 export type NetDiagType = 'ping' | 'traceroute';
 
@@ -17,13 +30,47 @@ export function validateHost(host: string): void {
   }
 }
 
-/** 启动 ping 或 traceroute 子进程，返回 stdout 流和 kill 函数 */
-export function spawnNetDiag(type: NetDiagType, host: string): { kill: () => void; lines: NodeJS.ReadableStream } {
-  const platform = os.platform();
+interface NetDiagTarget {
+  executor: HostExecutor;
+  platform: string;
+  useAgent: boolean;
+  agentConnection?: HostAgentConnection;
+}
 
+async function resolveTarget(hostId?: number | null): Promise<NetDiagTarget> {
+  if (hostId != null) {
+    const agent = await getHostAgentConnection(hostId);
+    const executor = await resolveExecutor(hostId);
+    const platform = await getRemoteHostPlatform(hostId);
+    return {
+      executor,
+      platform,
+      useAgent: Boolean(agent),
+      ...(agent ? { agentConnection: agent.connection } : {}),
+    };
+  }
+  return {
+    executor: localExecutor,
+    platform: os.platform(),
+    useAgent: isHostAgentEnabled(),
+  };
+}
+
+async function callNetAgent<T>(request: HostAgentNetRequest, target: NetDiagTarget): Promise<T> {
+  if (!target.useAgent) throw new HTTPException(501, { message: '目标主机未启用 Host Agent' });
+  return hostAgentNetCall<T>(request, target.agentConnection);
+}
+
+/** 启动 ping 或 traceroute 子进程，返回输出流和 kill 函数；由目标主机平台决定命令参数 */
+export async function spawnNetDiag(
+  type: NetDiagType,
+  host: string,
+  hostId?: number | null,
+): Promise<{ kill: () => void; lines: NodeJS.ReadableStream }> {
+  const target = await resolveTarget(hostId);
+  const platform = target.platform;
   let cmd: string;
   let args: string[];
-
   if (type === 'ping') {
     cmd = 'ping';
     args = platform === 'win32' ? ['-n', '4', host] : ['-c', '4', '-W', '3', host];
@@ -32,71 +79,58 @@ export function spawnNetDiag(type: NetDiagType, host: string): { kill: () => voi
     args = platform === 'win32' ? ['-h', '30', host] : ['-m', '30', '-w', '3', host];
   }
 
-  if (isHostAgentEnabled()) {
-    const pass = new PassThrough();
-    let handle: { kill: () => void } | null = null;
-    let killed = false;
-    void localExecutor
-      .execStream(cmd, args, {
-        onData: (chunk) => {
-          if (!killed) pass.write(chunk);
-        },
-        onExit: () => {
-          if (!killed) pass.end();
-        },
-      })
-      .then((created) => {
-        handle = created;
-        if (killed) created.kill();
-      })
-      .catch((error) => {
-        if (!killed) pass.destroy(error instanceof Error ? error : new Error(String(error)));
-      });
-    return {
-      kill: () => {
-        killed = true;
-        handle?.kill();
-        pass.destroy();
+  const pass = new PassThrough();
+  let handle: { kill: () => void } | null = null;
+  let killed = false;
+  void target.executor
+    .execStream(cmd, args, {
+      onData: (chunk) => {
+        if (!killed) pass.write(chunk);
       },
-      lines: pass,
-    };
-  }
-
-  const proc = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'] });
-  // 合并 stderr 到输出
-  proc.stderr?.on('data', (d: Buffer) => {
-    proc.stdout.push(d);
-  });
-
+      onExit: () => {
+        if (!killed) pass.end();
+      },
+    })
+    .then((created) => {
+      handle = created;
+      if (killed) created.kill();
+    })
+    .catch((error: unknown) => {
+      if (!killed) pass.destroy(error instanceof Error ? error : new Error(String(error)));
+    });
   return {
     kill: () => {
-      try {
-        proc.kill('SIGTERM');
-      } catch {
-        /* ignore */
-      }
+      killed = true;
+      handle?.kill();
+      pass.destroy();
     },
-    lines: proc.stdout as NodeJS.ReadableStream,
+    lines: pass,
   };
 }
 
-/** 执行 nslookup 并返回纯文本结果 */
-export async function runNslookup(host: string): Promise<string> {
+/** 执行 nslookup 并返回纯文本结果（在目标主机执行） */
+export async function runNslookup(host: string, hostId?: number | null): Promise<string> {
+  const target = await resolveTarget(hostId);
   try {
-    const { stdout, stderr } = await execHostFile('nslookup', [host], { timeout: 10000 });
+    const { stdout, stderr } = await target.executor.exec('nslookup', [host], { timeoutMs: 10_000 });
     return stdout + stderr;
   } catch (err) {
     const e = err as { stdout?: string; stderr?: string; message?: string };
-    return e.stdout ?? e.stderr ?? e.message ?? String(err);
+    return e.stdout || e.stderr || e.message || String(err);
   }
 }
 
-/** TCP 端口连通性检测 */
+/** TCP 端口连通性检测；Host Agent 主机由目标 Agent 发起连接 */
 export async function checkPort(
   host: string,
   port: number,
   timeoutMs = 5000,
+  hostId?: number | null,
 ): Promise<{ open: boolean; latencyMs: number }> {
+  const target = await resolveTarget(hostId);
+  if (target.useAgent) {
+    return callNetAgent<HostAgentPortCheckResult>({ op: 'portCheck', host, port }, target);
+  }
   return new Promise((resolve) => {
     const start = Date.now();
     const socket = new net.Socket();
@@ -123,7 +157,13 @@ export type DnsRecordType = 'A' | 'AAAA' | 'MX' | 'TXT' | 'NS' | 'CNAME' | 'SOA'
 export async function resolveDns(
   host: string,
   type: DnsRecordType,
+  hostId?: number | null,
 ): Promise<{ type: DnsRecordType; records: string[] }> {
+  const target = await resolveTarget(hostId);
+  if (target.useAgent) {
+    const result = await callNetAgent<HostAgentDnsResult>({ op: 'dns', host, type }, target);
+    return { type, records: result.records };
+  }
   try {
     let records: string[] = [];
     switch (type) {
@@ -163,7 +203,11 @@ export async function resolveDns(
 }
 
 /** 反向 DNS（PTR）：IP → 主机名 */
-export async function reverseDns(ip: string): Promise<{ hostnames: string[] }> {
+export async function reverseDns(ip: string, hostId?: number | null): Promise<{ hostnames: string[] }> {
+  const target = await resolveTarget(hostId);
+  if (target.useAgent) {
+    return callNetAgent<HostAgentReverseDnsResult>({ op: 'reverse', host: ip }, target);
+  }
   if (!net.isIP(ip)) throw new Error('非法 IP 地址');
   try {
     const hostnames = await dns.reverse(ip);
@@ -175,7 +219,10 @@ export async function reverseDns(ip: string): Promise<{ hostnames: string[] }> {
 }
 
 /** HTTP(S) 探测：返回状态码、耗时、关键响应头 */
-export async function httpProbe(url: string): Promise<{
+export async function httpProbe(
+  url: string,
+  hostId?: number | null,
+): Promise<{
   ok: boolean;
   status: number;
   statusText: string;
@@ -186,6 +233,10 @@ export async function httpProbe(url: string): Promise<{
   redirectLocation: string | null;
   error: string | null;
 }> {
+  const target = await resolveTarget(hostId);
+  if (target.useAgent) {
+    return callNetAgent<HostAgentHttpProbeResult>({ op: 'httpProbe', url }, target);
+  }
   const start = Date.now();
   try {
     const res = await httpRequest(url, { method: 'GET', timeout: 10000, redirect: 'manual' });
@@ -217,7 +268,7 @@ export async function httpProbe(url: string): Promise<{
   }
 }
 
-/** 本机网卡信息 */
+/** 网卡信息 */
 export interface InterfaceInfo {
   name: string;
   address: string;
@@ -228,7 +279,11 @@ export interface InterfaceInfo {
   cidr: string | null;
 }
 
-export function getInterfaces(): InterfaceInfo[] {
+export async function getInterfaces(hostId?: number | null): Promise<InterfaceInfo[]> {
+  const target = await resolveTarget(hostId);
+  if (target.useAgent) {
+    return callNetAgent<HostAgentNetworkInterface[]>({ op: 'interfaces' }, target);
+  }
   const result: InterfaceInfo[] = [];
   const ifaces = os.networkInterfaces();
   for (const name of Object.keys(ifaces)) {

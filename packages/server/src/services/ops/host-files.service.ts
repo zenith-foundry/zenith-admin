@@ -4,7 +4,7 @@
  * 与用户私有 ssh-sftp 不共用授权/连接池：连接由 host-exec 按 hostId 管理，
  * 此层在 raw ssh2 SFTPWrapper 上实现文件操作，并按主机串行化写操作。
  */
-import { posix as posixPath } from 'node:path';
+import { posix as posixPath, win32 as win32Path } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { Dirent, Stats as NodeStats } from 'node:fs';
 import type { SFTPWrapper, Stats } from 'ssh2';
@@ -23,6 +23,21 @@ export interface HostFileEntry {
   size: number;
   mtime: string;
   permissions?: string;
+}
+
+type PathApi = typeof posixPath;
+
+function pathApiFor(platform: string): PathApi {
+  return platform === 'win32' ? win32Path : posixPath;
+}
+
+function resolveTargetPath(api: PathApi, value: string, base?: string): string {
+  if (api === win32Path) {
+    if (/^[a-zA-Z]:[\\/]/.test(value) || value.startsWith('\\\\')) return api.normalize(value);
+    const root = base && /^[a-zA-Z]:[\\/]/.test(base) ? base : 'C:\\';
+    return api.resolve(root, value);
+  }
+  return api.resolve('/', value);
 }
 
 /** 每台主机写操作串行化，避免 rename/delete/upload 交错 */
@@ -179,15 +194,13 @@ async function agentReplaceFile(
   temporary: string,
   target: string,
   existing: NodeStats | null,
+  api: PathApi = posixPath,
 ): Promise<void> {
   if (!existing) {
     await fs.rename(temporary, target);
     return;
   }
-  const backup = posixPath.join(
-    posixPath.dirname(target),
-    `.${posixPath.basename(target)}.bak-${randomUUID().slice(0, 8)}`,
-  );
+  const backup = api.join(api.dirname(target), `.${api.basename(target)}.bak-${randomUUID().slice(0, 8)}`);
   await fs.rename(target, backup);
   try {
     await fs.rename(temporary, target);
@@ -198,11 +211,23 @@ async function agentReplaceFile(
   await fs.unlink(backup).catch(() => undefined);
 }
 
-export async function hostFileHome(hostId: number): Promise<{ home: string }> {
+export async function hostFileHome(hostId: number): Promise<{
+  home: string;
+  isWindows?: boolean;
+  drives?: string[];
+  shells?: Array<{ id: string; label: string; path: string; args?: string[] }>;
+  defaultShell?: string;
+}> {
   const agentHost = await getHostAgentConnection(hostId);
   if (agentHost) {
     const health = await getHostAgentHealth(agentHost.connection);
-    return { home: health.home || '/' };
+    return {
+      home: health.home || (health.platform === 'win32' ? 'C:\\' : '/'),
+      isWindows: health.platform === 'win32',
+      drives: health.drives,
+      shells: health.shells,
+      defaultShell: health.defaultShell,
+    };
   }
   return withSftp(hostId, async (sftp) => ({ home: (await realpathAsync(sftp, '.')) || '/' }));
 }
@@ -211,8 +236,10 @@ export async function hostFileList(hostId: number, dirPath?: string) {
   const agentHost = await getHostAgentConnection(hostId);
   if (agentHost) {
     const fs = createRemoteHostFs(agentHost.connection);
-    const home = (await getHostAgentHealth(agentHost.connection)).home || '/';
-    const target = dirPath?.trim() ? posixPath.resolve('/', dirPath) : posixPath.normalize(home);
+    const health = await getHostAgentHealth(agentHost.connection);
+    const api = pathApiFor(health.platform);
+    const home = health.home || (health.platform === 'win32' ? 'C:\\' : '/');
+    const target = dirPath?.trim() ? resolveTargetPath(api, dirPath, home) : api.normalize(home);
     const stat = await fs.stat(target);
     if (!stat.isDirectory()) throw new HTTPException(400, { message: '目标不是目录' });
     const items = (await fs.readdir(target, { withFileTypes: true })) as Dirent[];
@@ -220,16 +247,22 @@ export async function hostFileList(hostId: number, dirPath?: string) {
       items
         .filter((item) => item.name !== '.' && item.name !== '..')
         .map(async (item) => {
-          const full = posixPath.join(target, item.name);
+          const full = api.join(target, item.name);
           try {
             return agentEntry(item.name, full, await fs.lstat(full));
           } catch {
-            return { name: item.name, path: full, type: item.isDirectory() ? ('dir' as const) : ('file' as const), size: 0, mtime: formatDateTime(new Date()) };
+            return {
+              name: item.name,
+              path: full,
+              type: item.isDirectory() ? ('dir' as const) : ('file' as const),
+              size: 0,
+              mtime: formatDateTime(new Date()),
+            };
           }
         }),
     );
     entries.sort((a, b) => (a.type === b.type ? a.name.localeCompare(b.name) : a.type === 'dir' ? -1 : 1));
-    const parent = posixPath.dirname(target);
+    const parent = api.dirname(target);
     return { path: target, parent: parent === target ? null : parent, entries };
   }
   return withSftp(hostId, async (sftp) => {
@@ -247,9 +280,11 @@ export async function hostFileList(hostId: number, dirPath?: string) {
 }
 
 export async function hostFileReadText(hostId: number, filePath: string) {
-  const resolved = posixPath.resolve('/', filePath);
   const agentHost = await getHostAgentConnection(hostId);
   if (agentHost) {
+    const health = await getHostAgentHealth(agentHost.connection);
+    const api = pathApiFor(health.platform);
+    const resolved = resolveTargetPath(api, filePath);
     const fs = createRemoteHostFs(agentHost.connection);
     const stat = await fs.stat(resolved).catch(() => null);
     if (!stat) throw new HTTPException(404, { message: '文件不存在' });
@@ -264,6 +299,7 @@ export async function hostFileReadText(hostId: number, filePath: string) {
       etag: fileEtag({ mtimeMs: stat.mtimeMs, size: stat.size }),
     };
   }
+  const resolved = posixPath.resolve('/', filePath);
   return withSftp(hostId, async (sftp) => {
     const stat = await statAsync(sftp, resolved).catch(() => null);
     if (!stat) throw new HTTPException(404, { message: '文件不存在' });
@@ -281,13 +317,12 @@ export async function hostFileReadText(hostId: number, filePath: string) {
 }
 
 export async function hostFileWriteText(hostId: number, filePath: string, content: string, baseEtag?: string | null) {
-  const resolved = posixPath.resolve('/', filePath);
-  const temporary = posixPath.join(
-    posixPath.dirname(resolved),
-    `.${posixPath.basename(resolved)}.tmp-${randomUUID().slice(0, 8)}`,
-  );
   const agentHost = await getHostAgentConnection(hostId);
   if (agentHost) {
+    const health = await getHostAgentHealth(agentHost.connection);
+    const api = pathApiFor(health.platform);
+    const resolved = resolveTargetPath(api, filePath);
+    const temporary = api.join(api.dirname(resolved), `.${api.basename(resolved)}.tmp-${randomUUID().slice(0, 8)}`);
     const fs = createRemoteHostFs(agentHost.connection);
     const existing = await fs.stat(resolved).catch(() => null);
     if (existing) {
@@ -297,13 +332,18 @@ export async function hostFileWriteText(hostId: number, filePath: string, conten
     try {
       await fs.writeFile(temporary, Buffer.from(content, 'utf8'));
       if (existing) await fs.chmod(temporary, existing.mode & 0o777);
-      await agentReplaceFile(fs, temporary, resolved, existing);
+      await agentReplaceFile(fs, temporary, resolved, existing, api);
     } catch (err) {
       await fs.unlink(temporary).catch(() => undefined);
       throw err;
     }
-    return agentEntry(posixPath.basename(resolved), resolved, await fs.stat(resolved));
+    return agentEntry(api.basename(resolved), resolved, await fs.stat(resolved));
   }
+  const resolved = posixPath.resolve('/', filePath);
+  const temporary = posixPath.join(
+    posixPath.dirname(resolved),
+    `.${posixPath.basename(resolved)}.tmp-${randomUUID().slice(0, 8)}`,
+  );
   return withSftp(hostId, async (sftp) => {
     const existing = await statAsync(sftp, resolved).catch(() => null);
     if (existing) {
@@ -323,17 +363,20 @@ export async function hostFileWriteText(hostId: number, filePath: string, conten
 }
 
 export async function hostFileCreate(hostId: number, path: string, type: 'file' | 'dir') {
-  const resolved = posixPath.resolve('/', path);
   const agentHost = await getHostAgentConnection(hostId);
   if (agentHost) {
+    const health = await getHostAgentHealth(agentHost.connection);
+    const api = pathApiFor(health.platform);
+    const resolved = resolveTargetPath(api, path);
     const fs = createRemoteHostFs(agentHost.connection);
     if (await fs.lstat(resolved).catch(() => null)) {
       throw new HTTPException(400, { message: '同名文件或目录已存在' });
     }
     if (type === 'dir') await fs.mkdir(resolved);
     else await fs.writeFile(resolved, Buffer.alloc(0), { flag: 'wx' });
-    return agentEntry(posixPath.basename(resolved), resolved, await fs.stat(resolved));
+    return agentEntry(api.basename(resolved), resolved, await fs.stat(resolved));
   }
+  const resolved = posixPath.resolve('/', path);
   return withSftp(hostId, async (sftp) => {
     if (await lstatAsync(sftp, resolved).catch(() => null)) {
       throw new HTTPException(400, { message: '同名文件或目录已存在' });
@@ -359,26 +402,36 @@ async function deleteRecursive(sftp: SFTPWrapper, path: string): Promise<void> {
 }
 
 export async function hostFileDelete(hostId: number, path: string): Promise<void> {
-  const resolved = posixPath.resolve('/', path);
-  if (resolved === '/') throw new HTTPException(400, { message: '禁止删除远程根目录' });
   const agentHost = await getHostAgentConnection(hostId);
   if (agentHost) {
+    const health = await getHostAgentHealth(agentHost.connection);
+    const api = pathApiFor(health.platform);
+    const resolved = resolveTargetPath(api, path, health.home);
+    if (api === win32Path ? /^[a-zA-Z]:\\?$/.test(resolved) : resolved === '/') {
+      throw new HTTPException(400, { message: '禁止删除远程根目录' });
+    }
     const fs = createRemoteHostFs(agentHost.connection);
     await fs.rm(resolved, { recursive: true, force: false });
     return;
   }
+  const resolved = posixPath.resolve('/', path);
+  if (resolved === '/') throw new HTTPException(400, { message: '禁止删除远程根目录' });
   await withSftp(hostId, (sftp) => deleteRecursive(sftp, resolved));
 }
 
 export async function hostFileRename(hostId: number, from: string, to: string) {
-  const source = posixPath.resolve('/', from);
-  const target = posixPath.resolve('/', to);
   const agentHost = await getHostAgentConnection(hostId);
   if (agentHost) {
+    const health = await getHostAgentHealth(agentHost.connection);
+    const api = pathApiFor(health.platform);
+    const source = resolveTargetPath(api, from, health.home);
+    const target = resolveTargetPath(api, to, health.home);
     const fs = createRemoteHostFs(agentHost.connection);
     await fs.rename(source, target);
-    return agentEntry(posixPath.basename(target), target, await fs.stat(target));
+    return agentEntry(api.basename(target), target, await fs.stat(target));
   }
+  const source = posixPath.resolve('/', from);
+  const target = posixPath.resolve('/', to);
   return withSftp(hostId, async (sftp) => {
     await renameAsync(sftp, source, target);
     return toEntry(posixPath.basename(target), target, await statAsync(sftp, target));
@@ -388,21 +441,26 @@ export async function hostFileRename(hostId: number, from: string, to: string) {
 export async function hostFileChmod(hostId: number, path: string, mode: number): Promise<void> {
   const agentHost = await getHostAgentConnection(hostId);
   if (agentHost) {
-    await createRemoteHostFs(agentHost.connection).chmod(posixPath.resolve('/', path), mode);
+    const health = await getHostAgentHealth(agentHost.connection);
+    const api = pathApiFor(health.platform);
+    await createRemoteHostFs(agentHost.connection).chmod(resolveTargetPath(api, path, health.home), mode);
     return;
   }
   await withSftp(hostId, (sftp) => chmodAsync(sftp, posixPath.resolve('/', path), mode));
 }
 
 export async function hostFileDownload(hostId: number, path: string) {
-  const resolved = posixPath.resolve('/', path);
   const agentHost = await getHostAgentConnection(hostId);
   if (agentHost) {
+    const health = await getHostAgentHealth(agentHost.connection);
+    const api = pathApiFor(health.platform);
+    const resolved = resolveTargetPath(api, path, health.home);
     const fs = createRemoteHostFs(agentHost.connection);
     const stat = await fs.stat(resolved);
     if (stat.isDirectory()) throw new HTTPException(400, { message: '暂不支持下载目录' });
-    return { stream: fs.createReadStream(resolved), fileName: posixPath.basename(resolved), size: stat.size };
+    return { stream: fs.createReadStream(resolved), fileName: api.basename(resolved), size: stat.size };
   }
+  const resolved = posixPath.resolve('/', path);
   const lease = await (await getRemoteExecutor(hostId)).acquireSftp();
   const sftp = lease.sftp;
   let stat: Stats;
@@ -425,26 +483,30 @@ export async function hostFileDownload(hostId: number, path: string) {
 
 export async function hostFileUpload(hostId: number, dirPath: string, file: File) {
   await assertUploadSizeWithinLimit(file.size);
-  const target = posixPath.join(posixPath.resolve('/', dirPath), posixPath.basename(file.name));
-  const temporary = posixPath.join(
-    posixPath.dirname(target),
-    `.${posixPath.basename(target)}.upload-${randomUUID().slice(0, 8)}`,
-  );
   const agentHost = await getHostAgentConnection(hostId);
   if (agentHost) {
+    const health = await getHostAgentHealth(agentHost.connection);
+    const api = pathApiFor(health.platform);
+    const target = api.join(resolveTargetPath(api, dirPath, health.home), api.basename(file.name));
+    const temporary = api.join(api.dirname(target), `.${api.basename(target)}.upload-${randomUUID().slice(0, 8)}`);
     const fs = createRemoteHostFs(agentHost.connection);
     const existing = await fs.lstat(target).catch(() => null);
     const data = Buffer.from(await file.arrayBuffer());
     try {
       await fs.writeFile(temporary, data);
       if (existing) await fs.chmod(temporary, existing.mode & 0o777);
-      await agentReplaceFile(fs, temporary, target, existing);
+      await agentReplaceFile(fs, temporary, target, existing, api);
     } catch (err) {
       await fs.unlink(temporary).catch(() => undefined);
       throw err;
     }
-    return agentEntry(posixPath.basename(target), target, await fs.stat(target));
+    return agentEntry(api.basename(target), target, await fs.stat(target));
   }
+  const target = posixPath.join(posixPath.resolve('/', dirPath), posixPath.basename(file.name));
+  const temporary = posixPath.join(
+    posixPath.dirname(target),
+    `.${posixPath.basename(target)}.upload-${randomUUID().slice(0, 8)}`,
+  );
   return withSftp(hostId, async (sftp) => {
     const existing = await lstatAsync(sftp, target).catch(() => null);
     try {

@@ -1,6 +1,4 @@
-import * as os from 'node:os';
-import { resolveExecutor } from '../../lib/host-exec';
-import { execHostFile as execFileAsync } from '../../lib/host-command';
+import { getRemoteHostPlatform, localExecutor, resolveExecutor } from '../../lib/host-exec';
 
 export interface PortEntry {
   protocol: string;
@@ -89,41 +87,30 @@ function serviceNameForPort(port: number): string | null {
 }
 
 /**
- * 获取当前系统正在监听的端口列表。
- * Linux/macOS：使用 `ss -tlnp` 或回退到 `netstat -tlnp`。
+ * 获取目标主机正在监听的端口列表。
+ * Linux/macOS：使用 `ss -tulnp` 或回退到 `netstat -tlnp`。
  * Windows：使用 `netstat -ano`。
+ * 平台按目标 Host Agent 上报解析；本地或远端统一经对应 HostExecutor 执行。
  */
 export async function getListeningPorts(hostId?: number | null): Promise<PortEntry[]> {
-  if (hostId != null) {
-    const executor = await resolveExecutor(hostId);
-    let entries: PortEntry[];
-    try {
-      entries = parseSsOutput((await executor.exec('ss', ['-tulnp'], { timeoutMs: 5000 })).stdout);
-    } catch {
-      try {
-        entries = parseNetstatOutput((await executor.exec('netstat', ['-tlnp'], { timeoutMs: 5000 })).stdout);
-      } catch {
-        entries = [];
-      }
-    }
-    for (const entry of entries) entry.serviceName = serviceNameForPort(entry.localPort);
-    return entries;
-  }
-  const platform = os.platform();
-  const entries = platform === 'win32' ? await getPortsWindows() : await getPortsUnix();
-  for (const e of entries) e.serviceName = serviceNameForPort(e.localPort);
+  const platform = await getRemoteHostPlatform(hostId);
+  const executor = hostId != null ? await resolveExecutor(hostId) : localExecutor;
+  const entries = platform === 'win32' ? await getPortsWindows(executor) : await getPortsUnix(executor, platform);
+  for (const entry of entries) entry.serviceName = serviceNameForPort(entry.localPort);
   return entries;
 }
 
-async function getPortsUnix(): Promise<PortEntry[]> {
+async function getPortsUnix(executor: typeof localExecutor, platform: string): Promise<PortEntry[]> {
   try {
     // 优先使用 ss（更现代，性能更好）
-    const { stdout } = await execFileAsync('ss', ['-tulnp'], { timeout: 5000 });
+    const { stdout } = await executor.exec('ss', ['-tulnp'], { timeoutMs: 5000 });
     return parseSsOutput(stdout);
   } catch {
-    // 回退到 netstat
+    // 回退到 netstat（macOS 为 netstat -anv 风格时仍按 Linux 格式兜底）
     try {
-      const { stdout } = await execFileAsync('netstat', ['-tlnp'], { timeout: 5000 });
+      const { stdout } = await executor.exec('netstat', platform === 'darwin' ? ['-an'] : ['-tlnp'], {
+        timeoutMs: 5000,
+      });
       return parseNetstatOutput(stdout);
     } catch {
       return [];
@@ -131,9 +118,9 @@ async function getPortsUnix(): Promise<PortEntry[]> {
   }
 }
 
-async function getPortsWindows(): Promise<PortEntry[]> {
+async function getPortsWindows(executor: typeof localExecutor): Promise<PortEntry[]> {
   try {
-    const { stdout } = await execFileAsync('netstat', ['-ano'], { timeout: 5000 });
+    const { stdout } = await executor.exec('netstat', ['-ano'], { timeoutMs: 5000 });
     return parseNetstatWindowsOutput(stdout);
   } catch {
     return [];
@@ -210,16 +197,20 @@ export function parseNetstatOutput(output: string): PortEntry[] {
   return entries;
 }
 
-/** 解析 `netstat -ano` 输出（Windows） */
-function parseNetstatWindowsOutput(output: string): PortEntry[] {
+/** 解析 `netstat -ano` 输出（Windows）；导出供平台解析单测 */
+export function parseNetstatWindowsOutput(output: string): PortEntry[] {
   const entries: PortEntry[] = [];
-  const lines = output.split('\n').slice(4); // 跳过标题
-  for (const line of lines) {
-    const parts = line.trim().split(/\s+/);
+  for (const line of output.split('\n')) {
+    const trimmed = line.trim();
+    if (!/^(TCP|UDP)\b/i.test(trimmed)) continue;
+    const parts = trimmed.split(/\s+/);
     if (parts.length < 4) continue;
-    const [proto, local, , state, pidStr] = parts;
-    if (!proto || (!proto.startsWith('TCP') && !proto.startsWith('UDP'))) continue;
-    if (state !== 'LISTENING') continue;
+    const proto = parts[0] ?? '';
+    const local = parts[1] ?? '';
+    const isUdp = proto.toLowerCase() === 'udp';
+    const state = isUdp ? 'LISTEN' : (parts[3] ?? '');
+    if (!isUdp && state !== 'LISTENING') continue;
+    const pidStr = isUdp ? parts[3] : parts[4];
     const colonIdx = local.lastIndexOf(':');
     if (colonIdx < 0) continue;
     const localAddr = local.slice(0, colonIdx);
@@ -230,8 +221,8 @@ function parseNetstatWindowsOutput(output: string): PortEntry[] {
       protocol: proto.toLowerCase().replace(/\d$/, ''),
       localAddress: localAddr,
       localPort,
-      state: 'LISTEN',
-      pid,
+      state: isUdp ? 'UNCONN' : 'LISTEN',
+      pid: Number.isNaN(pid) ? null : pid,
       processName: null,
       serviceName: null,
     });

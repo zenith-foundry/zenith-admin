@@ -14,6 +14,7 @@ import {
   hostAgentDockerRequestSchema,
   hostAgentExecRequestSchema,
   hostAgentFsRequestSchema,
+  hostAgentNetRequestSchema,
   hostAgentPtyInputSchema,
   hostAgentPtyOpenRequestSchema,
   hostAgentPtyResizeSchema,
@@ -24,7 +25,9 @@ import { isAllowedBinary } from './config';
 import { handleDockerAction } from './docker';
 import { executeCommand } from './exec';
 import { handleFsOp, streamFsDownload, streamFsUpload } from './fs';
+import { handleNetOp } from './net';
 import { HostAgentRequestError, PtySessionManager } from './pty-sessions';
+import { getHostAgentSystemInfo } from './system-info';
 
 const MAX_BODY_BYTES = 1024 * 1024;
 
@@ -145,7 +148,12 @@ export function createHostAgentServer(config: HostAgentConfig): HostAgentServerH
     try {
       const auth = requireAuth(req, config.token, config.requestSkewMs, nonces);
       if (!auth.ok) {
-        appendAudit({ method: req.method, path: (req.url ?? '/').split('?')[0], status: auth.message === 'Unauthorized' ? 401 : 403, reason: auth.message });
+        appendAudit({
+          method: req.method,
+          path: (req.url ?? '/').split('?')[0],
+          status: auth.message === 'Unauthorized' ? 401 : 403,
+          reason: auth.message,
+        });
         writeJson(res, auth.message === 'Unauthorized' ? 401 : 403, { error: auth.message });
         return;
       }
@@ -154,18 +162,22 @@ export function createHostAgentServer(config: HostAgentConfig): HostAgentServerH
       const method = req.method ?? 'GET';
 
       if (method === 'GET' && pathname === '/v1/health') {
+        const systemInfo = await getHostAgentSystemInfo();
         writeJson(res, 200, {
           ok: true,
           protocolVersion: HOST_AGENT_PROTOCOL_VERSION,
           version: config.version,
           hostname: os.hostname(),
-          home: os.homedir(),
-          platform: process.platform,
+          home: systemInfo.home,
+          platform: systemInfo.platform,
           arch: process.arch,
           pid: process.pid,
           startedAt,
           capabilities: [...HOST_AGENT_CAPABILITIES],
           activePtySessions: ptyManager.activeCount,
+          drives: systemInfo.drives,
+          shells: systemInfo.shells,
+          defaultShell: systemInfo.defaultShell,
         });
         return;
       }
@@ -260,6 +272,13 @@ export function createHostAgentServer(config: HostAgentConfig): HostAgentServerH
           res,
           config,
         );
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/v1/net/op') {
+        const body = hostAgentNetRequestSchema.parse(await readJson(req));
+        const result = await handleNetOp(body);
+        writeJson(res, 200, result);
         return;
       }
 

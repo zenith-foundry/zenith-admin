@@ -20,6 +20,7 @@ import { getHostAgentHealth } from '../../lib/host-agent-client';
 import logger from '../../lib/logger';
 import { getSshConnectParams, getSshProfile } from './ssh-profiles.service';
 import { endSessionsByTarget } from '../../lib/terminal-session-registry';
+import { revokeHostAgentTunnel } from '../../lib/host-agent-tunnel';
 
 function mapHost(row: OpsHostRow): OpsHost {
   return {
@@ -62,7 +63,11 @@ export async function getOpsHost(id: number): Promise<OpsHost> {
 function normalizeAgentUrl(value: string | undefined): string {
   const trimmed = value?.trim() ?? '';
   if (!trimmed) throw new HTTPException(400, { message: 'Host Agent 传输必须填写控制面地址' });
-  if (!/^https?:\/\//.test(trimmed)) throw new HTTPException(400, { message: 'Host Agent 地址必须以 http:// 或 https:// 开头' });
+  if (!/^(https?:\/\/|tunnel:\/\/)/.test(trimmed)) {
+    throw new HTTPException(400, { message: 'Host Agent 地址必须以 http://、https:// 或 tunnel:// 开头' });
+  }
+  // tunnel:// 本身是出站隧道的规范前缀，不能按普通尾斜杠裁剪成 tunnel:
+  if (trimmed === 'tunnel://') return trimmed;
   return trimmed.replace(/\/+$/, '');
 }
 
@@ -235,6 +240,7 @@ export async function updateOpsHost(id: number, input: UpdateOpsHostInput): Prom
     const [row] = await db.update(opsHosts).set(patch).where(eq(opsHosts.id, id)).returning();
     if (connectionChanged) {
       evictHostConnection(id);
+      revokeHostAgentTunnel(id);
       endSessionsByTarget(`host:${id}`, 'terminated_by_admin');
     }
     return mapHost(row);
@@ -247,6 +253,7 @@ export async function updateOpsHost(id: number, input: UpdateOpsHostInput): Prom
 export async function deleteOpsHost(id: number): Promise<void> {
   await ensureHostExists(id);
   evictHostConnection(id);
+  revokeHostAgentTunnel(id);
   endSessionsByTarget(`host:${id}`, 'terminated_by_admin');
   await db.delete(opsHosts).where(eq(opsHosts.id, id));
 }
@@ -338,7 +345,11 @@ export async function testOpsHostConnection(id: number): Promise<OpsHostTestResu
     if (agentHost) {
       const health = await getHostAgentHealth(agentHost.connection);
       if (!health.ok) throw new Error('Agent 健康检查失败');
-      return { ok: true, message: `连接成功（Host Agent v${health.version} / ${health.platform}-${health.arch}）`, latencyMs: Date.now() - start };
+      return {
+        ok: true,
+        message: `连接成功（Host Agent v${health.version} / ${health.platform}-${health.arch}）`,
+        latencyMs: Date.now() - start,
+      };
     }
     const executor = await getRemoteExecutor(id);
     await executor.exec('echo', ['ok'], { timeoutMs: 10_000 });

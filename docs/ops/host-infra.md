@@ -21,9 +21,9 @@
 | `system:host:manage` | 新增、编辑、删除、测试连接、重置 host key 指纹 |
 | `system:host:use` | 在进程、端口、服务、日志、文件、防火墙和终端页面操作远程主机 |
 
-主机认证支持密码和私钥内容，不支持依赖服务端本地状态的 `key_path` / `ssh-agent`。凭据由 `secret-crypto` 使用 AES-256-GCM 加密存储，接口只返回 `hasPassword` / `hasKeyContent`。可从当前用户的 SSH 配置一键导入平台主机。
+主机认证支持密码、私钥内容与 Host Agent（直连 HTTP/HTTPS 或 `tunnel://` 出站隧道），不支持依赖服务端本地状态的 `key_path` / `ssh-agent`。凭据由 `secret-crypto` 使用 AES-256-GCM 加密存储，接口只返回 `hasPassword` / `hasKeyContent` / `hasAgentToken`。可从当前用户的 SSH 配置一键导入平台主机。Host Agent 连接详情见 [Host Agent](host-agent.md)。
 
-统一执行层 `lib/host-exec.ts` 提供本机 `execFile` 与 SSH 两种执行器。业务层只能传命令与 argv 数组；SSH 侧通过 POSIX 单引号编码拼接，禁止裸命令字符串。SSH 连接按主机池化（最多 6 个并发通道、空闲 2 分钟回收）。主机 key 使用 TOFU：首连记录 SHA256 指纹，后续不匹配拒绝连接；管理员确认主机合法重装后可显式重置指纹。
+统一执行层 `lib/host-exec.ts` 提供本机 `execFile`、SSH 与 Host Agent 执行器，并按主机传输方式解析目标平台（Agent 取 `/v1/health` 上报的 `platform`）。业务层只能传命令与 argv 数组；SSH 侧通过 POSIX 单引号编码拼接，禁止裸命令字符串。SSH 连接按主机池化（最多 6 个并发通道、空闲 2 分钟回收）。主机 key 使用 TOFU：首连记录 SHA256 指纹，后续不匹配拒绝连接；管理员确认主机合法重装后可显式重置指纹。主机地址、凭据、启用状态变更会递增 `connection_version`、淘汰连接缓存并吊销活跃的 Agent 隧道。
 
 定时任务 `probeOpsHosts` 每 5 分钟并发探测启用主机（并发 5），一次 SSH 往返采集内核、系统版本、uptime、CPU 核数/负载、内存与根磁盘快照，写入 `ops_hosts.snapshot`。这是时点快照而非远程时序监控；概览矩阵读取缓存并显示采集时间。
 
@@ -37,17 +37,17 @@
 | `system:process:kill` | 结束进程 |
 | `system:process:priority` | 调整进程优先级 |
 
-后端 `/api/processes` 根据运行平台采集本机进程：Linux / macOS 使用 `ps`，Linux 详情补充 `/proc/:pid/environ` 与 `/proc/:pid/cwd`；Windows 使用 PowerShell `Get-Process` 和 `Win32_Process`。传 `hostId` 时通过统一 SSH 执行层采集远程 Linux 进程，支持详情、结束与调整 nice；远端列表使用 5 秒轮询，本机继续使用 SSE。
+后端 `/api/processes` 按目标主机平台采集进程：本地与 Host Agent 目标以 Agent 上报平台为准，SSH 远端按 Linux。Linux / macOS 使用 `ps`，Linux 详情补充 `readlink /proc/:pid/cwd` 与 `/proc/:pid/environ`；Windows 使用 PowerShell `Get-Process`、`Get-CimInstance Win32_Process` 与 `Get-NetTCPConnection`，提供父进程、命令行、内存占比、连接与优先级类。传 `hostId` 时通过对应 Host Executor（SSH 或 Agent / 隧道）采集、结束与调整优先级；远端列表使用 5 秒轮询，本机继续使用 SSE。
 
 实时列表通过 `GET /api/processes/stream` 以 SSE 推送，首帧返回完整列表，之后每 3 秒刷新一次，并每 30 秒发送心跳。页面支持关键字与状态筛选、详情弹窗、结束进程和优先级调整。
 
-结束进程时 Windows 使用 `Stop-Process -Id <pid> -Force`；Linux / macOS 支持 `SIGTERM`、`SIGKILL`、`SIGINT`、`SIGHUP`。优先级调整在 Linux / macOS 使用 `renice`，Windows 使用 `PriorityClass`。
+结束进程时 Windows 使用 `Stop-Process -Id <pid> -Force`（含远程 Windows Agent 目标）；Linux / macOS 支持 `SIGTERM`、`SIGKILL`、`SIGINT`、`SIGHUP`。优先级调整在 Linux / macOS 使用 `renice`，Windows 使用 `PriorityClass`，均由目标平台执行器执行。
 
 ## 端口监听
 
-「端口监听」（`/system/ports`）调用 `/api/ports` 获取监听端口列表，查看权限为 `system:port:view`，结束占用进程使用 `system:process:kill`。传 `hostId` 时执行远端 `ss -tulnp`（回退 `netstat`）；「查看进程」深链同时携带主机上下文。
+「端口监听」（`/system/ports`）调用 `/api/ports` 获取监听端口列表，查看权限为 `system:port:view`，结束占用进程使用 `system:process:kill`。传 `hostId` 时按目标平台经对应 Host Executor 采集：Windows 使用 `netstat -ano`，Linux / macOS 优先 `ss -tulnp` 并回退 `netstat`；「查看进程」深链同时携带主机上下文。
 
-端口采集方式：Linux / macOS 优先使用 `ss -tulnp`，回退到 `netstat -tlnp`；Windows 使用 `netstat -ano`。返回协议、本地地址、本地端口、状态、PID、进程名和服务名。
+端口采集方式：Linux / macOS 优先使用 `ss -tulnp`，回退到 `netstat -tlnp`；Windows 使用 `netstat -ano`（解析 TCP LISTENING 与 UDP 端点）。返回协议、本地地址、本地端口、状态、PID、进程名和服务名。
 
 ## Docker 管理
 
@@ -76,20 +76,20 @@
 
 ## 网络诊断
 
-「网络诊断」（`/system/network-diag`）接口前缀为 `/api/network-diag`，全部接口使用权限码 `system:network:diag`。
+「网络诊断」（`/system/network-diag`）接口前缀为 `/api/network-diag`，全部接口使用权限码 `system:network:diag`。页面支持选择目标运维主机（`hostId`，缺省为本机）；所有接口均接受可选 `hostId` 查询 / 请求体参数。
 
 | 能力 | 接口 | 实现 |
 | --- | --- | --- |
-| ping | `GET /api/network-diag/stream?type=ping&host=...` | Windows 使用 `ping -n 4`，其他平台使用 `ping -c 4 -W 3` |
-| traceroute | `GET /api/network-diag/stream?type=traceroute&host=...` | Windows 使用 `tracert -h 30`，其他平台使用 `traceroute -m 30 -w 3` |
-| nslookup | `GET /api/network-diag/nslookup?host=...` | 执行 `nslookup` 并返回文本输出 |
-| DNS 记录 | `GET /api/network-diag/dns?host=...&type=A` | 支持 `A` / `AAAA` / `MX` / `TXT` / `NS` / `CNAME` / `SOA` |
-| 反向 DNS | `GET /api/network-diag/reverse?ip=...` | 使用 PTR 反查主机名 |
-| HTTP(S) 探测 | `POST /api/network-diag/http-probe` | 返回状态码、耗时、Server、Content-Type、Content-Length、Location 和错误信息 |
-| TCP 端口检测 | `POST /api/network-diag/port-check` | 5 秒超时，返回是否连通与延迟 |
-| 本机网卡 | `GET /api/network-diag/interfaces` | 返回网卡名、地址、掩码、IP 版本、MAC、是否内网和 CIDR |
+| ping | `GET /api/network-diag/stream?type=ping&host=...&hostId=...` | 目标平台为 Windows 使用 `ping -n 4`，其他平台使用 `ping -c 4 -W 3` |
+| traceroute | `GET /api/network-diag/stream?type=traceroute&host=...&hostId=...` | Windows 使用 `tracert -h 30`，其他平台使用 `traceroute -m 30 -w 3` |
+| nslookup | `GET /api/network-diag/nslookup?host=...&hostId=...` | 在目标主机执行 `nslookup` 并返回文本输出 |
+| DNS 记录 | `GET /api/network-diag/dns?host=...&type=A&hostId=...` | 支持 `A` / `AAAA` / `MX` / `TXT` / `NS` / `CNAME` / `SOA`；Host Agent 目标经 `/v1/net/op` 从目标解析 |
+| 反向 DNS | `GET /api/network-diag/reverse?ip=...&hostId=...` | 使用 PTR 反查主机名；Host Agent 目标经 `/v1/net/op` |
+| HTTP(S) 探测 | `POST /api/network-diag/http-probe` | 返回状态码、耗时、Server、Content-Type、Content-Length、Location 和错误信息；Host Agent 目标从目标发起探测 |
+| TCP 端口检测 | `POST /api/network-diag/port-check` | 5 秒超时，返回是否连通与延迟；Host Agent 目标由目标 Agent 发起连接 |
+| 网卡信息 | `GET /api/network-diag/interfaces?hostId=...` | 返回网卡名、地址、掩码、IP 版本、MAC、是否内网和 CIDR；Host Agent 目标读取目标网卡 |
 
-主机名参数通过正则限制为字母、数字、点、下划线和连字符，避免命令注入。
+主机名参数通过正则限制为字母、数字、点、下划线和连字符，避免命令注入。Host Agent 目标的全部网络探测均由目标 Agent 执行（`/v1/net/op` 与平台化命令），Server 不经自身网络代答。
 
 ## systemd 服务管理
 

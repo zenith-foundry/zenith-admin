@@ -27,8 +27,10 @@ import { getEffectiveTenantId, isPlatformAdmin } from '../../lib/tenant';
 import {
   NODE_ID,
   countSessionsByUser,
+  endSession,
   findSessionForAuthorizedCaller,
   listSessionsMeta,
+  releaseLocalSession,
   setSessionLifecycleHooks,
   snapshotSessions,
   terminateSession,
@@ -134,7 +136,7 @@ function persistState(sessionId: string, patch: StatePatch): void {
   void db
     .update(terminalSessions)
     .set(values)
-    .where(eq(terminalSessions.id, sessionId))
+    .where(and(eq(terminalSessions.id, sessionId), eq(terminalSessions.nodeId, NODE_ID)))
     .catch((err: unknown) => logger.error('[terminal] failed to persist session state', err));
 }
 
@@ -145,6 +147,25 @@ export function registerTerminalSessionPersistence(): void {
     onReattached: (s) => persistState(s.sessionId, { state: 'active' }),
     onEnded: (s, reason) =>
       persistState(s.sessionId, { state: 'terminated', endReason: reason, cols: s.cols, rows: s.rows }),
+    onIdleTimeout: (s) => {
+      void withSystemDbScope('terminal:idle-timeout', async () => {
+        const row = await db
+          .select({ nodeId: terminalSessions.nodeId, state: terminalSessions.state })
+          .from(terminalSessions)
+          .where(eq(terminalSessions.id, s.sessionId))
+          .limit(1);
+        const current = row[0];
+        // 已被其他 API 实例接管：只释放本实例的副本/执行流，不能杀掉共享 PTY 或改写会话状态
+        if (current && current.nodeId !== NODE_ID && (current.state === 'active' || current.state === 'detached')) {
+          releaseLocalSession(s.sessionId);
+          return;
+        }
+        endSession(s.sessionId, 'idle_timeout');
+      }).catch((err: unknown) => {
+        logger.error('[terminal] idle timeout ownership check failed', err);
+        endSession(s.sessionId, 'idle_timeout');
+      });
+    },
   });
 }
 
@@ -176,7 +197,7 @@ async function flushActivity(): Promise<void> {
       db
         .update(terminalSessions)
         .set({ lastActivityAt: new Date(s.lastActivityAt), cols: s.cols, rows: s.rows })
-        .where(eq(terminalSessions.id, s.sessionId)),
+        .where(and(eq(terminalSessions.id, s.sessionId), eq(terminalSessions.nodeId, NODE_ID))),
     ),
   );
 }
@@ -205,6 +226,32 @@ export function checkSessionQuota(userId: number): string | null {
     return `已达到单用户最多 ${MAX_SESSIONS_PER_USER} 个终端会话的上限，请先关闭部分会话`;
   }
   return null;
+}
+
+/** 停机释放本实例会话：已被其他实例接管的只断本地流，不杀死共享 Agent PTY */
+export async function endSessionsForShutdown(): Promise<void> {
+  const live = snapshotSessions();
+  await Promise.all(
+    live.map(async (session) => {
+      try {
+        const row = await withSystemDbScope('terminal:shutdown-ownership', async () => {
+          const rows = await db
+            .select({ nodeId: terminalSessions.nodeId, state: terminalSessions.state })
+            .from(terminalSessions)
+            .where(eq(terminalSessions.id, session.sessionId))
+            .limit(1);
+          return rows[0] ?? null;
+        });
+        if (row && row.nodeId !== NODE_ID && (row.state === 'active' || row.state === 'detached')) {
+          releaseLocalSession(session.sessionId);
+          return;
+        }
+      } catch {
+        /* 无法确认归属时按本实例会话结束 */
+      }
+      endSession(session.sessionId, 'server_shutdown');
+    }),
+  );
 }
 
 // ─── 查询 / 监控 ───────────────────────────────────────────────────────────

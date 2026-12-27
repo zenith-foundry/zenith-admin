@@ -5,7 +5,7 @@ import * as z from 'zod';
  */
 export const HOST_AGENT_PROTOCOL_VERSION = 1;
 
-export const HOST_AGENT_CAPABILITIES = ['system', 'exec', 'pty', 'fs', 'docker'] as const;
+export const HOST_AGENT_CAPABILITIES = ['system', 'exec', 'pty', 'fs', 'docker', 'net'] as const;
 export type HostAgentCapability = (typeof HOST_AGENT_CAPABILITIES)[number];
 
 export const HOST_AGENT_PROTOCOL_HEADER = 'x-zenith-agent-protocol';
@@ -16,6 +16,15 @@ export const HOST_AGENT_SIGNATURE_HEADER = 'x-zenith-agent-signature';
 export function hostAgentSignaturePayload(method: string, path: string, timestamp: string, nonce: string): string {
   return `${method.toUpperCase()}\n${path}\n${timestamp}\n${nonce}`;
 }
+
+/** Agent 侧可用 Shell 条目（与 Web 终端 shell 列表契约一致） */
+export const hostAgentShellInfoSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  path: z.string(),
+  args: z.array(z.string()).optional(),
+});
+export type HostAgentShellInfo = z.infer<typeof hostAgentShellInfoSchema>;
 
 export const hostAgentHealthSchema = z.object({
   ok: z.literal(true),
@@ -29,11 +38,76 @@ export const hostAgentHealthSchema = z.object({
   startedAt: z.string(),
   capabilities: z.array(z.enum(HOST_AGENT_CAPABILITIES)),
   activePtySessions: z.number().int().nonnegative(),
+  /** Windows 盘符列表（C:、D: 等），非 Windows 为空数组 */
+  drives: z.array(z.string()),
+  /** 目标主机可用 Shell，顺序与默认 shell 由 defaultShell 指定 */
+  shells: z.array(hostAgentShellInfoSchema),
+  defaultShell: z.string(),
 });
 export type HostAgentHealth = z.infer<typeof hostAgentHealthSchema>;
 
+export const HOST_AGENT_NET_OPS = ['portCheck', 'dns', 'reverse', 'httpProbe', 'interfaces'] as const;
+export type HostAgentNetOp = (typeof HOST_AGENT_NET_OPS)[number];
+export const HOST_AGENT_DNS_RECORD_TYPES = ['A', 'AAAA', 'MX', 'TXT', 'NS', 'CNAME', 'SOA'] as const;
+
+export const hostAgentNetRequestSchema = z.object({
+  op: z.enum(HOST_AGENT_NET_OPS),
+  host: z.string().min(1).max(253).optional(),
+  port: z.number().int().min(1).max(65535).optional(),
+  type: z.enum(HOST_AGENT_DNS_RECORD_TYPES).optional(),
+  url: z.string().max(2048).optional(),
+});
+export type HostAgentNetRequest = z.infer<typeof hostAgentNetRequestSchema>;
+
+export interface HostAgentPortCheckResult {
+  open: boolean;
+  latencyMs: number;
+}
+
+export interface HostAgentDnsResult {
+  type: string;
+  records: string[];
+}
+
+export interface HostAgentReverseDnsResult {
+  hostnames: string[];
+}
+
+export interface HostAgentHttpProbeResult {
+  ok: boolean;
+  status: number;
+  statusText: string;
+  latencyMs: number;
+  server: string | null;
+  contentType: string | null;
+  contentLength: string | null;
+  redirectLocation: string | null;
+  error: string | null;
+}
+
+export interface HostAgentNetworkInterface {
+  name: string;
+  address: string;
+  netmask: string;
+  family: string;
+  mac: string;
+  internal: boolean;
+  cidr: string | null;
+}
+
+export type HostAgentNetResult =
+  | HostAgentPortCheckResult
+  | HostAgentDnsResult
+  | HostAgentReverseDnsResult
+  | HostAgentHttpProbeResult
+  | HostAgentNetworkInterface[];
+
 const timeoutSchema = z.number().int().min(0).max(300_000);
-const maxBufferSchema = z.number().int().positive().max(64 * 1024 * 1024);
+const maxBufferSchema = z
+  .number()
+  .int()
+  .positive()
+  .max(64 * 1024 * 1024);
 
 export const hostAgentExecRequestSchema = z.object({
   file: z.string().min(1),

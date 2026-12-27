@@ -23,10 +23,11 @@ access token 不放在 URL，而是经 `Sec-WebSocket-Protocol: zenith-auth, <ac
 
 | 类型 | 说明 |
 | --- | --- |
-| `local` | 本机 PTY，shell 来源于 `/api/terminal-files/shells` 探测结果 |
+| `local` | 本机 PTY，shell 来源于 `/api/terminal-files/shells` 探测结果（`OPS_RUNTIME=agent` 时使用 Agent 上报的 shells） |
 | `ssh` | 使用 `ssh_profiles` 中的连接配置建立 SSH shell |
 | `docker` | 通过 `docker exec -it` 进入容器内 `/bin/sh` |
-| `ssh`（`host:<id>`） | 连接平台运维主机；额外要求 `system:host:use`，复用主机 TOFU 指纹校验 |
+| `db` | 数据库管理台 psql 终端（只读 / 读写） |
+| `ssh`（`host:<id>`） | 连接平台运维主机；额外要求 `system:host:use`，复用主机 TOFU 指纹校验；Host Agent 主机同时支持出站隧道 |
 
 ### 终端交互
 
@@ -54,6 +55,15 @@ access token 不放在 URL，而是经 `Sec-WebSocket-Protocol: zenith-auth, <ac
 | `end_reason` | `client_closed`、`process_exited`、`idle_timeout`、`terminated_by_admin`、`server_shutdown`、`start_failed` |
 
 服务启动会结算本实例遗留的 `active` / `detached` 记录；运行期每 30 秒回写活跃时间与终端尺寸；优雅停机时结束全部会话并回收进程组。
+
+### 跨 API 实例重连
+
+带 `sessionId` 重连时先查本进程注册表；未命中时按 `id + user_id + active/detached` 读取 `terminal_sessions` 完成校验，再从 `target` 解析 Host Agent 连接（本机 Agent、`host:<id>`、Docker、psql 等 Agent 承载目标），以 `sessionId` 作为 Agent PTY 的 `sessionKey` 重新 attach：
+
+- 订阅 Agent PTY 流并按 `seq` 重放已有输出；重连期间到达的输出先缓存在会话 `outputBuffer`，随后统一回放给客户端；
+- 接管时更新会话 `node_id` 为当前实例并恢复 `active` 状态，尺寸与后续 input / resize / kill 继续写入同一 PTY；
+- 旧实例的持久化写入、活跃度回写均以 `node_id = 当前实例` 为条件，避免覆盖接管方状态；旧实例空闲超时时发现 `node_id` 已变更，只释放本实例的执行流，不杀死共享 PTY；
+- SSH 会话与既有进程内非 Agent 会话仍需回到原实例重连；Host Agent 承载的会话可在多 API 实例间接管。
 
 ### 多分屏与工作区
 
@@ -121,9 +131,9 @@ SFTP 功能复用 SSH 配置档案，接口前缀为 `/api/ssh-sftp/:profileId`�
 
 ## 本机文件管理器
 
-「文件管理器」（`/system/file-manager`）接口前缀为 `/api/terminal-files`，权限码为 `system:file:use`（Web 终端页的文件树 / shell 探测复用同组接口，持有 `system:terminal:execute` 亦可访问），面向服务器本机文件系统。
+「文件管理器」（`/system/file-manager`）接口前缀为 `/api/terminal-files`，权限码为 `system:file:use`（Web 终端页的文件树 / shell 探测复用同组接口，持有 `system:terminal:execute` 亦可访问），面向服务器本机文件系统；`OPS_RUNTIME=agent` 时根信息与执行均经 Host Agent。
 
-二期在同一页面加入 HostSelector。选择平台主机后改用 `/api/host-files/:hostId`：基于统一 SSH 连接池的 SFTP 通道提供浏览、文本读写（5 MB 上限与 ETag 冲突检测）、新建、重命名/移动、递归删除、chmod、上传和流式下载。远端模式不提供本机的压缩/解压、递归搜索、校验和与目录大小统计。
+页面提供 HostSelector。选择平台主机后改用 `/api/host-files/:hostId`：Host Agent 主机走 Agent FS RPC，SSH 主机基于统一连接池的 SFTP 通道，提供浏览、文本读写（5 MB 上限与 ETag 冲突检测）、新建、重命名/移动、递归删除、chmod、上传和流式下载。Host Agent 为 Windows 时按 Windows 路径语义与盘符工作，`home` 接口同时返回 `isWindows`、`drives`、`shells` 与 `defaultShell`。远端模式不提供本机的压缩/解压、递归搜索、校验和与目录大小统计。
 
 | 能力 | 接口 |
 | --- | --- |

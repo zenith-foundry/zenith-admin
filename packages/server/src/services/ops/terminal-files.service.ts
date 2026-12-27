@@ -10,12 +10,8 @@ import { HTTPException } from 'hono/http-exception';
 import { formatDateTime } from '../../lib/datetime';
 import { MAX_EDIT_SIZE, assertNotStale, atomicWriteFile, fileEtag, isBinaryBuffer } from '../../lib/fs-text';
 import { getSettings } from '../../lib/settings';
-import {
-  createHostReadStream,
-  createHostWriteStream,
-  hostFs as fs,
-  readHostFileBuffer,
-} from '../../lib/host-fs';
+import { getHostAgentHealth, isHostAgentEnabled } from '../../lib/host-agent-client';
+import { createHostReadStream, createHostWriteStream, hostFs as fs, readHostFileBuffer } from '../../lib/host-fs';
 import { ArchiveCancelledError, runArchiveCommand } from './terminal-archive';
 import { isErrno, rethrowFileReadError } from './terminal-file-errors';
 
@@ -255,6 +251,21 @@ export function listShells(): Promise<TerminalShellListing> {
 }
 
 async function detectShellListing(): Promise<TerminalShellListing> {
+  if (isHostAgentEnabled()) {
+    const health = await getHostAgentHealth();
+    if (health.shells.length > 0) {
+      return {
+        platform: health.platform,
+        shells: health.shells.map((shell) => ({
+          id: shell.id,
+          label: shell.label,
+          path: shell.path,
+          ...(shell.args ? { args: shell.args } : {}),
+        })),
+        defaultShell: health.defaultShell || health.shells[0].id,
+      };
+    }
+  }
   const platform = os.platform();
 
   if (platform === 'win32') {
@@ -478,6 +489,15 @@ export async function getRootInfo(): Promise<{
   isWindows: boolean;
   drives: string[];
 }> {
+  if (isHostAgentEnabled()) {
+    const health = await getHostAgentHealth();
+    const isWindows = health.platform === 'win32';
+    return {
+      home: health.home || (isWindows ? 'C:\\' : '/'),
+      isWindows,
+      drives: isWindows ? health.drives : [],
+    };
+  }
   const isWindows = os.platform() === 'win32';
   const home = os.homedir();
   const drives = isWindows ? await detectWindowsDrives() : [];

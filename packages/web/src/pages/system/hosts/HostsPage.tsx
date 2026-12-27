@@ -406,7 +406,7 @@ export default function HostsPage() {
               <Form.Input
                 field="agentUrl"
                 label="控制面地址"
-                placeholder="https://10.0.0.10:3302"
+                placeholder="https://10.0.0.10:3302 或 tunnel://outbound"
                 rules={[{ required: true }]}
               />
             </Col>

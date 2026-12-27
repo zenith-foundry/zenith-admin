@@ -99,6 +99,20 @@ jobs:
   test-host-agent:
     name: Test Host Agent
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: zenith_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d zenith_e2e"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -130,7 +144,12 @@ jobs:
       - name: Test Host Agent
         run: pnpm run test:host-agent
 
-      - name: E2E Host Agent (signed protocol / fs / pty / mTLS)
+      - name: Install psql client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      - name: E2E Host Agent (signed protocol / fs / pty / mTLS / tunnel / psql)
+        env:
+          E2E_DATABASE_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/zenith_e2e
         run: pnpm run verify:agent
 
   test-web:

@@ -14,6 +14,8 @@ export interface TerminalProcess {
   write(data: string): void;
   resize(cols: number, rows: number): void;
   kill(): void;
+  /** 仅断开本实例执行流而不终止远端 PTY（跨实例接管后旧实例释放） */
+  detach?: () => void;
   /** 本地 PTY 的进程号，用于连带清理整个进程组；SSH / 远端进程为 undefined */
   readonly pid?: number;
 }
@@ -75,6 +77,8 @@ export interface SessionLifecycleHooks {
   onEnded?: (session: TerminalSession, reason: TerminalEndReason) => void;
   onDetached?: (session: TerminalSession) => void;
   onReattached?: (session: TerminalSession) => void;
+  /** 提供时接管空闲超时处理（需自行调用 endSession 或 releaseLocalSession） */
+  onIdleTimeout?: (session: TerminalSession) => void;
 }
 
 let hooks: SessionLifecycleHooks = {};
@@ -198,7 +202,16 @@ export function detachClient(session: TerminalSession, ws: ClientConn, idleTimeo
   if (session.currentWs !== ws) return;
   session.currentWs = null;
   session.idleTimer = setTimeout(() => {
-    endSession(session.sessionId, 'idle_timeout');
+    session.idleTimer = null;
+    if (hooks.onIdleTimeout) {
+      try {
+        hooks.onIdleTimeout(session);
+      } catch {
+        endSession(session.sessionId, 'idle_timeout');
+      }
+    } else {
+      endSession(session.sessionId, 'idle_timeout');
+    }
   }, idleTimeoutMs);
   hooks.onDetached?.(session);
 }
@@ -229,6 +242,24 @@ function killProcessTree(target: TerminalProcess): void {
     process.kill(-pid, 'SIGKILL');
   } catch {
     /* 进程组已消失 */
+  }
+}
+
+/** 释放本实例的会话副本：不结束远端进程、不触发持久化回调（会话已被其他实例接管） */
+export function releaseLocalSession(sessionId: string): void {
+  const s = sessions.get(sessionId);
+  if (!s) return;
+  clearIdleTimer(s);
+  sessions.delete(sessionId);
+  broadcastToObservers(s, { type: 'terminal:ended' });
+  if (s.process.detach) {
+    try {
+      s.process.detach();
+    } catch {
+      /* ignore */
+    }
+  } else {
+    killProcessTree(s.process);
   }
 }
 

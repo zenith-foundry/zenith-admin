@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createHmac, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
@@ -54,7 +55,9 @@ describe('host-agent HTTP server', () => {
   });
 
   function signatureHeaders(method: string, requestPath: string, timestamp = String(Date.now()), nonce = randomUUID()) {
-    const signature = createHmac('sha256', TOKEN).update(hostAgentSignaturePayload(method, requestPath, timestamp, nonce)).digest('hex');
+    const signature = createHmac('sha256', TOKEN)
+      .update(hostAgentSignaturePayload(method, requestPath, timestamp, nonce))
+      .digest('hex');
     return {
       authorization: `Bearer ${TOKEN}`,
       [HOST_AGENT_TIMESTAMP_HEADER]: timestamp,
@@ -94,11 +97,57 @@ describe('host-agent HTTP server', () => {
     const res = await agentFetch('/v1/health');
     expect(res.status).toBe(200);
     expect(res.headers.get('x-zenith-agent-protocol')).toBe('1');
-    const body = (await res.json()) as { ok: boolean; capabilities: string[]; protocolVersion: number; home: string };
+    const body = (await res.json()) as {
+      ok: boolean;
+      capabilities: string[];
+      protocolVersion: number;
+      home: string;
+      platform: string;
+      drives: string[];
+      shells: Array<{ id: string; label: string; path: string }>;
+      defaultShell: string;
+    };
     expect(body.ok).toBe(true);
     expect(body.protocolVersion).toBe(1);
     expect(typeof body.home).toBe('string');
-    expect(body.capabilities).toEqual(expect.arrayContaining(['system', 'exec', 'pty', 'fs', 'docker']));
+    expect(typeof body.platform).toBe('string');
+    expect(Array.isArray(body.drives)).toBe(true);
+    expect(Array.isArray(body.shells)).toBe(true);
+    expect(body.shells.length).toBeGreaterThan(0);
+    expect(body.shells.some((shell) => shell.id === body.defaultShell)).toBe(true);
+    expect(body.capabilities).toEqual(expect.arrayContaining(['system', 'exec', 'pty', 'fs', 'docker', 'net']));
+  });
+
+  it('executes network operations from the agent host', async () => {
+    const interfacesRes = await agentFetch('/v1/net/op', {
+      method: 'POST',
+      body: JSON.stringify({ op: 'interfaces' }),
+    });
+    expect(interfacesRes.status).toBe(200);
+    const interfaces = (await interfacesRes.json()) as Array<{ name: string; address: string; family: string }>;
+    expect(Array.isArray(interfaces)).toBe(true);
+    expect(interfaces.length).toBeGreaterThan(0);
+
+    const server = net.createServer();
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address() as AddressInfo;
+    try {
+      const openRes = await agentFetch('/v1/net/op', {
+        method: 'POST',
+        body: JSON.stringify({ op: 'portCheck', host: '127.0.0.1', port: address.port }),
+      });
+      expect(openRes.status).toBe(200);
+      expect(await openRes.json()).toMatchObject({ open: true });
+
+      const closedRes = await agentFetch('/v1/net/op', {
+        method: 'POST',
+        body: JSON.stringify({ op: 'portCheck', host: '127.0.0.1', port: 1 }),
+      });
+      expect(closedRes.status).toBe(200);
+      expect(await closedRes.json()).toMatchObject({ open: false });
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 
   it('executes commands and returns stdout / non-zero exit codes', async () => {

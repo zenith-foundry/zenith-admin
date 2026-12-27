@@ -28,6 +28,8 @@ export function usePortCheck() {
 }
 
 /** ping / traceroute 流式地址（`streamText` 消费） */
-export function networkDiagStreamUrl(type: NetDiagStreamType, host: string) {
-  return urlOf(networkDiagContract.stream, { query: { type, host } });
+export function networkDiagStreamUrl(type: NetDiagStreamType, host: string, hostId?: number | null) {
+  return urlOf(networkDiagContract.stream, {
+    query: { type, host, ...(hostId != null ? { hostId } : {}) },
+  });
 }

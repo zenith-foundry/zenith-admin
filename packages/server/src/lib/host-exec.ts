@@ -12,6 +12,7 @@
  * 远端仅支持 Linux 主机;凭据从 ops_hosts 读取并即时解密,不落内存缓存。
  */
 import { execFile, spawn } from 'node:child_process';
+import os from 'node:os';
 import { createHash } from 'node:crypto';
 import { HTTPException } from 'hono/http-exception';
 import { requireRow } from './db-assert';
@@ -23,7 +24,8 @@ import { opsHosts, type OpsHostRow } from '../db/schema';
 import { decryptSecret } from './secret-crypto';
 import logger from './logger';
 import { config } from '../config';
-import { hostAgentExec, streamHostAgentExec, type HostAgentConnection } from './host-agent-client';
+import { getHostAgentHealth, hostAgentExec, streamHostAgentExec, type HostAgentConnection } from './host-agent-client';
+import { getActiveTunnelProxyBaseUrl } from './host-agent-tunnel';
 
 // ─── shell 编码（SshExecutor 注入防线,单测穷举覆盖）─────────────────────────────
 
@@ -256,6 +258,9 @@ interface PooledConnection {
 
 const pool = new Map<number, PooledConnection>();
 const pendingConnections = new Map<number, Promise<PooledConnection>>();
+/** 缓存目标主机平台（Agent health 探测），避免每次进程/端口查询重复往返 */
+const hostPlatformCache = new Map<number, { platform: string; expiresAt: number }>();
+const HOST_PLATFORM_CACHE_TTL_MS = 30_000;
 /** 配置更新/删除时递增，使尚在建连的旧配置连接无法进入连接池。 */
 const connectionGenerations = new Map<number, number>();
 
@@ -284,6 +289,7 @@ function touchIdle(hostId: number, conn: PooledConnection): void {
 /** 删除 / 修改主机后必须调用:丢弃旧连接,避免继续用旧凭据或旧指纹 */
 export function evictHostConnection(hostId: number): void {
   connectionGenerations.set(hostId, (connectionGenerations.get(hostId) ?? 0) + 1);
+  hostPlatformCache.delete(hostId);
   // 旧配置的建连 Promise 会通过 generation 检查自行关闭；先从 map 移除，
   // 让后续请求立即按新配置启动新连接。
   pendingConnections.delete(hostId);
@@ -537,7 +543,8 @@ class RemoteAgentExecutor implements RemoteHostExecutor {
       this.agentConnection,
     );
     if (result.error) throw new HostExecError(result.error, result.stdout, result.stderr, result.code);
-    if (result.code !== 0) throw new HostExecError(`Command failed: ${file}`, result.stdout, result.stderr, result.code);
+    if (result.code !== 0)
+      throw new HostExecError(`Command failed: ${file}`, result.stdout, result.stderr, result.code);
     return { stdout: result.stdout, stderr: result.stderr };
   }
 
@@ -747,7 +754,28 @@ async function buildRemoteAgentConnection(row: OpsHostRow): Promise<HostAgentCon
   }
   const token = decryptSecret(row.agentTokenEncrypted);
   if (!token) throw new HTTPException(400, { message: `主机「${row.name}」Agent Token 无法解密` });
+  if (row.agentUrl.startsWith('tunnel://')) {
+    const proxyBaseUrl = getActiveTunnelProxyBaseUrl(row.id);
+    if (!proxyBaseUrl) {
+      throw new HTTPException(503, { message: 'Host Agent 出站隧道服务未启动（HOST_AGENT_TUNNEL_PORT）' });
+    }
+    return { baseUrl: proxyBaseUrl, token };
+  }
   return { baseUrl: row.agentUrl, token };
+}
+/** 解析目标主机平台（本地=当前进程平台，SSH 远端按 Linux，Agent 以 health 上报为准） */
+export async function getRemoteHostPlatform(hostId?: number | null): Promise<string> {
+  if (hostId == null) return os.platform();
+  const cached = hostPlatformCache.get(hostId);
+  if (cached && cached.expiresAt > Date.now()) return cached.platform;
+  const row = await loadHostRow(hostId);
+  if (!row.enabled) throw new HTTPException(400, { message: `主机「${row.name}」已停用` });
+  let platform = 'linux';
+  if (row.transport === 'agent') {
+    platform = (await getHostAgentHealth(await buildRemoteAgentConnection(row))).platform;
+  }
+  hostPlatformCache.set(hostId, { platform, expiresAt: Date.now() + HOST_PLATFORM_CACHE_TTL_MS });
+  return platform;
 }
 
 /** WS 终端使用：Agent 传输主机返回连接配置与展示标签；SSH 主机返回 null */

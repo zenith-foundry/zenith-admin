@@ -58,19 +58,52 @@ export type NetworkInterface = z.infer<typeof networkInterfaceSchema>;
 export const networkDiagStreamQuery = z.object({
   type: z.enum(NET_DIAG_STREAM_TYPES),
   host: z.string().min(1).meta({ description: '目标主机名或 IP' }),
+  hostId: z.coerce
+    .number()
+    .int()
+    .positive()
+    .optional()
+    .meta({ description: '远端运维主机 ID（缺省为本机）', example: 1 }),
 });
 
 export const networkHostQuery = z.object({
   host: z.string().min(1).max(253),
+  hostId: z.coerce
+    .number()
+    .int()
+    .positive()
+    .optional()
+    .meta({ description: '远端运维主机 ID（缺省为本机）', example: 1 }),
 });
 
 export const networkDnsQuery = z.object({
   host: z.string().min(1).max(253),
   type: z.enum(DNS_RECORD_TYPES).default('A'),
+  hostId: z.coerce
+    .number()
+    .int()
+    .positive()
+    .optional()
+    .meta({ description: '远端运维主机 ID（缺省为本机）', example: 1 }),
 });
 
 export const networkReverseQuery = z.object({
   ip: z.string().min(1).max(45),
+  hostId: z.coerce
+    .number()
+    .int()
+    .positive()
+    .optional()
+    .meta({ description: '远端运维主机 ID（缺省为本机）', example: 1 }),
+});
+
+export const networkInterfacesQuery = z.object({
+  hostId: z.coerce
+    .number()
+    .int()
+    .positive()
+    .optional()
+    .meta({ description: '远端运维主机 ID（缺省为本机）', example: 1 }),
 });
 
 // ─── 契约 ────────────────────────────────────────────────────────────────────
@@ -118,6 +151,7 @@ export const networkDiagContract = defineContract(
     }),
     interfaces: op.get('/interfaces', {
       access: { permission: 'system:network:diag', platformOnly: 'multi-tenant' },
+      query: networkInterfacesQuery,
       response: z.array(networkInterfaceSchema),
       summary: '本机网卡信息',
     }),

@@ -15,6 +15,9 @@ export interface HostAgentConfig {
   tlsCaPath?: string;
   requireClientCert: boolean;
   auditLogPath?: string;
+  /** outbound 隧道模式：主动连接 Server 的隧道控制面地址（如 http://server:3304） */
+  tunnelUrl?: string;
+  tunnelHostId?: number;
   requestSkewMs: number;
   maxConcurrentExec: number;
   idleTtlMs: number;
@@ -69,6 +72,8 @@ export function loadHostAgentConfig(env: NodeJS.ProcessEnv = process.env): HostA
     tlsCaPath: env.HOST_AGENT_TLS_CA?.trim() || undefined,
     requireClientCert: env.HOST_AGENT_REQUIRE_CLIENT_CERT === 'true' || env.HOST_AGENT_REQUIRE_CLIENT_CERT === '1',
     auditLogPath: env.HOST_AGENT_AUDIT_LOG?.trim() || undefined,
+    tunnelUrl: env.HOST_AGENT_TUNNEL_URL?.trim() || undefined,
+    tunnelHostId: env.HOST_AGENT_TUNNEL_HOST_ID ? Number(env.HOST_AGENT_TUNNEL_HOST_ID) : undefined,
     requestSkewMs: positiveInt(env.HOST_AGENT_REQUEST_SKEW_MS, 60_000, 1000),
     maxConcurrentExec: positiveInt(env.HOST_AGENT_MAX_CONCURRENT_EXEC, 16, 1),
     idleTtlMs: positiveInt(env.HOST_AGENT_IDLE_TTL_MS, 5 * 60 * 1000, 1000),

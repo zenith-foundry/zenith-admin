@@ -205,12 +205,16 @@ export type DockerCreateVolumeInput = z.infer<typeof dockerCreateVolumeSchema>;
 export const networkPortCheckSchema = z.object({
   host: z.string().min(1).max(253),
   port: z.number().int().min(1).max(65535),
+  /** 可选目标运维主机 ID；提供时由该主机的 Host Agent 发起探测（缺省为本机） */
+  hostId: z.coerce.number().int().positive().optional(),
 });
 
 export type NetworkPortCheckInput = z.infer<typeof networkPortCheckSchema>;
 
 export const networkHttpProbeSchema = z.object({
   url: z.url().max(2048),
+  /** 可选目标运维主机 ID；提供时由该主机的 Host Agent 发起探测（缺省为本机） */
+  hostId: z.coerce.number().int().positive().optional(),
 });
 
 // ─── 数据库管理 ──────────────────────────────────────────────────────────────
@@ -406,7 +410,7 @@ export const createOpsHostSchema = z.object({
   port: z.number().int().min(1).max(65535).default(22),
   username: z.string().min(1, '用户名不能为空').max(64).default('agent'),
   authType: z.enum(OPS_HOST_AUTH_TYPES).default('password'),
-  /** Agent 传输：控制面基地址（http:// 或 https://，含端口） */
+  /** Agent 传输：控制面基地址（http://、https:// 或 tunnel:// 出站隧道） */
   agentUrl: z.string().max(512).optional(),
   /** Agent 传输：与 Agent 共享的 Bearer Token（仅写入，不返回） */
   agentToken: z.string().max(512).optional(),

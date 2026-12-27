@@ -5,6 +5,8 @@ import { streamText } from '@/utils/streaming';
 import { DNS_RECORD_TYPES, NET_DIAG_STREAM_TYPES, type DnsRecordType } from '@zenith/shared/ops';
 import { enumValueOf } from '@zenith/shared/core';
 import { CommandOutputPanel } from '@/components/ops/CommandOutputPanel';
+import { HostSelector } from '@/components/HostSelector';
+import { useOpsHostSelection } from '@/hooks/useOpsHostSelection';
 import {
   networkDiagStreamUrl,
   useDnsLookup,
@@ -184,6 +186,7 @@ function TracerouteViz({ hops }: { hops: HopInfo[] }) {
 export default function NetworkDiagPage() {
   const [tool, setTool] = useState<ToolType>('ping');
   const [host, setHost] = useState('');
+  const [hostId, setHostId] = useOpsHostSelection();
   const [port, setPort] = useState(80);
   const [dnsType, setDnsType] = useState<DnsRecordType>('A');
   const [running, setRunning] = useState(false);
@@ -215,7 +218,7 @@ export default function NetworkDiagPage() {
       abortRef.current = abort;
       try {
         await streamText(
-          networkDiagStreamUrl(streamType, host.trim()),
+          networkDiagStreamUrl(streamType, host.trim(), hostId),
           (text) => setOutput((prev) => prev + text),
           abort.signal,
         );
@@ -226,10 +229,14 @@ export default function NetworkDiagPage() {
       }
       abortRef.current = null;
     } else if (tool === 'nslookup') {
-      const res = await nslookupMutation.mutateAsync({ query: { host: host.trim() } });
+      const res = await nslookupMutation.mutateAsync({
+        query: { host: host.trim(), ...(hostId != null ? { hostId } : {}) },
+      });
       setOutput(res.output);
     } else if (tool === 'dns') {
-      const res = await dnsLookupMutation.mutateAsync({ query: { host: host.trim(), type: dnsType } });
+      const res = await dnsLookupMutation.mutateAsync({
+        query: { host: host.trim(), type: dnsType, ...(hostId != null ? { hostId } : {}) },
+      });
       const { records } = res;
       setOutput(
         records.length
@@ -237,14 +244,18 @@ export default function NetworkDiagPage() {
           : `未找到 ${dnsType} 记录`,
       );
     } else if (tool === 'reverse') {
-      const res = await reverseLookupMutation.mutateAsync({ query: { ip: host.trim() } });
+      const res = await reverseLookupMutation.mutateAsync({
+        query: { ip: host.trim(), ...(hostId != null ? { hostId } : {}) },
+      });
       setOutput(
         res.hostnames.length
           ? `${host.trim()} 反查结果:\n\n${res.hostnames.map((h) => `  ${h}`).join('\n')}`
           : '未找到 PTR 记录',
       );
     } else if (tool === 'http') {
-      const d = await httpProbeMutation.mutateAsync({ body: { url: host.trim() } });
+      const d = await httpProbeMutation.mutateAsync({
+        body: { url: host.trim(), ...(hostId != null ? { hostId } : {}) },
+      });
       if (d.error) {
         setOutput(`❌ 探测失败：${d.error}（耗时 ${d.latencyMs} ms）`);
       } else {
@@ -261,13 +272,17 @@ export default function NetworkDiagPage() {
         setOutput(lines.join('\n'));
       }
     } else if (tool === 'interfaces') {
-      const res = await interfacesMutation.mutateAsync({});
+      const res = await interfacesMutation.mutateAsync({
+        query: hostId != null ? { hostId } : {},
+      });
       const rows = res.map((i) =>
         `${i.name.padEnd(12)} ${i.family.padEnd(6)} ${i.address.padEnd(40)} ${i.internal ? '(internal)' : ''} ${i.mac && i.mac !== '00:00:00:00:00:00' ? i.mac : ''}`.trimEnd(),
       );
-      setOutput(`本机网卡（${res.length} 条）:\n\n${rows.join('\n')}`);
+      setOutput(`${hostId == null ? '本机网卡' : '目标主机网卡'}（${res.length} 条）:\n\n${rows.join('\n')}`);
     } else if (tool === 'port-check') {
-      const { open, latencyMs } = await portCheckMutation.mutateAsync({ body: { host: host.trim(), port } });
+      const { open, latencyMs } = await portCheckMutation.mutateAsync({
+        body: { host: host.trim(), port, ...(hostId != null ? { hostId } : {}) },
+      });
       setOutput(
         open
           ? `✅ ${host.trim()}:${port} 端口开放（延迟 ${latencyMs} ms）`
@@ -278,6 +293,7 @@ export default function NetworkDiagPage() {
   }, [
     tool,
     host,
+    hostId,
     port,
     dnsType,
     nslookupMutation,
@@ -331,6 +347,12 @@ export default function NetworkDiagPage() {
             style={{ width: 140 }}
             optionList={TOOL_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
           />
+        </div>
+        <div>
+          <Typography.Text size="small" type="secondary" style={{ display: 'block', marginBottom: 4 }}>
+            目标主机
+          </Typography.Text>
+          <HostSelector value={hostId} onChange={setHostId} size="default" />
         </div>
         <div style={{ flex: 1, minWidth: 200 }}>
           <Typography.Text size="small" type="secondary" style={{ display: 'block', marginBottom: 4 }}>
