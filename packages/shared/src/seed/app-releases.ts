@@ -29,4 +29,3 @@ export const SEED_CLIENT_APPS: ClientApp[] = [
     updatedAt: SEED_DATE,
   },
 ];
-

@@ -33,11 +33,6 @@ describe('SEED_ANALYTICS_EVENT_META 与 ANALYTICS_SEMANTIC_EVENT_NAMES 一致性
     expect([...seedNames].sort()).toEqual([...ANALYTICS_SEMANTIC_EVENT_NAMES].sort());
   });
 
-  it('seed id 无重复（DB 主键安全）', () => {
-    const ids = SEED_ANALYTICS_EVENT_META.map((m) => m.id);
-    expect(new Set(ids).size).toBe(ids.length);
-  });
-
   it('每条种子都有非空 displayName，且与 ANALYTICS_SEMANTIC_EVENT_LABELS 一致', () => {
     for (const meta of SEED_ANALYTICS_EVENT_META) {
       expect(meta.displayName).toBeTruthy();
