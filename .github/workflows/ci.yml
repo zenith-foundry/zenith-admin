@@ -130,6 +130,9 @@ jobs:
       - name: Test Host Agent
         run: pnpm run test:host-agent
 
+      - name: E2E Host Agent (signed protocol / fs / pty / mTLS)
+        run: pnpm run verify:agent
+
   test-web:
     name: Test Web
     runs-on: ubuntu-latest

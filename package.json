@@ -32,6 +32,7 @@
     "secret:generate": "pnpm --filter @zenith/server run secret:generate",
     "package:server": "pnpm --filter @zenith/server run package",
     "package:host-agent": "node packages/host-agent/scripts/package.mjs",
+    "verify:agent": "pnpm --filter @zenith/host-agent run build && pnpm --filter @zenith/server exec tsx scripts/e2e-host-agent.mts",
     "test": "pnpm --filter @zenith/shared run test && pnpm --filter @zenith/host-agent run test && pnpm --filter @zenith/server run test && pnpm --filter @zenith/web run test",
     "test:host-agent": "pnpm --filter @zenith/host-agent run test",
     "test:shared": "pnpm --filter @zenith/shared run test",

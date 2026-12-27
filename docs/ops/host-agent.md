@@ -67,6 +67,14 @@ Agent 通过 HTTP/NDJSON 流式接口暴露：
 Server 侧仍负责 JWT/权限码、License、审计、终端会话表与录制；Agent 不连接业务数据库。
 应用自有日志目录（`LOG_DIR` 的按日轮转日志、控制台日志）仍由 Server 本地读取；宿主运维文件（任意路径日志查看、文件管理器、Nginx/SSL、主机进程详情）经 Agent。
 
+## 验证
+
+```bash
+pnpm run verify:agent
+```
+
+该命令构建并启动真实 Host Agent 进程，验证签名请求、exec、文件流读写、PTY、审计日志，以及使用临时 CA/服务端/客户端证书的 HTTPS 双向 TLS 握手与未带客户端证书拒绝场景。
+
 ## 远程主机与 TLS / mTLS
 
 运维主机（`ops_hosts`）支持两种传输：`ssh` 与 `agent`。在「系统运维 → 主机管理」选择 Host Agent，填写控制面地址（`http(s)://host:port`）与 Agent Token 后，该主机的探测、命令执行、终端、文件读写/上传下载、日志查看与部署制品上传通过对应 Host Agent 转发。
