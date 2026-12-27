@@ -146,7 +146,7 @@ export const SEED_REPORT_DATASETS: ReportDataset[] = [
 ];
 
 /**
- * 已发布且无草稿改动的内置仪表盘：发布快照由当前定义派生（深拷贝，Demo 模式下编辑草稿不会连带改动快照）。
+ * 已发布且无草稿改动的内置仪表盘：发布快照由当前定义深拷贝派生。
  */
 function publishedDashboard(
   id: number,

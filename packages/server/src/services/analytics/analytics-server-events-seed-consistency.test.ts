@@ -1,7 +1,7 @@
 /**
  * Tracking Plan 种子常量一致性校验。
  *
- * 确保 `SEED_ANALYTICS_EVENT_META`（DB seed / MSW mock 共用的事件字典种子）与
+ * 确保 `SEED_ANALYTICS_EVENT_META`（DB seed 使用的事件字典种子）与
  * `ANALYTICS_SEMANTIC_EVENT_NAMES`（服务端订阅桥接 / 会员业务调用点唯一引用的事件名常量）
  * 完全一致（无缺失、无多余、无拼写漂移），避免"代码里改了事件名，种子/字典没同步"的静默漂移。
  */

@@ -1,7 +1,7 @@
 /**
  * Command Kernel 共享协议：幂等键、canonical request hash 与命令元数据。
  *
- * 这些规则同时被服务端契约包装、OpenAPI、MSW 与测试引用，必须保持版本化：
+ * 这些规则同时被服务端契约包装、OpenAPI 与测试引用，必须保持版本化：
  * `COMMAND_REQUEST_HASH_VERSION` 只在破坏性调整规范化规则时递增。
  */
 

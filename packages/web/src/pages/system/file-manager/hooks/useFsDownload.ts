@@ -34,7 +34,7 @@ export function useFsDownload({
 }: UseFsDownloadArgs) {
   const compressTask = useTerminalCompress();
 
-  /** 按服务器路径下载文件；走统一 request 以复用 401 刷新、错误提示与 Demo 模式 */
+  /** 按服务器路径下载文件；走统一 request 以复用 401 刷新、错误提示 */
   const downloadByPath = useCallback(async (path: string, fileName: string): Promise<void> => {
     await request.download(terminalFileDownloadUrl(path), fileName);
   }, []);

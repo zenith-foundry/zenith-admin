@@ -6,9 +6,6 @@ import { config } from '@/config';
 type MessageHandler = (message: WsMessage) => void;
 type StatusListener = (connected: boolean) => void;
 
-/** Demo 模式无实时后端：跳过 WebSocket，避免反复连接/断开触发“已恢复”提示 */
-const IS_DEMO = import.meta.env.VITE_DEMO_MODE === 'true';
-
 const MAX_RECONNECT_DELAY = 30_000;
 const BASE_RECONNECT_DELAY = 1_000;
 /** 重连退避的随机抖动幅度（±50%）：服务重启 / 网络抖动时全体客户端不会在同一秒同时重连，摊平 WS 与补拉请求的尖峰 */
@@ -123,7 +120,6 @@ function notifyListeners(message: WsMessage) {
 }
 
 function connectSharedSocket() {
-  if (IS_DEMO) return;
   if (sharedSocket?.readyState === WebSocket.OPEN || sharedSocket?.readyState === WebSocket.CONNECTING) {
     return;
   }
@@ -280,7 +276,6 @@ export function sendWsMessage(msg: WsMessage) {
  * 订阅连接状态变化（`true` = 已连接），返回取消订阅函数。
  * 供断线重连后补拉推送驱动的缓存（未读数 / 铃铛列表）——可靠投递只覆盖 business 级消息，
  * presence / 进度等 ephemeral 消息断线期间不会重放。
- * Demo 模式无 WebSocket，不会触发。
  */
 export function subscribeWsStatus(listener: StatusListener): () => void {
   statusListeners.add(listener);
@@ -329,10 +324,9 @@ export function useWebSocket(onMessage: MessageHandler, enabled = true) {
  * 断线（包括心跳超时、网络切换）时为 false，方便 UI 显示重连提示。
  */
 export function useWsConnected(): boolean {
-  const [connected, setConnected] = useState(IS_DEMO || isConnectedState);
+  const [connected, setConnected] = useState(isConnectedState);
 
   useEffect(() => {
-    if (IS_DEMO) return;
     // 同步最新状态（组件挂载时 WS 可能已连接）
     setConnected(isConnectedState);
     statusListeners.add(setConnected);
@@ -341,5 +335,5 @@ export function useWsConnected(): boolean {
     };
   }, []);
 
-  return IS_DEMO ? true : connected;
+  return connected;
 }

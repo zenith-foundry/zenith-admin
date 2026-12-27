@@ -1,8 +1,8 @@
 import PageLoading from '@/components/PageLoading';
 import { lazy, Suspense, useState, useCallback, useEffect, useRef } from 'react';
 import { optionalStringField, usePageSearch } from '@/lib/page-search';
-import { Button, Typography, Space, Dropdown, Tooltip } from '@douyinfe/semi-ui';
-import { Plus, TerminalSquare, ChevronDown, ChevronLeft, ChevronRight, X, Settings, Server } from 'lucide-react';
+import { Button, Space, Dropdown, Tooltip } from '@douyinfe/semi-ui';
+import { Plus, ChevronDown, ChevronLeft, ChevronRight, X, Settings, Server } from 'lucide-react';
 import { FileTypeIcon } from '@/components/FileTypeIcon';
 import PaneTreeView from './PaneTreeView';
 import type { SshProfile } from './SshProfilesManager';
@@ -49,8 +49,6 @@ import {
 } from './paneTree';
 import { confirmDanger } from '@/utils/confirm';
 import { TerminalPanelButton, TerminalTabIcon, type TerminalPanelKey } from './TerminalTabChrome';
-
-const IS_DEMO = import.meta.env.VITE_DEMO_MODE === 'true';
 
 /** 侧栏（文件 / SSH / SFTP / Docker）统一宽度，避免切换面板时终端区宽度跳变 */
 const SIDE_PANEL_WIDTH = 260;
@@ -103,7 +101,6 @@ function maxNumericSuffix(ids: string[]): number {
 
 /** 读取并校验持久化布局；同时把 id 计数器抬高到已恢复 id 之上，防止新建节点 id 冲突 */
 function loadPersistedLayout(): PersistedLayout | null {
-  if (IS_DEMO) return null;
   try {
     const raw = localStorage.getItem(layoutStorageKey());
     if (!raw) return null;
@@ -126,28 +123,6 @@ function loadPersistedLayout(): PersistedLayout | null {
 /** 取 tab 当前聚焦的叶子（兜底取第一个叶子） */
 function activeLeafOf(session: Session): PaneLeaf {
   return findLeaf(session.root, session.activePaneId) ?? firstLeaf(session.root);
-}
-
-function DemoNotice() {
-  return (
-    <div
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        height: '100%',
-        gap: 12,
-        color: 'var(--semi-color-text-2)',
-      }}
-    >
-      <TerminalSquare size={48} strokeWidth={1.2} style={{ opacity: 0.4 }} />
-      <Typography.Title heading={5} style={{ margin: 0 }}>
-        Web 终端
-      </Typography.Title>
-      <Typography.Text type="tertiary">演示模式下终端功能不可用</Typography.Text>
-    </div>
-  );
 }
 
 const terminalPageSearch = {
@@ -206,7 +181,6 @@ export default function TerminalPage() {
 
   // 拉取当前平台可用 shell 列表
   useEffect(() => {
-    if (IS_DEMO) return;
     void api(terminalFileContract.shells, { silent: true })
       .then((res) => {
         setShells(res.shells);
@@ -247,12 +221,12 @@ export default function TerminalPage() {
   // shell 就绪后自动创建首个终端；关闭到空时也自动补一个。
   // 深链待消费时先不补默认终端，否则一次进入会同时打开默认标签和目标标签。
   useEffect(() => {
-    if (IS_DEMO || shells.length === 0 || sessions.length > 0) return;
+    if (shells.length === 0 || sessions.length > 0) return;
     if (!deepLinkDoneRef.current && (openParam || cwdParam)) return;
     addTerminal();
   }, [shells.length, sessions.length, openParam, cwdParam, addTerminal]);
   useEffect(() => {
-    if (IS_DEMO || deepLinkDoneRef.current) return;
+    if (deepLinkDoneRef.current) return;
     if (!openParam && !cwdParam) return;
     if (
       openParam &&
@@ -273,7 +247,6 @@ export default function TerminalPage() {
 
   // 持久化 Tab/分屏布局，刷新后可恢复（终端面板由 stableSessionId 重连存活的 PTY）
   useEffect(() => {
-    if (IS_DEMO) return;
     try {
       if (sessions.length === 0) {
         localStorage.removeItem(layoutStorageKey());
@@ -614,8 +587,6 @@ export default function TerminalPage() {
         break;
     }
   };
-
-  if (IS_DEMO) return <DemoNotice />;
 
   const shellMenu = (
     <Dropdown.Menu>

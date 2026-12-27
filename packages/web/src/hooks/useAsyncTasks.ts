@@ -6,7 +6,7 @@ import { api } from '@/lib/contract-query';
 import { useWebSocket } from '@/hooks/useWebSocket';
 
 const ACTIVE_STATUSES = new Set<AsyncTask['status']>(['pending', 'running']);
-/** 轮询兜底间隔（毫秒）：WS 正常时进度已实时推送，轮询只兜底断线与 Demo 模式 */
+/** 轮询兜底间隔（毫秒）：WS 正常时进度已实时推送，轮询只兜底断线与失焦恢复 */
 const POLL_INTERVAL_MS = 3000;
 
 export interface UseMyAsyncTasksOptions {
@@ -69,7 +69,7 @@ export function useMyAsyncTasks(options: UseMyAsyncTasksOptions = {}) {
     ),
   );
 
-  // 轮询兜底：仅当存在进行中任务时轮询（Demo 模式无 WS，全靠这里驱动进度）
+  // 轮询兜底：仅当存在进行中任务时轮询
   const hasActive = tasks.some((t) => ACTIVE_STATUSES.has(t.status));
 
   return { tasks, loading: isLoading || manualLoading, refresh, hasActive };

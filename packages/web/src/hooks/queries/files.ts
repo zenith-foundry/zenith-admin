@@ -148,14 +148,6 @@ export function useDirectUploadFile() {
       storageConfigId,
       abortOnFailure,
     }: DirectUploadVariables) => {
-      if (import.meta.env.VITE_DEMO_MODE === 'true') {
-        const formData = new FormData();
-        formData.append('file', file);
-        const uploaded = await request
-          .postForm<OutputOf<typeof fileContract.upload>>(urlOf(fileContract.upload), formData, { onProgress, signal })
-          .then(unwrap);
-        return uploaded[0];
-      }
       return directMultipartUpload({ file, contentHash, storageConfigId, onProgress, signal, abortOnFailure });
     },
     onSuccess: () => invalidateAfterFilesAdded(qc),

@@ -1,7 +1,7 @@
 /**
  * 渲染 / 打开用户可控 URL 前的最后一道闸门。
  *
- * 服务端 schema 已把链接字段限定为 http(s) / 站内路径，但历史数据、Demo Mock、
+ * 服务端 schema 已把链接字段限定为 http(s) / 站内路径，但历史数据、
  * 第三方回传（链接预览、卡片）仍可能带来 `javascript:` / `file:` / `data:`；
  * 所有 href / src / window.open 目标统一经这里过滤，未通过则不渲染或不打开。
  */

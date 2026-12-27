@@ -158,7 +158,7 @@ export function resolveFailurePolicy(node: WorkflowNodeConfig | null | undefined
 // ─── 节点级表单字段权限（read / edit / hidden）──────────────────────────────────
 //
 // 设计器 FormPermissionTab 按节点为每个字段 key 配置权限；未配置的字段默认 `read`。
-// 以下纯函数让「前端渲染 / 后端写入白名单 / MSW Mock」三处语义完全一致：
+// 以下纯函数让「前端渲染 / 后端写入白名单」两端语义完全一致：
 // - hidden：当前节点不可见（渲染时整体移除，包含布局容器的子字段）
 // - read  ：可见但不可编辑（默认）
 // - edit  ：可见且可编辑，审批提交时允许写回
@@ -280,7 +280,7 @@ export function collectReferencedFormFieldKeys(
 // ─── 待办/列表摘要字段（钉钉式卡片摘要）────────────────────────────────────────
 //
 // 流程「更多设置」可配置 `summaryFields`（≤3 个字段 key），待办/申请列表在标题下
-// 直接展示关键表单值。以下纯函数供「后端列表映射 / MSW Mock / 设计器选项过滤」共用。
+// 直接展示关键表单值。以下纯函数供「后端列表映射 / 设计器选项过滤」共用。
 
 export const WORKFLOW_SUMMARY_MAX_FIELDS = 3;
 
@@ -378,7 +378,7 @@ export function buildWorkflowSummaryItems(
 // 表单库中修改字段 key 后，引用该表单的流程定义 flowData 中仍残留旧 key
 // （分支条件、字段权限、审批人字段、触发器模板、子流程映射、摘要字段、业务编号模板等）。
 // 本纯函数对 flowData 做**定点**重写（不做全文替换，避免误伤 URL/名称等无关字符串），
-// 供服务端在表单更新事务内级联修复所有引用定义；前后端/MSW 共享同一语义。
+// 供服务端在表单更新事务内级联修复所有引用定义；前后端共享同一语义。
 
 /** 替换模板串中的 {{form.oldKey}} 占位（触发器 bodyTemplate / fieldValues / 子流程映射值） */
 function renameFormTemplateRefs(template: string, renames: Record<string, string>): string {
@@ -537,7 +537,7 @@ export function renameWorkflowFormFieldKeys(
   return out;
 }
 
-/** 作业状态计数（含 total），按 `WORKFLOW_JOB_STATUSES` 零填充；链路统计、按类型汇总与 Demo Mock 共用 */
+/** 作业状态计数（含 total），按 `WORKFLOW_JOB_STATUSES` 零填充；供链路统计、按类型汇总使用 */
 export type WorkflowJobStatusCounts = { total: number } & Record<WorkflowJobStatus, number>;
 
 export function countWorkflowJobStatuses(jobs: ReadonlyArray<{ status: WorkflowJobStatus }>): WorkflowJobStatusCounts {

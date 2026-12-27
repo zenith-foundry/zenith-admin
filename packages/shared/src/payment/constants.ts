@@ -555,7 +555,7 @@ export const PAYMENT_LEDGER_NORMAL_BALANCE_LABELS: Record<PaymentLedgerNormalBal
 export const PAYMENT_LEDGER_NORMAL_BALANCE_OPTIONS: Array<{ value: PaymentLedgerNormalBalance; label: string }> =
   createLabelOptions(PAYMENT_LEDGER_NORMAL_BALANCES, PAYMENT_LEDGER_NORMAL_BALANCE_LABELS);
 
-/** 标准科目的正常余额方向（会计事实，服务端建账与 Demo Mock 同源） */
+/** 标准科目的正常余额方向（会计事实，服务端建账统一使用） */
 export const PAYMENT_LEDGER_ACCOUNT_NORMAL_BALANCE: Record<PaymentLedgerAccountCode, PaymentLedgerNormalBalance> = {
   provider_clearing: 'debit',
   merchant_pending: 'credit',

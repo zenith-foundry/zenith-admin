@@ -10,7 +10,7 @@ export interface DataMaskFieldFilter {
 
 /**
  * 敏感字段清单的筛选谓词：关键词对实体 / 字段 / 标签 / 键做大小写无关的模糊匹配，其余条件精确匹配。
- * 服务端 `/api/data-mask/fields` 与 Demo Mock 共用。
+ * 服务端 `/api/data-mask/fields` 使用。
  */
 export function matchesDataMaskFieldQuery(
   item: Pick<DataMaskField, 'entity' | 'field' | 'label' | 'key' | 'maskType' | 'enabled' | 'overridden'>,

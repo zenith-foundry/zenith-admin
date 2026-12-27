@@ -6,12 +6,10 @@ import type { AnalyticsEventPropertyDef } from '../analytics/validation';
 import { SEED_DATE } from './_base';
 
 // ─── 行为中心阶段 1：服务端权威语义事件 Tracking Plan 初始种子 ─────────────────
-// 首批服务端事件（支付 / 工作流 / 会员关键操作）的事件字典契约，供 DB 种子与 MSW mock 共同派生，
+// 首批服务端事件（支付 / 工作流 / 会员关键操作）的事件字典契约，供 DB 种子派生，
 // eventName 必须与 ANALYTICS_SEMANTIC_EVENT_NAMES（constants.ts）以及各来源事件总线订阅者产出的
 // eventName 完全一致，否则 Tracking Plan 治理（propertySchema 校验）与事件字典展示会失配。
 export interface SeedAnalyticsEventMeta {
-  /** 仅供 MSW mock 内存列表展示排序使用，不写入 DB（DB 侧以 eventName 唯一索引 upsert，id 由数据库自增）*/
-  id: number;
   eventName: AnalyticsSemanticEventName;
   displayName: string;
   category: 'payment' | 'workflow' | 'member' | 'system' | 'growth';
@@ -106,8 +104,7 @@ export const SEED_ANALYTICS_SITES: AnalyticsSite[] = [
 ];
 
 export const SEED_ANALYTICS_EVENT_META: SeedAnalyticsEventMeta[] = [
-  ...CMS_ATTRIBUTION_EVENTS.map((eventName, index): SeedAnalyticsEventMeta => ({
-    id: 1070 + index,
+  ...CMS_ATTRIBUTION_EVENTS.map((eventName): SeedAnalyticsEventMeta => ({
     eventName,
     displayName: CMS_ATTRIBUTION_EVENT_LABELS[eventName],
     category: 'growth',
@@ -124,7 +121,6 @@ export const SEED_ANALYTICS_EVENT_META: SeedAnalyticsEventMeta[] = [
   })),
   // ── A/B 实验（source=web_*，SDK getVariant 自动上报）──
   {
-    id: 1050,
     eventName: ANALYTICS_EXPERIMENT_EXPOSURE_EVENT,
     displayName: ANALYTICS_SEMANTIC_EVENT_LABELS[ANALYTICS_EXPERIMENT_EXPOSURE_EVENT],
     category: 'system',
@@ -138,7 +134,6 @@ export const SEED_ANALYTICS_EVENT_META: SeedAnalyticsEventMeta[] = [
   },
   // ── 导航失败语义事件（source=web_*，404/403 页面组件上报）──
   {
-    id: 1051,
     eventName: 'page_not_found',
     displayName: ANALYTICS_SEMANTIC_EVENT_LABELS.page_not_found,
     category: 'system',
@@ -147,7 +142,6 @@ export const SEED_ANALYTICS_EVENT_META: SeedAnalyticsEventMeta[] = [
     strictMode: false,
   },
   {
-    id: 1052,
     eventName: 'page_forbidden',
     displayName: ANALYTICS_SEMANTIC_EVENT_LABELS.page_forbidden,
     category: 'system',
@@ -157,7 +151,6 @@ export const SEED_ANALYTICS_EVENT_META: SeedAnalyticsEventMeta[] = [
   },
   // ── 支付中心（source=server，来自支付领域事件消费者）──
   {
-    id: 1001,
     eventName: 'payment.succeeded',
     displayName: ANALYTICS_SEMANTIC_EVENT_LABELS['payment.succeeded'],
     category: 'payment',
@@ -166,7 +159,6 @@ export const SEED_ANALYTICS_EVENT_META: SeedAnalyticsEventMeta[] = [
     strictMode: false,
   },
   {
-    id: 1002,
     eventName: 'payment.closed',
     displayName: ANALYTICS_SEMANTIC_EVENT_LABELS['payment.closed'],
     category: 'payment',
@@ -175,7 +167,6 @@ export const SEED_ANALYTICS_EVENT_META: SeedAnalyticsEventMeta[] = [
     strictMode: false,
   },
   {
-    id: 1003,
     eventName: 'payment.failed',
     displayName: ANALYTICS_SEMANTIC_EVENT_LABELS['payment.failed'],
     category: 'payment',
@@ -184,7 +175,6 @@ export const SEED_ANALYTICS_EVENT_META: SeedAnalyticsEventMeta[] = [
     strictMode: false,
   },
   {
-    id: 1004,
     eventName: 'refund.succeeded',
     displayName: ANALYTICS_SEMANTIC_EVENT_LABELS['refund.succeeded'],
     category: 'payment',
@@ -193,7 +183,6 @@ export const SEED_ANALYTICS_EVENT_META: SeedAnalyticsEventMeta[] = [
     strictMode: false,
   },
   {
-    id: 1005,
     eventName: 'refund.failed',
     displayName: ANALYTICS_SEMANTIC_EVENT_LABELS['refund.failed'],
     category: 'payment',
@@ -203,7 +192,6 @@ export const SEED_ANALYTICS_EVENT_META: SeedAnalyticsEventMeta[] = [
   },
   // ── 工作流（source=server，来自持久化领域事件消费者）──
   {
-    id: 1010,
     eventName: 'workflow.instance.created',
     displayName: ANALYTICS_SEMANTIC_EVENT_LABELS['workflow.instance.created'],
     category: 'workflow',
@@ -212,7 +200,6 @@ export const SEED_ANALYTICS_EVENT_META: SeedAnalyticsEventMeta[] = [
     strictMode: false,
   },
   {
-    id: 1011,
     eventName: 'workflow.instance.approved',
     displayName: ANALYTICS_SEMANTIC_EVENT_LABELS['workflow.instance.approved'],
     category: 'workflow',
@@ -221,7 +208,6 @@ export const SEED_ANALYTICS_EVENT_META: SeedAnalyticsEventMeta[] = [
     strictMode: false,
   },
   {
-    id: 1012,
     eventName: 'workflow.instance.rejected',
     displayName: ANALYTICS_SEMANTIC_EVENT_LABELS['workflow.instance.rejected'],
     category: 'workflow',
@@ -230,7 +216,6 @@ export const SEED_ANALYTICS_EVENT_META: SeedAnalyticsEventMeta[] = [
     strictMode: false,
   },
   {
-    id: 1013,
     eventName: 'workflow.instance.withdrawn',
     displayName: ANALYTICS_SEMANTIC_EVENT_LABELS['workflow.instance.withdrawn'],
     category: 'workflow',
@@ -239,7 +224,6 @@ export const SEED_ANALYTICS_EVENT_META: SeedAnalyticsEventMeta[] = [
     strictMode: false,
   },
   {
-    id: 1014,
     eventName: 'workflow.node.entered',
     displayName: ANALYTICS_SEMANTIC_EVENT_LABELS['workflow.node.entered'],
     category: 'workflow',
@@ -248,7 +232,6 @@ export const SEED_ANALYTICS_EVENT_META: SeedAnalyticsEventMeta[] = [
     strictMode: false,
   },
   {
-    id: 1015,
     eventName: 'workflow.node.left',
     displayName: ANALYTICS_SEMANTIC_EVENT_LABELS['workflow.node.left'],
     category: 'workflow',
@@ -257,7 +240,6 @@ export const SEED_ANALYTICS_EVENT_META: SeedAnalyticsEventMeta[] = [
     strictMode: false,
   },
   {
-    id: 1016,
     eventName: 'workflow.task.created',
     displayName: ANALYTICS_SEMANTIC_EVENT_LABELS['workflow.task.created'],
     category: 'workflow',
@@ -266,7 +248,6 @@ export const SEED_ANALYTICS_EVENT_META: SeedAnalyticsEventMeta[] = [
     strictMode: false,
   },
   {
-    id: 1017,
     eventName: 'workflow.task.assigned',
     displayName: ANALYTICS_SEMANTIC_EVENT_LABELS['workflow.task.assigned'],
     category: 'workflow',
@@ -275,7 +256,6 @@ export const SEED_ANALYTICS_EVENT_META: SeedAnalyticsEventMeta[] = [
     strictMode: false,
   },
   {
-    id: 1018,
     eventName: 'workflow.task.approved',
     displayName: ANALYTICS_SEMANTIC_EVENT_LABELS['workflow.task.approved'],
     category: 'workflow',
@@ -284,7 +264,6 @@ export const SEED_ANALYTICS_EVENT_META: SeedAnalyticsEventMeta[] = [
     strictMode: false,
   },
   {
-    id: 1019,
     eventName: 'workflow.task.rejected',
     displayName: ANALYTICS_SEMANTIC_EVENT_LABELS['workflow.task.rejected'],
     category: 'workflow',
@@ -293,7 +272,6 @@ export const SEED_ANALYTICS_EVENT_META: SeedAnalyticsEventMeta[] = [
     strictMode: false,
   },
   {
-    id: 1020,
     eventName: 'workflow.task.skipped',
     displayName: ANALYTICS_SEMANTIC_EVENT_LABELS['workflow.task.skipped'],
     category: 'workflow',
@@ -302,7 +280,6 @@ export const SEED_ANALYTICS_EVENT_META: SeedAnalyticsEventMeta[] = [
     strictMode: false,
   },
   {
-    id: 1021,
     eventName: 'workflow.task.transferred',
     displayName: ANALYTICS_SEMANTIC_EVENT_LABELS['workflow.task.transferred'],
     category: 'workflow',
@@ -311,7 +288,6 @@ export const SEED_ANALYTICS_EVENT_META: SeedAnalyticsEventMeta[] = [
     strictMode: false,
   },
   {
-    id: 1022,
     eventName: 'workflow.task.addSigned',
     displayName: ANALYTICS_SEMANTIC_EVENT_LABELS['workflow.task.addSigned'],
     category: 'workflow',
@@ -320,7 +296,6 @@ export const SEED_ANALYTICS_EVENT_META: SeedAnalyticsEventMeta[] = [
     strictMode: false,
   },
   {
-    id: 1023,
     eventName: 'workflow.task.reduceSigned',
     displayName: ANALYTICS_SEMANTIC_EVENT_LABELS['workflow.task.reduceSigned'],
     category: 'workflow',
@@ -329,7 +304,6 @@ export const SEED_ANALYTICS_EVENT_META: SeedAnalyticsEventMeta[] = [
     strictMode: false,
   },
   {
-    id: 1024,
     eventName: 'workflow.task.urged',
     displayName: ANALYTICS_SEMANTIC_EVENT_LABELS['workflow.task.urged'],
     category: 'workflow',
@@ -339,7 +313,6 @@ export const SEED_ANALYTICS_EVENT_META: SeedAnalyticsEventMeta[] = [
   },
   // ── 会员关键操作（source=server，业务 service 成功后直接调用）──
   {
-    id: 1030,
     eventName: 'member.registered',
     displayName: ANALYTICS_SEMANTIC_EVENT_LABELS['member.registered'],
     category: 'member',
@@ -353,7 +326,6 @@ export const SEED_ANALYTICS_EVENT_META: SeedAnalyticsEventMeta[] = [
     strictMode: false,
   },
   {
-    id: 1031,
     eventName: 'member.profile.updated',
     displayName: ANALYTICS_SEMANTIC_EVENT_LABELS['member.profile.updated'],
     category: 'member',
@@ -365,7 +337,6 @@ export const SEED_ANALYTICS_EVENT_META: SeedAnalyticsEventMeta[] = [
     strictMode: false,
   },
   {
-    id: 1032,
     eventName: 'member.points.earned',
     displayName: ANALYTICS_SEMANTIC_EVENT_LABELS['member.points.earned'],
     category: 'member',
@@ -374,7 +345,6 @@ export const SEED_ANALYTICS_EVENT_META: SeedAnalyticsEventMeta[] = [
     strictMode: false,
   },
   {
-    id: 1033,
     eventName: 'member.points.redeemed',
     displayName: ANALYTICS_SEMANTIC_EVENT_LABELS['member.points.redeemed'],
     category: 'member',
@@ -383,7 +353,6 @@ export const SEED_ANALYTICS_EVENT_META: SeedAnalyticsEventMeta[] = [
     strictMode: false,
   },
   {
-    id: 1034,
     eventName: 'member.points.adjusted',
     displayName: ANALYTICS_SEMANTIC_EVENT_LABELS['member.points.adjusted'],
     category: 'member',
@@ -392,7 +361,6 @@ export const SEED_ANALYTICS_EVENT_META: SeedAnalyticsEventMeta[] = [
     strictMode: false,
   },
   {
-    id: 1035,
     eventName: 'member.points.expired',
     displayName: ANALYTICS_SEMANTIC_EVENT_LABELS['member.points.expired'],
     category: 'member',
@@ -401,7 +369,6 @@ export const SEED_ANALYTICS_EVENT_META: SeedAnalyticsEventMeta[] = [
     strictMode: false,
   },
   {
-    id: 1036,
     eventName: 'member.points.refunded',
     displayName: ANALYTICS_SEMANTIC_EVENT_LABELS['member.points.refunded'],
     category: 'member',
@@ -410,7 +377,6 @@ export const SEED_ANALYTICS_EVENT_META: SeedAnalyticsEventMeta[] = [
     strictMode: false,
   },
   {
-    id: 1037,
     eventName: 'member.coupon.received',
     displayName: ANALYTICS_SEMANTIC_EVENT_LABELS['member.coupon.received'],
     category: 'member',
@@ -419,7 +385,6 @@ export const SEED_ANALYTICS_EVENT_META: SeedAnalyticsEventMeta[] = [
     strictMode: false,
   },
   {
-    id: 1038,
     eventName: 'member.coupon.redeemed',
     displayName: ANALYTICS_SEMANTIC_EVENT_LABELS['member.coupon.redeemed'],
     category: 'member',
@@ -428,7 +393,6 @@ export const SEED_ANALYTICS_EVENT_META: SeedAnalyticsEventMeta[] = [
     strictMode: false,
   },
   {
-    id: 1039,
     eventName: 'member.checkin.completed',
     displayName: ANALYTICS_SEMANTIC_EVENT_LABELS['member.checkin.completed'],
     category: 'member',
@@ -443,7 +407,6 @@ export const SEED_ANALYTICS_EVENT_META: SeedAnalyticsEventMeta[] = [
     strictMode: false,
   },
   {
-    id: 1060,
     eventName: 'shortlink.link.clicked',
     displayName: ANALYTICS_SEMANTIC_EVENT_LABELS['shortlink.link.clicked'],
     category: 'growth',

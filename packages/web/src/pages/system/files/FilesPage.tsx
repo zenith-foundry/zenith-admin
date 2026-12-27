@@ -200,11 +200,7 @@ export default function FilesPage() {
   const detailFileLoading = activeDetailQuery.isFetching;
 
   useEffect(() => {
-    if (
-      import.meta.env.VITE_DEMO_MODE === 'true' ||
-      defaultStorageConfig?.uploadMode !== 'browser-direct' ||
-      !defaultStorageConfig.id
-    ) {
+    if (defaultStorageConfig?.uploadMode !== 'browser-direct' || !defaultStorageConfig.id) {
       setResumeCandidates([]);
       return;
     }

@@ -32,7 +32,7 @@ function isImageFile(filePath: string): boolean {
 
 /** 带鉴权获取图片 blob URL */
 async function fetchImageBlobUrl(downloadUrl: string): Promise<string> {
-  // 走统一 request：裸 fetch 会绕过 401 刷新、错误上报与 Demo 模式
+  // 走统一 request：裸 fetch 会绕过 401 刷新、错误上报
   const blob = await request.getBlob(downloadUrl);
   if (!blob) throw new Error('image load failed');
   return URL.createObjectURL(blob);

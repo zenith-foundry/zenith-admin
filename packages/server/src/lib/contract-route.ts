@@ -2,8 +2,7 @@
  * 契约 → Hono 路由适配。
  *
  * 路由文件只提供 `middleware` 与 `handler`，方法 / 路径 / 入参 schema / 响应 schema /
- * security / tags 全部来自 `@zenith/shared` 的契约对象；OpenAPI 文档因此与前端调用、MSW mock
- * 同源。`commonErrorResponses` 与统一响应信封由本模块统一施加，路由文件无需再写。
+ * security / tags 全部来自 `@zenith/shared` 的契约对象；OpenAPI 文档因此与前端调用同源。`commonErrorResponses` 与统一响应信封由本模块统一施加，路由文件无需再写。
  *
  * ```ts
  * const listRoute = defineContractRoute(tenantContract.list, {

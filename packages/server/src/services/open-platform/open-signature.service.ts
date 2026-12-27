@@ -10,7 +10,7 @@ import { oauth2Clients } from '../../db/schema';
 import { currentUser } from '../../lib/context';
 import { isSuperAdmin, getUserPermissions } from '../../lib/permissions';
 
-/** 返回签名算法说明（供前端验签工具页展示）；文案与 Demo Mock 共用 shared 常量 */
+/** 返回签名算法说明（供前端验签工具页展示）；文案使用 shared 常量 */
 export function getSignatureAlgorithmDoc() {
   return OPEN_SIGNATURE_ALGORITHM_DOC;
 }

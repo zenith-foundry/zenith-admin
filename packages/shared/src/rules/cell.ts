@@ -1,8 +1,7 @@
 /**
  * 规则中心：决策表条件单元格 DSL 的单一实现（parse / match / validate）。
  *
- * server 引擎（rules-engine.ts）、web 规则体检与命中解释（ruleTableUtils.ts）、
- * MSW mock（decision-tables handler）三方共用，杜绝三套解析器漂移。
+ * server 引擎（rules-engine.ts）、web 规则体检与命中解释（ruleTableUtils.ts）共用，杜绝解析器漂移。
  *
  * 单元格语法（when[i] 对应 inputs[i]）：
  *   - ''、'-'、'*'                     → 通配，恒真

@@ -517,7 +517,7 @@ export interface SystemPaymentJournalLine {
   memo?: string;
 }
 
-/** 系统内部记账入参：来源 + 资金域 + 按科目编码的分录；server 追加租户 / 操作人后入账，Demo Mock 直接复用 */
+/** 系统内部记账入参：来源 + 资金域 + 按科目编码的分录；server 追加租户 / 操作人后入账 */
 export interface SystemPaymentJournalInput {
   sourceType: string;
   sourceId: string;

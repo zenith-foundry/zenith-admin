@@ -1,7 +1,7 @@
 import type { MarketingCampaign, MarketingPrize } from '../marketing/contracts';
 import { SEED_DATE } from './_base';
 
-/** 营销活动演示数据：DB seed 与 MSW mock 共用（shortUrl / 统计 / couponName 为派生字段，DB seed 时忽略） */
+/** 营销活动数据：DB seed 使用（shortUrl / 统计 / couponName 为派生字段，DB seed 时忽略） */
 export const SEED_MARKETING_CAMPAIGNS: MarketingCampaign[] = [
   {
     id: 1,

@@ -19,12 +19,6 @@ import { hasMemberAnalyticsConsent } from './hooks/useAnalyticsConsent';
 initMemberTheme();
 
 async function bootstrap() {
-  // Demo 模式才把 MSW 拉进模块图：生产构建的关键路径闭包里不出现 src/mocks/**
-  if (import.meta.env.VITE_DEMO_MODE === 'true') {
-    const { enableMocking } = await import('../mocks');
-    await enableMocking();
-  }
-
   await initWebTelemetry({ entry: 'member', captureGlobalErrors: true });
   scheduleTrackerInit({
     tokenKey: MEMBER_TOKEN_KEY,

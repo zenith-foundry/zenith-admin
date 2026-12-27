@@ -1110,7 +1110,7 @@ export const SQL_MONITOR_QUERY_SORT_OPTIONS = SQL_MONITOR_QUERY_SORTS.map((value
   label: SQL_MONITOR_QUERY_SORT_LABELS[value],
 }));
 
-/** 各时间范围的回看窗口与聚合分桶（秒）：服务端分桶查询与 Demo Mock 生成同源 */
+/** 各时间范围的回看窗口与聚合分桶（秒）：服务端分桶查询使用 */
 export const MONITOR_HISTORY_RANGE_CONFIG: Record<MonitorHistoryRange, { windowSec: number; bucketSec: number }> = {
   '1h': { windowSec: 3600, bucketSec: 60 },
   '6h': { windowSec: 6 * 3600, bucketSec: 120 },

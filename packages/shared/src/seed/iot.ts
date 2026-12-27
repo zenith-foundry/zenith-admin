@@ -2,17 +2,12 @@ import type {
   IotAlarm,
   IotAlarmRule,
   IotAutomation,
-  IotAutomationRun,
   IotDevice,
   IotDeviceEvent,
   IotDeviceGroup,
   IotDeviceLog,
-  IotFirmware,
-  IotForwardLog,
   IotForwardRule,
   IotMaintenanceWindow,
-  IotOtaTask,
-  IotOtaTaskDevice,
   IotProduct,
   IotProductEvent,
   IotProductProperty,
@@ -24,7 +19,7 @@ import type {
 import { SEED_DATE } from './_base';
 
 /**
- * IoT 演示数据：DB seed 与 MSW mock 共用（productName / 计数 / 在线态等派生字段 DB seed 时忽略）。
+ * IoT 演示数据：DB seed 初始化使用（productName / 计数 / 在线态等派生字段 DB seed 时忽略）。
  * 设备 SN / 密钥为固定演示值，配合 scripts/simulate-iot-device.ts 可直接跑通接入链路。
  */
 export const SEED_IOT_PRODUCTS: IotProduct[] = [
@@ -503,66 +498,6 @@ export const SEED_IOT_DEVICE_EVENTS: IotDeviceEvent[] = [
   },
 ];
 
-/** 固件与升级任务演示数据（仅 MSW mock 使用；DB seed 不种固件——真实流程需上传文件计算 SHA256） */
-export const SEED_IOT_FIRMWARES: IotFirmware[] = [
-  {
-    id: 1,
-    productId: 1,
-    productName: '温湿度传感器 TH-100',
-    version: '2.0.0',
-    fileId: 'demo-firmware-file-0001',
-    fileName: 'th100-v2.0.0.bin',
-    size: 1048576,
-    sha256: 'a'.repeat(64),
-    releaseNotes: '演示固件：优化温度采样精度，修复湿度漂移。',
-    status: 'enabled',
-    taskCount: 1,
-    createdAt: SEED_DATE,
-    updatedAt: SEED_DATE,
-  },
-];
-
-export const SEED_IOT_OTA_TASKS: IotOtaTask[] = [
-  {
-    id: 1,
-    title: '升级到 v2.0.0（1 台）',
-    firmwareId: 1,
-    productId: 1,
-    productName: '温湿度传感器 TH-100',
-    firmwareVersion: '2.0.0',
-    status: 'running',
-    timeoutMinutes: 30,
-    batchSize: null,
-    currentBatch: 1,
-    totalBatches: 1,
-    failureThreshold: null,
-    totalCount: 1,
-    succeededCount: 0,
-    failedCount: 0,
-    createdBy: null,
-    createdAt: SEED_DATE,
-    updatedAt: SEED_DATE,
-  },
-];
-
-export const SEED_IOT_OTA_TASK_DEVICES: IotOtaTaskDevice[] = [
-  {
-    id: 1,
-    taskId: 1,
-    deviceId: 1,
-    deviceName: '机房 A-01 温湿度',
-    deviceSn: 'SN-DEMO-TH100-0001',
-    online: false,
-    status: 'notified',
-    progress: 0,
-    fromVersion: '1.2.0',
-    batchIndex: 1,
-    errorMsg: null,
-    notifiedAt: SEED_DATE,
-    finishedAt: null,
-  },
-];
-
 /** 场景联动演示数据：高温 → 通知管理员（配合模拟器 --hot 可实测触发） */
 export const SEED_IOT_AUTOMATIONS: IotAutomation[] = [
   {
@@ -607,21 +542,6 @@ export const SEED_IOT_AUTOMATIONS: IotAutomation[] = [
   },
 ];
 
-export const SEED_IOT_AUTOMATION_RUNS: IotAutomationRun[] = [
-  {
-    id: 1,
-    automationId: 1,
-    automationName: '高温通知管理员',
-    deviceId: 1,
-    deviceName: '机房 A-01 温湿度',
-    deviceSn: 'SN-DEMO-TH100-0001',
-    triggerContext: { trigger: 'property', property: 'temperature', value: 39.5, operator: 'gt', threshold: 38 },
-    results: [{ type: 'notify', success: true, message: '已通知 1 人' }],
-    success: true,
-    createdAt: '2024-01-01 10:05:00',
-  },
-];
-
 /** 数据流转演示规则（禁用态：示例目的地不可达，启用后由用户改成真实地址） */
 export const SEED_IOT_FORWARD_RULES: IotForwardRule[] = [
   {
@@ -659,22 +579,6 @@ export const SEED_IOT_FORWARD_RULES: IotForwardRule[] = [
     recentDeliveryCount: 0,
     createdAt: SEED_DATE,
     updatedAt: SEED_DATE,
-  },
-];
-
-export const SEED_IOT_FORWARD_LOGS: IotForwardLog[] = [
-  {
-    id: 1,
-    ruleId: 1,
-    ruleName: '告警推送到运维平台',
-    source: 'alarm',
-    deviceId: 1,
-    payload: { type: 'iot.alarm.triggered', alarmId: 1, ruleName: '机房温度过高', sn: 'SN-DEMO-TH100-0001' },
-    status: 'succeeded',
-    responseStatus: 200,
-    errorMessage: null,
-    durationMs: 142,
-    createdAt: '2024-01-01 10:00:05',
   },
 ];
 

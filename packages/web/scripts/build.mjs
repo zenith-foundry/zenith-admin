@@ -3,7 +3,6 @@
  * 生产构建编排：entries.json 中的各 SPA 入口各自独立构建到同一 dist（不同 assetsDir），随后生成预压缩文件。
  *
  *   node scripts/build.mjs                 # 生产
- *   node scripts/build.mjs --mode demo     # Demo（MSW）
  *   node scripts/build.mjs --entry main    # 只构建某个入口（调试）
  *
  * 为什么分开构建：见 vite.config.ts 中 ENTRY_INPUTS 的说明。类型检查（tsrs -b）仍由 package.json 的
@@ -17,7 +16,6 @@ import { fileURLToPath } from 'node:url';
 
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
-const mode = readArg('--mode');
 const only = readArg('--entry');
 // 入口清单唯一来源：entries.json（vite.config.ts / bundle-analyze.mjs 同样读取）
 const ENTRY_INPUTS = JSON.parse(readFileSync(resolve(webRoot, 'entries.json'), 'utf8')).entries;
@@ -34,8 +32,8 @@ if (!only && existsSync(outDir)) rmSync(outDir, { recursive: true, force: true }
 
 for (const entry of entries) {
   const started = Date.now();
-  console.log(`\n▶ 构建入口 ${entry}${mode ? `（mode=${mode}）` : ''}`);
-  const viteArgs = [viteBin, 'build', '--logLevel', 'warn', ...(mode ? ['--mode', mode] : [])];
+  console.log(`\n▶ 构建入口 ${entry}`);
+  const viteArgs = [viteBin, 'build', '--logLevel', 'warn'];
   const result = spawnSync(process.execPath, viteArgs, {
     cwd: webRoot,
     stdio: 'inherit',

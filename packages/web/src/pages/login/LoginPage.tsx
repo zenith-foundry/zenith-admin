@@ -161,8 +161,6 @@ export default function LoginPage({ onLogin, onVerifyMfa, onRegister }: Readonly
     return () => clearInterval(timer);
   }, [retrySeconds]);
 
-  const isDemoMode = import.meta.env.VITE_DEMO_MODE === 'true';
-
   const captchaQuery = usePublicCaptcha();
   // 弹窗首次打开才挂载：Modal 与弹窗表单不进登录页首屏
   const [forgotPasswordVisible, setForgotPasswordVisible] = useState(false);
@@ -640,8 +638,6 @@ export default function LoginPage({ onLogin, onVerifyMfa, onRegister }: Readonly
     formSubtitle = canAddAccount
       ? '登录另一个账号，成功后可在右上角账号菜单中随时切换'
       : `最多同时保持 ${MAX_STORED_ACCOUNTS} 个账号登录，请先在账号切换器中退出一个账号`;
-  } else if (isDemoMode) {
-    formSubtitle = '当前为演示模式，仅开放预置账号登录，页面数据为模拟环境。';
   } else if (tab !== 'login') {
     formTitle = '创建账号';
     formSubtitle = '注册新账号加入我们';
@@ -649,7 +645,7 @@ export default function LoginPage({ onLogin, onVerifyMfa, onRegister }: Readonly
 
   const invalidatedTitle = INVALIDATED_TITLES[invalidated?.reason ?? ''] ?? '会话已被强制下线';
 
-  /** 卡片主体：MFA 验证表单 / 仅登录（演示模式或未开放注册）/ 登录·注册切换 */
+  /** 卡片主体：MFA 验证表单 / 仅登录（未开放注册）/ 登录·注册切换 */
   const renderCardBody = () => {
     if (mfaChallenge) {
       return (
@@ -671,7 +667,7 @@ export default function LoginPage({ onLogin, onVerifyMfa, onRegister }: Readonly
         </div>
       );
     }
-    if (isDemoMode || !allowRegistration) return <div style={{ marginBottom: 12 }}>{renderLoginForm()}</div>;
+    if (!allowRegistration) return <div style={{ marginBottom: 12 }}>{renderLoginForm()}</div>;
     return (
       <div style={{ marginBottom: 12 }}>
         <div className="login-tabs" role="tablist" aria-label="登录或注册">
@@ -854,16 +850,6 @@ export default function LoginPage({ onLogin, onVerifyMfa, onRegister }: Readonly
                     <OAuthProviderIcon provider={provider} size={20} />
                   </button>
                 ))}
-              </div>
-            </div>
-          )}
-          {import.meta.env.VITE_DEMO_MODE === 'true' && (
-            <div className="login-demo-tip">
-              <div style={{ marginBottom: 4 }}>
-                <strong>演示模式</strong>：当前站点使用模拟数据，仅开放预置账号体验主要流程，不提供注册入口。
-              </div>
-              <div>
-                体验账号：<code>admin</code> / 密码：<code>123456</code>
               </div>
             </div>
           )}

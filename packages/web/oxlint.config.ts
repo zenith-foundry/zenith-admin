@@ -1,6 +1,6 @@
 import { defineConfig } from 'oxlint';
 
-// ── @zenith/shared 引用纪律：根入口禁止；把全部域收拢在一起的聚合模块只允许 Demo Mock 引用 ──
+// ── @zenith/shared 引用纪律：根入口禁止；把全部域收拢在一起的聚合模块只允许测试引用 ──
 const sharedRootImportRestrictions = [
   {
     name: '@zenith/shared',
@@ -17,7 +17,7 @@ const sharedAggregateImportRestrictions = [
   { name: '@zenith/shared/permission-catalog', message: SHARED_AGGREGATE_MESSAGE },
 ];
 
-// ── 图标纪律：@iconify/react 在运行时向公网 Iconify API 拉图标数据（内网 / 离线 / Demo 下空白，登录页还多一个第三方源）。
+// ── 图标纪律：@iconify/react 在运行时向公网 Iconify API 拉图标数据（内网 / 离线下空白，登录页还多一个第三方源）。
 //    文件类型 / 文件夹 / shell 图标走 components/FileTypeIcon（构建期生成的 SVG 资产），单色品牌图标走 components/icons/MonoIcon；
 //    新增图标字面量后运行 `pnpm run icons:iconify`。其余图标一律 lucide-react ──
 const iconifyRuntimeRestrictions = [
@@ -163,17 +163,6 @@ const listPageBoilerplateRestrictions = [
   },
 ];
 
-// ── Mock 纪律（crud-mock.md）：可选等值筛选统一 matchesFilter(actual, expected)，
-//    手写 `!query.x || item.x === query.x` 会把 false / 0 当成「未筛选」。──
-const mockRestrictions = [
-  {
-    selector:
-      'LogicalExpression[operator="||"][left.type="UnaryExpression"][left.operator="!"][left.argument.type="MemberExpression"][left.argument.object.name="query"] > BinaryExpression.right[operator="==="]',
-    message:
-      '可选等值筛选请用 @/mocks/utils/filter 的 matchesFilter(item.x, query.x)；`!query.x || …` 会把 false / 0 误判为未筛选。',
-  },
-];
-
 const tokenRestrictions = [
   ...listSearchRestrictions,
   ...listPageBoilerplateRestrictions,
@@ -202,7 +191,7 @@ export default defineConfig({
     { name: 'eslint-js', specifier: 'oxlint-plugin-eslint' },
     { name: 'query', specifier: 'oxlint-plugin-query' },
   ],
-  ignorePatterns: ['dist/**', 'node_modules/**', 'public/mockServiceWorker.js'],
+  ignorePatterns: ['dist/**', 'node_modules/**'],
   env: { browser: true },
   rules: {
     // promise 默认规则对 DOM/React 常用变量名 next / done 误报较多，其余规则保留；这里只关闭该条。
@@ -264,9 +253,9 @@ export default defineConfig({
   },
   overrides: [
     {
-      // ── 业务模块禁止 import @zenith/shared 的聚合模块；mocks 只进 Demo 构建、测试不进产物，均放行 ──
+      // ── 业务模块禁止 import @zenith/shared 的聚合模块；测试不进产物，放行 ──
       files: ['src/**/*.ts', 'src/**/*.tsx'],
-      excludeFiles: ['src/mocks/**', 'src/**/*.test.ts', 'src/**/*.test.tsx'],
+      excludeFiles: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
       rules: {
         'no-restricted-imports': [
           'error',
@@ -282,9 +271,9 @@ export default defineConfig({
     },
     {
       // ── Token 纪律（防复发）：与 .stylelintrc.json 的 CSS 规则对应 ──
-      // member/approval 为独立主题端，mocks 为静态数据，均不受偏好系统管辖
+      // member/approval 为独立主题端，不受偏好系统管辖
       files: ['src/**/*.tsx'],
-      excludeFiles: ['src/member/**', 'src/approval/**', 'src/mocks/**'],
+      excludeFiles: ['src/member/**', 'src/approval/**'],
       rules: {
         'eslint-js/no-restricted-syntax': ['error', ...clipboardRestrictions, ...tokenRestrictions],
       },
@@ -299,14 +288,6 @@ export default defineConfig({
           ...listSearchRestrictions,
           ...listPageBoilerplateRestrictions,
         ],
-      },
-    },
-    {
-      // ── MSW Mock handler：同名规则整体覆盖，故把 clipboardRestrictions 一并带上 ──
-      files: ['src/mocks/**/*.ts'],
-      excludeFiles: ['src/mocks/**/*.test.ts'],
-      rules: {
-        'eslint-js/no-restricted-syntax': ['error', ...clipboardRestrictions, ...mockRestrictions],
       },
     },
     {

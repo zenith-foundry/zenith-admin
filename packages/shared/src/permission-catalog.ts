@@ -107,7 +107,7 @@ export const PERMISSION_CATALOG_DOMAINS = Object.keys(CONTRACTS_BY_DOMAIN) as Co
 
 /**
  * `GET /api/api-catalog` 的响应：目录条目 + 引用到的权限码的注册表标签。
- * 服务端与 Demo Mock 共用；目录随发布静态可知，调用方自行缓存。
+ * 服务端使用；目录随发布静态可知，调用方自行缓存。
  */
 export function buildApiCatalog(): ApiCatalog {
   const permissionLabels: Record<string, string> = {};

@@ -149,7 +149,7 @@ export const OPEN_SIGNATURE_TIMESTAMP_WINDOW = 300;
 export const OPEN_SIGNATURE_STRING_TO_SIGN_FORMAT =
   'METHOD\\nPATH\\nCANONICAL_QUERY\\nTIMESTAMP\\nNONCE\\nSHA256_HEX(BODY)';
 
-/** 签名步骤说明（服务端 `/algorithm` 端点与 Demo Mock 共用同一份文案） */
+/** 签名步骤说明（服务端 `/algorithm` 端点使用） */
 export const OPEN_SIGNATURE_STEPS: string[] = [
   '1. 规整 query：按参数名排序后以 k=v&k=v 拼接（无 query 则为空字符串）',
   '2. 计算请求体的 SHA-256 十六进制摘要（无 body 则对空字符串求摘要）',

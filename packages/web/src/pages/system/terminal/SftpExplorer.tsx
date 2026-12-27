@@ -174,7 +174,7 @@ export default function SftpExplorer({ profile, onOpenFile }: SftpExplorerProps)
 
   const handleDownload = useCallback(
     async (node: SftpNode) => {
-      // 走统一 request：裸 fetch 会绕过 401 刷新、错误上报与 Demo 模式
+      // 走统一 request：裸 fetch 会绕过 401 刷新、错误上报
       await request.download(sftpDownloadUrl(profile.id, node.fullPath), node.label as string);
     },
     [profile.id],

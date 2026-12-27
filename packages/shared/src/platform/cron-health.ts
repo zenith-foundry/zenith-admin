@@ -1,8 +1,8 @@
 import type { CronRunStatus } from './constants';
 
 /**
- * 定时任务健康判定阈值（执行概览提醒 / 任务表高亮 / Mock 共用同一口径）。
- * 服务端聚合与 Demo Mock 都从这里取规则，不得各写一份数字。
+ * 定时任务健康判定阈值（执行概览提醒 / 任务表高亮共用同一口径）。
+ * 服务端聚合从这里取规则，不得各写一份数字。
  */
 export const CRON_HEALTH_RULES = {
   /** 连续失败达到该次数触发「连续失败」 */

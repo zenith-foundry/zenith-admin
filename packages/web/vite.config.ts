@@ -249,7 +249,6 @@ export default defineConfig(({ command, mode }) => {
                   '**/vendor-rtf.js-*',
                   '**/vendor-file-viewer-*.js',
                   '**/file-viewer/**',
-                  '**/mockServiceWorker.js',
                   '**/registerSW.js',
                   '**/vendor-embedpdf-*.js',
                   '**/vendor-visactor-*.js',
@@ -438,7 +437,7 @@ export default defineConfig(({ command, mode }) => {
                       priority: 13,
                     },
                     {
-                      // Orders, events and the demo use the same deferred payment contracts and query definitions.
+                      // Orders and events use the same deferred payment contracts and query definitions.
                       name: 'payment-data',
                       test: /[\\/]packages[\\/](?:web[\\/]src[\\/]hooks[\\/]queries[\\/]payment-[^\\/]+\.ts$|shared[\\/]src[\\/]payment[\\/]contracts[\\/])/,
                       priority: 13,

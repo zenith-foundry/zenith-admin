@@ -21,7 +21,7 @@ import { workflowSettingsModule } from './modules/workflow';
 
 /**
  * 设置模块注册表：新增模块只需在 `modules/` 建文件并在此登记一行（同时补 `SETTINGS_MODULE_PATHS`）。
- * 契约、服务端读取、通用设置页、MSW 全部由注册表派生。
+ * 契约、服务端读取、通用设置页全部由注册表派生。
  */
 export const SETTINGS_MODULES = {
   auth: authSettingsModule,

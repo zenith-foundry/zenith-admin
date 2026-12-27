@@ -1,4 +1,4 @@
-// Node 测试环境不创建 DOM，只提供 MSW 解析相对 handler 路径所需的 location，
+// Node 测试环境不创建 DOM，只提供相对路径解析所需的 location，
 // 以及 Web Storage 的最小内存实现（localStorage / sessionStorage）。
 export {};
 

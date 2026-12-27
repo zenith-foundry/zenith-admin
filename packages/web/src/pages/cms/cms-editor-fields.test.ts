@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CmsModelField } from '@zenith/shared/cms';
-import { mockCmsModels } from '@/mocks/data/cms';
+import { SEED_CMS_MODELS } from '@zenith/shared/seed';
 import {
   cmsEditorFieldLabel,
   getCmsEditorFieldLocation,
@@ -8,7 +8,7 @@ import {
   rebaseCmsEditorFieldPath,
 } from './cms-editor-fields';
 
-const fieldBase = mockCmsModels.flatMap((model) => model.fields ?? [])[0];
+const fieldBase = SEED_CMS_MODELS[0]!.fields[0]!;
 
 describe('CMS 质量问题编辑定位', () => {
   it('routes stored field paths to the correct form tab and media control', () => {

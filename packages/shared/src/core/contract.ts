@@ -13,7 +13,7 @@ import type { Permission } from './permissions';
  *
  * 一个操作（Operation）同时描述 HTTP 方法、路径、路径参数 / 查询参数 / 请求体 schema
  * 与响应载荷 schema。server 用它生成路由与 OpenAPI，web 用它构造请求与 query hooks，
- * MSW 用它绑定 handler：三端只依赖这里的定义，URL 与形状不手写。
+ * 前端与 server 只依赖这里的定义，URL 与形状不手写。
  *
  * - 路径使用 OpenAPI 风格占位符 `{id}`；`fillPath()` 负责填充，`toColonPath()` 转成 `:id`
  * - `response` 描述的是 `data` 载荷，`{ code, message, data }` 信封由传输层统一处理；
@@ -47,7 +47,7 @@ export type SecurityScheme = 'none' | 'bearer' | 'member-bearer' | 'device-signa
 
 /**
  * 登录令牌（`bearer`）操作的访问要求——权限声明的唯一位置，服务端路由据此自动挂门禁，
- * 前端按钮 / Demo Mock / OpenAPI / 权限矩阵都从这里读：
+ * 前端按钮 / OpenAPI / 权限矩阵都从这里读：
  * - `'authenticated'`：任何登录用户（个人中心、我的 xxx；归属 / 租户校验在 service 内）
  * - `{ permission }`：需要权限码，数组 = 任一即可；`platformOnly: true` 叠加平台超管限定
  * - `{ platformOnly: true }`：仅平台超管，不看权限码
@@ -142,7 +142,7 @@ export interface OperationConfig<
   readonly deprecated?: boolean;
   /**
    * 访问要求（登录令牌操作**必填**）。服务端 `defineContractRoute` 据此自动挂 `authMiddleware` + 权限 / 平台超管门禁，
-   * 路由文件不手写 `guard({ permission })`；前端按钮 / Demo Mock / OpenAPI / 权限矩阵都从这里读。
+   * 路由文件不手写 `guard({ permission })`；前端按钮 / OpenAPI / 权限矩阵都从这里读。
    * `public: true`、非 bearer 的 `security` 或契约组 `security` 非 bearer 时不得声明
    */
   readonly access?: OperationAccess;
@@ -553,7 +553,7 @@ export function fillPath(path: string, params?: Record<string, unknown>): string
   });
 }
 
-/** `{id}` → `:id`（Hono / MSW 路径风格） */
+/** `{id}` → `:id`（Hono 路径风格） */
 export function toColonPath(path: string): string {
   return path.replace(PLACEHOLDER, (_m, name: string) => `:${name}`);
 }

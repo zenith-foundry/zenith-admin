@@ -3,9 +3,8 @@ import type { UserConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 
 /**
- * web 测试共享基座（app/mocks 两 project 共用）：vitest.app.config.ts 与 vitest.mocks.config.ts
- * 以 mergeConfig 合并本对象并覆盖 test.name/environment/include。实体配置拆成独立文件，
- * 由根聚合配置（../../vitest.config.mts）显式平铺登记，project 名保持 app/mocks。
+ * web 测试共享基座：vitest.app.config.ts 以 mergeConfig 合并本对象并覆盖 test.name/environment/include。
+ * 实体配置拆成独立文件，由根聚合配置（../../vitest.config.mts）显式平铺登记，project 名为 app。
  */
 export const webTestBase: UserConfig = {
   plugins: [react()],

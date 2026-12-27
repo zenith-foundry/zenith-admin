@@ -62,7 +62,7 @@ export async function uploadManagedFileAuto(file: File, options: ManagedFileAuto
         return existing;
       }
     }
-    if (import.meta.env.VITE_DEMO_MODE !== 'true' && options.allowDirect !== false) {
+    if (options.allowDirect !== false) {
       config = await api(fileStorageConfigContract.defaultConfig, undefined, { silent: true });
       if (config?.uploadMode === 'browser-direct' && FILE_DIRECT_UPLOAD_SUPPORT[config.provider]) {
         return await directMultipartUpload({

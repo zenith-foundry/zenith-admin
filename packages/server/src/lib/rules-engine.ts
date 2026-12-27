@@ -2,7 +2,7 @@
  * 决策表求值引擎（规则中心）。
  *
  * 纯函数、只读、无副作用：给定输入 scope，按命中策略匹配规则行，输出结果。
- * 单元格匹配使用 `@zenith/shared` 的 rule-cell DSL（与前端体检/MSW mock 同源）；
+ * 单元格匹配使用 `@zenith/shared` 的 rule-cell DSL（与前端体检同源）；
  * 输入列取值与「=表达式」输出复用 `workflow-expression` 安全表达式引擎，不引入新的 RCE 面。
  *
  * 输出单元格语义（then[key]）：

@@ -1,5 +1,5 @@
 /**
- * 种子数据聚合入口 —— 仅供 db/seed.ts 与 MSW mock 使用。
+ * 种子数据聚合入口 —— 仅供 db/seed.ts 使用。
  * 业务代码请勿引用：域 index 刻意不导出 seed，避免种子数据进入生产依赖图。
  */
 export * from './menus';

@@ -185,7 +185,6 @@ export function TableExportMenu(props: Readonly<TableExportMenuProps>) {
   const [busy, setBusy] = useState<ServerExportKind | null>(null);
   const [csvMode, setCsvMode] = useState<DbAdminCsvMode>('excel');
   const [open, setOpen] = useState(false);
-  const demo = import.meta.env.VITE_DEMO_MODE === 'true';
   const hasLoadedRows = rows.length > 0 && visibleColumns.length > 0;
   const draftNote = ' · 不含未提交草稿';
   const baseName = `${schema}_${table}`;
@@ -353,32 +352,28 @@ export function TableExportMenu(props: Readonly<TableExportMenuProps>) {
             />
           </Dropdown.Item>
           <Dropdown.Divider />
-          {!demo && (
-            <>
-              <Dropdown.Item
-                disabled={selectionBusy}
-                onClick={() => {
-                  void exportInBackground('filtered').catch(() => undefined);
-                }}
-              >
-                <MenuOption
-                  title="后台导出全部筛选结果（Excel）"
-                  description="导出中心生成 XLSX · 办公防公式 · 后台仅支持 Excel，不提供可回导 CSV；需要可回导请使用上方直接流式导出"
-                />
-              </Dropdown.Item>
-              <Dropdown.Item
-                disabled={selectionBusy}
-                onClick={() => {
-                  void exportInBackground('table').catch(() => undefined);
-                }}
-              >
-                <MenuOption
-                  title="后台导出整表（Excel）"
-                  description="导出中心生成 XLSX · 忽略当前筛选与分页 · 后台仅支持 Excel，不提供可回导 CSV；需要可回导请使用上方直接流式导出"
-                />
-              </Dropdown.Item>
-            </>
-          )}
+          <Dropdown.Item
+            disabled={selectionBusy}
+            onClick={() => {
+              void exportInBackground('filtered').catch(() => undefined);
+            }}
+          >
+            <MenuOption
+              title="后台导出全部筛选结果（Excel）"
+              description="导出中心生成 XLSX · 办公防公式 · 后台仅支持 Excel，不提供可回导 CSV；需要可回导请使用上方直接流式导出"
+            />
+          </Dropdown.Item>
+          <Dropdown.Item
+            disabled={selectionBusy}
+            onClick={() => {
+              void exportInBackground('table').catch(() => undefined);
+            }}
+          >
+            <MenuOption
+              title="后台导出整表（Excel）"
+              description="导出中心生成 XLSX · 忽略当前筛选与分页 · 后台仅支持 Excel，不提供可回导 CSV；需要可回导请使用上方直接流式导出"
+            />
+          </Dropdown.Item>
           <Dropdown.Item disabled={selectionBusy || !hasLoadedRows} onClick={exportLoadedRows}>
             <MenuOption
               title={`导出已加载行（${modeLabel} · ${rows.length} 行）`}

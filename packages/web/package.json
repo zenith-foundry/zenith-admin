@@ -5,9 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "dev:demo": "vite --mode demo",
     "build": "tsrs -b && node scripts/build.mjs",
-    "build:demo": "tsrs -b && node scripts/build.mjs --mode demo",
     "preview": "vite preview",
     "analyze:bundle": "node scripts/bundle-analyze.mjs",
     "check:bundle": "node scripts/bundle-analyze.mjs --check --quiet && node scripts/check-preview-chunks.mjs && node scripts/check-chunk-cycles.mjs",
@@ -129,7 +127,6 @@
     "acorn": "^8.19.2",
     "china-division": "^2.7.0",
     "es-module-lexer": "^3.0.6",
-    "msw": "^3.0.13",
     "oxc-transform-react": "0.164.0",
     "playwright": "^1.66.1",
     "postcss-custom-media": "^12.0.4",
@@ -138,10 +135,5 @@
     "vite": "^8.4.6",
     "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.1.2"
-  },
-  "msw": {
-    "workerDirectory": [
-      "public"
-    ]
   }
 }

@@ -36,7 +36,7 @@ export default defineConfig({
   },
   overrides: [
     {
-      // 种子数据只服务于 db/seed.ts 与 MSW mock，不应进入生产依赖图。
+      // 种子数据只服务于 db/seed.ts，不应进入生产依赖图。
       // 域代码一旦引用 seed，消费方 import 任意域都会把整棵种子树拉进 bundle。
       files: ['src/**/*.ts'],
       excludeFiles: ['src/seed/**', 'src/**/*.test.ts'],
@@ -47,7 +47,7 @@ export default defineConfig({
             patterns: [
               {
                 group: ['**/seed', '**/seed/*', '@zenith/shared/seed', '@zenith/shared/seed/*'],
-                message: '业务域不得引用 seed：种子数据只服务于 db/seed.ts 与 MSW mock，不应进入生产依赖图。',
+                message: '业务域不得引用 seed：种子数据只服务于 db/seed.ts，不应进入生产依赖图。',
               },
             ],
           },

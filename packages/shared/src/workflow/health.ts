@@ -27,7 +27,7 @@ export function sortWorkflowHealthIssues(
 
 /**
  * 由问题列表汇总巡检结果：统计口径（按类型归入 外部派发 / 触发器 / 子流程 / outbox 四类）在此唯一定义，
- * 服务端巡检与 Demo Mock 共用，避免两侧统计不一致。
+ * 服务端巡检使用统一统计口径。
  */
 export function summarizeWorkflowHealth(
   issues: readonly WorkflowHealthIssue[],
@@ -120,7 +120,7 @@ export const WORKFLOW_ENGINE_ISSUE_LIMIT = 100;
 
 /**
  * 由引擎运行态快照推导巡检问题列表。规则、文案与严重度在此唯一定义，
- * 服务端巡检与 Demo Mock 共用，避免两侧规则漂移。
+ * 服务端巡检统一使用该规则。
  */
 export function buildWorkflowEngineIssues(input: WorkflowEngineIssueSources): WorkflowEngineRuntimeIssue[] {
   const issues: WorkflowEngineRuntimeIssue[] = [];
