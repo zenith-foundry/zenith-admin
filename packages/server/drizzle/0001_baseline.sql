@@ -21,11 +21,14 @@ CREATE TYPE "public"."export_job_delete_reason" AS ENUM('expired', 'manual', 'fi
 CREATE TYPE "public"."export_job_execution_mode" AS ENUM('sync', 'async');--> statement-breakpoint
 CREATE TYPE "public"."export_job_format" AS ENUM('xlsx', 'csv', 'pdf', 'docx');--> statement-breakpoint
 CREATE TYPE "public"."export_job_status" AS ENUM('pending', 'running', 'success', 'failed', 'cancelled', 'expired');--> statement-breakpoint
-CREATE TYPE "public"."command_effect_status" AS ENUM('pending', 'leased', 'succeeded', 'failed', 'dead');--> statement-breakpoint
+CREATE TYPE "public"."command_effect_status" AS ENUM('pending', 'leased', 'succeeded', 'dead');--> statement-breakpoint
 CREATE TYPE "public"."command_execution_mode" AS ENUM('sync', 'durable');--> statement-breakpoint
-CREATE TYPE "public"."command_status" AS ENUM('pending', 'running', 'succeeded', 'failed', 'cancelled');--> statement-breakpoint
+CREATE TYPE "public"."command_scope_mode" AS ENUM('tenant', 'platform', 'tenantless', 'system');--> statement-breakpoint
+CREATE TYPE "public"."command_status" AS ENUM('pending', 'succeeded', 'failed');--> statement-breakpoint
+CREATE TYPE "public"."cron_missed_policy" AS ENUM('skip', 'once');--> statement-breakpoint
 CREATE TYPE "public"."cron_run_status" AS ENUM('success', 'fail', 'running', 'timeout');--> statement-breakpoint
 CREATE TYPE "public"."cron_run_trigger" AS ENUM('schedule', 'manual', 'retry');--> statement-breakpoint
+CREATE TYPE "public"."cron_schedule_precision" AS ENUM('minute', 'second');--> statement-breakpoint
 CREATE TYPE "public"."process_role" AS ENUM('api', 'worker');--> statement-breakpoint
 CREATE TYPE "public"."region_level" AS ENUM('province', 'city', 'county');--> statement-breakpoint
 CREATE TYPE "public"."system_scheduler_run_status" AS ENUM('running', 'success', 'failed');--> statement-breakpoint
@@ -379,8 +382,7 @@ CREATE TABLE "departments" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "departments_tenant_code_unique" UNIQUE("tenant_id","code")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "departments" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "menus" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "menus_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -404,8 +406,7 @@ CREATE TABLE "menus" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "positions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "positions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"name" varchar(64) NOT NULL,
@@ -419,24 +420,21 @@ CREATE TABLE "positions" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "positions_tenant_code_unique" UNIQUE("tenant_id","code")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "positions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "role_dept_scopes" (
 	"role_id" integer NOT NULL,
 	"dept_id" integer NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "role_dept_scopes_role_id_dept_id_pk" PRIMARY KEY("role_id","dept_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "role_dept_scopes" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "role_menus" (
 	"role_id" integer NOT NULL,
 	"menu_id" integer NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "role_menus_role_id_menu_id_pk" PRIMARY KEY("role_id","menu_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "role_menus" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "roles" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "roles_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -453,15 +451,13 @@ CREATE TABLE "roles" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "roles_tenant_code_unique" UNIQUE("tenant_id","code")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "roles" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "tenant_package_features" (
 	"package_id" integer NOT NULL,
 	"feature_key" varchar(50) NOT NULL,
 	CONSTRAINT "tenant_package_features_package_id_feature_key_pk" PRIMARY KEY("package_id","feature_key")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "tenant_packages" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "tenant_packages_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"name" varchar(100) NOT NULL,
@@ -473,8 +469,7 @@ CREATE TABLE "tenant_packages" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "tenant_packages_name_unique" UNIQUE("name")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "tenants" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "tenants_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"name" varchar(100) NOT NULL,
@@ -492,15 +487,13 @@ CREATE TABLE "tenants" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "tenants_code_unique" UNIQUE("code")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "user_dept_scopes" (
 	"user_id" integer NOT NULL,
 	"dept_id" integer NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "user_dept_scopes_user_id_dept_id_pk" PRIMARY KEY("user_id","dept_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "user_dept_scopes" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "user_group_members" (
 	"group_id" integer NOT NULL,
@@ -508,16 +501,14 @@ CREATE TABLE "user_group_members" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "user_group_members_group_id_user_id_pk" PRIMARY KEY("group_id","user_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "user_group_members" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "user_group_roles" (
 	"group_id" integer NOT NULL,
 	"role_id" integer NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "user_group_roles_group_id_role_id_pk" PRIMARY KEY("group_id","role_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "user_group_roles" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "user_groups" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "user_groups_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -535,8 +526,7 @@ CREATE TABLE "user_groups" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "user_groups_tenant_code_unique" UNIQUE("tenant_id","code")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "user_groups" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "user_menus" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
@@ -544,16 +534,14 @@ CREATE TABLE "user_menus" (
 	"menu_id" integer NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "user_menus_user_id_menu_id_pk" PRIMARY KEY("user_id","menu_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "user_menus" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "user_positions" (
 	"user_id" integer NOT NULL,
 	"position_id" integer NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "user_positions_user_id_position_id_pk" PRIMARY KEY("user_id","position_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "user_positions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "user_roles" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
@@ -561,8 +549,7 @@ CREATE TABLE "user_roles" (
 	"role_id" integer NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "user_roles_user_id_role_id_pk" PRIMARY KEY("user_id","role_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "user_roles" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "users" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "users_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -588,8 +575,7 @@ CREATE TABLE "users" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "users_tenant_username_unique" UNIQUE NULLS NOT DISTINCT("tenant_id","username"),
 	CONSTRAINT "users_tenant_phone_unique" UNIQUE("tenant_id","phone")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "users" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "license_events" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "license_events_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -597,8 +583,7 @@ CREATE TABLE "license_events" (
 	"type" varchar(40) NOT NULL,
 	"detail" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "licenses" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "licenses_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"license_id" varchar(64) NOT NULL,
@@ -617,16 +602,14 @@ CREATE TABLE "licenses" (
 	"invalid_reason" text,
 	"replaced_by_id" integer,
 	CONSTRAINT "licenses_license_id_unique" UNIQUE("license_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "system_installations" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "system_installations_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"installation_id" varchar(64) NOT NULL,
 	"license_epoch" integer DEFAULT 0 NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "system_installations_installation_id_unique" UNIQUE("installation_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "business_files" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "business_files_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"business_type" "business_type" NOT NULL,
@@ -638,8 +621,7 @@ CREATE TABLE "business_files" (
 	"tenant_id" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "uniq_business_file" UNIQUE("business_type","business_id","file_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "business_files" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "file_storage_configs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "file_storage_configs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -712,8 +694,7 @@ CREATE TABLE "file_storage_configs" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "managed_file_access_logs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "managed_file_access_logs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"file_id" uuid NOT NULL,
@@ -726,8 +707,7 @@ CREATE TABLE "managed_file_access_logs" (
 	"ip" varchar(64),
 	"user_agent" varchar(512),
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "managed_files" (
 	"id" uuid PRIMARY KEY NOT NULL,
 	"storage_config_id" integer NOT NULL,
@@ -755,8 +735,7 @@ CREATE TABLE "managed_files" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "managed_files" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "upload_chunks" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "upload_chunks_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -767,8 +746,7 @@ CREATE TABLE "upload_chunks" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "uniq_upload_chunk" UNIQUE("upload_session_id","index")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "upload_chunks" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "upload_session_bindings" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "upload_session_bindings_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -781,8 +759,7 @@ CREATE TABLE "upload_session_bindings" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "upload_session_bindings_upload_id_unique" UNIQUE("upload_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "upload_session_bindings" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "upload_sessions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "upload_sessions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -813,8 +790,7 @@ CREATE TABLE "upload_sessions" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "upload_sessions_upload_id_unique" UNIQUE("upload_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "upload_sessions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "data_mask_policies" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "data_mask_policies_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -830,8 +806,7 @@ CREATE TABLE "data_mask_policies" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "data_mask_policies_entity_field_unique" UNIQUE("entity","field")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "async_task_items" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "async_task_items_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"task_id" integer NOT NULL,
@@ -845,8 +820,7 @@ CREATE TABLE "async_task_items" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "uniq_async_task_item" UNIQUE("task_id","item_key")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "async_task_items" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "async_task_subjects" (
 	"task_id" integer NOT NULL,
@@ -857,8 +831,7 @@ CREATE TABLE "async_task_subjects" (
 	CONSTRAINT "async_task_subjects_task_id_entity_type_entity_key_role_pk" PRIMARY KEY("task_id","entity_type","entity_key","role"),
 	CONSTRAINT "async_task_subjects_entity_type_check" CHECK (length("async_task_subjects"."entity_type") > 0),
 	CONSTRAINT "async_task_subjects_entity_key_check" CHECK (length("async_task_subjects"."entity_key") > 0)
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "async_task_subjects" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "async_task_type_configs" (
 	"task_type" varchar(64) PRIMARY KEY NOT NULL,
@@ -869,8 +842,7 @@ CREATE TABLE "async_task_type_configs" (
 	"retention_days" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "async_tasks" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "async_tasks_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"task_type" varchar(64) NOT NULL,
@@ -890,7 +862,6 @@ CREATE TABLE "async_tasks" (
 	"retry_delay_ms" integer NOT NULL,
 	"next_run_at" timestamp with time zone,
 	"dispatch_token" uuid DEFAULT gen_random_uuid() NOT NULL,
-	"command_id" uuid,
 	"dedupe_key" varchar(128),
 	"heartbeat_at" timestamp with time zone,
 	"correlation_id" varchar(64),
@@ -906,8 +877,7 @@ CREATE TABLE "async_tasks" (
 	"completed_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "async_tasks" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "export_daily_usage" (
 	"key" varchar(128) PRIMARY KEY NOT NULL,
@@ -915,8 +885,7 @@ CREATE TABLE "export_daily_usage" (
 	"job_count" integer DEFAULT 0 NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "export_job_downloads" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "export_job_downloads_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"job_id" integer NOT NULL,
@@ -925,8 +894,7 @@ CREATE TABLE "export_job_downloads" (
 	"ip" varchar(64),
 	"user_agent" varchar(512),
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "export_job_downloads" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "export_jobs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "export_jobs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -970,8 +938,7 @@ CREATE TABLE "export_jobs" (
 	"completed_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "export_jobs" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "export_presets" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "export_presets_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -991,8 +958,7 @@ CREATE TABLE "export_presets" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "export_presets" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "command_effects" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
@@ -1000,51 +966,47 @@ CREATE TABLE "command_effects" (
 	"tenant_id" integer,
 	"effect_key" varchar(128) NOT NULL,
 	"effect_type" varchar(160) NOT NULL,
-	"payload_encrypted" text,
+	"payload_encrypted" "bytea",
+	"retry_policy" varchar(16) DEFAULT 'none' NOT NULL,
 	"status" "command_effect_status" DEFAULT 'pending' NOT NULL,
 	"attempts" integer DEFAULT 0 NOT NULL,
-	"max_attempts" integer DEFAULT 5 NOT NULL,
-	"next_run_at" timestamp with time zone DEFAULT now(),
+	"max_attempts" integer DEFAULT 1 NOT NULL,
+	"next_run_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"lease_owner" varchar(128),
 	"lease_expires_at" timestamp with time zone,
 	"last_error" text,
 	"completed_at" timestamp with time zone,
+	"trace_parent" varchar(128),
+	"trace_state" varchar(1024),
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "command_effects_command_key_uq" UNIQUE("command_id","effect_key"),
-	CONSTRAINT "command_effects_attempts_check" CHECK ("command_effects"."attempts" >= 0 and "command_effects"."max_attempts" >= 1)
-);
---> statement-breakpoint
+	CONSTRAINT "command_effects_attempts_check" CHECK ("command_effects"."attempts" >= 0 and "command_effects"."max_attempts" >= 1),
+	CONSTRAINT "command_effects_retry_policy_check" CHECK ("command_effects"."retry_policy" in ('none', 'idempotent')),
+	CONSTRAINT "command_effects_retry_policy_attempts_check" CHECK ("command_effects"."retry_policy" = 'idempotent' or "command_effects"."max_attempts" = 1)
+);--> statement-breakpoint
 ALTER TABLE "command_effects" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
-CREATE TABLE "command_payloads" (
+CREATE TABLE "command_results" (
 	"command_id" uuid PRIMARY KEY NOT NULL,
 	"tenant_id" integer,
-	"input_encrypted" text,
-	"input_bytes" integer DEFAULT 0 NOT NULL,
-	"result_encrypted" text,
+	"result_encrypted" "bytea",
 	"result_bytes" integer DEFAULT 0 NOT NULL,
-	"error_encrypted" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "command_payloads_input_bytes_check" CHECK ("command_payloads"."input_bytes" between 0 and 131072),
-	CONSTRAINT "command_payloads_result_bytes_check" CHECK ("command_payloads"."result_bytes" between 0 and 131072)
-);
---> statement-breakpoint
-ALTER TABLE "command_payloads" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
+	CONSTRAINT "command_results_result_bytes_check" CHECK ("command_results"."result_bytes" between 0 and 131072)
+);--> statement-breakpoint
+ALTER TABLE "command_results" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "commands" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"tenant_id" integer,
+	"scope_mode" "command_scope_mode" NOT NULL,
 	"scope_key" varchar(200) NOT NULL,
+	"operation_key" varchar(220) NOT NULL,
 	"command_type" varchar(160) NOT NULL,
 	"idempotency_key_hash" varchar(64),
 	"request_hash" varchar(64) NOT NULL,
 	"request_hash_version" integer DEFAULT 1 NOT NULL,
 	"execution_mode" "command_execution_mode" NOT NULL,
 	"status" "command_status" DEFAULT 'pending' NOT NULL,
-	"attempts" integer DEFAULT 0 NOT NULL,
-	"max_attempts" integer DEFAULT 1 NOT NULL,
-	"lease_owner" varchar(128),
-	"lease_expires_at" timestamp with time zone,
-	"next_run_at" timestamp with time zone,
 	"result_status" integer,
 	"result_message" varchar(256),
 	"resource_ref" jsonb,
@@ -1056,9 +1018,8 @@ CREATE TABLE "commands" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "commands_idempotency_key_hash_length" CHECK ("commands"."idempotency_key_hash" is null or length("commands"."idempotency_key_hash") = 64),
 	CONSTRAINT "commands_request_hash_length" CHECK (length("commands"."request_hash") = 64),
-	CONSTRAINT "commands_attempts_check" CHECK ("commands"."attempts" >= 0 and "commands"."max_attempts" >= 1)
-);
---> statement-breakpoint
+	CONSTRAINT "commands_scope_mode_tenant_check" CHECK (("commands"."scope_mode" = 'tenant' and "commands"."tenant_id" is not null) or ("commands"."scope_mode" <> 'tenant' and "commands"."tenant_id" is null))
+);--> statement-breakpoint
 ALTER TABLE "commands" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "cron_job_logs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cron_job_logs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -1077,8 +1038,7 @@ CREATE TABLE "cron_job_logs" (
 	"error_message" text,
 	"node_id" varchar(128),
 	"triggered_by" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cron_jobs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cron_jobs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"name" varchar(64) NOT NULL,
@@ -1090,6 +1050,8 @@ CREATE TABLE "cron_jobs" (
 	"retry_count" integer DEFAULT 0 NOT NULL,
 	"retry_interval" integer DEFAULT 0 NOT NULL,
 	"retry_backoff" boolean DEFAULT false NOT NULL,
+	"missed_policy" "cron_missed_policy" DEFAULT 'skip' NOT NULL,
+	"schedule_precision" "cron_schedule_precision" DEFAULT 'minute' NOT NULL,
 	"monitor_timeout" integer,
 	"last_run_at" timestamp with time zone,
 	"last_run_status" "cron_run_status",
@@ -1099,8 +1061,7 @@ CREATE TABLE "cron_jobs" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "cron_jobs_name_unique" UNIQUE("name")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "maintenance_logs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "maintenance_logs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"message" varchar(512) NOT NULL,
@@ -1123,8 +1084,7 @@ CREATE TABLE "maintenance_logs" (
 	"duration_seconds" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "maintenance_period_status_check" CHECK ("maintenance_logs"."status" in ('scheduled', 'ongoing', 'completed', 'cancelled'))
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "maintenance_mode" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "maintenance_mode_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"key" varchar(32) DEFAULT 'global' NOT NULL,
@@ -1133,8 +1093,7 @@ CREATE TABLE "maintenance_mode" (
 	"estimated_end_at" timestamp with time zone,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "maintenance_mode_key_unique" UNIQUE("key")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "regions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "regions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"code" varchar(12) NOT NULL,
@@ -1148,8 +1107,7 @@ CREATE TABLE "regions" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "regions_code_unique" UNIQUE("code")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "retention_policies" (
 	"policy_key" varchar(128) PRIMARY KEY NOT NULL,
 	"enabled" boolean DEFAULT true NOT NULL,
@@ -1159,14 +1117,12 @@ CREATE TABLE "retention_policies" (
 	"last_deleted" integer DEFAULT 0 NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "system_runtime_state" (
 	"key" varchar(128) PRIMARY KEY NOT NULL,
 	"value" jsonb NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "system_scheduler_nodes" (
 	"node_id" varchar(128) PRIMARY KEY NOT NULL,
 	"hostname" varchar(128) NOT NULL,
@@ -1184,8 +1140,7 @@ CREATE TABLE "system_scheduler_nodes" (
 	"metadata" jsonb DEFAULT '{}'::jsonb NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "system_scheduler_runs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "system_scheduler_runs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"task_name" varchar(128) NOT NULL,
@@ -1212,8 +1167,7 @@ CREATE TABLE "system_scheduler_runs" (
 	"alert_ack_by" integer,
 	"alert_ack_note" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "system_scheduler_task_configs" (
 	"task_name" varchar(128) PRIMARY KEY NOT NULL,
 	"enabled" boolean DEFAULT true NOT NULL,
@@ -1229,8 +1183,7 @@ CREATE TABLE "system_scheduler_task_configs" (
 	"manual_singleton" boolean DEFAULT true NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "system_settings" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "system_settings_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"module" varchar(64) NOT NULL,
@@ -1241,8 +1194,7 @@ CREATE TABLE "system_settings" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "system_settings_module_tenant_unique" UNIQUE NULLS NOT DISTINCT("module","tenant_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "system_settings" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "system_settings_revisions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "system_settings_revisions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -1265,8 +1217,7 @@ CREATE TABLE "system_settings_revisions" (
 	CONSTRAINT "system_settings_revisions_settings_version_unique" UNIQUE("settings_id","version"),
 	CONSTRAINT "system_settings_revisions_settings_id_unique" UNIQUE("settings_id","id"),
 	CONSTRAINT "system_settings_revisions_positive_version" CHECK ("system_settings_revisions"."version" > 0)
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "system_settings_revisions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "user_feedbacks" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "user_feedbacks_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -1283,8 +1234,7 @@ CREATE TABLE "user_feedbacks" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "user_feedbacks" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "impersonation_sessions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "impersonation_sessions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -1305,8 +1255,7 @@ CREATE TABLE "impersonation_sessions" (
 	"ended_at" timestamp with time zone,
 	"end_reason" "impersonation_end_reason",
 	"ended_by" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "impersonation_sessions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "login_risk_events" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "login_risk_events_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -1321,8 +1270,7 @@ CREATE TABLE "login_risk_events" (
 	"user_agent" varchar(512),
 	"device_id_hash" varchar(128),
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "login_risk_events" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "oauth_configs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "oauth_configs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -1338,8 +1286,7 @@ CREATE TABLE "oauth_configs" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "oauth_configs_provider_unique" UNIQUE("provider")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "password_reset_tokens" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "password_reset_tokens_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"user_id" integer NOT NULL,
@@ -1349,8 +1296,7 @@ CREATE TABLE "password_reset_tokens" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "password_reset_tokens_token_unique" UNIQUE("token")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "password_reset_tokens" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "rate_limit_rules" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "rate_limit_rules_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -1373,8 +1319,7 @@ CREATE TABLE "rate_limit_rules" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "rate_limit_rules_name_unique" UNIQUE("name")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "user_api_tokens" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "user_api_tokens_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"user_id" integer NOT NULL,
@@ -1389,8 +1334,7 @@ CREATE TABLE "user_api_tokens" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "user_api_tokens_token_hash_unique" UNIQUE("token_hash")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "user_api_tokens" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "user_mfa_factors" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "user_mfa_factors_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -1405,8 +1349,7 @@ CREATE TABLE "user_mfa_factors" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "user_mfa_factors" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "user_oauth_accounts" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "user_oauth_accounts_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -1424,8 +1367,7 @@ CREATE TABLE "user_oauth_accounts" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "uniq_provider_open_id" UNIQUE("provider","open_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "user_oauth_accounts" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "user_signatures" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "user_signatures_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -1438,8 +1380,7 @@ CREATE TABLE "user_signatures" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "user_signatures_user_tenant_unique" UNIQUE NULLS NOT DISTINCT("user_id","tenant_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "user_signatures" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "user_trusted_devices" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "user_trusted_devices_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -1452,8 +1393,7 @@ CREATE TABLE "user_trusted_devices" (
 	"last_seen_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "user_trusted_devices" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "identity_provider_sync_logs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "identity_provider_sync_logs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -1473,8 +1413,7 @@ CREATE TABLE "identity_provider_sync_logs" (
 	"completed_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "identity_provider_sync_logs" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "tenant_identity_providers" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "tenant_identity_providers_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -1516,8 +1455,7 @@ CREATE TABLE "tenant_identity_providers" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "tenant_identity_providers_tenant_code_unique" UNIQUE NULLS NOT DISTINCT("tenant_id","code")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "tenant_identity_providers" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "user_identity_accounts" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "user_identity_accounts_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -1534,8 +1472,7 @@ CREATE TABLE "user_identity_accounts" (
 	"tenant_id" integer,
 	CONSTRAINT "user_identity_accounts_provider_subject_unique" UNIQUE("provider_id","subject"),
 	CONSTRAINT "user_identity_accounts_user_provider_unique" UNIQUE("user_id","provider_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "user_identity_accounts" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "identity_access_grant_items" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "identity_access_grant_items_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -1559,8 +1496,7 @@ CREATE TABLE "identity_access_grant_items" (
 	"revoke_reason" varchar(1000),
 	"tenant_id" integer,
 	CONSTRAINT "identity_access_grant_items_target_scope_unique" UNIQUE NULLS NOT DISTINCT("grant_id","menu_id","permission_code","scope_key")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "identity_access_grant_items" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "identity_access_grants" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "identity_access_grants_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -1585,8 +1521,7 @@ CREATE TABLE "identity_access_grants" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "identity_access_grants_request_unique" UNIQUE("request_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "identity_access_grants" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "identity_access_request_items" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "identity_access_request_items_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -1605,8 +1540,7 @@ CREATE TABLE "identity_access_request_items" (
 	"snapshot" jsonb DEFAULT '{}'::jsonb NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "identity_access_request_items" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "identity_access_requests" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "identity_access_requests_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -1633,8 +1567,7 @@ CREATE TABLE "identity_access_requests" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "identity_access_requests_workflow_unique" UNIQUE("workflow_instance_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "identity_access_requests" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "identity_access_review_campaigns" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "identity_access_review_campaigns_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -1654,8 +1587,7 @@ CREATE TABLE "identity_access_review_campaigns" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "identity_access_review_campaigns" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "identity_access_review_items" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "identity_access_review_items_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -1682,8 +1614,7 @@ CREATE TABLE "identity_access_review_items" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "identity_access_review_items_source_unique" UNIQUE NULLS NOT DISTINCT("campaign_id","user_id","source_type","source_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "identity_access_review_items" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "identity_permission_policies" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "identity_permission_policies_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -1704,8 +1635,7 @@ CREATE TABLE "identity_permission_policies" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "identity_permission_policies_code_tenant_unique" UNIQUE NULLS NOT DISTINCT("permission_code","tenant_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "identity_permission_policies" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "identity_role_versions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "identity_role_versions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -1720,8 +1650,7 @@ CREATE TABLE "identity_role_versions" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "identity_role_versions_number_unique" UNIQUE("role_id","version")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "identity_role_versions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "identity_user_permissions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "identity_user_permissions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -1736,8 +1665,7 @@ CREATE TABLE "identity_user_permissions" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "identity_user_permissions_scope_unique" UNIQUE("user_id","permission_code","scope_key")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "identity_user_permissions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "directory_sync_conflicts" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "directory_sync_conflicts_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -1757,8 +1685,7 @@ CREATE TABLE "directory_sync_conflicts" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "directory_sync_conflicts" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "directory_sync_dept_links" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "directory_sync_dept_links_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -1770,8 +1697,7 @@ CREATE TABLE "directory_sync_dept_links" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "directory_sync_dept_links_source_external_unique" UNIQUE("source_id","external_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "directory_sync_dept_links" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "directory_sync_run_items" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "directory_sync_run_items_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -1785,8 +1711,7 @@ CREATE TABLE "directory_sync_run_items" (
 	"message" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "directory_sync_run_items" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "directory_sync_runs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "directory_sync_runs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -1811,8 +1736,7 @@ CREATE TABLE "directory_sync_runs" (
 	"finished_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "directory_sync_runs" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "directory_sync_sources" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "directory_sync_sources_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -1846,8 +1770,7 @@ CREATE TABLE "directory_sync_sources" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "directory_sync_sources_tenant_name_unique" UNIQUE("tenant_id","name"),
 	CONSTRAINT "directory_sync_sources_callback_key_unique" UNIQUE("callback_url_key")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "directory_sync_sources" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "directory_sync_user_links" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "directory_sync_user_links_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -1861,8 +1784,7 @@ CREATE TABLE "directory_sync_user_links" (
 	"tenant_id" integer,
 	CONSTRAINT "directory_sync_user_links_source_external_unique" UNIQUE("source_id","external_id"),
 	CONSTRAINT "directory_sync_user_links_source_user_unique" UNIQUE("source_id","user_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "directory_sync_user_links" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "dict_items" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "dict_items_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -1880,8 +1802,7 @@ CREATE TABLE "dict_items" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "dict_items" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "dicts" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "dicts_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -1895,8 +1816,7 @@ CREATE TABLE "dicts" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "dicts_tenant_code_unique" UNIQUE("tenant_id","code")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "dicts" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "api_access_logs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "api_access_logs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -1935,8 +1855,7 @@ CREATE TABLE "api_access_logs" (
 	"os" varchar(64),
 	"browser" varchar(64),
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "api_access_logs" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "ip_access_logs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "ip_access_logs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -1949,8 +1868,7 @@ CREATE TABLE "ip_access_logs" (
 	"correlation_id" varchar(64),
 	"user_agent" varchar(512),
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "login_logs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "login_logs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"user_id" integer,
@@ -1976,8 +1894,7 @@ CREATE TABLE "login_logs" (
 	"cpu_cores" smallint,
 	"memory_gb" varchar(8),
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "login_logs" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "operation_log_subjects" (
 	"operation_log_id" integer NOT NULL,
@@ -1988,8 +1905,7 @@ CREATE TABLE "operation_log_subjects" (
 	CONSTRAINT "operation_log_subjects_operation_log_id_entity_type_entity_key_role_pk" PRIMARY KEY("operation_log_id","entity_type","entity_key","role"),
 	CONSTRAINT "operation_log_subjects_entity_type_check" CHECK (length("operation_log_subjects"."entity_type") > 0),
 	CONSTRAINT "operation_log_subjects_entity_key_check" CHECK (length("operation_log_subjects"."entity_key") > 0)
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "operation_log_subjects" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "operation_logs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "operation_logs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2015,8 +1931,7 @@ CREATE TABLE "operation_logs" (
 	"browser" varchar(64),
 	"tenant_id" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "operation_logs" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "domain_event_subjects" (
 	"event_id" integer NOT NULL,
@@ -2027,8 +1942,7 @@ CREATE TABLE "domain_event_subjects" (
 	CONSTRAINT "domain_event_subjects_event_id_entity_type_entity_key_role_pk" PRIMARY KEY("event_id","entity_type","entity_key","role"),
 	CONSTRAINT "domain_event_subjects_entity_type_check" CHECK (length("domain_event_subjects"."entity_type") > 0),
 	CONSTRAINT "domain_event_subjects_entity_key_check" CHECK (length("domain_event_subjects"."entity_key") > 0)
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "domain_event_subjects" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "domain_events" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "domain_events_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2048,8 +1962,7 @@ CREATE TABLE "domain_events" (
 	CONSTRAINT "domain_events_schema_version_check" CHECK ("domain_events"."schema_version" > 0),
 	CONSTRAINT "domain_events_actor_ref_pair_check" CHECK (("domain_events"."actor_type" is null) = ("domain_events"."actor_key" is null)),
 	CONSTRAINT "domain_events_source_ref_pair_check" CHECK (("domain_events"."source_type" is null) = ("domain_events"."source_key" is null))
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "domain_events" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "entity_relation_edges" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "entity_relation_edges_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2067,8 +1980,7 @@ CREATE TABLE "entity_relation_edges" (
 	CONSTRAINT "entity_relation_edges_relation_key_check" CHECK (length("entity_relation_edges"."relation_key") > 0),
 	CONSTRAINT "entity_relation_edges_target_type_check" CHECK (length("entity_relation_edges"."target_type") > 0),
 	CONSTRAINT "entity_relation_edges_target_key_check" CHECK (length("entity_relation_edges"."target_key") > 0)
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "entity_relation_edges" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "analytics_campaign_deliveries" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "analytics_campaign_deliveries_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2085,8 +1997,7 @@ CREATE TABLE "analytics_campaign_deliveries" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "analytics_campaign_deliveries" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "analytics_daily_rollup" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "analytics_daily_rollup_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2098,8 +2009,7 @@ CREATE TABLE "analytics_daily_rollup" (
 	"value" bigint DEFAULT 0 NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "analytics_daily_rollup" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "analytics_event_meta" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "analytics_event_meta_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2121,8 +2031,7 @@ CREATE TABLE "analytics_event_meta" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "analytics_event_meta" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "analytics_event_overrides" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "analytics_event_overrides_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2134,8 +2043,7 @@ CREATE TABLE "analytics_event_overrides" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "analytics_event_overrides" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "analytics_event_quality_daily" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "analytics_event_quality_daily_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2148,8 +2056,7 @@ CREATE TABLE "analytics_event_quality_daily" (
 	"last_seen_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "analytics_event_quality_daily" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "analytics_experiments" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "analytics_experiments_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2169,8 +2076,7 @@ CREATE TABLE "analytics_experiments" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "analytics_experiments" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "analytics_identity_map" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "analytics_identity_map_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2181,8 +2087,7 @@ CREATE TABLE "analytics_identity_map" (
 	"user_id" integer,
 	"member_id" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "analytics_identity_map" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "analytics_ingest_daily" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "analytics_ingest_daily_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2204,8 +2109,7 @@ CREATE TABLE "analytics_ingest_daily" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "analytics_ingest_daily_uq" UNIQUE NULLS NOT DISTINCT("tenant_id","stat_date","site_id","app_id","environment","source","is_test")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "analytics_ingest_daily" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "analytics_ingest_receipts" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "analytics_ingest_receipts_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2228,8 +2132,7 @@ CREATE TABLE "analytics_ingest_receipts" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "analytics_ingest_receipts_event_uq" UNIQUE("tenant_id","event_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "analytics_ingest_receipts" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "analytics_ingest_rejection_daily" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "analytics_ingest_rejection_daily_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2246,8 +2149,7 @@ CREATE TABLE "analytics_ingest_rejection_daily" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "analytics_ingest_rejection_daily_uq" UNIQUE NULLS NOT DISTINCT("tenant_id","stat_date","site_id","app_id","environment","source","is_test","reason")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "analytics_ingest_rejection_daily" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "analytics_saved_reports" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "analytics_saved_reports_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2261,8 +2163,7 @@ CREATE TABLE "analytics_saved_reports" (
 	"created_by_name" varchar(64),
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "analytics_saved_reports" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "analytics_segment_campaigns" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "analytics_segment_campaigns_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2288,8 +2189,7 @@ CREATE TABLE "analytics_segment_campaigns" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "analytics_segment_campaigns" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "analytics_segment_members" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "analytics_segment_members_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2300,8 +2200,7 @@ CREATE TABLE "analytics_segment_members" (
 	"user_id" integer,
 	"member_id" integer,
 	"snapshot_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "analytics_segment_members" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "analytics_sessions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "analytics_sessions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2336,8 +2235,7 @@ CREATE TABLE "analytics_sessions" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "analytics_sessions_tenant_sid_unique" UNIQUE NULLS NOT DISTINCT("tenant_id","session_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "analytics_sessions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "analytics_sites" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "analytics_sites_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2353,8 +2251,7 @@ CREATE TABLE "analytics_sites" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "analytics_sites" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "analytics_user_profiles" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "analytics_user_profiles_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2370,8 +2267,7 @@ CREATE TABLE "analytics_user_profiles" (
 	"last_seen_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "analytics_user_profiles" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "analytics_user_segments" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "analytics_user_segments_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2392,8 +2288,7 @@ CREATE TABLE "analytics_user_segments" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "analytics_user_segments" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "error_alert_logs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "error_alert_logs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2408,8 +2303,7 @@ CREATE TABLE "error_alert_logs" (
 	"dispatch_status" varchar(16) DEFAULT 'pending' NOT NULL,
 	"dispatch_error" varchar(500),
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "error_alert_logs" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "error_alert_rules" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "error_alert_rules_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2430,8 +2324,7 @@ CREATE TABLE "error_alert_rules" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "error_alert_rules" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "error_events" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "error_events_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2476,8 +2369,7 @@ CREATE TABLE "error_events" (
 	"pid" integer,
 	"affected_tenant_id" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "error_events" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "error_group_identities" (
 	"group_id" integer NOT NULL,
@@ -2485,8 +2377,7 @@ CREATE TABLE "error_group_identities" (
 	"first_seen_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "error_group_identities_group_id_identity_pk" PRIMARY KEY("group_id","identity")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "error_group_identities" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "error_groups" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "error_groups_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2511,8 +2402,7 @@ CREATE TABLE "error_groups" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "error_groups" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "replay_access_logs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "replay_access_logs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2524,8 +2414,7 @@ CREATE TABLE "replay_access_logs" (
 	"action" varchar(16) DEFAULT 'view' NOT NULL,
 	"ip" varchar(64),
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "replay_access_logs" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "replay_click_points" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "replay_click_points_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2535,8 +2424,7 @@ CREATE TABLE "replay_click_points" (
 	"y_pct" smallint NOT NULL,
 	"source" "analytics_event_source" DEFAULT 'web_admin' NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "replay_click_points" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "replay_segments" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "replay_segments_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2550,8 +2438,7 @@ CREATE TABLE "replay_segments" (
 	"has_full_snapshot" boolean DEFAULT false NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "replay_segments" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "replay_sessions" (
 	"id" varchar(36) PRIMARY KEY NOT NULL,
@@ -2585,8 +2472,7 @@ CREATE TABLE "replay_sessions" (
 	"sdk_version" varchar(32),
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "replay_sessions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "source_maps" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "source_maps_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2599,8 +2485,7 @@ CREATE TABLE "source_maps" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "source_maps" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "user_events" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "user_events_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2653,8 +2538,7 @@ CREATE TABLE "user_events" (
 	"member_id" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"received_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "user_events" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "announcement_reads" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "announcement_reads_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2663,8 +2547,7 @@ CREATE TABLE "announcement_reads" (
 	"read_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "uniq_announcement_user" UNIQUE("announcement_id","user_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "announcement_reads" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "announcement_recipients" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "announcement_recipients_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2673,8 +2556,7 @@ CREATE TABLE "announcement_recipients" (
 	"recipient_id" integer NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "uniq_announcement_recipient" UNIQUE("announcement_id","recipient_type","recipient_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "announcement_recipients" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "announcements" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "announcements_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2692,8 +2574,7 @@ CREATE TABLE "announcements" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "announcements" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "workflow_approval_slots" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "workflow_approval_slots_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2713,8 +2594,7 @@ CREATE TABLE "workflow_approval_slots" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "workflow_approval_slots_id_activation_unique" UNIQUE("id","activation_id"),
 	CONSTRAINT "workflow_approval_slots_origin_group_check" CHECK (("workflow_approval_slots"."origin" = 'base' and "workflow_approval_slots"."group_id" is null) or ("workflow_approval_slots"."origin" = 'addSign' and "workflow_approval_slots"."group_id" is not null))
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "workflow_approval_slots" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "workflow_attachment_links" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "workflow_attachment_links_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2729,16 +2609,14 @@ CREATE TABLE "workflow_attachment_links" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "workflow_attachment_links_source_file_unique" UNIQUE("instance_id","source","source_key","file_id"),
 	CONSTRAINT "workflow_attachment_links_source_check" CHECK (("workflow_attachment_links"."source" = 'form' and "workflow_attachment_links"."task_id" is null and "workflow_attachment_links"."comment_id" is null and cardinality("workflow_attachment_links"."field_keys") > 0) or ("workflow_attachment_links"."source" = 'task' and "workflow_attachment_links"."task_id" is not null and "workflow_attachment_links"."comment_id" is null and "workflow_attachment_links"."source_key" = "workflow_attachment_links"."task_id"::text and cardinality("workflow_attachment_links"."field_keys") = 0) or ("workflow_attachment_links"."source" = 'comment' and "workflow_attachment_links"."comment_id" is not null and "workflow_attachment_links"."task_id" is null and "workflow_attachment_links"."source_key" = "workflow_attachment_links"."comment_id"::text and cardinality("workflow_attachment_links"."field_keys") = 0) or ("workflow_attachment_links"."source" = 'compensation' and "workflow_attachment_links"."task_id" is null and "workflow_attachment_links"."comment_id" is null and cardinality("workflow_attachment_links"."field_keys") = 0))
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "workflow_attachment_links" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "workflow_attachment_uploads" (
 	"file_id" uuid PRIMARY KEY NOT NULL,
 	"user_id" integer NOT NULL,
 	"tenant_id" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "workflow_attachment_uploads" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "workflow_automations" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "workflow_automations_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2753,8 +2631,7 @@ CREATE TABLE "workflow_automations" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "workflow_automations" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "workflow_categories" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "workflow_categories_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2770,8 +2647,7 @@ CREATE TABLE "workflow_categories" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "workflow_categories_code_uniq" UNIQUE("tenant_id","code")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "workflow_categories" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "workflow_comments" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "workflow_comments_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2785,8 +2661,7 @@ CREATE TABLE "workflow_comments" (
 	"tenant_id" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "workflow_comments_id_instance_unique" UNIQUE("id","instance_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "workflow_comments" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "workflow_compensation_logs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "workflow_compensation_logs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2797,8 +2672,7 @@ CREATE TABLE "workflow_compensation_logs" (
 	"operator_id" integer,
 	"tenant_id" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "workflow_compensation_logs" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "workflow_compensations" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "workflow_compensations_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2818,8 +2692,7 @@ CREATE TABLE "workflow_compensations" (
 	"resolved_at" timestamp with time zone,
 	"tenant_id" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "workflow_compensations" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "workflow_connector_invocations" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "workflow_connector_invocations_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2832,8 +2705,7 @@ CREATE TABLE "workflow_connector_invocations" (
 	"error" varchar(1024),
 	"tenant_id" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "workflow_connector_invocations" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "workflow_connectors" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "workflow_connectors_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2858,8 +2730,7 @@ CREATE TABLE "workflow_connectors" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "workflow_connectors_code_uniq" UNIQUE("tenant_id","code")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "workflow_connectors" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "workflow_data_sources" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "workflow_data_sources_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2879,8 +2750,7 @@ CREATE TABLE "workflow_data_sources" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "workflow_data_sources_tenant_name_unique" UNIQUE NULLS NOT DISTINCT("tenant_id","name")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "workflow_data_sources" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "workflow_decision_executions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "workflow_decision_executions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2903,8 +2773,7 @@ CREATE TABLE "workflow_decision_executions" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "workflow_decision_executions_decision_id_unique" UNIQUE("decision_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "workflow_decision_executions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "workflow_definition_versions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "workflow_definition_versions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2921,8 +2790,7 @@ CREATE TABLE "workflow_definition_versions" (
 	"published_by" integer,
 	"tenant_id" integer,
 	CONSTRAINT "workflow_def_versions_def_ver_uniq" UNIQUE("definition_id","version")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "workflow_definition_versions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "workflow_definitions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "workflow_definitions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2943,8 +2811,7 @@ CREATE TABLE "workflow_definitions" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "workflow_definitions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "workflow_delegations" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "workflow_delegations_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2961,8 +2828,7 @@ CREATE TABLE "workflow_delegations" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "workflow_delegations" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "workflow_engine_health_snapshots" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "workflow_engine_health_snapshots_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -2974,8 +2840,7 @@ CREATE TABLE "workflow_engine_health_snapshots" (
 	"warning_count" integer DEFAULT 0 NOT NULL,
 	"running_instances" integer DEFAULT 0 NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "workflow_event_subscriptions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "workflow_event_subscriptions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"name" varchar(64) NOT NULL,
@@ -2993,8 +2858,7 @@ CREATE TABLE "workflow_event_subscriptions" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "workflow_event_subscriptions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "workflow_forms" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "workflow_forms_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -3011,8 +2875,7 @@ CREATE TABLE "workflow_forms" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "workflow_forms_code_uniq" UNIQUE("tenant_id","code")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "workflow_forms" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "workflow_instance_cycles" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "workflow_instance_cycles_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -3024,8 +2887,7 @@ CREATE TABLE "workflow_instance_cycles" (
 	"outcome_reason" varchar(64),
 	"tenant_id" integer,
 	CONSTRAINT "workflow_instance_cycles_unique" UNIQUE("instance_id","cycle")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "workflow_instance_cycles" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "workflow_instance_migrations" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "workflow_instance_migrations_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -3039,8 +2901,7 @@ CREATE TABLE "workflow_instance_migrations" (
 	"created_by" integer,
 	"tenant_id" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "workflow_instance_migrations" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "workflow_instance_transitions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "workflow_instance_transitions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -3051,8 +2912,7 @@ CREATE TABLE "workflow_instance_transitions" (
 	"occurred_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"actor_id" integer,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "workflow_instance_transitions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "workflow_instances" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "workflow_instances_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -3090,8 +2950,7 @@ CREATE TABLE "workflow_instances" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "workflow_instances" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "workflow_job_executions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "workflow_job_executions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -3114,8 +2973,7 @@ CREATE TABLE "workflow_job_executions" (
 	"finished_at" timestamp with time zone,
 	"tenant_id" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "workflow_job_executions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "workflow_jobs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "workflow_jobs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -3153,8 +3011,7 @@ CREATE TABLE "workflow_jobs" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "workflow_jobs_idempotency_key_unique" UNIQUE("idempotency_key")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "workflow_jobs" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "workflow_node_activations" (
 	"id" varchar(36) PRIMARY KEY NOT NULL,
@@ -3178,8 +3035,7 @@ CREATE TABLE "workflow_node_activations" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "workflow_node_activations_token_id_unique" UNIQUE("token_id"),
 	CONSTRAINT "workflow_node_activations_base_votes_check" CHECK ("workflow_node_activations"."base_required" >= 0 and "workflow_node_activations"."base_required" <= "workflow_node_activations"."base_total")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "workflow_node_activations" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "workflow_quick_phrases" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "workflow_quick_phrases_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -3189,8 +3045,7 @@ CREATE TABLE "workflow_quick_phrases" (
 	"tenant_id" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "workflow_quick_phrases" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "workflow_saved_views" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "workflow_saved_views_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -3203,8 +3058,7 @@ CREATE TABLE "workflow_saved_views" (
 	"tenant_id" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "workflow_saved_views" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "workflow_schedules" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "workflow_schedules_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -3225,8 +3079,7 @@ CREATE TABLE "workflow_schedules" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "workflow_schedules" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "workflow_sign_groups" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "workflow_sign_groups_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -3240,8 +3093,7 @@ CREATE TABLE "workflow_sign_groups" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "workflow_sign_groups" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "workflow_simulation_cases" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "workflow_simulation_cases_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -3257,8 +3109,7 @@ CREATE TABLE "workflow_simulation_cases" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "workflow_simulation_cases_name_uniq" UNIQUE("definition_id","name")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "workflow_simulation_cases" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "workflow_task_consults" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "workflow_task_consults_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -3272,8 +3123,7 @@ CREATE TABLE "workflow_task_consults" (
 	"replied_at" timestamp with time zone,
 	"tenant_id" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "workflow_task_consults" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "workflow_task_transfers" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "workflow_task_transfers_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -3286,8 +3136,7 @@ CREATE TABLE "workflow_task_transfers" (
 	"operator_id" integer,
 	"tenant_id" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "workflow_task_transfers" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "workflow_task_urges" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "workflow_task_urges_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -3302,8 +3151,7 @@ CREATE TABLE "workflow_task_urges" (
 	"message" varchar(256),
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "workflow_task_urges" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "workflow_tasks" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "workflow_tasks_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -3342,8 +3190,7 @@ CREATE TABLE "workflow_tasks" (
 	CONSTRAINT "workflow_tasks_external_callback_id_unique" UNIQUE("external_callback_id"),
 	CONSTRAINT "workflow_tasks_id_instance_unique" UNIQUE("id","instance_id"),
 	CONSTRAINT "workflow_tasks_formal_slot_check" CHECK ("workflow_tasks"."task_kind" not in ('approval', 'suggestion') or ("workflow_tasks"."slot_id" is not null and "workflow_tasks"."activation_id" is not null))
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "workflow_tasks" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "workflow_templates" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "workflow_templates_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -3363,8 +3210,7 @@ CREATE TABLE "workflow_templates" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "workflow_templates_code_uniq" UNIQUE("code")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "workflow_templates" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "workflow_tokens" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "workflow_tokens_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -3378,8 +3224,7 @@ CREATE TABLE "workflow_tokens" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"consumed_at" timestamp with time zone
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "workflow_tokens" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "workflow_job_effects" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "workflow_job_effects_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -3390,8 +3235,7 @@ CREATE TABLE "workflow_job_effects" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "workflow_job_effects_operation_effect_unique" UNIQUE("operation_key","effect_key")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "workflow_job_effects" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "broadcast_campaigns" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "broadcast_campaigns_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -3412,8 +3256,7 @@ CREATE TABLE "broadcast_campaigns" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "broadcast_campaigns" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "email_configs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "email_configs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -3429,8 +3272,7 @@ CREATE TABLE "email_configs" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "email_send_logs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "email_send_logs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"template_id" integer,
@@ -3445,8 +3287,7 @@ CREATE TABLE "email_send_logs" (
 	"tenant_id" integer,
 	"sent_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "email_send_logs" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "email_templates" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "email_templates_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -3463,8 +3304,7 @@ CREATE TABLE "email_templates" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "email_templates_code_unique" UNIQUE("code")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "email_templates" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "in_app_messages" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "in_app_messages_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -3483,8 +3323,7 @@ CREATE TABLE "in_app_messages" (
 	"tenant_id" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "in_app_messages_dedupe_key_unique" UNIQUE("dedupe_key")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "in_app_messages" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "in_app_templates" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "in_app_templates_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -3502,8 +3341,7 @@ CREATE TABLE "in_app_templates" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "in_app_templates_code_unique" UNIQUE("code")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "in_app_templates" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "notification_dispatches" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "notification_dispatches_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -3520,8 +3358,7 @@ CREATE TABLE "notification_dispatches" (
 	"dedupe_key" varchar(256),
 	"tenant_id" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "notification_dispatches" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "notification_event_overrides" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "notification_event_overrides_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -3534,8 +3371,7 @@ CREATE TABLE "notification_event_overrides" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "notification_event_overrides" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "notification_outbox" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "notification_outbox_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -3559,8 +3395,7 @@ CREATE TABLE "notification_outbox" (
 	"trace_state" varchar(1024),
 	"tenant_id" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "notification_outbox" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "notification_outbox_subjects" (
 	"outbox_id" integer NOT NULL,
@@ -3571,8 +3406,7 @@ CREATE TABLE "notification_outbox_subjects" (
 	CONSTRAINT "notification_outbox_subjects_outbox_id_entity_type_entity_key_role_pk" PRIMARY KEY("outbox_id","entity_type","entity_key","role"),
 	CONSTRAINT "notification_outbox_subjects_entity_type_check" CHECK (length("notification_outbox_subjects"."entity_type") > 0),
 	CONSTRAINT "notification_outbox_subjects_entity_key_check" CHECK (length("notification_outbox_subjects"."entity_key") > 0)
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "notification_outbox_subjects" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "notification_preferences" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "notification_preferences_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -3583,8 +3417,7 @@ CREATE TABLE "notification_preferences" (
 	"enabled" boolean NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "notification_recipient_settings" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "notification_recipient_settings_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"recipient_type" "notification_recipient_type" NOT NULL,
@@ -3597,8 +3430,7 @@ CREATE TABLE "notification_recipient_settings" (
 	"digest_hour" smallint DEFAULT 9 NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "push_configs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "push_configs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"app_id" integer NOT NULL,
@@ -3614,8 +3446,7 @@ CREATE TABLE "push_configs" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "push_configs_app_unique" UNIQUE("app_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "push_send_logs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "push_send_logs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"config_id" integer,
@@ -3638,8 +3469,7 @@ CREATE TABLE "push_send_logs" (
 	"tenant_id" integer,
 	"sent_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "push_send_logs" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "sms_configs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "sms_configs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -3657,8 +3487,7 @@ CREATE TABLE "sms_configs" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "sms_configs" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "sms_send_logs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "sms_send_logs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -3678,8 +3507,7 @@ CREATE TABLE "sms_send_logs" (
 	"tenant_id" integer,
 	"sent_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "sms_send_logs" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "sms_templates" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "sms_templates_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -3698,8 +3526,7 @@ CREATE TABLE "sms_templates" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "sms_templates_code_unique" UNIQUE("code")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "sms_templates" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "db_admin_query_history" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "db_admin_query_history_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -3710,8 +3537,7 @@ CREATE TABLE "db_admin_query_history" (
 	"success" boolean DEFAULT true NOT NULL,
 	"error_message" text,
 	"executed_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "db_backups" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "db_backups_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"name" varchar(128) NOT NULL,
@@ -3728,8 +3554,7 @@ CREATE TABLE "db_backups" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "db_query_favorites" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "db_query_favorites_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"user_id" integer NOT NULL,
@@ -3739,8 +3564,7 @@ CREATE TABLE "db_query_favorites" (
 	"tags" text[] DEFAULT '{}' NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "tags" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "tags_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"name" varchar(50) NOT NULL,
@@ -3754,8 +3578,7 @@ CREATE TABLE "tags" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "tags_name_unique" UNIQUE("name")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "rule_asset_versions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "rule_asset_versions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"ref_kind" varchar(16) NOT NULL,
@@ -3766,8 +3589,7 @@ CREATE TABLE "rule_asset_versions" (
 	"published_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "rule_asset_versions_uniq" UNIQUE("ref_kind","ref_id","version")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "rule_asset_versions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "rule_decision_flows" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "rule_decision_flows_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -3785,8 +3607,7 @@ CREATE TABLE "rule_decision_flows" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "rule_decision_flows_key_uniq" UNIQUE("tenant_id","key")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "rule_decision_flows" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "rule_decision_table_versions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "rule_decision_table_versions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -3803,8 +3624,7 @@ CREATE TABLE "rule_decision_table_versions" (
 	"published_by" integer,
 	"tenant_id" integer,
 	CONSTRAINT "rule_decision_table_versions_uniq" UNIQUE("table_id","version")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "rule_decision_table_versions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "rule_decision_tables" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "rule_decision_tables_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -3833,8 +3653,7 @@ CREATE TABLE "rule_decision_tables" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "rule_decision_tables_key_uniq" UNIQUE("tenant_id","key")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "rule_decision_tables" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "rule_executions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "rule_executions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -3853,8 +3672,7 @@ CREATE TABLE "rule_executions" (
 	"created_by" integer,
 	"tenant_id" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "rule_executions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "rule_list_items" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "rule_list_items_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -3868,8 +3686,7 @@ CREATE TABLE "rule_list_items" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "rule_list_items_value_uniq" UNIQUE("list_id","value")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "rule_list_items" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "rule_lists" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "rule_lists_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -3884,8 +3701,7 @@ CREATE TABLE "rule_lists" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "rule_lists_key_uniq" UNIQUE("tenant_id","key")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "rule_lists" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "rule_scorecards" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "rule_scorecards_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -3905,8 +3721,7 @@ CREATE TABLE "rule_scorecards" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "rule_scorecards_key_uniq" UNIQUE("tenant_id","key")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "rule_scorecards" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "rule_test_cases" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "rule_test_cases_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -3920,8 +3735,7 @@ CREATE TABLE "rule_test_cases" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "rule_test_cases_name_uniq" UNIQUE("table_id","name")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "rule_test_cases" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "biz_leaves" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "biz_leaves_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -3939,8 +3753,7 @@ CREATE TABLE "biz_leaves" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "biz_leaves" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "biz_pay_demos" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "biz_pay_demos_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -3956,8 +3769,7 @@ CREATE TABLE "biz_pay_demos" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "biz_pay_demos" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "chat_conversation_members" (
 	"conversation_id" integer NOT NULL,
@@ -3973,8 +3785,7 @@ CREATE TABLE "chat_conversation_members" (
 	"joined_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "chat_conversation_members_conversation_id_user_id_pk" PRIMARY KEY("conversation_id","user_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "chat_conversation_members" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "chat_conversations" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "chat_conversations_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -3988,8 +3799,7 @@ CREATE TABLE "chat_conversations" (
 	"tenant_id" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "chat_conversations" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "chat_custom_emojis" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "chat_custom_emojis_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -4001,8 +3811,7 @@ CREATE TABLE "chat_custom_emojis" (
 	"height" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "chat_custom_emojis" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "chat_group_invites" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "chat_group_invites_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -4017,8 +3826,7 @@ CREATE TABLE "chat_group_invites" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "chat_group_invites_token_unique" UNIQUE("token")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "chat_group_invites" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "chat_group_join_requests" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "chat_group_join_requests_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -4032,8 +3840,7 @@ CREATE TABLE "chat_group_join_requests" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "chat_group_join_requests" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "chat_message_favorites" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "chat_message_favorites_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -4042,8 +3849,7 @@ CREATE TABLE "chat_message_favorites" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "chat_message_favorites_message_id_user_id_unique" UNIQUE("message_id","user_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "chat_message_favorites" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "chat_message_reactions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "chat_message_reactions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -4053,8 +3859,7 @@ CREATE TABLE "chat_message_reactions" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "chat_message_reactions_message_id_user_id_emoji_unique" UNIQUE("message_id","user_id","emoji")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "chat_message_reactions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "chat_messages" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "chat_messages_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -4069,8 +3874,7 @@ CREATE TABLE "chat_messages" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "chat_messages" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "chat_quick_replies" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "chat_quick_replies_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -4080,8 +3884,7 @@ CREATE TABLE "chat_quick_replies" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "chat_quick_replies" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "chat_scheduled_messages" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "chat_scheduled_messages_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -4097,8 +3900,7 @@ CREATE TABLE "chat_scheduled_messages" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "chat_scheduled_messages" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "chat_webhooks" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "chat_webhooks_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -4115,8 +3917,7 @@ CREATE TABLE "chat_webhooks" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "chat_webhooks_token_unique" UNIQUE("token")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "chat_webhooks" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "channel_auto_replies" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "channel_auto_replies_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -4132,8 +3933,7 @@ CREATE TABLE "channel_auto_replies" (
 	"sort" integer DEFAULT 0 NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "channel_conversations" (
 	"channel_id" integer NOT NULL,
 	"user_id" integer NOT NULL,
@@ -4149,8 +3949,7 @@ CREATE TABLE "channel_conversations" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "channel_conversations_channel_id_user_id_pk" PRIMARY KEY("channel_id","user_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "channel_menus" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "channel_menus_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"channel_id" integer NOT NULL,
@@ -4161,15 +3960,13 @@ CREATE TABLE "channel_menus" (
 	"sort" integer DEFAULT 0 NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "channel_message_targets" (
 	"message_id" integer NOT NULL,
 	"user_id" integer NOT NULL,
 	"read_at" timestamp with time zone,
 	CONSTRAINT "channel_message_targets_message_id_user_id_pk" PRIMARY KEY("message_id","user_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "channel_message_templates" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "channel_message_templates_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"name" varchar(100) NOT NULL,
@@ -4181,8 +3978,7 @@ CREATE TABLE "channel_message_templates" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "channel_messages" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "channel_messages_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"channel_id" integer NOT NULL,
@@ -4200,8 +3996,7 @@ CREATE TABLE "channel_messages" (
 	"target_spec" jsonb,
 	"dedupe_key" varchar(192),
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "channel_quick_replies" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "channel_quick_replies_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"channel_id" integer,
@@ -4212,8 +4007,7 @@ CREATE TABLE "channel_quick_replies" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "channel_subscriptions" (
 	"channel_id" integer NOT NULL,
 	"user_id" integer NOT NULL,
@@ -4221,8 +4015,7 @@ CREATE TABLE "channel_subscriptions" (
 	"is_muted" boolean DEFAULT false NOT NULL,
 	"subscribed_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "channel_subscriptions_channel_id_user_id_pk" PRIMARY KEY("channel_id","user_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "channels" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "channels_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"code" varchar(64) NOT NULL,
@@ -4238,8 +4031,7 @@ CREATE TABLE "channels" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "channels_code_unique" UNIQUE("code")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "channels" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "payment_apps" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "payment_apps_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -4256,12 +4048,12 @@ CREATE TABLE "payment_apps" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "payment_apps_open_client_unique" UNIQUE("open_client_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "payment_apps" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "payment_cashier_sessions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "payment_cashier_sessions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"session_token" varchar(64) NOT NULL,
+	"command_id" uuid,
 	"link_id" integer NOT NULL,
 	"app_id" integer NOT NULL,
 	"order_no" varchar(64),
@@ -4278,8 +4070,7 @@ CREATE TABLE "payment_cashier_sessions" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "payment_cashier_sessions_session_token_unique" UNIQUE("session_token")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "payment_cashier_sessions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "payment_channel_accounts" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "payment_channel_accounts_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -4295,8 +4086,7 @@ CREATE TABLE "payment_channel_accounts" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "payment_channel_accounts" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "payment_channel_configs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "payment_channel_configs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -4337,8 +4127,7 @@ CREATE TABLE "payment_channel_configs" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "payment_channel_configs_callback_token_unique" UNIQUE("callback_token")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "payment_channel_configs" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "payment_channel_credential_versions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "payment_channel_credential_versions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -4350,8 +4139,7 @@ CREATE TABLE "payment_channel_credential_versions" (
 	"tenant_id" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "payment_channel_credential_versions_config_version_uq" UNIQUE("channel_config_id","version")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "payment_channel_credential_versions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "payment_contracts" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "payment_contracts_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -4390,8 +4178,7 @@ CREATE TABLE "payment_contracts" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "payment_contracts_contract_no_unique" UNIQUE("contract_no")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "payment_contracts" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "payment_deduct_plans" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "payment_deduct_plans_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -4407,8 +4194,7 @@ CREATE TABLE "payment_deduct_plans" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "payment_deduct_plans" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "payment_dispute_replies" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "payment_dispute_replies_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -4418,8 +4204,7 @@ CREATE TABLE "payment_dispute_replies" (
 	"operator_id" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "payment_dispute_replies" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "payment_disputes" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "payment_disputes_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -4449,8 +4234,7 @@ CREATE TABLE "payment_disputes" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "payment_disputes_dispute_no_unique" UNIQUE("dispute_no"),
 	CONSTRAINT "payment_disputes_account_provider_id_uq" UNIQUE("channel_account_id","channel_dispute_no")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "payment_disputes" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "payment_exception_actions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "payment_exception_actions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -4461,8 +4245,7 @@ CREATE TABLE "payment_exception_actions" (
 	"operator_id" integer,
 	"tenant_id" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "payment_exception_actions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "payment_exceptions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "payment_exceptions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -4485,8 +4268,7 @@ CREATE TABLE "payment_exceptions" (
 	"resolved_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "payment_exceptions_dedupe_key_unique" UNIQUE("dedupe_key")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "payment_exceptions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "payment_fee_rules" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "payment_fee_rules_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -4505,8 +4287,7 @@ CREATE TABLE "payment_fee_rules" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "payment_fee_rules" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "payment_fund_reservations" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "payment_fund_reservations_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -4532,8 +4313,7 @@ CREATE TABLE "payment_fund_reservations" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "payment_fund_reservations_reservation_no_unique" UNIQUE("reservation_no"),
 	CONSTRAINT "payment_fund_reservations_amount_positive_check" CHECK ("payment_fund_reservations"."amount" > 0)
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "payment_fund_reservations" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "payment_intents" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "payment_intents_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -4554,8 +4334,7 @@ CREATE TABLE "payment_intents" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "payment_intents_payment_no_uq" UNIQUE("payment_no"),
 	CONSTRAINT "payment_intents_positive_amount" CHECK ("payment_intents"."amount" > 0)
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "payment_intents" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "payment_journal_lines" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "payment_journal_lines_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -4569,8 +4348,7 @@ CREATE TABLE "payment_journal_lines" (
 	"tenant_id" integer,
 	CONSTRAINT "payment_journal_lines_journal_line_unique" UNIQUE("journal_id","line_no"),
 	CONSTRAINT "payment_journal_lines_single_side_check" CHECK ((("payment_journal_lines"."debit_amount" > 0 and "payment_journal_lines"."credit_amount" = 0) or ("payment_journal_lines"."credit_amount" > 0 and "payment_journal_lines"."debit_amount" = 0)))
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "payment_journal_lines" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "payment_journals" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "payment_journals_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -4590,8 +4368,7 @@ CREATE TABLE "payment_journals" (
 	"posted_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "payment_journals_journal_no_unique" UNIQUE("journal_no")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "payment_journals" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "payment_ledger_accounts" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "payment_ledger_accounts_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -4610,8 +4387,7 @@ CREATE TABLE "payment_ledger_accounts" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "payment_ledger_accounts_account_no_unique" UNIQUE("account_no")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "payment_ledger_accounts" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "payment_link_redemptions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "payment_link_redemptions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -4620,8 +4396,7 @@ CREATE TABLE "payment_link_redemptions" (
 	"tenant_id" integer,
 	"redeemed_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "payment_link_redemptions_order_no_unique" UNIQUE("order_no")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "payment_link_redemptions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "payment_links" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "payment_links_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -4645,8 +4420,7 @@ CREATE TABLE "payment_links" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "payment_links_link_no_unique" UNIQUE("link_no"),
 	CONSTRAINT "payment_links_token_unique" UNIQUE("token")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "payment_links" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "payment_method_configs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "payment_method_configs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -4661,8 +4435,7 @@ CREATE TABLE "payment_method_configs" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "payment_method_configs" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "payment_notify_logs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "payment_notify_logs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -4684,8 +4457,7 @@ CREATE TABLE "payment_notify_logs" (
 	"ip" varchar(64),
 	"tenant_id" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "payment_notify_logs" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "payment_orders" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "payment_orders_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -4736,8 +4508,7 @@ CREATE TABLE "payment_orders" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "payment_orders_order_no_unique" UNIQUE("order_no"),
 	CONSTRAINT "payment_orders_account_out_trade_no_uq" UNIQUE("channel_account_id","out_trade_no")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "payment_orders" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "payment_preauths" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "payment_preauths_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -4770,8 +4541,7 @@ CREATE TABLE "payment_preauths" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "payment_preauths_preauth_no_unique" UNIQUE("preauth_no")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "payment_preauths" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "payment_refunds" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "payment_refunds_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -4807,8 +4577,7 @@ CREATE TABLE "payment_refunds" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "payment_refunds_refund_no_unique" UNIQUE("refund_no")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "payment_refunds" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "payment_risk_hits" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "payment_risk_hits_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -4827,8 +4596,7 @@ CREATE TABLE "payment_risk_hits" (
 	"client_ip" varchar(64),
 	"tenant_id" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "payment_risk_hits" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "payment_risk_reviews" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "payment_risk_reviews_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -4852,8 +4620,7 @@ CREATE TABLE "payment_risk_reviews" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "payment_risk_reviews_review_no_unique" UNIQUE("review_no")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "payment_risk_reviews" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "payment_risk_rules" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "payment_risk_rules_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -4874,8 +4641,7 @@ CREATE TABLE "payment_risk_rules" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "payment_risk_rules" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "payment_settlement_batches" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "payment_settlement_batches_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -4909,8 +4675,7 @@ CREATE TABLE "payment_settlement_batches" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "payment_settlement_batches_batch_no_unique" UNIQUE("batch_no"),
 	CONSTRAINT "payment_settlement_batches_received_amount" CHECK ("payment_settlement_batches"."received_amount" between 0 and "payment_settlement_batches"."net_amount")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "payment_settlement_batches" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "payment_settlement_items" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "payment_settlement_items_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -4926,8 +4691,7 @@ CREATE TABLE "payment_settlement_items" (
 	CONSTRAINT "payment_settlement_items_journal_line_unique" UNIQUE("journal_line_id"),
 	CONSTRAINT "payment_settlement_items_batch_line_unique" UNIQUE("batch_id","journal_line_id"),
 	CONSTRAINT "payment_settlement_items_amount_nonzero_check" CHECK ("payment_settlement_items"."amount" <> 0)
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "payment_settlement_items" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "payment_sharing_orders" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "payment_sharing_orders_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -4947,8 +4711,7 @@ CREATE TABLE "payment_sharing_orders" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "payment_sharing_orders_sharing_no_unique" UNIQUE("sharing_no")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "payment_sharing_orders" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "payment_sharing_receivers" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "payment_sharing_receivers_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -4964,8 +4727,7 @@ CREATE TABLE "payment_sharing_receivers" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "payment_sharing_receivers" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "payment_sharing_reversals" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "payment_sharing_reversals_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -4987,8 +4749,7 @@ CREATE TABLE "payment_sharing_reversals" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "payment_sharing_reversals_reversal_no_unique" UNIQUE("reversal_no"),
 	CONSTRAINT "payment_sharing_reversals_sharing_order_unique" UNIQUE("sharing_order_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "payment_sharing_reversals" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "payment_transfers" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "payment_transfers_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -5026,8 +4787,7 @@ CREATE TABLE "payment_transfers" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "payment_transfers_transfer_no_unique" UNIQUE("transfer_no"),
 	CONSTRAINT "payment_transfers_config_out_no_uq" UNIQUE("channel_config_id","out_transfer_no")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "payment_transfers" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "payment_bank_matches" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "payment_bank_matches_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -5043,8 +4803,7 @@ CREATE TABLE "payment_bank_matches" (
 	CONSTRAINT "payment_bank_matches_pair_unique" UNIQUE("bank_entry_id","settlement_entry_id"),
 	CONSTRAINT "payment_bank_matches_positive_amount" CHECK ("payment_bank_matches"."amount" > 0),
 	CONSTRAINT "payment_bank_matches_distinct_entries" CHECK ("payment_bank_matches"."bank_entry_id" <> "payment_bank_matches"."settlement_entry_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "payment_bank_matches" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "payment_recon_adjustments" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "payment_recon_adjustments_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -5073,8 +4832,7 @@ CREATE TABLE "payment_recon_adjustments" (
 	CONSTRAINT "payment_recon_adjustments_positive_amount" CHECK ("payment_recon_adjustments"."amount" > 0),
 	CONSTRAINT "payment_recon_adjustments_four_eyes" CHECK ("payment_recon_adjustments"."approver_id" is null or "payment_recon_adjustments"."approver_id" <> "payment_recon_adjustments"."applicant_id"),
 	CONSTRAINT "payment_recon_adjustments_execution_journal" CHECK ("payment_recon_adjustments"."status" not in ('executed', 'reversed') or ("payment_recon_adjustments"."journal_id" is not null and "payment_recon_adjustments"."executed_at" is not null))
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "payment_recon_adjustments" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "payment_recon_case_events" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "payment_recon_case_events_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -5086,8 +4844,7 @@ CREATE TABLE "payment_recon_case_events" (
 	"after" jsonb,
 	"tenant_id" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "payment_recon_case_events" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "payment_recon_cases" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "payment_recon_cases_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -5117,8 +4874,7 @@ CREATE TABLE "payment_recon_cases" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "payment_recon_cases_period_key_unique" UNIQUE("period_id","case_key"),
 	CONSTRAINT "payment_recon_cases_positive_version" CHECK ("payment_recon_cases"."version" > 0)
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "payment_recon_cases" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "payment_recon_runs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "payment_recon_runs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -5139,8 +4895,7 @@ CREATE TABLE "payment_recon_runs" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "payment_recon_runs" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "payment_settlement_payouts" (
 	"batch_id" integer PRIMARY KEY NOT NULL,
@@ -5149,8 +4904,7 @@ CREATE TABLE "payment_settlement_payouts" (
 	"operator_id" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "payment_settlement_payouts_entry_uq" UNIQUE("entry_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "payment_settlement_payouts" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "payment_statement_entries" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "payment_statement_entries_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -5178,8 +4932,7 @@ CREATE TABLE "payment_statement_entries" (
 	CONSTRAINT "payment_statement_entries_statement_key_unique" UNIQUE("statement_id","entry_key"),
 	CONSTRAINT "payment_statement_entries_nonnegative_amount" CHECK ("payment_statement_entries"."amount" >= 0),
 	CONSTRAINT "payment_statement_entries_positive_line" CHECK ("payment_statement_entries"."line_no" > 0)
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "payment_statement_entries" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "payment_statement_files" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "payment_statement_files_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -5197,8 +4950,7 @@ CREATE TABLE "payment_statement_files" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "payment_statement_files_identity_unique" UNIQUE("statement_id","sha256","filename"),
 	CONSTRAINT "payment_statement_files_nonnegative_length" CHECK ("payment_statement_files"."byte_length" >= 0)
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "payment_statement_files" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "payment_statement_periods" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "payment_statement_periods_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -5220,8 +4972,7 @@ CREATE TABLE "payment_statement_periods" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "payment_statement_periods_scope_unique" UNIQUE("account_id","bill_date","type","currency")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "payment_statement_periods" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "payment_statements" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "payment_statements_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -5241,8 +4992,7 @@ CREATE TABLE "payment_statements" (
 	CONSTRAINT "payment_statements_period_source_hash_unique" UNIQUE("period_id","source","content_hash"),
 	CONSTRAINT "payment_statements_period_version_unique" UNIQUE("period_id","version"),
 	CONSTRAINT "payment_statements_positive_version" CHECK ("payment_statements"."version" > 0)
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "payment_statements" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "ai_agents" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "ai_agents_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -5264,8 +5014,7 @@ CREATE TABLE "ai_agents" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "ai_agents" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "ai_arena_votes" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "ai_arena_votes_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -5276,8 +5025,7 @@ CREATE TABLE "ai_arena_votes" (
 	"winner" varchar(10) NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "ai_arena_votes" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "ai_conversations" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "ai_conversations_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -5294,8 +5042,7 @@ CREATE TABLE "ai_conversations" (
 	"active_leaf_msg_id" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "ai_conversations" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "ai_http_tools" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "ai_http_tools_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -5310,8 +5057,7 @@ CREATE TABLE "ai_http_tools" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "ai_kb_chunks" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "ai_kb_chunks_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"kb_id" integer NOT NULL,
@@ -5319,8 +5065,7 @@ CREATE TABLE "ai_kb_chunks" (
 	"content" text NOT NULL,
 	"token_count" integer DEFAULT 0 NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "ai_kb_chunks" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "ai_kb_documents" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "ai_kb_documents_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -5333,8 +5078,7 @@ CREATE TABLE "ai_kb_documents" (
 	"error" varchar(500),
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "ai_kb_documents" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "ai_knowledge_bases" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "ai_knowledge_bases_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -5345,8 +5089,7 @@ CREATE TABLE "ai_knowledge_bases" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "ai_knowledge_bases" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "ai_messages" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "ai_messages_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -5371,8 +5114,7 @@ CREATE TABLE "ai_messages" (
 	"images" jsonb,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "ai_messages" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "ai_prompt_template_versions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "ai_prompt_template_versions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -5383,8 +5125,7 @@ CREATE TABLE "ai_prompt_template_versions" (
 	"created_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "ai_prompt_template_versions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "ai_prompt_templates" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "ai_prompt_templates_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -5403,8 +5144,7 @@ CREATE TABLE "ai_prompt_templates" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "ai_prompt_templates" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "ai_provider_configs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "ai_provider_configs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -5428,8 +5168,7 @@ CREATE TABLE "ai_provider_configs" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "ai_shared_conversations" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "ai_shared_conversations_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"token" varchar(64) NOT NULL,
@@ -5438,8 +5177,7 @@ CREATE TABLE "ai_shared_conversations" (
 	"expires_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "ai_shared_conversations" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "ai_user_settings" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "ai_user_settings_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -5448,8 +5186,7 @@ CREATE TABLE "ai_user_settings" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "ai_user_settings" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "user_ai_configs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "user_ai_configs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -5469,8 +5206,7 @@ CREATE TABLE "user_ai_configs" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "user_ai_configs" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "api_scopes" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "api_scopes_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -5484,8 +5220,7 @@ CREATE TABLE "api_scopes" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "api_scopes_code_unique" UNIQUE("code")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "app_webhook_attempts" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "app_webhook_attempts_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"delivery_id" integer NOT NULL,
@@ -5499,8 +5234,7 @@ CREATE TABLE "app_webhook_attempts" (
 	"error_message" text,
 	"tenant_id" integer,
 	CONSTRAINT "app_webhook_attempts_delivery_attempt_unique" UNIQUE("delivery_id","attempt")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "app_webhook_attempts" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "app_webhook_deliveries" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "app_webhook_deliveries_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -5509,6 +5243,8 @@ CREATE TABLE "app_webhook_deliveries" (
 	"tenant_id" integer,
 	"event_type" varchar(64) NOT NULL,
 	"event_id" varchar(64) NOT NULL,
+	"trace_parent" varchar(128),
+	"trace_state" varchar(1024),
 	"payload" jsonb,
 	"attempt" integer DEFAULT 0 NOT NULL,
 	"lease_token" uuid,
@@ -5524,8 +5260,7 @@ CREATE TABLE "app_webhook_deliveries" (
 	"finished_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "app_webhook_deliveries_subscription_event_unique" UNIQUE("subscription_id","event_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "app_webhook_deliveries" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "app_webhook_subscriptions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "app_webhook_subscriptions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -5548,8 +5283,7 @@ CREATE TABLE "app_webhook_subscriptions" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "app_webhook_subscriptions_identity_check" CHECK ((("app_webhook_subscriptions"."internal" = true and "app_webhook_subscriptions"."client_id" is null) or ("app_webhook_subscriptions"."internal" = false and "app_webhook_subscriptions"."client_id" is not null)))
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "app_webhook_subscriptions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "oauth2_authorization_codes" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "oauth2_authorization_codes_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -5569,8 +5303,7 @@ CREATE TABLE "oauth2_authorization_codes" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "oauth2_authorization_codes_code_hash_unique" UNIQUE("code_hash")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "oauth2_authorization_codes" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "oauth2_clients" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "oauth2_clients_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -5612,8 +5345,7 @@ CREATE TABLE "oauth2_clients" (
     AND ("previous_client_secret_hash" IS NULL) = ("previous_client_secret_encrypted" IS NULL)
     AND ("previous_client_secret_hash" IS NULL) = ("previous_secret_expires_at" IS NULL)
     AND (NOT "is_public" OR ("client_secret_hash" IS NULL AND "client_secret_encrypted" IS NULL)))
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "oauth2_clients" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "oauth2_token_families" (
 	"id" varchar(64) PRIMARY KEY NOT NULL,
@@ -5625,8 +5357,7 @@ CREATE TABLE "oauth2_token_families" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "oauth2_token_families" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "oauth2_tokens" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "oauth2_tokens_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -5642,8 +5373,7 @@ CREATE TABLE "oauth2_tokens" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "oauth2_tokens_token_hash_unique" UNIQUE("token_hash")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "oauth2_tokens" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "oauth2_user_grants" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "oauth2_user_grants_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -5654,8 +5384,7 @@ CREATE TABLE "oauth2_user_grants" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "oauth2_user_grants_user_client_unique" UNIQUE("user_id","client_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "oauth2_user_grants" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "oidc_backchannel_logout_deliveries" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "oidc_backchannel_logout_deliveries_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -5672,8 +5401,7 @@ CREATE TABLE "oidc_backchannel_logout_deliveries" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "oidc_backchannel_logout_deliveries_session_client_unique" UNIQUE("client_id","session_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "oidc_signing_keys" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "oidc_signing_keys_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"kid" varchar(64) NOT NULL,
@@ -5688,8 +5416,7 @@ CREATE TABLE "oidc_signing_keys" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "oidc_signing_keys_kid_unique" UNIQUE("kid")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "open_api_call_logs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "open_api_call_logs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"client_id" varchar(64) NOT NULL,
@@ -5708,8 +5435,7 @@ CREATE TABLE "open_api_call_logs" (
 	"correlation_id" varchar(64),
 	"environment" "open_app_environment" DEFAULT 'production' NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "open_api_call_stats_daily" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "open_api_call_stats_daily_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"stat_date" date NOT NULL,
@@ -5725,8 +5451,7 @@ CREATE TABLE "open_api_call_stats_daily" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "open_api_call_stats_daily_unique" UNIQUE("stat_date","client_id","path","environment")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "open_quota_alerts" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "open_quota_alerts_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"client_id" varchar(64) NOT NULL,
@@ -5738,8 +5463,7 @@ CREATE TABLE "open_quota_alerts" (
 	"plan_code" varchar(64) NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "open_quota_alerts_dedupe_unique" UNIQUE("client_id","dimension","period","threshold")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "rate_plans" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "rate_plans_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"code" varchar(64) NOT NULL,
@@ -5755,8 +5479,7 @@ CREATE TABLE "rate_plans" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "rate_plans_code_unique" UNIQUE("code")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "saml_service_providers" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "saml_service_providers_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"tenant_id" integer,
@@ -5775,8 +5498,7 @@ CREATE TABLE "saml_service_providers" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "saml_service_providers_code_unique" UNIQUE("code"),
 	CONSTRAINT "saml_service_providers_entity_id_unique" UNIQUE("entity_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "saml_service_providers" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "ssh_profiles" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "ssh_profiles_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -5796,8 +5518,7 @@ CREATE TABLE "ssh_profiles" (
 	"order_num" integer DEFAULT 0 NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "terminal_recordings" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "terminal_recordings_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"title" varchar(256) DEFAULT '' NOT NULL,
@@ -5810,8 +5531,7 @@ CREATE TABLE "terminal_recordings" (
 	"events" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "terminal_recordings" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "terminal_sessions" (
 	"id" uuid PRIMARY KEY NOT NULL,
@@ -5831,8 +5551,7 @@ CREATE TABLE "terminal_sessions" (
 	"end_reason" varchar(32),
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "terminal_sessions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "ops_hosts" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "ops_hosts_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -5857,8 +5576,7 @@ CREATE TABLE "ops_hosts" (
 	"created_by" integer,
 	"updated_by" integer,
 	CONSTRAINT "ops_hosts_name_unique" UNIQUE("name")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "checkin_milestones" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "checkin_milestones_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"title" varchar(64) NOT NULL,
@@ -5874,8 +5592,7 @@ CREATE TABLE "checkin_milestones" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "checkin_milestones_tenant_cumulative_days_unique" UNIQUE NULLS NOT DISTINCT("tenant_id","cumulative_days")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "checkin_milestones" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "checkin_rules" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "checkin_rules_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -5889,8 +5606,7 @@ CREATE TABLE "checkin_rules" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "checkin_rules_tenant_day_number_unique" UNIQUE NULLS NOT DISTINCT("tenant_id","day_number")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "checkin_rules" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "checkin_settings" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "checkin_settings_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -5902,8 +5618,7 @@ CREATE TABLE "checkin_settings" (
 	"updated_by" integer,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "checkin_settings_tenant_unique" UNIQUE NULLS NOT DISTINCT("tenant_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "checkin_settings" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "coupons" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "coupons_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -5927,8 +5642,7 @@ CREATE TABLE "coupons" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "coupons" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "member_checkin_milestone_awards" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "member_checkin_milestone_awards_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -5942,8 +5656,7 @@ CREATE TABLE "member_checkin_milestone_awards" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "member_checkin_milestone_awards_member_id_milestone_id_unique" UNIQUE("member_id","milestone_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "member_checkin_milestone_awards" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "member_checkins" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "member_checkins_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -5957,8 +5670,7 @@ CREATE TABLE "member_checkins" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "member_checkins_member_id_checkin_date_unique" UNIQUE("member_id","checkin_date")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "member_checkins" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "member_coupons" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "member_coupons_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -5981,8 +5693,7 @@ CREATE TABLE "member_coupons" (
 	"tenant_id" integer,
 	CONSTRAINT "member_coupons_code_unique" UNIQUE("code"),
 	CONSTRAINT "member_coupons_reservation_check" CHECK (("member_coupons"."status" = 'reserved') = ("member_coupons"."reserved_order_no" is not null))
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "member_coupons" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "member_levels" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "member_levels_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -6001,8 +5712,7 @@ CREATE TABLE "member_levels" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "member_levels_tenant_level_unique" UNIQUE NULLS NOT DISTINCT("tenant_id","level")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "member_levels" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "member_login_logs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "member_login_logs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -6016,8 +5726,7 @@ CREATE TABLE "member_login_logs" (
 	"message" varchar(256),
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "member_login_logs" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "member_notifications" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "member_notifications_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -6029,8 +5738,7 @@ CREATE TABLE "member_notifications" (
 	"read_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "member_notifications" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "member_point_accounts" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "member_point_accounts_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -6043,8 +5751,7 @@ CREATE TABLE "member_point_accounts" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "member_point_accounts" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "member_point_batches" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "member_point_batches_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -6056,8 +5763,7 @@ CREATE TABLE "member_point_batches" (
 	"tenant_id" integer,
 	CONSTRAINT "member_point_batches_grant_uq" UNIQUE("grant_transaction_id"),
 	CONSTRAINT "member_point_batches_remaining_check" CHECK ("member_point_batches"."remaining" >= 0)
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "member_point_batches" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "member_point_transactions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "member_point_transactions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -6072,8 +5778,7 @@ CREATE TABLE "member_point_transactions" (
 	"operator_id" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "member_point_transactions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "member_tag_bindings" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "member_tag_bindings_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -6082,8 +5787,7 @@ CREATE TABLE "member_tag_bindings" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "member_tag_bindings_unique" UNIQUE("member_id","tag_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "member_tag_bindings" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "member_tags" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "member_tags_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -6098,8 +5802,7 @@ CREATE TABLE "member_tags" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "member_tags_tenant_name_unique" UNIQUE NULLS NOT DISTINCT("tenant_id","name")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "member_tags" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "member_vip_renewals" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "member_vip_renewals_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -6115,8 +5818,7 @@ CREATE TABLE "member_vip_renewals" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "member_vip_renewals_order_no_unique" UNIQUE("order_no")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "member_vip_renewals" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "member_wallet_transactions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "member_wallet_transactions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -6133,8 +5835,7 @@ CREATE TABLE "member_wallet_transactions" (
 	"operator_id" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "member_wallet_transactions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "member_wallets" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "member_wallets_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -6147,8 +5848,7 @@ CREATE TABLE "member_wallets" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "member_wallets" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "members" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "members_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -6179,8 +5879,7 @@ CREATE TABLE "members" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "members" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "monitor_alert_events" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "monitor_alert_events_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -6205,8 +5904,7 @@ CREATE TABLE "monitor_alert_events" (
 	"handle_note" varchar(500),
 	"triggered_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"resolved_at" timestamp with time zone
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "monitor_alert_events" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "monitor_alert_rules" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "monitor_alert_rules_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -6231,8 +5929,7 @@ CREATE TABLE "monitor_alert_rules" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "monitor_alert_rules" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "sql_query_samples" (
 	"id" bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "sql_query_samples_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
@@ -6248,8 +5945,7 @@ CREATE TABLE "sql_query_samples" (
 	"shared_blks_read" bigint DEFAULT 0 NOT NULL,
 	"temp_blks_read" bigint DEFAULT 0 NOT NULL,
 	"temp_blks_written" bigint DEFAULT 0 NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "ssl_certificates" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "ssl_certificates_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"name" varchar(128) NOT NULL,
@@ -6271,8 +5967,7 @@ CREATE TABLE "ssl_certificates" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "system_metric_samples" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "system_metric_samples_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"sampled_at" timestamp with time zone DEFAULT now() NOT NULL,
@@ -6294,8 +5989,7 @@ CREATE TABLE "system_metric_samples" (
 	"jobs_stuck" real,
 	"jobs_dead" real,
 	"jobs_failed1h" real
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "ws_metric_samples" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "ws_metric_samples_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"sampled_at" timestamp with time zone DEFAULT now() NOT NULL,
@@ -6307,8 +6001,7 @@ CREATE TABLE "ws_metric_samples" (
 	"sent" integer DEFAULT 0 NOT NULL,
 	"recv" integer DEFAULT 0 NOT NULL,
 	"failed" integer DEFAULT 0 NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "app_artifacts" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "app_artifacts_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"release_id" integer NOT NULL,
@@ -6327,8 +6020,7 @@ CREATE TABLE "app_artifacts" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "app_artifacts_release_filename_unique" UNIQUE("release_id","file_name")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "app_artifacts" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "app_release_events" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "app_release_events_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -6342,8 +6034,7 @@ CREATE TABLE "app_release_events" (
 	"version" varchar(32),
 	"device_id" varchar(64),
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "app_releases" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "app_releases_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"app_id" integer NOT NULL,
@@ -6360,8 +6051,7 @@ CREATE TABLE "app_releases" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "app_releases_app_channel_version_unique" UNIQUE("app_id","channel","version")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "client_apps" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "client_apps_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"app_key" varchar(64) NOT NULL,
@@ -6374,8 +6064,7 @@ CREATE TABLE "client_apps" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "client_apps_app_key_unique" UNIQUE("app_key")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "client_devices" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "client_devices_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"device_id" varchar(64) NOT NULL,
@@ -6393,8 +6082,7 @@ CREATE TABLE "client_devices" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"last_active_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "client_devices_device_id_unique" UNIQUE("device_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "deploy_releases" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "deploy_releases_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"app_id" integer NOT NULL,
@@ -6411,8 +6099,7 @@ CREATE TABLE "deploy_releases" (
 	"removed_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "deploy_releases_target_host_name_unique" UNIQUE("target_id","host_id","release_name")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "deploy_run_hosts" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "deploy_run_hosts_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"run_id" integer NOT NULL,
@@ -6425,8 +6112,7 @@ CREATE TABLE "deploy_run_hosts" (
 	"finished_at" timestamp with time zone,
 	"error" text,
 	CONSTRAINT "deploy_run_hosts_run_host_unique" UNIQUE("run_id","host_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "deploy_run_logs" (
 	"id" bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "deploy_run_logs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
 	"run_id" integer NOT NULL,
@@ -6437,8 +6123,7 @@ CREATE TABLE "deploy_run_logs" (
 	"line" text NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "deploy_run_logs_run_seq_unique" UNIQUE("run_id","seq")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "deploy_runs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "deploy_runs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"app_id" integer NOT NULL,
@@ -6462,15 +6147,13 @@ CREATE TABLE "deploy_runs" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "deploy_target_hosts" (
 	"target_id" integer NOT NULL,
 	"host_id" integer NOT NULL,
 	"order" smallint DEFAULT 0 NOT NULL,
 	CONSTRAINT "deploy_target_hosts_target_id_host_id_pk" PRIMARY KEY("target_id","host_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "deploy_targets" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "deploy_targets_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"app_id" integer NOT NULL,
@@ -6495,8 +6178,7 @@ CREATE TABLE "deploy_targets" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "deploy_targets_app_name_unique" UNIQUE("app_id","name")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "mp_accounts" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "mp_accounts_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"name" varchar(100) NOT NULL,
@@ -6518,8 +6200,7 @@ CREATE TABLE "mp_accounts" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "mp_accounts" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "mp_auto_replies" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "mp_auto_replies_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -6539,8 +6220,7 @@ CREATE TABLE "mp_auto_replies" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "mp_auto_replies" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "mp_broadcasts" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "mp_broadcasts_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -6560,8 +6240,7 @@ CREATE TABLE "mp_broadcasts" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "mp_broadcasts" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "mp_conditional_menus" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "mp_conditional_menus_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -6577,8 +6256,7 @@ CREATE TABLE "mp_conditional_menus" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "mp_conditional_menus" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "mp_drafts" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "mp_drafts_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -6592,8 +6270,7 @@ CREATE TABLE "mp_drafts" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "mp_drafts" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "mp_fans" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "mp_fans_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -6618,8 +6295,7 @@ CREATE TABLE "mp_fans" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "mp_fans" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "mp_kf_accounts" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "mp_kf_accounts_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -6636,8 +6312,7 @@ CREATE TABLE "mp_kf_accounts" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "mp_kf_accounts" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "mp_kf_routing_configs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "mp_kf_routing_configs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -6654,8 +6329,7 @@ CREATE TABLE "mp_kf_routing_configs" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "mp_kf_routing_configs" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "mp_kf_session_events" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "mp_kf_session_events_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -6668,8 +6342,7 @@ CREATE TABLE "mp_kf_session_events" (
 	"detail" varchar(255),
 	"tenant_id" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "mp_kf_session_events" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "mp_kf_sessions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "mp_kf_sessions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -6695,8 +6368,7 @@ CREATE TABLE "mp_kf_sessions" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "mp_kf_sessions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "mp_materials" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "mp_materials_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -6711,8 +6383,7 @@ CREATE TABLE "mp_materials" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "mp_materials" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "mp_menus" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "mp_menus_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -6726,8 +6397,7 @@ CREATE TABLE "mp_menus" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "mp_menus_account_id_unique" UNIQUE("account_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "mp_menus" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "mp_message_templates" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "mp_message_templates_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -6741,8 +6411,7 @@ CREATE TABLE "mp_message_templates" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "mp_message_templates" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "mp_messages" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "mp_messages_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -6759,8 +6428,7 @@ CREATE TABLE "mp_messages" (
 	"error_msg" text,
 	"tenant_id" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "mp_messages" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "mp_qrcodes" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "mp_qrcodes_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -6778,8 +6446,7 @@ CREATE TABLE "mp_qrcodes" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "mp_qrcodes" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "mp_tags" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "mp_tags_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -6792,8 +6459,7 @@ CREATE TABLE "mp_tags" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "mp_tags" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "mp_template_send_logs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "mp_template_send_logs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -6807,8 +6473,7 @@ CREATE TABLE "mp_template_send_logs" (
 	"msg_id" varchar(64),
 	"tenant_id" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "mp_template_send_logs" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "mp_unmatched_keywords" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "mp_unmatched_keywords_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -6818,8 +6483,7 @@ CREATE TABLE "mp_unmatched_keywords" (
 	"last_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "mp_unmatched_keywords" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "report_alert_rules" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "report_alert_rules_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -6855,8 +6519,7 @@ CREATE TABLE "report_alert_rules" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "report_alert_rules_source_check" CHECK (("report_alert_rules"."dataset_id" IS NOT NULL) <> ("report_alert_rules"."metric_id" IS NOT NULL))
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "report_alert_rules" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "report_dashboard_categories" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "report_dashboard_categories_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -6869,8 +6532,7 @@ CREATE TABLE "report_dashboard_categories" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "report_dashboard_categories_name_unique" UNIQUE("name")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "report_dashboard_categories" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "report_dashboard_comments" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "report_dashboard_comments_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -6886,8 +6548,7 @@ CREATE TABLE "report_dashboard_comments" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "report_dashboard_comments" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "report_dashboard_embed_tokens" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "report_dashboard_embed_tokens_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -6905,8 +6566,7 @@ CREATE TABLE "report_dashboard_embed_tokens" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "report_dashboard_embed_tokens_token_unique" UNIQUE("token")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "report_dashboard_embed_tokens" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "report_dashboard_favorites" (
 	"user_id" integer NOT NULL,
@@ -6914,8 +6574,7 @@ CREATE TABLE "report_dashboard_favorites" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "report_dashboard_favorites_user_id_dashboard_id_pk" PRIMARY KEY("user_id","dashboard_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "report_dashboard_favorites" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "report_dashboard_shares" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "report_dashboard_shares_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -6936,8 +6595,7 @@ CREATE TABLE "report_dashboard_shares" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "report_dashboard_shares_token_unique" UNIQUE("token")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "report_dashboard_shares" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "report_dashboard_subscriptions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "report_dashboard_subscriptions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -6961,8 +6619,7 @@ CREATE TABLE "report_dashboard_subscriptions" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "report_dashboard_subscriptions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "report_dashboard_versions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "report_dashboard_versions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -6976,8 +6633,7 @@ CREATE TABLE "report_dashboard_versions" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "report_dashboard_versions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "report_dashboards" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "report_dashboards_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -7003,8 +6659,7 @@ CREATE TABLE "report_dashboards" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "report_dashboards" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "report_dataset_execution_logs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "report_dataset_execution_logs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -7025,8 +6680,7 @@ CREATE TABLE "report_dataset_execution_logs" (
 	"error_message" varchar(512),
 	"param_keys" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"executed_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "report_dataset_execution_logs" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "report_datasets" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "report_datasets_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -7049,8 +6703,7 @@ CREATE TABLE "report_datasets" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "report_datasets" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "report_datasources" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "report_datasources_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -7071,8 +6724,7 @@ CREATE TABLE "report_datasources" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "report_datasources" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "report_delivery_attempts" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "report_delivery_attempts_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -7088,8 +6740,7 @@ CREATE TABLE "report_delivery_attempts" (
 	"completed_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "report_delivery_attempts" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "report_delivery_runs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "report_delivery_runs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -7121,8 +6772,7 @@ CREATE TABLE "report_delivery_runs" (
 	"requested_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "report_delivery_runs" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "report_folders" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "report_folders_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -7137,8 +6787,7 @@ CREATE TABLE "report_folders" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "report_folders" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "report_print_templates" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "report_print_templates_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -7159,8 +6808,7 @@ CREATE TABLE "report_print_templates" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "report_print_templates" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "report_share_access_logs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "report_share_access_logs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -7171,8 +6819,7 @@ CREATE TABLE "report_share_access_logs" (
 	"ok" boolean DEFAULT true NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "report_share_access_logs" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "report_asset_templates" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "report_asset_templates_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -7192,8 +6839,7 @@ CREATE TABLE "report_asset_templates" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "report_asset_templates" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "report_asset_usage_logs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "report_asset_usage_logs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -7208,8 +6854,7 @@ CREATE TABLE "report_asset_usage_logs" (
 	"byte_size" bigint DEFAULT 0 NOT NULL,
 	"success" boolean DEFAULT true NOT NULL,
 	"occurred_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "report_asset_usage_logs" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "report_chatbi_messages" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "report_chatbi_messages_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -7234,8 +6879,7 @@ CREATE TABLE "report_chatbi_messages" (
 	"model_id" varchar(128),
 	"error_message" varchar(1000),
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "report_chatbi_messages" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "report_chatbi_sessions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "report_chatbi_sessions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -7252,8 +6896,7 @@ CREATE TABLE "report_chatbi_sessions" (
 	"last_message_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "report_chatbi_sessions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "report_deprecation_notices" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "report_deprecation_notices_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -7273,8 +6916,7 @@ CREATE TABLE "report_deprecation_notices" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "report_deprecation_notices" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "report_dq_anomalies" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "report_dq_anomalies_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -7296,8 +6938,7 @@ CREATE TABLE "report_dq_anomalies" (
 	"resolved_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "report_dq_anomalies" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "report_dq_rules" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "report_dq_rules_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -7317,8 +6958,7 @@ CREATE TABLE "report_dq_rules" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "report_dq_rules" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "report_dq_runs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "report_dq_runs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -7342,8 +6982,7 @@ CREATE TABLE "report_dq_runs" (
 	"requested_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "report_dq_runs" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "report_dq_scores" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "report_dq_scores_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -7356,8 +6995,7 @@ CREATE TABLE "report_dq_scores" (
 	"dimensions" jsonb DEFAULT '{}'::jsonb NOT NULL,
 	"measured_at" timestamp with time zone NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "report_dq_scores" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "report_environment_promotions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "report_environment_promotions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -7381,8 +7019,7 @@ CREATE TABLE "report_environment_promotions" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "report_environment_promotions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "report_environments" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "report_environments_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -7399,8 +7036,7 @@ CREATE TABLE "report_environments" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "report_environments" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "report_fill_records" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "report_fill_records_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -7430,8 +7066,7 @@ CREATE TABLE "report_fill_records" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "report_fill_records" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "report_fill_templates" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "report_fill_templates_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -7457,8 +7092,7 @@ CREATE TABLE "report_fill_templates" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "report_fill_templates" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "report_materialization_snapshots" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "report_materialization_snapshots_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -7483,8 +7117,7 @@ CREATE TABLE "report_materialization_snapshots" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "report_materialization_snapshots" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "report_metrics" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "report_metrics_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -7516,8 +7149,7 @@ CREATE TABLE "report_metrics" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "report_metrics" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "report_publish_approvals" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "report_publish_approvals_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -7537,8 +7169,7 @@ CREATE TABLE "report_publish_approvals" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "report_publish_approvals" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "report_query_cost_logs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "report_query_cost_logs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -7557,8 +7188,7 @@ CREATE TABLE "report_query_cost_logs" (
 	"success" boolean DEFAULT true NOT NULL,
 	"error_code" varchar(64),
 	"occurred_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "report_query_cost_logs" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "report_query_quotas" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "report_query_quotas_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -7576,8 +7206,7 @@ CREATE TABLE "report_query_quotas" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "report_query_quotas" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "report_resource_acls" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "report_resource_acls_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -7594,8 +7223,7 @@ CREATE TABLE "report_resource_acls" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "report_resource_acls" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "report_resource_transfers" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "report_resource_transfers_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -7614,8 +7242,7 @@ CREATE TABLE "report_resource_transfers" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "report_resource_transfers" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "report_sla_rules" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "report_sla_rules_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -7640,8 +7267,7 @@ CREATE TABLE "report_sla_rules" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "report_sla_rules" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "report_sla_violations" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "report_sla_violations_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -7661,8 +7287,7 @@ CREATE TABLE "report_sla_violations" (
 	"resolution_note" varchar(1000),
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "report_sla_violations" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "cms_model_fields" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_model_fields_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -7687,8 +7312,7 @@ CREATE TABLE "cms_model_fields" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_models" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_models_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"published_version_id" integer,
@@ -7705,8 +7329,7 @@ CREATE TABLE "cms_models" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "cms_models_code_unique" UNIQUE("code")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_open_app_grants" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_open_app_grants_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"client_id" varchar(64) NOT NULL,
@@ -7719,8 +7342,7 @@ CREATE TABLE "cms_open_app_grants" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_site_inheritances" (
 	"site_id" integer PRIMARY KEY NOT NULL,
 	"seo_title" boolean DEFAULT false NOT NULL,
@@ -7738,14 +7360,12 @@ CREATE TABLE "cms_site_inheritances" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_site_users" (
 	"site_id" integer NOT NULL,
 	"user_id" integer NOT NULL,
 	CONSTRAINT "cms_site_users_site_id_user_id_pk" PRIMARY KEY("site_id","user_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_sites" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_sites_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"parent_id" integer,
@@ -7778,14 +7398,12 @@ CREATE TABLE "cms_sites" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "cms_sites_code_unique" UNIQUE("code")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_channel_users" (
 	"channel_id" integer NOT NULL,
 	"user_id" integer NOT NULL,
 	CONSTRAINT "cms_channel_users_channel_id_user_id_pk" PRIMARY KEY("channel_id","user_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_channels" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_channels_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"site_id" integer NOT NULL,
@@ -7815,8 +7433,7 @@ CREATE TABLE "cms_channels" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_distribution_rules" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_distribution_rules_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"name" varchar(100) NOT NULL,
@@ -7837,14 +7454,12 @@ CREATE TABLE "cms_distribution_rules" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_content_channels" (
 	"content_id" integer NOT NULL,
 	"channel_id" integer NOT NULL,
 	CONSTRAINT "cms_content_channels_content_id_channel_id_pk" PRIMARY KEY("content_id","channel_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_content_op_logs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_content_op_logs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"content_id" integer NOT NULL,
@@ -7853,22 +7468,19 @@ CREATE TABLE "cms_content_op_logs" (
 	"operator_id" integer,
 	"operator_name" varchar(50) DEFAULT '系统' NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_content_relations" (
 	"content_id" integer NOT NULL,
 	"related_id" integer NOT NULL,
 	"sort" integer DEFAULT 0 NOT NULL,
 	CONSTRAINT "cms_content_relations_content_id_related_id_pk" PRIMARY KEY("content_id","related_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_content_tombstones" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_content_tombstones_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"site_id" integer NOT NULL,
 	"content_id" integer NOT NULL,
 	"deleted_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_content_versions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_content_versions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"content_id" integer NOT NULL,
@@ -7879,8 +7491,7 @@ CREATE TABLE "cms_content_versions" (
 	"created_by" integer,
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_contents" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_contents_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"model_version_id" integer,
@@ -7953,8 +7564,7 @@ CREATE TABLE "cms_contents" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_comments" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_comments_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"site_id" integer NOT NULL,
@@ -7970,22 +7580,19 @@ CREATE TABLE "cms_comments" (
 	"user_agent" varchar(255),
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_content_favorites" (
 	"member_id" integer NOT NULL,
 	"content_id" integer NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "cms_content_favorites_member_id_content_id_pk" PRIMARY KEY("member_id","content_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_content_likes" (
 	"member_id" integer NOT NULL,
 	"content_id" integer NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "cms_content_likes_member_id_content_id_pk" PRIMARY KEY("member_id","content_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_error_prone_words" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_error_prone_words_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"word" varchar(50) NOT NULL,
@@ -7997,15 +7604,13 @@ CREATE TABLE "cms_error_prone_words" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "cms_error_prone_words_word_unique" UNIQUE("word")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_interaction_answers" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_interaction_answers_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"response_id" integer NOT NULL,
 	"question_id" integer NOT NULL,
 	"value" jsonb NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_interaction_questions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_interaction_questions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"interaction_id" integer NOT NULL,
@@ -8022,8 +7627,7 @@ CREATE TABLE "cms_interaction_questions" (
 	"matrix_rows" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"page_no" integer DEFAULT 1 NOT NULL,
 	"visible_when" jsonb
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_interaction_responses" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_interaction_responses_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"interaction_id" integer NOT NULL,
@@ -8032,8 +7636,7 @@ CREATE TABLE "cms_interaction_responses" (
 	"ip_hash" varchar(64) NOT NULL,
 	"repeat_key" varchar(80),
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_interactions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_interactions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"site_id" integer NOT NULL,
@@ -8056,8 +7659,7 @@ CREATE TABLE "cms_interactions" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_member_subscriptions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_member_subscriptions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"member_id" integer NOT NULL,
@@ -8071,8 +7673,7 @@ CREATE TABLE "cms_member_subscriptions" (
 	"points_awarded_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_member_view_history" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_member_view_history_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"member_id" integer NOT NULL,
@@ -8081,8 +7682,7 @@ CREATE TABLE "cms_member_view_history" (
 	"view_count" integer DEFAULT 1 NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_visit_logs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_visit_logs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"site_id" integer NOT NULL,
@@ -8094,14 +7694,12 @@ CREATE TABLE "cms_visit_logs" (
 	"device_type" "cms_device_type" DEFAULT 'pc' NOT NULL,
 	"referrer_host" varchar(255),
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_content_tags" (
 	"content_id" integer NOT NULL,
 	"tag_id" integer NOT NULL,
 	CONSTRAINT "cms_content_tags_content_id_tag_id_pk" PRIMARY KEY("content_id","tag_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_friend_link_groups" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_friend_link_groups_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"site_id" integer NOT NULL,
@@ -8114,8 +7712,7 @@ CREATE TABLE "cms_friend_link_groups" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_friend_links" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_friend_links_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"site_id" integer NOT NULL,
@@ -8130,8 +7727,7 @@ CREATE TABLE "cms_friend_links" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_link_words" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_link_words_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"site_id" integer NOT NULL,
@@ -8143,8 +7739,7 @@ CREATE TABLE "cms_link_words" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_redirects" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_redirects_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"site_id" integer NOT NULL,
@@ -8157,8 +7752,7 @@ CREATE TABLE "cms_redirects" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_tags" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_tags_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"site_id" integer NOT NULL,
@@ -8174,8 +7768,7 @@ CREATE TABLE "cms_tags" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_vocabularies" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_vocabularies_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"site_id" integer NOT NULL,
@@ -8191,8 +7784,7 @@ CREATE TABLE "cms_vocabularies" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_ad_events" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_ad_events_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"site_id" integer NOT NULL,
@@ -8208,8 +7800,7 @@ CREATE TABLE "cms_ad_events" (
 	"path" varchar(500),
 	"member_id" integer,
 	"dedupe_key" varchar(64) NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_ad_slots" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_ad_slots_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"site_id" integer NOT NULL,
@@ -8220,16 +7811,14 @@ CREATE TABLE "cms_ad_slots" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_ad_stats" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_ad_stats_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"ad_id" integer NOT NULL,
 	"stat_date" varchar(10) NOT NULL,
 	"views" integer DEFAULT 0 NOT NULL,
 	"clicks" integer DEFAULT 0 NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_ads" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_ads_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"slot_id" integer NOT NULL,
@@ -8246,8 +7835,7 @@ CREATE TABLE "cms_ads" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_form_submissions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_form_submissions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"form_id" integer NOT NULL,
@@ -8255,8 +7843,7 @@ CREATE TABLE "cms_form_submissions" (
 	"ip" varchar(64),
 	"user_agent" varchar(255),
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_forms" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_forms_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"site_id" integer NOT NULL,
@@ -8273,8 +7860,7 @@ CREATE TABLE "cms_forms" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_sensitive_words" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_sensitive_words_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"word" varchar(50) NOT NULL,
@@ -8285,8 +7871,7 @@ CREATE TABLE "cms_sensitive_words" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "cms_sensitive_words_word_unique" UNIQUE("word")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_hotword_groups" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_hotword_groups_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"site_id" integer NOT NULL,
@@ -8297,8 +7882,7 @@ CREATE TABLE "cms_hotword_groups" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_hotwords" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_hotwords_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"site_id" integer NOT NULL,
@@ -8310,8 +7894,7 @@ CREATE TABLE "cms_hotwords" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_push_logs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_push_logs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"site_id" integer NOT NULL,
@@ -8321,8 +7904,7 @@ CREATE TABLE "cms_push_logs" (
 	"status_code" integer,
 	"response" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_search_logs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_search_logs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"site_id" integer NOT NULL,
@@ -8331,8 +7913,7 @@ CREATE TABLE "cms_search_logs" (
 	"ip" varchar(64),
 	"device_type" "cms_device_type" DEFAULT 'pc' NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_search_words" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_search_words_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"site_id" integer NOT NULL,
@@ -8347,8 +7928,7 @@ CREATE TABLE "cms_search_words" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_collect_items" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_collect_items_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"rule_id" integer NOT NULL,
@@ -8358,8 +7938,7 @@ CREATE TABLE "cms_collect_items" (
 	"content_id" integer,
 	"error" varchar(500),
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_collect_rules" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_collect_rules_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"site_id" integer NOT NULL,
@@ -8384,8 +7963,7 @@ CREATE TABLE "cms_collect_rules" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_page_block_acls" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_page_block_acls_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"page_id" integer NOT NULL,
@@ -8393,8 +7971,7 @@ CREATE TABLE "cms_page_block_acls" (
 	"subject_type" "cms_page_block_acl_subject_type" NOT NULL,
 	"subject_id" integer NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_page_preset_versions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_page_preset_versions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"preset_id" integer NOT NULL,
@@ -8406,8 +7983,7 @@ CREATE TABLE "cms_page_preset_versions" (
 	"parameters" jsonb NOT NULL,
 	"note" varchar(500),
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_page_presets" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_page_presets_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"site_id" integer NOT NULL,
@@ -8419,8 +7995,7 @@ CREATE TABLE "cms_page_presets" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_pages" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_pages_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"site_id" integer NOT NULL,
@@ -8439,8 +8014,7 @@ CREATE TABLE "cms_pages" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_publish_artifacts" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_publish_artifacts_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"task_id" integer NOT NULL,
@@ -8460,8 +8034,7 @@ CREATE TABLE "cms_publish_artifacts" (
 	"generated_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_widget_refs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_widget_refs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"site_id" integer NOT NULL,
@@ -8473,8 +8046,7 @@ CREATE TABLE "cms_widget_refs" (
 	"style_props" jsonb DEFAULT '{}'::jsonb NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_widget_source_refs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_widget_source_refs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"site_id" integer NOT NULL,
@@ -8483,8 +8055,7 @@ CREATE TABLE "cms_widget_source_refs" (
 	"source_type" "cms_widget_source_type" NOT NULL,
 	"source_id" integer NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_widgets" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_widgets_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"site_id" integer NOT NULL,
@@ -8504,8 +8075,7 @@ CREATE TABLE "cms_widgets" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_resource_folders" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_resource_folders_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"site_id" integer NOT NULL,
@@ -8516,8 +8086,7 @@ CREATE TABLE "cms_resource_folders" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_resource_refs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_resource_refs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"site_id" integer NOT NULL,
@@ -8526,8 +8095,7 @@ CREATE TABLE "cms_resource_refs" (
 	"owner_id" integer NOT NULL,
 	"field" varchar(64) NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_resources" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_resources_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"site_id" integer NOT NULL,
@@ -8547,8 +8115,7 @@ CREATE TABLE "cms_resources" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_asset_rights" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_asset_rights_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"resource_id" integer NOT NULL,
@@ -8562,8 +8129,7 @@ CREATE TABLE "cms_asset_rights" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_asset_versions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_asset_versions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"resource_id" integer NOT NULL,
@@ -8580,8 +8146,7 @@ CREATE TABLE "cms_asset_versions" (
 	"created_by" integer,
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_distribution_sync_states" (
 	"content_id" integer PRIMARY KEY NOT NULL,
 	"source_version" integer NOT NULL,
@@ -8592,8 +8157,7 @@ CREATE TABLE "cms_distribution_sync_states" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_editorial_note_replies" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_editorial_note_replies_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"note_id" integer NOT NULL,
@@ -8603,8 +8167,7 @@ CREATE TABLE "cms_editorial_note_replies" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_editorial_notes" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_editorial_notes_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"content_id" integer NOT NULL,
@@ -8620,8 +8183,7 @@ CREATE TABLE "cms_editorial_notes" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_model_unique_values" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_model_unique_values_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"site_id" integer NOT NULL,
@@ -8629,8 +8191,7 @@ CREATE TABLE "cms_model_unique_values" (
 	"content_id" integer NOT NULL,
 	"field" varchar(500) NOT NULL,
 	"value_hash" varchar(64) NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_model_versions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_model_versions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"model_id" integer NOT NULL,
@@ -8640,8 +8201,7 @@ CREATE TABLE "cms_model_versions" (
 	"created_by" integer,
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_component_versions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_component_versions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"component_id" integer NOT NULL,
@@ -8652,8 +8212,7 @@ CREATE TABLE "cms_component_versions" (
 	"created_by" integer,
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_components" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_components_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"owner_site_id" integer,
@@ -8670,8 +8229,7 @@ CREATE TABLE "cms_components" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "cms_components_code_unique" UNIQUE("code")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_media_processing" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_media_processing_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"asset_version_id" integer NOT NULL,
@@ -8688,8 +8246,7 @@ CREATE TABLE "cms_media_processing" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_telemetry_attributions" (
 	"event_id" uuid PRIMARY KEY NOT NULL,
 	"site_id" integer NOT NULL,
@@ -8698,8 +8255,7 @@ CREATE TABLE "cms_telemetry_attributions" (
 	"computed_at" timestamp with time zone NOT NULL,
 	"next_recompute_at" timestamp with time zone,
 	"settled_at" timestamp with time zone
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_telemetry_outbox" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_telemetry_outbox_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"site_id" integer NOT NULL,
@@ -8717,8 +8273,7 @@ CREATE TABLE "cms_telemetry_outbox" (
 	"delivered_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "cms_telemetry_outbox_event_id_unique" UNIQUE("event_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_telemetry_receipts" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_telemetry_receipts_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"site_id" integer NOT NULL,
@@ -8727,8 +8282,7 @@ CREATE TABLE "cms_telemetry_receipts" (
 	"duplicates" integer DEFAULT 0 NOT NULL,
 	"reason" varchar(64),
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_collection_states" (
 	"site_id" integer PRIMARY KEY NOT NULL,
 	"enabled" boolean NOT NULL,
@@ -8736,8 +8290,7 @@ CREATE TABLE "cms_collection_states" (
 	"purged_through" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_collection_transitions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_collection_transitions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"site_id" integer NOT NULL,
@@ -8745,8 +8298,7 @@ CREATE TABLE "cms_collection_transitions" (
 	"reason" varchar(40) NOT NULL,
 	"deployment_id" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_content_preview_grants" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_content_preview_grants_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"token" varchar(36) NOT NULL,
@@ -8759,8 +8311,7 @@ CREATE TABLE "cms_content_preview_grants" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "cms_content_preview_grants_token_unique" UNIQUE("token")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_content_review_revisions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_content_review_revisions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"content_id" integer NOT NULL,
@@ -8768,8 +8319,7 @@ CREATE TABLE "cms_content_review_revisions" (
 	"revision_id" integer NOT NULL,
 	"hash" varchar(64) NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_content_revision_approvals" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_content_revision_approvals_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"revision_id" integer NOT NULL,
@@ -8777,8 +8327,7 @@ CREATE TABLE "cms_content_revision_approvals" (
 	"workflow_instance_id" integer,
 	"created_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_content_revisions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_content_revisions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"content_id" integer NOT NULL,
@@ -8792,8 +8341,7 @@ CREATE TABLE "cms_content_revisions" (
 	"remark" varchar(200),
 	"created_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_content_working_copies" (
 	"content_id" integer PRIMARY KEY NOT NULL,
 	"version" integer DEFAULT 1 NOT NULL,
@@ -8809,8 +8357,7 @@ CREATE TABLE "cms_content_working_copies" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_editorial_task_history" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_editorial_task_history_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"task_id" integer NOT NULL,
@@ -8822,8 +8369,7 @@ CREATE TABLE "cms_editorial_task_history" (
 	"actor_name" varchar(100),
 	"snapshot" jsonb NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_editorial_task_observations" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_editorial_task_observations_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"task_id" integer NOT NULL,
@@ -8836,8 +8382,7 @@ CREATE TABLE "cms_editorial_task_observations" (
 	"after" jsonb,
 	"other_activation_ids" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"computed_at" timestamp with time zone
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_editorial_task_rounds" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_editorial_task_rounds_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"task_id" integer NOT NULL,
@@ -8855,8 +8400,7 @@ CREATE TABLE "cms_editorial_task_rounds" (
 	"verified_at" timestamp with time zone,
 	"closed_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_editorial_tasks" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_editorial_tasks_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"site_id" integer NOT NULL,
@@ -8876,8 +8420,7 @@ CREATE TABLE "cms_editorial_tasks" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_feedback_cases" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_feedback_cases_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"site_id" integer NOT NULL,
@@ -8899,8 +8442,7 @@ CREATE TABLE "cms_feedback_cases" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_feedback_history" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_feedback_history_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"feedback_id" integer NOT NULL,
@@ -8913,8 +8455,7 @@ CREATE TABLE "cms_feedback_history" (
 	"previous_hash" varchar(64),
 	"hash" varchar(64) NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_form_handling_policies" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_form_handling_policies_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"form_id" integer NOT NULL,
@@ -8925,8 +8466,7 @@ CREATE TABLE "cms_form_handling_policies" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_content_suppressions" (
 	"content_id" integer PRIMARY KEY NOT NULL,
 	"site_id" integer NOT NULL,
@@ -8935,8 +8475,7 @@ CREATE TABLE "cms_content_suppressions" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_deployments" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_deployments_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"site_id" integer NOT NULL,
@@ -8957,8 +8496,7 @@ CREATE TABLE "cms_deployments" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_release_activations" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_release_activations_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"site_id" integer NOT NULL,
@@ -8969,8 +8507,7 @@ CREATE TABLE "cms_release_activations" (
 	"operator_id" integer,
 	"operator_name" varchar(100) NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_releases" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_releases_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"site_id" integer NOT NULL,
@@ -8990,16 +8527,14 @@ CREATE TABLE "cms_releases" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_site_generations" (
 	"site_id" integer PRIMARY KEY NOT NULL,
 	"active_generation_id" integer,
 	"revision" integer DEFAULT 0 NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "wiki_comments" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "wiki_comments_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"doc_id" integer NOT NULL,
@@ -9012,8 +8547,7 @@ CREATE TABLE "wiki_comments" (
 	"author_id" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "wiki_comments" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "wiki_doc_favorites" (
 	"doc_id" integer NOT NULL,
@@ -9021,8 +8555,7 @@ CREATE TABLE "wiki_doc_favorites" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "wiki_doc_favorites_doc_id_user_id_pk" PRIMARY KEY("doc_id","user_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "wiki_doc_favorites" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "wiki_doc_read_receipts" (
 	"doc_id" integer NOT NULL,
@@ -9030,8 +8563,7 @@ CREATE TABLE "wiki_doc_read_receipts" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "wiki_doc_read_receipts_doc_id_user_id_pk" PRIMARY KEY("doc_id","user_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "wiki_doc_read_receipts" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "wiki_doc_subscriptions" (
 	"doc_id" integer NOT NULL,
@@ -9039,16 +8571,14 @@ CREATE TABLE "wiki_doc_subscriptions" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "wiki_doc_subscriptions_doc_id_user_id_pk" PRIMARY KEY("doc_id","user_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "wiki_doc_subscriptions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "wiki_doc_tags" (
 	"doc_id" integer NOT NULL,
 	"tag_id" integer NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "wiki_doc_tags_doc_id_tag_id_pk" PRIMARY KEY("doc_id","tag_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "wiki_doc_tags" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "wiki_doc_versions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "wiki_doc_versions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -9061,8 +8591,7 @@ CREATE TABLE "wiki_doc_versions" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "wiki_doc_versions_doc_version_uk" UNIQUE("doc_id","version")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "wiki_doc_versions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "wiki_doc_views" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "wiki_doc_views_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -9070,8 +8599,7 @@ CREATE TABLE "wiki_doc_views" (
 	"user_id" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "wiki_doc_views" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "wiki_docs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "wiki_docs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -9101,8 +8629,7 @@ CREATE TABLE "wiki_docs" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "wiki_docs" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "wiki_review_records" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "wiki_review_records_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -9113,8 +8640,7 @@ CREATE TABLE "wiki_review_records" (
 	"reason" varchar(500),
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "wiki_review_records" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "wiki_search_logs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "wiki_search_logs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -9124,8 +8650,7 @@ CREATE TABLE "wiki_search_logs" (
 	"user_id" integer,
 	"tenant_id" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "wiki_search_logs" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "wiki_space_members" (
 	"space_id" integer NOT NULL,
@@ -9134,8 +8659,7 @@ CREATE TABLE "wiki_space_members" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "wiki_space_members_space_id_user_id_pk" PRIMARY KEY("space_id","user_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "wiki_space_members" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "wiki_spaces" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "wiki_spaces_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -9151,8 +8675,7 @@ CREATE TABLE "wiki_spaces" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "wiki_spaces" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "wiki_tags" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "wiki_tags_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -9164,8 +8687,7 @@ CREATE TABLE "wiki_tags" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "wiki_tags_tenant_name_unique" UNIQUE("tenant_id","name")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "wiki_tags" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "wiki_templates" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "wiki_templates_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -9179,8 +8701,7 @@ CREATE TABLE "wiki_templates" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "wiki_templates" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "short_link_clicks" (
 	"id" bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "short_link_clicks_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
@@ -9197,8 +8718,7 @@ CREATE TABLE "short_link_clicks" (
 	"is_bot" boolean DEFAULT false NOT NULL,
 	"clicked_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "short_link_clicks" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "short_link_daily_stats" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "short_link_daily_stats_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -9207,8 +8727,7 @@ CREATE TABLE "short_link_daily_stats" (
 	"pv" integer DEFAULT 0 NOT NULL,
 	"uv" integer DEFAULT 0 NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "short_link_daily_stats" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "short_links" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "short_links_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -9237,8 +8756,7 @@ CREATE TABLE "short_links" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "short_links_code_unique" UNIQUE("code")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "short_links" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "marketing_campaigns" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "marketing_campaigns_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -9256,8 +8774,7 @@ CREATE TABLE "marketing_campaigns" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "marketing_campaigns" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "marketing_participations" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "marketing_participations_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -9272,8 +8789,7 @@ CREATE TABLE "marketing_participations" (
 	"grant_note" varchar(256),
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "marketing_participations" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "marketing_prizes" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "marketing_prizes_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -9289,8 +8805,7 @@ CREATE TABLE "marketing_prizes" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "marketing_prizes" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "iot_alarm_rules" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "iot_alarm_rules_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -9314,8 +8829,7 @@ CREATE TABLE "iot_alarm_rules" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "iot_alarm_rules" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "iot_alarms" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "iot_alarms_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -9337,8 +8851,7 @@ CREATE TABLE "iot_alarms" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "iot_alarms" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "iot_automation_runs" (
 	"id" bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "iot_automation_runs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
@@ -9350,8 +8863,7 @@ CREATE TABLE "iot_automation_runs" (
 	"success" boolean DEFAULT true NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "iot_automation_runs" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "iot_automations" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "iot_automations_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -9372,8 +8884,7 @@ CREATE TABLE "iot_automations" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "iot_automations" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "iot_commands" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "iot_commands_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -9391,8 +8902,7 @@ CREATE TABLE "iot_commands" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "iot_commands" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "iot_device_events" (
 	"id" bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "iot_device_events_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
@@ -9405,16 +8915,14 @@ CREATE TABLE "iot_device_events" (
 	"reported_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "iot_device_events" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "iot_device_group_members" (
 	"group_id" integer NOT NULL,
 	"device_id" integer NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "iot_device_group_members_group_id_device_id_pk" PRIMARY KEY("group_id","device_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "iot_device_group_members" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "iot_device_groups" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "iot_device_groups_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -9425,8 +8933,7 @@ CREATE TABLE "iot_device_groups" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "iot_device_groups" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "iot_device_logs" (
 	"id" bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "iot_device_logs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
@@ -9437,8 +8944,7 @@ CREATE TABLE "iot_device_logs" (
 	"reported_at" timestamp with time zone NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "iot_device_logs" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "iot_device_state" (
 	"device_id" integer PRIMARY KEY NOT NULL,
@@ -9450,8 +8956,7 @@ CREATE TABLE "iot_device_state" (
 	"online" boolean DEFAULT false NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "iot_device_state" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "iot_device_whitelist" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "iot_device_whitelist_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -9467,8 +8972,7 @@ CREATE TABLE "iot_device_whitelist" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "iot_device_whitelist_sn_unique" UNIQUE("sn")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "iot_device_whitelist" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "iot_devices" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "iot_devices_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -9492,8 +8996,7 @@ CREATE TABLE "iot_devices" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "iot_devices_sn_unique" UNIQUE("sn")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "iot_devices" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "iot_firmwares" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "iot_firmwares_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -9510,8 +9013,7 @@ CREATE TABLE "iot_firmwares" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "iot_firmwares" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "iot_forward_logs" (
 	"id" bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "iot_forward_logs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
@@ -9526,8 +9028,7 @@ CREATE TABLE "iot_forward_logs" (
 	"duration_ms" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "iot_forward_logs" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "iot_forward_rules" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "iot_forward_rules_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -9546,8 +9047,7 @@ CREATE TABLE "iot_forward_rules" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "iot_forward_rules" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "iot_maintenance_windows" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "iot_maintenance_windows_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -9563,16 +9063,14 @@ CREATE TABLE "iot_maintenance_windows" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "iot_maintenance_windows" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "iot_online_snapshots" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "iot_online_snapshots_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"total_count" integer NOT NULL,
 	"online_count" integer NOT NULL,
 	"sampled_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "iot_ota_task_devices" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "iot_ota_task_devices_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"task_id" integer NOT NULL,
@@ -9587,8 +9085,7 @@ CREATE TABLE "iot_ota_task_devices" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "iot_ota_task_devices" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "iot_ota_tasks" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "iot_ota_tasks_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -9609,8 +9106,7 @@ CREATE TABLE "iot_ota_tasks" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "iot_ota_tasks" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "iot_product_events" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "iot_product_events_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -9626,8 +9122,7 @@ CREATE TABLE "iot_product_events" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "iot_product_events" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "iot_product_properties" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "iot_product_properties_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -9649,8 +9144,7 @@ CREATE TABLE "iot_product_properties" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "iot_product_properties" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "iot_product_services" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "iot_product_services_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -9666,8 +9160,7 @@ CREATE TABLE "iot_product_services" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "iot_product_services" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "iot_products" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "iot_products_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -9681,8 +9174,7 @@ CREATE TABLE "iot_products" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "iot_products" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "iot_schedule_runs" (
 	"id" bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "iot_schedule_runs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
@@ -9694,8 +9186,7 @@ CREATE TABLE "iot_schedule_runs" (
 	"errors" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "iot_schedule_runs" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "iot_schedules" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "iot_schedules_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -9718,16 +9209,14 @@ CREATE TABLE "iot_schedules" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "iot_schedules" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "iot_telemetry" (
 	"device_id" integer NOT NULL,
 	"metrics" jsonb NOT NULL,
 	"reported_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-) PARTITION BY RANGE ("reported_at");
---> statement-breakpoint
+) PARTITION BY RANGE ("reported_at");--> statement-breakpoint
 ALTER TABLE "iot_telemetry" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "iot_telemetry_hourly" (
 	"id" bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "iot_telemetry_hourly_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
@@ -9741,8 +9230,7 @@ CREATE TABLE "iot_telemetry_hourly" (
 	"count" integer NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "iot_telemetry_hourly" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "drive_access_requests" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "drive_access_requests_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -9760,8 +9248,7 @@ CREATE TABLE "drive_access_requests" (
 	"tenant_id" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "drive_access_requests" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "drive_activities" (
 	"id" integer GENERATED ALWAYS AS IDENTITY (sequence name "drive_activities_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -9776,8 +9263,7 @@ CREATE TABLE "drive_activities" (
 	"client_ip" varchar(64),
 	"tenant_id" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-) PARTITION BY RANGE ("created_at");
---> statement-breakpoint
+) PARTITION BY RANGE ("created_at");--> statement-breakpoint
 ALTER TABLE "drive_activities" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "drive_collect_submissions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "drive_collect_submissions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -9790,8 +9276,7 @@ CREATE TABLE "drive_collect_submissions" (
 	"client_ip" varchar(64),
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "drive_collect_submissions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "drive_file_versions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "drive_file_versions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -9805,8 +9290,7 @@ CREATE TABLE "drive_file_versions" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "drive_file_versions_node_version_unique" UNIQUE("node_id","version")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "drive_file_versions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "drive_legal_holds" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "drive_legal_holds_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -9822,8 +9306,7 @@ CREATE TABLE "drive_legal_holds" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "drive_legal_holds" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "drive_node_comments" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "drive_node_comments_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -9835,8 +9318,7 @@ CREATE TABLE "drive_node_comments" (
 	"tenant_id" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "drive_node_comments" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "drive_node_permissions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "drive_node_permissions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -9851,8 +9333,7 @@ CREATE TABLE "drive_node_permissions" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "drive_node_permissions_node_subject_unique" UNIQUE("node_id","subject_type","subject_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "drive_node_permissions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "drive_node_profiles" (
 	"node_id" integer PRIMARY KEY NOT NULL,
@@ -9863,8 +9344,7 @@ CREATE TABLE "drive_node_profiles" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "drive_node_profiles" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "drive_node_renditions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "drive_node_renditions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -9879,8 +9359,7 @@ CREATE TABLE "drive_node_renditions" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "drive_node_renditions_node_kind_unique" UNIQUE("node_id","kind")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "drive_node_renditions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "drive_node_stars" (
 	"user_id" integer NOT NULL,
@@ -9888,8 +9367,7 @@ CREATE TABLE "drive_node_stars" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "drive_node_stars_user_id_node_id_pk" PRIMARY KEY("user_id","node_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "drive_node_stars" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "drive_node_subscriptions" (
 	"user_id" integer NOT NULL,
@@ -9898,16 +9376,14 @@ CREATE TABLE "drive_node_subscriptions" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "drive_node_subscriptions_user_id_node_id_pk" PRIMARY KEY("user_id","node_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "drive_node_subscriptions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "drive_node_tags" (
 	"node_id" integer NOT NULL,
 	"tag_id" integer NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "drive_node_tags_node_id_tag_id_pk" PRIMARY KEY("node_id","tag_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "drive_node_tags" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "drive_node_texts" (
 	"node_id" integer PRIMARY KEY NOT NULL,
@@ -9916,8 +9392,7 @@ CREATE TABLE "drive_node_texts" (
 	"search_vector" "tsvector",
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "drive_node_texts" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "drive_nodes" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "drive_nodes_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -9948,8 +9423,7 @@ CREATE TABLE "drive_nodes" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "drive_nodes_id_space_unique" UNIQUE("id","space_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "drive_nodes" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "drive_open_app_grants" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "drive_open_app_grants_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -9963,8 +9437,7 @@ CREATE TABLE "drive_open_app_grants" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "drive_open_app_grants" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "drive_quota_requests" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "drive_quota_requests_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -9982,8 +9455,7 @@ CREATE TABLE "drive_quota_requests" (
 	"tenant_id" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "drive_quota_requests" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "drive_recent_access" (
 	"user_id" integer NOT NULL,
@@ -9992,8 +9464,7 @@ CREATE TABLE "drive_recent_access" (
 	"last_access_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "drive_recent_access_user_id_node_id_pk" PRIMARY KEY("user_id","node_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "drive_recent_access" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "drive_share_access_logs" (
 	"id" integer GENERATED ALWAYS AS IDENTITY (sequence name "drive_share_access_logs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -10004,8 +9475,7 @@ CREATE TABLE "drive_share_access_logs" (
 	"ok" boolean DEFAULT true NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer
-) PARTITION BY RANGE ("created_at");
---> statement-breakpoint
+) PARTITION BY RANGE ("created_at");--> statement-breakpoint
 ALTER TABLE "drive_share_access_logs" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "drive_share_links" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "drive_share_links_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -10034,8 +9504,7 @@ CREATE TABLE "drive_share_links" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "drive_share_links_token_unique" UNIQUE("token")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "drive_share_links" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "drive_space_members" (
 	"space_id" integer NOT NULL,
@@ -10045,8 +9514,7 @@ CREATE TABLE "drive_space_members" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "drive_space_members_space_id_subject_type_subject_id_pk" PRIMARY KEY("space_id","subject_type","subject_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "drive_space_members" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "drive_spaces" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "drive_spaces_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -10069,8 +9537,7 @@ CREATE TABLE "drive_spaces" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "drive_spaces" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "drive_tags" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "drive_tags_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -10083,8 +9550,7 @@ CREATE TABLE "drive_tags" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "drive_tags_space_name_unique" UNIQUE("space_id","name")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "drive_tags" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "entity_watch_events" (
 	"event_id" integer PRIMARY KEY NOT NULL,
@@ -10095,8 +9561,7 @@ CREATE TABLE "entity_watch_events" (
 	"attempts" integer DEFAULT 0 NOT NULL,
 	"last_error" varchar(500),
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "entity_watch_events" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "entity_watches" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "entity_watches_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -10105,8 +9570,7 @@ CREATE TABLE "entity_watches" (
 	"entity_type" varchar(96) NOT NULL,
 	"entity_key" varchar(128) NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "entity_watches" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "cms_content_review_policies" (
 	"content_id" integer PRIMARY KEY NOT NULL,
@@ -10131,8 +9595,7 @@ CREATE TABLE "cms_content_review_policies" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"issue_cycles" jsonb DEFAULT '{}'::jsonb NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_content_review_records" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_content_review_records_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"content_id" integer NOT NULL,
@@ -10143,8 +9606,7 @@ CREATE TABLE "cms_content_review_records" (
 	"actor_name" varchar(100) NOT NULL,
 	"next_review_at" timestamp with time zone NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_deployment_retention_policies" (
 	"site_id" integer PRIMARY KEY NOT NULL,
 	"version" integer DEFAULT 1 NOT NULL,
@@ -10157,8 +9619,7 @@ CREATE TABLE "cms_deployment_retention_policies" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_deployment_storage" (
 	"deployment_id" integer PRIMARY KEY NOT NULL,
 	"site_code" varchar(50),
@@ -10179,15 +9640,13 @@ CREATE TABLE "cms_deployment_storage" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_delivery_expiry_receipts" (
 	"resource_id" integer PRIMARY KEY NOT NULL,
 	"expires_at" timestamp with time zone NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_delivery_runs" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_delivery_runs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"site_id" integer NOT NULL,
@@ -10213,16 +9672,14 @@ CREATE TABLE "cms_delivery_runs" (
 	"completed_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_delivery_states" (
 	"site_id" integer PRIMARY KEY NOT NULL,
 	"visibility_epoch" integer DEFAULT 0 NOT NULL,
 	"latest_run_id" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_content_collection_versions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_content_collection_versions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"collection_id" integer NOT NULL,
@@ -10232,8 +9689,7 @@ CREATE TABLE "cms_content_collection_versions" (
 	"definition" jsonb NOT NULL,
 	"created_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "cms_content_collections" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "cms_content_collections_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"site_id" integer NOT NULL,
@@ -10246,8 +9702,7 @@ CREATE TABLE "cms_content_collections" (
 	"updated_by" integer,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE TABLE "numbering_allocations" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "numbering_allocations_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"scene" varchar(64) NOT NULL,
@@ -10264,8 +9719,7 @@ CREATE TABLE "numbering_allocations" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "numbering_allocations_operation_unique" UNIQUE NULLS NOT DISTINCT("scene","tenant_id","owner_key","allocation_key"),
 	CONSTRAINT "numbering_allocations_number_unique" UNIQUE("unique_namespace","unique_scope","number")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "numbering_allocations" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "numbering_bindings" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "numbering_bindings_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -10280,8 +9734,7 @@ CREATE TABLE "numbering_bindings" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "numbering_bindings_scene_owner_tenant_unique" UNIQUE NULLS NOT DISTINCT("scene","owner_key","tenant_id")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "numbering_bindings" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "numbering_counters" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "numbering_counters_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -10291,8 +9744,7 @@ CREATE TABLE "numbering_counters" (
 	"value" bigint NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "numbering_counters_rule_scope_period_unique" UNIQUE("rule_id","scope_key","period_key")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "numbering_counters" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "numbering_rules" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "numbering_rules_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -10311,8 +9763,7 @@ CREATE TABLE "numbering_rules" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "numbering_rules_tenant_code_unique" UNIQUE NULLS NOT DISTINCT("tenant_id","code")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "numbering_rules" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "numbering_versions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "numbering_versions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -10324,8 +9775,7 @@ CREATE TABLE "numbering_versions" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"tenant_id" integer,
 	CONSTRAINT "numbering_versions_rule_version_unique" UNIQUE("rule_id","version")
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "numbering_versions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "event_consumer_attempts" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "event_consumer_attempts_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -10338,8 +9788,7 @@ CREATE TABLE "event_consumer_attempts" (
 	"finished_at" timestamp with time zone,
 	"error" text,
 	"tenant_id" integer
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "event_consumer_attempts" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "event_consumer_deliveries" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "event_consumer_deliveries_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -10361,8 +9810,7 @@ CREATE TABLE "event_consumer_deliveries" (
 	"finished_at" timestamp with time zone,
 	"tenant_id" integer,
 	CONSTRAINT "event_consumer_deliveries_status_check" CHECK ("event_consumer_deliveries"."status" in ('pending','running','retrying','succeeded','skipped','dead'))
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "event_consumer_deliveries" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "event_outbox" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "event_outbox_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -10384,8 +9832,7 @@ CREATE TABLE "event_outbox" (
 	"trace_state" varchar(1024),
 	CONSTRAINT "event_outbox_event_id_unique" UNIQUE("event_id"),
 	CONSTRAINT "event_outbox_version_check" CHECK ("event_outbox"."schema_version" = 1)
-);
---> statement-breakpoint
+);--> statement-breakpoint
 ALTER TABLE "event_outbox" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "ws_delivery_outbox" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "ws_delivery_outbox_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -10396,8 +9843,7 @@ CREATE TABLE "ws_delivery_outbox" (
 	"expires_at" timestamp with time zone NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
+);--> statement-breakpoint
 CREATE UNIQUE INDEX "menus_name_unique" ON "menus" USING btree ("name") WHERE "menus"."name" is not null;--> statement-breakpoint
 CREATE UNIQUE INDEX "menus_internal_path_unique" ON "menus" USING btree ("path") WHERE "menus"."type" = 'menu' and "menus"."is_external" = false and "menus"."path" is not null;--> statement-breakpoint
 CREATE UNIQUE INDEX "users_tenant_email_lower_unique" ON "users" USING btree ("tenant_id",lower("email")) WHERE "users"."email" is not null;--> statement-breakpoint
@@ -10446,6 +9892,7 @@ CREATE UNIQUE INDEX "notification_recipient_settings_uq" ON "notification_recipi
 CREATE UNIQUE INDEX "biz_leaves_tenant_leave_no_unique" ON "biz_leaves" USING btree (coalesce("tenant_id", 0),"leave_no");--> statement-breakpoint
 CREATE UNIQUE INDEX "channel_messages_dedupe_uq" ON "channel_messages" USING btree ("dedupe_key") WHERE "channel_messages"."dedupe_key" is not null;--> statement-breakpoint
 CREATE UNIQUE INDEX "payment_cashier_sessions_order_no_unique" ON "payment_cashier_sessions" USING btree ("order_no") WHERE "payment_cashier_sessions"."order_no" is not null;--> statement-breakpoint
+CREATE UNIQUE INDEX "payment_cashier_sessions_command_id_unique" ON "payment_cashier_sessions" USING btree ("command_id") WHERE "payment_cashier_sessions"."command_id" is not null;--> statement-breakpoint
 CREATE UNIQUE INDEX "payment_channel_accounts_identity_uq" ON "payment_channel_accounts" USING btree (coalesce("tenant_id", 0),"channel","environment","merchant_id","sub_merchant_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "payment_channel_configs_default_tenant_channel_uq" ON "payment_channel_configs" USING btree ("tenant_id","channel") WHERE "payment_channel_configs"."is_default" = true and "payment_channel_configs"."tenant_id" is not null;--> statement-breakpoint
 CREATE UNIQUE INDEX "payment_channel_configs_default_global_channel_uq" ON "payment_channel_configs" USING btree ("channel") WHERE "payment_channel_configs"."is_default" = true and "payment_channel_configs"."tenant_id" is null;--> statement-breakpoint
@@ -10692,7 +10139,6 @@ ALTER TABLE "async_task_items" ADD CONSTRAINT "async_task_items_task_id_async_ta
 ALTER TABLE "async_task_items" ADD CONSTRAINT "async_task_items_tenant_id_tenants_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenants"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "async_task_subjects" ADD CONSTRAINT "async_task_subjects_task_id_async_tasks_id_fk" FOREIGN KEY ("task_id") REFERENCES "public"."async_tasks"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "async_task_subjects" ADD CONSTRAINT "async_task_subjects_tenant_id_tenants_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenants"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "async_tasks" ADD CONSTRAINT "async_tasks_command_id_commands_id_fk" FOREIGN KEY ("command_id") REFERENCES "public"."commands"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "async_tasks" ADD CONSTRAINT "async_tasks_tenant_id_tenants_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenants"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "async_tasks" ADD CONSTRAINT "async_tasks_created_by_users_id_fk" FOREIGN KEY ("created_by") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "async_tasks" ADD CONSTRAINT "async_tasks_updated_by_users_id_fk" FOREIGN KEY ("updated_by") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
@@ -10710,8 +10156,8 @@ ALTER TABLE "export_presets" ADD CONSTRAINT "export_presets_created_by_users_id_
 ALTER TABLE "export_presets" ADD CONSTRAINT "export_presets_updated_by_users_id_fk" FOREIGN KEY ("updated_by") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "command_effects" ADD CONSTRAINT "command_effects_command_id_commands_id_fk" FOREIGN KEY ("command_id") REFERENCES "public"."commands"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "command_effects" ADD CONSTRAINT "command_effects_tenant_id_tenants_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenants"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "command_payloads" ADD CONSTRAINT "command_payloads_command_id_commands_id_fk" FOREIGN KEY ("command_id") REFERENCES "public"."commands"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "command_payloads" ADD CONSTRAINT "command_payloads_tenant_id_tenants_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenants"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "command_results" ADD CONSTRAINT "command_results_command_id_commands_id_fk" FOREIGN KEY ("command_id") REFERENCES "public"."commands"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "command_results" ADD CONSTRAINT "command_results_tenant_id_tenants_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenants"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "commands" ADD CONSTRAINT "commands_tenant_id_tenants_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenants"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "cron_job_logs" ADD CONSTRAINT "cron_job_logs_job_id_cron_jobs_id_fk" FOREIGN KEY ("job_id") REFERENCES "public"."cron_jobs"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "cron_job_logs" ADD CONSTRAINT "cron_job_logs_triggered_by_users_id_fk" FOREIGN KEY ("triggered_by") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
@@ -12432,7 +11878,6 @@ CREATE INDEX "async_tasks_status_completed_idx" ON "async_tasks" USING btree ("s
 CREATE INDEX "async_tasks_created_by_idx" ON "async_tasks" USING btree ("created_by");--> statement-breakpoint
 CREATE INDEX "async_tasks_created_at_idx" ON "async_tasks" USING btree ("created_at");--> statement-breakpoint
 CREATE INDEX "async_tasks_correlation_idx" ON "async_tasks" USING btree ("correlation_id");--> statement-breakpoint
-CREATE INDEX "async_tasks_command_idx" ON "async_tasks" USING btree ("command_id");--> statement-breakpoint
 CREATE INDEX "async_tasks_payload_trgm_idx" ON "async_tasks" USING gin (("payload"::text) gin_trgm_ops);--> statement-breakpoint
 CREATE INDEX "async_tasks_result_trgm_idx" ON "async_tasks" USING gin (("result"::text) gin_trgm_ops);--> statement-breakpoint
 CREATE INDEX "export_daily_usage_period_idx" ON "export_daily_usage" USING btree ("period");--> statement-breakpoint
@@ -12449,12 +11894,12 @@ CREATE INDEX "export_jobs_tenant_idx" ON "export_jobs" USING btree ("tenant_id")
 CREATE INDEX "export_jobs_expires_at_idx" ON "export_jobs" USING btree ("expires_at");--> statement-breakpoint
 CREATE INDEX "export_presets_due_idx" ON "export_presets" USING btree ("next_run_at");--> statement-breakpoint
 CREATE INDEX "export_presets_owner_idx" ON "export_presets" USING btree ("created_by");--> statement-breakpoint
-CREATE INDEX "command_effects_active_idx" ON "command_effects" USING btree ("status","next_run_at","lease_expires_at") WHERE "command_effects"."status" in ('pending', 'leased');--> statement-breakpoint
+CREATE INDEX "command_effects_pending_idx" ON "command_effects" USING btree ("next_run_at","id") WHERE "command_effects"."status" = 'pending';--> statement-breakpoint
+CREATE INDEX "command_effects_leased_idx" ON "command_effects" USING btree ("lease_expires_at") WHERE "command_effects"."status" = 'leased';--> statement-breakpoint
 CREATE INDEX "command_effects_command_idx" ON "command_effects" USING btree ("command_id");--> statement-breakpoint
 CREATE INDEX "command_effects_tenant_id_idx" ON "command_effects" USING btree ("tenant_id");--> statement-breakpoint
-CREATE INDEX "command_payloads_tenant_id_idx" ON "command_payloads" USING btree ("tenant_id");--> statement-breakpoint
-CREATE INDEX "commands_active_idx" ON "commands" USING btree ("status","next_run_at","lease_expires_at") WHERE "commands"."status" in ('pending', 'running');--> statement-breakpoint
-CREATE INDEX "commands_expires_idx" ON "commands" USING btree ("expires_at") WHERE "commands"."expires_at" is not null;--> statement-breakpoint
+CREATE INDEX "command_results_tenant_id_idx" ON "command_results" USING btree ("tenant_id");--> statement-breakpoint
+CREATE INDEX "commands_expires_idx" ON "commands" USING btree ("expires_at","id") WHERE "commands"."status" in ('succeeded', 'failed');--> statement-breakpoint
 CREATE INDEX "commands_scope_created_idx" ON "commands" USING btree ("scope_key","created_at");--> statement-breakpoint
 CREATE INDEX "commands_tenant_id_idx" ON "commands" USING btree ("tenant_id");--> statement-breakpoint
 CREATE INDEX "cron_job_logs_started_at_idx" ON "cron_job_logs" USING btree ("started_at");--> statement-breakpoint
@@ -13417,7 +12862,7 @@ CREATE POLICY "tenant_isolation" ON "export_job_downloads" AS PERMISSIVE FOR ALL
 CREATE POLICY "tenant_isolation" ON "export_jobs" AS PERMISSIVE FOR ALL TO "zenith_app", "zenith_readonly" USING (app_security.is_exempt() OR "export_jobs"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "export_jobs"."tenant_id" IS NULL)) WITH CHECK (app_security.is_exempt() OR "export_jobs"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "export_jobs"."tenant_id" IS NULL));--> statement-breakpoint
 CREATE POLICY "tenant_isolation" ON "export_presets" AS PERMISSIVE FOR ALL TO "zenith_app", "zenith_readonly" USING (app_security.is_exempt() OR "export_presets"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "export_presets"."tenant_id" IS NULL)) WITH CHECK (app_security.is_exempt() OR "export_presets"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "export_presets"."tenant_id" IS NULL));--> statement-breakpoint
 CREATE POLICY "tenant_isolation" ON "command_effects" AS PERMISSIVE FOR ALL TO "zenith_app", "zenith_readonly" USING (app_security.is_exempt() OR "command_effects"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "command_effects"."tenant_id" IS NULL)) WITH CHECK (app_security.is_exempt() OR "command_effects"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "command_effects"."tenant_id" IS NULL));--> statement-breakpoint
-CREATE POLICY "tenant_isolation" ON "command_payloads" AS PERMISSIVE FOR ALL TO "zenith_app", "zenith_readonly" USING (app_security.is_exempt() OR "command_payloads"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "command_payloads"."tenant_id" IS NULL)) WITH CHECK (app_security.is_exempt() OR "command_payloads"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "command_payloads"."tenant_id" IS NULL));--> statement-breakpoint
+CREATE POLICY "tenant_isolation" ON "command_results" AS PERMISSIVE FOR ALL TO "zenith_app", "zenith_readonly" USING (app_security.is_exempt() OR "command_results"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "command_results"."tenant_id" IS NULL)) WITH CHECK (app_security.is_exempt() OR "command_results"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "command_results"."tenant_id" IS NULL));--> statement-breakpoint
 CREATE POLICY "tenant_isolation" ON "commands" AS PERMISSIVE FOR ALL TO "zenith_app", "zenith_readonly" USING (app_security.is_exempt() OR "commands"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "commands"."tenant_id" IS NULL)) WITH CHECK (app_security.is_exempt() OR "commands"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "commands"."tenant_id" IS NULL));--> statement-breakpoint
 CREATE POLICY "tenant_isolation" ON "system_settings" AS PERMISSIVE FOR ALL TO "zenith_app", "zenith_readonly" USING (app_security.is_exempt() OR "system_settings"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "system_settings"."tenant_id" IS NULL)) WITH CHECK (app_security.is_exempt() OR "system_settings"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "system_settings"."tenant_id" IS NULL));--> statement-breakpoint
 CREATE POLICY "tenant_isolation_read" ON "system_settings" AS PERMISSIVE FOR SELECT TO "zenith_app", "zenith_readonly" USING (app_security.is_exempt() OR (app_security.scope() = 'tenant' AND ("system_settings"."tenant_id" IS NULL OR "system_settings"."tenant_id" = app_security.tenant_id())) OR (app_security.is_tenantless() AND "system_settings"."tenant_id" IS NULL));--> statement-breakpoint

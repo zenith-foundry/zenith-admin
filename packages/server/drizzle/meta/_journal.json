@@ -5,50 +5,29 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1798231866602,
+      "when": 1798291935645,
       "tag": "0000_security-bootstrap",
       "breakpoints": true
     },
     {
       "idx": 1,
       "version": "7",
-      "when": 1798231874740,
+      "when": 1798291981261,
       "tag": "0001_baseline",
       "breakpoints": true
     },
     {
       "idx": 2,
       "version": "7",
-      "when": 1798231897815,
+      "when": 1798292146670,
       "tag": "0002_integrity-triggers",
       "breakpoints": true
     },
     {
       "idx": 3,
       "version": "7",
-      "when": 1798231900714,
+      "when": 1798292150210,
       "tag": "0003_rls-enforcement",
-      "breakpoints": true
-    },
-    {
-      "idx": 4,
-      "version": "7",
-      "when": 1798252575356,
-      "tag": "0004_command_kernel_v2",
-      "breakpoints": true
-    },
-    {
-      "idx": 5,
-      "version": "7",
-      "when": 1798277721829,
-      "tag": "0005_freezing_captain_america",
-      "breakpoints": true
-    },
-    {
-      "idx": 6,
-      "version": "7",
-      "when": 1798282710641,
-      "tag": "0006_square_catseye",
       "breakpoints": true
     }
   ]

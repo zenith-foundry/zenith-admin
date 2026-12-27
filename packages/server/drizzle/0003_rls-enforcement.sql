@@ -61,7 +61,7 @@ ALTER TABLE "public"."checkin_milestones" FORCE ROW LEVEL SECURITY;--> statement
 ALTER TABLE "public"."checkin_rules" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "public"."checkin_settings" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "public"."command_effects" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
-ALTER TABLE "public"."command_payloads" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "public"."command_results" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "public"."commands" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "public"."coupons" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "public"."departments" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
