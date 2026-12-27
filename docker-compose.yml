@@ -50,6 +50,12 @@ x-server-env: &server-env
   OPENAPI_PUBLIC: ${OPENAPI_PUBLIC:-false}
   MASTRA_ALLOWED_ORIGINS: ${MASTRA_ALLOWED_ORIGINS:-}
   ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+  # ── Host Agent（可选；docker compose --profile host-agent up -d）────────
+  # 启用时同时设置 OPS_RUNTIME=agent / HOST_AGENT_URL=http://host-agent:3302 / HOST_AGENT_TOKEN
+  OPS_RUNTIME: ${OPS_RUNTIME:-}
+  HOST_AGENT_URL: ${HOST_AGENT_URL:-}
+  HOST_AGENT_SOCKET: ${HOST_AGENT_SOCKET:-}
+  HOST_AGENT_TOKEN: ${HOST_AGENT_TOKEN:-}
   # ── Logging ───────────────────────────────────────────────────────────
   LOG_LEVEL: ${LOG_LEVEL:-info}
   LOG_DIR: /app/packages/server/logs
@@ -197,6 +203,30 @@ services:
       timeout: 10s
       retries: 3
       start_period: 45s
+
+  # ─── Host Agent（可选宿主运维执行面）────────────────────────────────────
+  host-agent:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: host-agent
+    image: zenith-admin-host-agent:${TAG:-latest}
+    container_name: zenith-host-agent
+    restart: unless-stopped
+    profiles: ['host-agent']
+    environment:
+      NODE_ENV: production
+      HOST_AGENT_HOST: 0.0.0.0
+      HOST_AGENT_PORT: 3302
+      HOST_AGENT_TOKEN: ${HOST_AGENT_TOKEN:-}
+      HOST_AGENT_ALLOWED_SHELLS: ${HOST_AGENT_ALLOWED_SHELLS:-}
+      HOST_AGENT_ALLOWED_BINARIES: ${HOST_AGENT_ALLOWED_BINARIES:-*}
+      HOST_AGENT_IDLE_TTL_MS: ${HOST_AGENT_IDLE_TTL_MS:-300000}
+    ports:
+      - '${HOST_AGENT_BIND:-127.0.0.1}:${HOST_AGENT_PORT:-3302}:3302'
+    volumes:
+      - api_storage:/app/packages/server/storage
+      - server_logs:/app/packages/server/logs
 
   # ─── Frontend (Nginx serving Vite static build) ───────────────────────────
   web:

@@ -40,9 +40,9 @@ import {
 import { parseDbTerminalShellType, resolveDbPsqlLaunch } from '../../services/ops/db-admin-terminal.service';
 import { getHostSshConnectionOptions, shellQuoteArg } from '../../lib/host-exec';
 import { lazyService } from '../../lib/lazy-service';
-import { loadPty, POWERSHELL_CWD_PROMPT, WSL_BASH_CWD_BOOTSTRAP } from '../../lib/terminal-pty';
+import { POWERSHELL_CWD_PROMPT, WSL_BASH_CWD_BOOTSTRAP } from '../../lib/terminal-pty';
 import { isHostAgentEnabled, isHostOperationsDisabled } from '../../lib/host-agent-client';
-import { createHostAgentTerminalProcess } from '../../lib/host-agent-terminal';
+import { createLocalTerminalProcess } from '../../lib/local-terminal';
 const { getSshConnectParams } = lazyService(() => import('../../services/ops/ssh-profiles.service'));
 
 /** 终端会话监控权限码 */
@@ -548,45 +548,17 @@ export function createWsTerminalRoute(upgradeWebSocket: UpgradeWebSocket) {
                 endSession(currentSession.sessionId, 'process_exited');
               };
 
-              if (isHostAgentEnabled()) {
-                termProcess = await createHostAgentTerminalProcess({
-                  sessionKey: newSessionId,
-                  file: shellFile,
-                  args: shellArgs,
-                  cwd,
-                  ...(shellEnv ? { env: shellEnv } : {}),
-                  cols: 80,
-                  rows: 24,
-                  onData: emitOutput,
-                  onExit: handleLocalExit,
-                });
-              } else {
-                const ptyProcess = (await loadPty()).spawn(shellFile, shellArgs, {
-                  name: 'xterm-256color',
-                  cols: 80,
-                  rows: 24,
-                  cwd,
-                  env: shellEnv ? { ...process.env, ...shellEnv } : process.env,
-                });
-
-                ptyProcess.onData((data) => {
-                  emitOutput(data);
-                });
-                ptyProcess.onExit(handleLocalExit);
-
-                termProcess = {
-                  write: (d) => ptyProcess.write(d),
-                  resize: (cols, rows) => ptyProcess.resize(Math.max(1, cols), Math.max(1, rows)),
-                  kill: () => {
-                    try {
-                      ptyProcess.kill();
-                    } catch {
-                      /* ignore */
-                    }
-                  },
-                  pid: ptyProcess.pid,
-                };
-              }
+              termProcess = await createLocalTerminalProcess({
+                sessionKey: newSessionId,
+                file: shellFile,
+                args: shellArgs,
+                cwd,
+                ...(shellEnv ? { env: shellEnv } : {}),
+                cols: 80,
+                rows: 24,
+                onData: emitOutput,
+                onExit: handleLocalExit,
+              });
             }
           } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);

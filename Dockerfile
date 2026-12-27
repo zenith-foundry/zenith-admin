@@ -18,6 +18,7 @@ COPY packages/shared/package.json ./packages/shared/
 COPY packages/analytics-sdk/package.json ./packages/analytics-sdk/
 COPY packages/server/package.json ./packages/server/
 COPY packages/web/package.json ./packages/web/
+COPY packages/host-agent/package.json ./packages/host-agent/
 
 # Install all dependencies
 RUN pnpm install --frozen-lockfile
@@ -29,10 +30,12 @@ COPY packages/shared ./packages/shared
 COPY packages/analytics-sdk ./packages/analytics-sdk
 COPY packages/server ./packages/server
 COPY packages/web ./packages/web
+COPY packages/host-agent ./packages/host-agent
 
-# Build: shared → analytics-sdk → server → web
+# Build: shared → host-agent → analytics-sdk → server → web
 # (server build also subsets the bundled Noto Sans SC into assets/fonts/NotoSansSC-Regular.subset.otf)
 RUN pnpm --filter @zenith/shared run build \
+ && pnpm --filter @zenith/host-agent run build \
  && pnpm --filter @zenith/analytics-sdk run build \
  && pnpm --filter @zenith/server run build \
  && pnpm --filter @zenith/web run build
@@ -67,6 +70,7 @@ COPY packages/shared/package.json ./packages/shared/
 COPY packages/analytics-sdk/package.json ./packages/analytics-sdk/
 COPY packages/server/package.json ./packages/server/
 COPY packages/web/package.json ./packages/web/
+COPY packages/host-agent/package.json ./packages/host-agent/
 
 # node-pty has no Linux prebuild and is compiled via node-gyp during install.
 # libstdc++ is kept permanently (the compiled native addon links against it at
@@ -104,6 +108,36 @@ USER node
 EXPOSE 3300
 
 ENTRYPOINT ["/entrypoint.sh"]
+
+# ─── Stage 2b: Host Agent production image ──────────────────────────────────
+# 独立宿主运维执行进程：不包含业务数据库、Redis 或 Hono 路由，只暴露本机控制面协议。
+# Compose 默认不启用；需要宿主级运维时显式 --profile host-agent 启用并设置在 api/worker 配置
+# OPS_RUNTIME=agent / HOST_AGENT_URL=http://host-agent:3302 / HOST_AGENT_TOKEN。
+FROM node:26-alpine AS host-agent
+
+WORKDIR /app
+
+RUN npm install --global pnpm@12.31.0
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY packages/shared/package.json ./packages/shared/
+COPY packages/analytics-sdk/package.json ./packages/analytics-sdk/
+COPY packages/server/package.json ./packages/server/
+COPY packages/web/package.json ./packages/web/
+COPY packages/host-agent/package.json ./packages/host-agent/
+
+RUN apk add --no-cache libstdc++ tzdata \
+ && apk add --no-cache --virtual .build-deps python3 make g++ \
+ && pnpm install --frozen-lockfile --prod --filter @zenith/host-agent... \
+ && apk del .build-deps
+
+COPY --from=builder /app/packages/host-agent/dist ./packages/host-agent/dist
+
+WORKDIR /app/packages/host-agent
+USER node
+
+EXPOSE 3302
+ENTRYPOINT ["node", "dist/index.js"]
 
 # ─── Stage 3: Web frontend served by Nginx ───────────────────────────────────
 FROM nginx:1.30-alpine AS web

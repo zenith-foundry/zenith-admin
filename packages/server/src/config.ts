@@ -139,7 +139,10 @@ const envSchema = z
     /** pg_dump 可执行文件路径；留空时按 PATH 查找，用于数据库备份 */
     PG_DUMP_PATH: z.string().default(''),
     /** 宿主运维执行模式：local=API 进程内直连；agent=经独立 Host Agent；disabled=禁用宿主运维 */
-    OPS_RUNTIME: z.enum(['local', 'agent', 'disabled']).optional(),
+    OPS_RUNTIME: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.enum(['local', 'agent', 'disabled']).optional(),
+    ),
     /** Host Agent HTTP 控制面地址（如 http://127.0.0.1:3302） */
     HOST_AGENT_URL: z.string().default(''),
     /** Host Agent Unix socket / Windows named pipe 路径；与 HOST_AGENT_URL 二选一 */

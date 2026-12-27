@@ -96,6 +96,40 @@ jobs:
       - name: Test Shared
         run: pnpm run test:shared
 
+  test-host-agent:
+    name: Test Host Agent
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+
+      - name: Cache node_modules
+        id: modules-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            node_modules
+            packages/*/node_modules
+          key: modules-${{ runner.os }}-node26-pnpm12.31.0-${{ hashFiles('package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml') }}
+
+      - name: Install dependencies
+        if: steps.modules-cache.outputs.cache-hit != 'true'
+        run: pnpm install --frozen-lockfile
+
+      - name: Test Host Agent
+        run: pnpm run test:host-agent
+
   test-web:
     name: Test Web
     runs-on: ubuntu-latest
@@ -188,18 +222,20 @@ jobs:
   ci:
     name: Lint / Test / Build
     if: always()
-    needs: [lint, test-shared, test-web, build]
+    needs: [lint, test-shared, test-host-agent, test-web, build]
     runs-on: ubuntu-latest
     steps:
       - name: Require all checks to pass
         env:
           LINT_RESULT: ${{ needs.lint.result }}
           TEST_SHARED_RESULT: ${{ needs.test-shared.result }}
+          TEST_HOST_AGENT_RESULT: ${{ needs.test-host-agent.result }}
           TEST_WEB_RESULT: ${{ needs.test-web.result }}
           BUILD_RESULT: ${{ needs.build.result }}
         run: |
           test "$LINT_RESULT" = "success"
           test "$TEST_SHARED_RESULT" = "success"
+          test "$TEST_HOST_AGENT_RESULT" = "success"
           test "$TEST_WEB_RESULT" = "success"
           test "$BUILD_RESULT" = "success"
 
