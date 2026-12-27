@@ -151,6 +151,11 @@ const envSchema = z
     HOST_AGENT_TOKEN: z.string().default(''),
     /** Host Agent 普通请求超时（毫秒） */
     HOST_AGENT_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(300_000).default(30_000),
+    /** 远程 HTTPS Host Agent TLS 校验：CA / 客户端证书 / 客户端私钥文件路径（mTLS） */
+    HOST_AGENT_TLS_CA: z.string().default(''),
+    HOST_AGENT_TLS_CERT: z.string().default(''),
+    HOST_AGENT_TLS_KEY: z.string().default(''),
+    HOST_AGENT_TLS_REJECT_UNAUTHORIZED: envBool(true),
     MULTI_TENANT_MODE: envBool(false),
     /** License 执行模式：off = 不检查（默认，开发/演示零感知）；warn = 全功能可用但记录并提示；required = 强制校验 */
     LICENSE_MODE: z.enum(['off', 'warn', 'required']).default('off'),
@@ -490,6 +495,12 @@ const hostAgent = {
   socketPath: hostAgentSocketPath,
   token: env.HOST_AGENT_TOKEN.trim(),
   requestTimeoutMs: env.HOST_AGENT_REQUEST_TIMEOUT_MS,
+  tls: {
+    caPath: env.HOST_AGENT_TLS_CA.trim() || undefined,
+    certPath: env.HOST_AGENT_TLS_CERT.trim() || undefined,
+    keyPath: env.HOST_AGENT_TLS_KEY.trim() || undefined,
+    rejectUnauthorized: env.HOST_AGENT_TLS_REJECT_UNAUTHORIZED,
+  },
 };
 
 // ─── Config Object ────────────────────────────────────────────────────────────

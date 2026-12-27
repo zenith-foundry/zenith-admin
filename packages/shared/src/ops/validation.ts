@@ -18,6 +18,7 @@ import {
   FIREWALL_RULE_TYPES,
   FS_ENTRY_TYPES,
   OPS_HOST_AUTH_TYPES,
+  OPS_HOST_TRANSPORTS,
   APP_CLIENT_REPORTABLE_EVENT_TYPES,
   APP_PLATFORMS,
   APP_RELEASE_CHANNELS,
@@ -395,14 +396,20 @@ export type BindPushDeviceInput = z.infer<typeof bindPushDeviceSchema>;
 // ─── 运维主机（多主机管理）──────────────────────────────────────────────────────
 export const createOpsHostSchema = z.object({
   name: z.string().min(1, '名称不能为空').max(64),
+  /** 连接方式：SSH（默认）或独立 Host Agent 控制面（HTTP/HTTPS + Token） */
+  transport: z.enum(OPS_HOST_TRANSPORTS).default('ssh'),
   host: z
     .string()
     .min(1, '主机地址不能为空')
     .max(255)
     .regex(/^[a-zA-Z0-9._:-]+$/, '主机地址只允许字母、数字、点、冒号、下划线和连字符'),
   port: z.number().int().min(1).max(65535).default(22),
-  username: z.string().min(1, '用户名不能为空').max(64),
-  authType: z.enum(OPS_HOST_AUTH_TYPES),
+  username: z.string().min(1, '用户名不能为空').max(64).default('agent'),
+  authType: z.enum(OPS_HOST_AUTH_TYPES).default('password'),
+  /** Agent 传输：控制面基地址（http:// 或 https://，含端口） */
+  agentUrl: z.string().max(512).optional(),
+  /** Agent 传输：与 Agent 共享的 Bearer Token（仅写入，不返回） */
+  agentToken: z.string().max(512).optional(),
   /** 创建 / 更新时提交明文,服务端加密存储;更新时留空表示不修改 */
   password: z.string().max(512).optional(),
   keyContent: z.string().max(16384).optional(),

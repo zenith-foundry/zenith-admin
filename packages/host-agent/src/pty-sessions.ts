@@ -77,8 +77,14 @@ export class PtySessionManager {
     if (this.activeCount >= this.options.maxSessions) {
       throw new HostAgentRequestError('PTY session quota exceeded', 429);
     }
-    if (!isAllowedBinary(input.file, this.options.allowedShells)) {
-      throw new HostAgentRequestError(`Shell not allowed: ${input.file}`, 403);
+    const requestedFile =
+      input.file === 'default'
+        ? process.platform === 'win32'
+          ? process.env.ComSpec || 'cmd.exe'
+          : process.env.SHELL || '/bin/sh'
+        : input.file;
+    if (!isAllowedBinary(requestedFile, this.options.allowedShells)) {
+      throw new HostAgentRequestError(`Shell not allowed: ${requestedFile}`, 403);
     }
     if (input.cwd) {
       try {
@@ -96,7 +102,7 @@ export class PtySessionManager {
     for (const [key, value] of Object.entries({ ...process.env, ...input.env })) {
       if (typeof value === 'string') env[key] = value;
     }
-    const pty = ptyModule.spawn(input.file, input.args, {
+    const pty = ptyModule.spawn(requestedFile, input.args, {
       name: 'xterm-256color',
       cols: input.cols,
       rows: input.rows,

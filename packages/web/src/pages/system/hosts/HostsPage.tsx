@@ -17,7 +17,7 @@ import {
 } from '@douyinfe/semi-ui';
 import type { ColumnProps } from '@douyinfe/semi-ui/lib/es/table';
 import { KeyRound, Radar, RotateCcw } from 'lucide-react';
-import type { CreateOpsHostInput, OpsHost, OpsHostAuthType } from '@zenith/shared/ops';
+import type { CreateOpsHostInput, OpsHost, OpsHostAuthType, OpsHostTransport } from '@zenith/shared/ops';
 import ConfigurableTable from '@/components/ConfigurableTable';
 import PageLoading from '@/components/PageLoading';
 import { listTableProps, useCrudOperationColumn } from '@/components/list-page';
@@ -47,10 +47,13 @@ const { Text } = Typography;
 
 type HostFormValues = {
   name: string;
+  transport: OpsHostTransport;
   host: string;
   port: number;
   username: string;
   authType: OpsHostAuthType;
+  agentUrl?: string;
+  agentToken?: string;
   password?: string;
   keyContent?: string;
   keyPassphrase?: string;
@@ -93,6 +96,7 @@ export default function HostsPage() {
   const importMutation = useImportOpsHost();
   const sshProfilesQuery = useSshProfiles(canManage && canReadSshProfiles);
   const [detailId, setDetailId] = useState<number>();
+  const [formTransport, setFormTransport] = useState<OpsHostTransport>('ssh');
   const [formAuthType, setFormAuthType] = useState<OpsHostAuthType>('password');
   const detailQuery = useOpsHost(detailId, detailId != null);
   const detail = detailQuery.data ?? hosts.find((item) => item.id === detailId);
@@ -102,16 +106,20 @@ export default function HostsPage() {
     save: saveMutation,
     useDetail: useOpsHost,
     defaults: {
+      transport: 'ssh',
       port: 22,
       authType: 'password',
       enabled: true,
     },
     toValues: (host) => ({
       name: host.name,
+      transport: host.transport,
       host: host.host,
       port: host.port,
       username: host.username,
       authType: host.authType,
+      agentUrl: host.agentUrl ?? '',
+      agentToken: '',
       password: '',
       keyContent: '',
       keyPassphrase: '',
@@ -119,6 +127,30 @@ export default function HostsPage() {
       remark: host.remark ?? '',
     }),
     beforeSave: (values, { isEdit, editing }) => {
+      if (values.transport === 'agent') {
+        const agentUrl = values.agentUrl?.trim();
+        if (!agentUrl) {
+          Toast.warning('请填写 Host Agent 控制面地址');
+          abortSubmit();
+        }
+        const tokenProvided = !!values.agentToken?.trim();
+        if (!tokenProvided && (!isEdit || editing?.transport !== 'agent' || !editing.hasAgentToken)) {
+          Toast.warning('请填写 Host Agent Token');
+          abortSubmit();
+        }
+        return {
+          ...values,
+          transport: 'agent',
+          username: values.username || 'agent',
+          authType: values.authType || 'password',
+          agentUrl,
+          agentToken: values.agentToken?.trim() || undefined,
+          password: undefined,
+          keyContent: undefined,
+          keyPassphrase: undefined,
+          remark: values.remark?.trim() ?? '',
+        };
+      }
       const secretPresent = values.authType === 'password' ? values.password : values.keyContent;
       const alreadyConfigured = values.authType === 'password' ? editing?.hasPassword : editing?.hasKeyContent;
       if (!secretPresent && (!isEdit || !alreadyConfigured || editing?.authType !== values.authType)) {
@@ -127,6 +159,9 @@ export default function HostsPage() {
       }
       return {
         ...values,
+        transport: 'ssh',
+        agentUrl: undefined,
+        agentToken: undefined,
         password: values.password || undefined,
         keyContent: values.keyContent || undefined,
         keyPassphrase: values.keyPassphrase || undefined,
@@ -150,6 +185,7 @@ export default function HostsPage() {
 
   const operationColumn = useCrudOperationColumn<OpsHost>({
     edit: (record) => {
+      setFormTransport(record.transport);
       setFormAuthType(record.authType);
       modal.openEdit(record);
     },
@@ -181,7 +217,7 @@ export default function HostsPage() {
       {
         key: 'resetKey',
         label: '重置指纹',
-        hidden: !canManage || !record.hostKeyFingerprint,
+        hidden: !canManage || record.transport !== 'ssh' || !record.hostKeyFingerprint,
         onClick: () => {
           confirmDanger({
             title: '重置 SSH host key 指纹？',
@@ -208,15 +244,28 @@ export default function HostsPage() {
       render: renderEllipsis,
     },
     copyableNoColumn('连接地址', 'host', {
-      width: 230,
-      displayText: (_v, record) => `${record.username}@${record.host}:${record.port}`,
-      copyContent: (_v, record) => `${record.username}@${record.host}:${record.port}`,
+      width: 250,
+      displayText: (_v, record) =>
+        record.transport === 'agent'
+          ? (record.agentUrl ?? record.host)
+          : `${record.username}@${record.host}:${record.port}`,
+      copyContent: (_v, record) =>
+        record.transport === 'agent'
+          ? (record.agentUrl ?? record.host)
+          : `${record.username}@${record.host}:${record.port}`,
     }),
     {
-      title: '认证',
-      dataIndex: 'authType',
-      width: 100,
-      render: (value: OpsHostAuthType) => <Tag size="small">{value === 'password' ? '密码' : '私钥'}</Tag>,
+      title: '传输 / 认证',
+      dataIndex: 'transport',
+      width: 130,
+      render: (_value: unknown, record: OpsHost) =>
+        record.transport === 'agent' ? (
+          <Tag color="blue" size="small">
+            Host Agent
+          </Tag>
+        ) : (
+          <Tag size="small">{record.authType === 'password' ? 'SSH · 密码' : 'SSH · 私钥'}</Tag>
+        ),
     },
     { title: '资源快照', width: 230, render: (_value: unknown, record) => snapshotSummary(record) },
     dateTimeColumn('最近探测', 'probedAt', { empty: '从未探测' }) as ColumnProps<OpsHost>,
@@ -283,6 +332,7 @@ export default function HostsPage() {
                 )}
                 <CreateButton
                   onClick={() => {
+                    setFormTransport('ssh');
                     setFormAuthType('password');
                     modal.openCreate();
                   }}
@@ -302,39 +352,76 @@ export default function HostsPage() {
             <Form.Input field="name" label="名称" rules={[{ required: true }]} />
           </Col>
           <Col span={12}>
-            <Form.Input field="host" label="主机地址" placeholder="IP 或域名" rules={[{ required: true }]} />
-          </Col>
-          <Col span={12}>
-            <Form.InputNumber
-              field="port"
-              label="SSH 端口"
-              min={1}
-              max={65535}
-              style={{ width: '100%' }}
-              rules={[{ required: true }]}
-            />
-          </Col>
-          <Col span={12}>
-            <Form.Input field="username" label="SSH 用户名" rules={[{ required: true }]} />
-          </Col>
-          <Col span={12}>
             <Form.Select
-              field="authType"
-              label="认证方式"
+              field="transport"
+              label="连接方式"
               style={{ width: '100%' }}
               optionList={[
-                { label: '密码', value: 'password' },
-                { label: '私钥内容', value: 'key_content' },
+                { label: 'SSH', value: 'ssh' },
+                { label: 'Host Agent', value: 'agent' },
               ]}
-              onChange={(value) => setFormAuthType(value as OpsHostAuthType)}
+              onChange={(value) => setFormTransport(value as OpsHostTransport)}
               rules={[{ required: true }]}
             />
           </Col>
+          <Col span={12}>
+            <Form.Input
+              field="host"
+              label={formTransport === 'agent' ? '主机标识 / 地址' : '主机地址'}
+              placeholder="IP 或域名"
+              rules={[{ required: true }]}
+            />
+          </Col>
+          {formTransport === 'ssh' ? (
+            <>
+              <Col span={12}>
+                <Form.InputNumber
+                  field="port"
+                  label="SSH 端口"
+                  min={1}
+                  max={65535}
+                  style={{ width: '100%' }}
+                  rules={[{ required: true }]}
+                />
+              </Col>
+              <Col span={12}>
+                <Form.Input field="username" label="SSH 用户名" rules={[{ required: true }]} />
+              </Col>
+              <Col span={12}>
+                <Form.Select
+                  field="authType"
+                  label="认证方式"
+                  style={{ width: '100%' }}
+                  optionList={[
+                    { label: '密码', value: 'password' },
+                    { label: '私钥内容', value: 'key_content' },
+                  ]}
+                  onChange={(value) => setFormAuthType(value as OpsHostAuthType)}
+                  rules={[{ required: true }]}
+                />
+              </Col>
+            </>
+          ) : (
+            <Col span={12}>
+              <Form.Input
+                field="agentUrl"
+                label="控制面地址"
+                placeholder="https://10.0.0.10:3302"
+                rules={[{ required: true }]}
+              />
+            </Col>
+          )}
           <Col span={12}>
             <Form.Switch field="enabled" label="启用状态" />
           </Col>
         </Row>
-        {formAuthType === 'key_content' ? (
+        {formTransport === 'agent' ? (
+          <FormPasswordInput
+            field="agentToken"
+            label="Agent Token"
+            placeholder={modal.isEdit ? '留空表示不修改' : '与 Agent HOST_AGENT_TOKEN 一致'}
+          />
+        ) : formAuthType === 'key_content' ? (
           <>
             <Form.TextArea
               field="keyContent"
@@ -363,16 +450,24 @@ export default function HostsPage() {
                 align="plain"
                 column={1}
                 data={[
-                  { key: '连接地址', value: `${detail.username}@${detail.host}:${detail.port}` },
-                  { key: '认证方式', value: detail.authType === 'password' ? '密码' : '私钥内容' },
-                  {
-                    key: 'Host Key 指纹',
-                    value: detail.hostKeyFingerprint ? (
-                      <Text copyable>{detail.hostKeyFingerprint}</Text>
-                    ) : (
-                      '尚未建立信任'
-                    ),
-                  },
+                  { key: '连接方式', value: detail.transport === 'agent' ? 'Host Agent' : 'SSH' },
+                  ...(detail.transport === 'agent'
+                    ? [
+                        { key: '控制面地址', value: detail.agentUrl ?? EMPTY_PLACEHOLDER },
+                        { key: 'Agent Token', value: detail.hasAgentToken ? '已配置' : '未配置' },
+                      ]
+                    : [
+                        { key: '连接地址', value: `${detail.username}@${detail.host}:${detail.port}` },
+                        { key: '认证方式', value: detail.authType === 'password' ? '密码' : '私钥内容' },
+                        {
+                          key: 'Host Key 指纹',
+                          value: detail.hostKeyFingerprint ? (
+                            <Text copyable>{detail.hostKeyFingerprint}</Text>
+                          ) : (
+                            '尚未建立信任'
+                          ),
+                        },
+                      ]),
                   { key: '探测状态', value: STATUS_META[detail.status].label },
                   { key: '最近探测', value: detail.probedAt ?? '从未探测' },
                   { key: '错误', value: detail.probeError ?? EMPTY_PLACEHOLDER },
@@ -410,7 +505,7 @@ export default function HostsPage() {
                   />
                 </>
               )}
-              {canManage && detail.hostKeyFingerprint && (
+              {canManage && detail.transport === 'ssh' && detail.hostKeyFingerprint && (
                 <Button
                   type="danger"
                   theme="borderless"

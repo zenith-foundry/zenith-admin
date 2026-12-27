@@ -19,11 +19,11 @@ import { and, eq, isNull } from 'drizzle-orm';
 import type { Client as SshClient, ConnectConfig, SFTPWrapper } from 'ssh2';
 import { loadSshClient } from './ssh-loader';
 import { db } from '../db';
-import { opsHosts } from '../db/schema';
+import { opsHosts, type OpsHostRow } from '../db/schema';
 import { decryptSecret } from './secret-crypto';
 import logger from './logger';
 import { config } from '../config';
-import { hostAgentExec, streamHostAgentExec } from './host-agent-client';
+import { hostAgentExec, streamHostAgentExec, type HostAgentConnection } from './host-agent-client';
 
 // ─── shell 编码（SshExecutor 注入防线,单测穷举覆盖）─────────────────────────────
 
@@ -515,6 +515,46 @@ function releaseChannelSlot(hostId: number, conn: PooledConnection): void {
   if (conn.inFlight === 0) touchIdle(hostId, conn);
 }
 
+/** 远程主机经 Host Agent 控制面执行（HTTP/HTTPS + Token，可配 mTLS） */
+class RemoteAgentExecutor implements RemoteHostExecutor {
+  readonly isRemote = true;
+
+  constructor(
+    readonly hostId: number,
+    private readonly connection: HostAgentConnection,
+  ) {}
+
+  async exec(file: string, args: readonly string[] = [], opts: ExecOptions = {}): Promise<ExecResult> {
+    const result = await hostAgentExec(
+      {
+        file,
+        args: [...args],
+        timeoutMs: opts.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+        maxBuffer: opts.maxBuffer ?? DEFAULT_MAX_BUFFER,
+      },
+      this.connection,
+    );
+    if (result.error) throw new HostExecError(result.error, result.stdout, result.stderr, result.code);
+    if (result.code !== 0) throw new HostExecError(`Command failed: ${file}`, result.stdout, result.stderr, result.code);
+    return { stdout: result.stdout, stderr: result.stderr };
+  }
+
+  async execStream(file: string, args: readonly string[], opts: StreamOptions): Promise<StreamHandle> {
+    return streamHostAgentExec(
+      { file, args: [...args], timeoutMs: 0 },
+      {
+        onData: (data) => opts.onData(data),
+        onExit: (code) => opts.onExit?.(code),
+      },
+      this.connection,
+    );
+  }
+
+  acquireSftp(): Promise<never> {
+    return Promise.reject(new HTTPException(501, { message: 'Host Agent 远程主机暂不支持 SFTP 文件通道' }));
+  }
+}
+
 class SshExecutor implements RemoteHostExecutor {
   readonly isRemote = true;
 
@@ -693,7 +733,35 @@ export async function resolveExecutor(hostId?: number | null): Promise<HostExecu
 export async function getRemoteExecutor(hostId: number): Promise<RemoteHostExecutor> {
   const row = await loadHostRow(hostId);
   if (!row.enabled) throw new HTTPException(400, { message: `主机「${row.name}」已停用` });
+  if (row.transport === 'agent') {
+    return new RemoteAgentExecutor(hostId, await buildRemoteAgentConnection(row));
+  }
   return new SshExecutor(hostId);
+}
+
+async function buildRemoteAgentConnection(row: OpsHostRow): Promise<HostAgentConnection> {
+  if (!row.agentUrl || !row.agentTokenEncrypted) {
+    throw new HTTPException(400, { message: `主机「${row.name}」缺少 Agent 地址或 Token` });
+  }
+  const token = decryptSecret(row.agentTokenEncrypted);
+  if (!token) throw new HTTPException(400, { message: `主机「${row.name}」Agent Token 无法解密` });
+  return { baseUrl: row.agentUrl, token };
+}
+
+/** WS 终端使用：Agent 传输主机返回连接配置与展示标签；SSH 主机返回 null */
+export async function getHostAgentConnection(hostId: number): Promise<{
+  connection: HostAgentConnection;
+  label: string;
+  host: string;
+} | null> {
+  const row = await loadHostRow(hostId);
+  if (!row.enabled) throw new HTTPException(400, { message: `主机「${row.name}」已停用` });
+  if (row.transport !== 'agent') return null;
+  return {
+    connection: await buildRemoteAgentConnection(row),
+    label: row.name,
+    host: row.host,
+  };
 }
 
 /** 优雅停机:关闭全部远端连接 */

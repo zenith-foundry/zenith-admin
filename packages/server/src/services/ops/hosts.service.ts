@@ -15,7 +15,8 @@ import { encryptSecret } from '../../lib/secret-crypto';
 import { rethrowPgUniqueViolation } from '../../lib/db-errors';
 import { requireFirstRow } from '../../lib/db-assert';
 import { formatNullableDateTime, formatTimestamps } from '../../lib/datetime';
-import { evictHostConnection, getRemoteExecutor } from '../../lib/host-exec';
+import { evictHostConnection, getHostAgentConnection, getRemoteExecutor } from '../../lib/host-exec';
+import { getHostAgentHealth } from '../../lib/host-agent-client';
 import logger from '../../lib/logger';
 import { getSshConnectParams, getSshProfile } from './ssh-profiles.service';
 import { endSessionsByTarget } from '../../lib/terminal-session-registry';
@@ -24,10 +25,13 @@ function mapHost(row: OpsHostRow): OpsHost {
   return {
     id: row.id,
     name: row.name,
+    transport: row.transport,
     host: row.host,
     port: row.port,
     username: row.username,
     authType: row.authType,
+    agentUrl: row.agentUrl ?? null,
+    hasAgentToken: !!row.agentTokenEncrypted,
     hasPassword: !!row.passwordEncrypted,
     hasKeyContent: !!row.keyContentEncrypted,
     hasKeyPassphrase: !!row.keyPassphraseEncrypted,
@@ -55,7 +59,20 @@ export async function getOpsHost(id: number): Promise<OpsHost> {
   return mapHost(await ensureHostExists(id));
 }
 
+function normalizeAgentUrl(value: string | undefined): string {
+  const trimmed = value?.trim() ?? '';
+  if (!trimmed) throw new HTTPException(400, { message: 'Host Agent 传输必须填写控制面地址' });
+  if (!/^https?:\/\//.test(trimmed)) throw new HTTPException(400, { message: 'Host Agent 地址必须以 http:// 或 https:// 开头' });
+  return trimmed.replace(/\/+$/, '');
+}
+
 function assertCredentialsComplete(input: CreateOpsHostInput): void {
+  const transport = input.transport ?? 'ssh';
+  if (transport === 'agent') {
+    normalizeAgentUrl(input.agentUrl);
+    if (!input.agentToken?.trim()) throw new HTTPException(400, { message: 'Host Agent 传输必须填写 Agent Token' });
+    return;
+  }
   if (input.authType === 'password' && !input.password) {
     throw new HTTPException(400, { message: '密码认证方式必须提供密码' });
   }
@@ -66,18 +83,22 @@ function assertCredentialsComplete(input: CreateOpsHostInput): void {
 
 export async function createOpsHost(input: CreateOpsHostInput): Promise<OpsHost> {
   assertCredentialsComplete(input);
+  const transport = input.transport ?? 'ssh';
   try {
     const [row] = await db
       .insert(opsHosts)
       .values({
         name: input.name,
+        transport,
         host: input.host,
-        port: input.port,
-        username: input.username,
-        authType: input.authType,
-        passwordEncrypted: input.password ? encryptSecret(input.password) : null,
-        keyContentEncrypted: input.keyContent ? encryptSecret(input.keyContent) : null,
-        keyPassphraseEncrypted: input.keyPassphrase ? encryptSecret(input.keyPassphrase) : null,
+        port: input.port ?? 22,
+        username: input.username || 'agent',
+        authType: input.authType ?? 'password',
+        agentUrl: transport === 'agent' ? normalizeAgentUrl(input.agentUrl) : null,
+        agentTokenEncrypted: transport === 'agent' && input.agentToken ? encryptSecret(input.agentToken.trim()) : null,
+        passwordEncrypted: transport === 'ssh' && input.password ? encryptSecret(input.password) : null,
+        keyContentEncrypted: transport === 'ssh' && input.keyContent ? encryptSecret(input.keyContent) : null,
+        keyPassphraseEncrypted: transport === 'ssh' && input.keyPassphrase ? encryptSecret(input.keyPassphrase) : null,
         enabled: input.enabled,
         remark: input.remark ?? null,
       })
@@ -101,6 +122,7 @@ export async function importOpsHostFromSshProfile(profileId: number, userId: num
   if ('password' in params) {
     return createOpsHost({
       name: profile.name,
+      transport: 'ssh',
       host: params.host,
       port: params.port,
       username: params.username,
@@ -112,6 +134,7 @@ export async function importOpsHostFromSshProfile(profileId: number, userId: num
   }
   return createOpsHost({
     name: profile.name,
+    transport: 'ssh',
     host: params.host,
     port: params.port,
     username: params.username,
@@ -125,24 +148,53 @@ export async function importOpsHostFromSshProfile(profileId: number, userId: num
 
 export async function updateOpsHost(id: number, input: UpdateOpsHostInput): Promise<OpsHost> {
   const existing = await ensureHostExists(id);
+  const targetTransport = input.transport ?? existing.transport;
   const targetAuthType = input.authType ?? existing.authType;
-  const effectivePassword = input.password === undefined ? existing.passwordEncrypted : input.password;
-  const effectivePrivateKey = input.keyContent === undefined ? existing.keyContentEncrypted : input.keyContent;
-  if (targetAuthType === 'password' && !effectivePassword) {
-    throw new HTTPException(400, { message: '密码认证方式必须保留有效密码' });
-  }
-  if (targetAuthType === 'key_content' && !effectivePrivateKey) {
-    throw new HTTPException(400, { message: '私钥认证方式必须保留有效私钥' });
-  }
   const patch: Partial<typeof opsHosts.$inferInsert> = {};
   if (input.name !== undefined) patch.name = input.name;
   if (input.host !== undefined) patch.host = input.host;
   if (input.port !== undefined) patch.port = input.port;
-  if (
+  if (input.transport !== undefined) patch.transport = input.transport;
+  if (input.agentUrl !== undefined) patch.agentUrl = input.agentUrl?.trim() ? normalizeAgentUrl(input.agentUrl) : null;
+  if (input.agentToken !== undefined) {
+    patch.agentTokenEncrypted = input.agentToken.trim() ? encryptSecret(input.agentToken.trim()) : null;
+  }
+
+  if (targetTransport === 'agent') {
+    const effectiveAgentUrl = input.agentUrl !== undefined ? input.agentUrl : existing.agentUrl;
+    const effectiveAgentToken = input.agentToken !== undefined ? input.agentToken : existing.agentTokenEncrypted;
+    patch.agentUrl = normalizeAgentUrl(effectiveAgentUrl ?? undefined);
+    if (!effectiveAgentToken?.trim()) {
+      throw new HTTPException(400, { message: 'Host Agent 传输必须保留有效 Agent Token' });
+    }
+    patch.passwordEncrypted = null;
+    patch.keyContentEncrypted = null;
+    patch.keyPassphraseEncrypted = null;
+  } else {
+    const effectivePassword = input.password === undefined ? existing.passwordEncrypted : input.password;
+    const effectivePrivateKey = input.keyContent === undefined ? existing.keyContentEncrypted : input.keyContent;
+    if (input.transport === 'ssh' && existing.transport === 'agent') {
+      throw new HTTPException(400, { message: '切换回 SSH 传输时需同时重新提交认证凭据' });
+    }
+    if (targetAuthType === 'password' && !effectivePassword) {
+      throw new HTTPException(400, { message: '密码认证方式必须保留有效密码' });
+    }
+    if (targetAuthType === 'key_content' && !effectivePrivateKey) {
+      throw new HTTPException(400, { message: '私钥认证方式必须保留有效私钥' });
+    }
+    if (input.transport === 'ssh') {
+      patch.agentUrl = null;
+      patch.agentTokenEncrypted = null;
+    }
+  }
+
+  const endpointChanged =
     (input.host !== undefined && input.host !== existing.host) ||
-    (input.port !== undefined && input.port !== existing.port)
-  ) {
-    // 连接端点已变更：旧指纹属于另一端点，必须重新走 TOFU；旧快照也不能继续展示。
+    (input.port !== undefined && input.port !== existing.port) ||
+    (input.transport !== undefined && input.transport !== existing.transport) ||
+    (patch.agentUrl ?? existing.agentUrl ?? null) !== (existing.agentUrl ?? null) ||
+    input.agentToken !== undefined;
+  if (endpointChanged) {
     patch.hostKeyFingerprint = null;
     patch.status = 'unknown';
     patch.snapshot = null;
@@ -153,7 +205,11 @@ export async function updateOpsHost(id: number, input: UpdateOpsHostInput): Prom
   if (input.authType !== undefined) {
     patch.authType = input.authType;
     // 最小化凭据留存：认证方式切换时清除不再使用的另一类密钥材料
-    if (input.authType === 'password') {
+    if (targetTransport === 'agent') {
+      patch.passwordEncrypted = null;
+      patch.keyContentEncrypted = null;
+      patch.keyPassphraseEncrypted = null;
+    } else if (input.authType === 'password') {
       patch.keyContentEncrypted = null;
       patch.keyPassphraseEncrypted = null;
     } else {
@@ -169,8 +225,7 @@ export async function updateOpsHost(id: number, input: UpdateOpsHostInput): Prom
   if (input.keyPassphrase !== undefined)
     patch.keyPassphraseEncrypted = input.keyPassphrase ? encryptSecret(input.keyPassphrase) : null;
   const connectionChanged =
-    input.host !== undefined ||
-    input.port !== undefined ||
+    endpointChanged ||
     input.username !== undefined ||
     input.authType !== undefined ||
     input.password !== undefined ||
@@ -282,6 +337,12 @@ export interface OpsHostTestResult {
 export async function testOpsHostConnection(id: number): Promise<OpsHostTestResult> {
   const start = Date.now();
   try {
+    const agentHost = await getHostAgentConnection(id);
+    if (agentHost) {
+      const health = await getHostAgentHealth(agentHost.connection);
+      if (!health.ok) throw new Error('Agent 健康检查失败');
+      return { ok: true, message: `连接成功（Host Agent v${health.version} / ${health.platform}-${health.arch}）`, latencyMs: Date.now() - start };
+    }
     const executor = await getRemoteExecutor(id);
     await executor.exec('echo', ['ok'], { timeoutMs: 10_000 });
     return { ok: true, message: '连接成功', latencyMs: Date.now() - start };
@@ -295,6 +356,39 @@ export async function probeOpsHost(id: number): Promise<OpsHost> {
   const row = await ensureHostExists(id);
   if (!row.enabled) throw new HTTPException(400, { message: `主机「${row.name}」已停用` });
   try {
+    const agentHost = await getHostAgentConnection(id);
+    if (agentHost) {
+      const health = await getHostAgentHealth(agentHost.connection);
+      if (!health.ok) throw new Error('Agent 健康检查失败');
+      let snapshot: OpsHostSnapshot | null = null;
+      try {
+        const executor = await getRemoteExecutor(id);
+        const { stdout } = await executor.exec('sh', ['-c', SNAPSHOT_SCRIPT], { timeoutMs: 15_000 });
+        snapshot = parseSnapshotOutput(stdout);
+      } catch {
+        // Windows 等无 sh 的 Agent 主机仅记录基础平台信息，仍视为在线
+        snapshot = {
+          kernel: null,
+          osName: `${health.platform} ${health.arch}`,
+          uptimeSeconds: null,
+          cpuCores: null,
+          load1: null,
+          memTotalBytes: null,
+          memUsedBytes: null,
+          memUsagePercent: null,
+          diskTotalBytes: null,
+          diskUsedBytes: null,
+          diskUsagePercent: null,
+        };
+      }
+      const now = new Date();
+      const [updated] = await db
+        .update(opsHosts)
+        .set({ status: 'online', snapshot, probedAt: now, probeError: null })
+        .where(eq(opsHosts.id, id))
+        .returning();
+      return mapHost(updated);
+    }
     const executor = await getRemoteExecutor(id);
     const { stdout } = await executor.exec('sh', ['-c', SNAPSHOT_SCRIPT], { timeoutMs: 15_000 });
     const snapshot = parseSnapshotOutput(stdout);

@@ -477,6 +477,14 @@ export const OPS_HOST_AUTH_TYPE_LABELS: Record<OpsHostAuthType, string> = {
   key_content: '私钥内容',
 };
 
+export const OPS_HOST_TRANSPORTS = ['ssh', 'agent'] as const;
+export type OpsHostTransport = (typeof OPS_HOST_TRANSPORTS)[number];
+
+export const OPS_HOST_TRANSPORT_LABELS: Record<OpsHostTransport, string> = {
+  ssh: 'SSH',
+  agent: 'Host Agent',
+};
+
 /** 主机探测状态:unknown = 尚未探测过 */
 export const OPS_HOST_STATUSES = ['unknown', 'online', 'offline'] as const;
 export type OpsHostStatus = (typeof OPS_HOST_STATUSES)[number];

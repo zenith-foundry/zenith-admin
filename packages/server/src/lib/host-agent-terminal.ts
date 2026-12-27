@@ -5,6 +5,7 @@ import {
   resizeHostAgentPty,
   subscribeHostAgentPty,
   writeHostAgentPty,
+  type HostAgentConnection,
   type HostAgentPtyStreamHandle,
 } from './host-agent-client';
 import logger from './logger';
@@ -19,6 +20,7 @@ export interface HostAgentTerminalInput {
   rows: number;
   onData: (data: string) => void;
   onExit: () => void;
+  connection?: HostAgentConnection;
 }
 
 /**
@@ -26,15 +28,18 @@ export interface HostAgentTerminalInput {
  * PTY 实际运行在 Agent 进程中；本对象只转发输入、resize、kill 与输出事件。
  */
 export async function createHostAgentTerminalProcess(input: HostAgentTerminalInput): Promise<TerminalProcess> {
-  const opened = await openHostAgentPty({
-    ...(input.sessionKey ? { sessionKey: input.sessionKey } : {}),
-    file: input.file,
-    args: [...input.args],
-    ...(input.cwd ? { cwd: input.cwd } : {}),
-    ...(input.env ? { env: input.env } : {}),
-    cols: input.cols,
-    rows: input.rows,
-  });
+  const opened = await openHostAgentPty(
+    {
+      ...(input.sessionKey ? { sessionKey: input.sessionKey } : {}),
+      file: input.file,
+      args: [...input.args],
+      ...(input.cwd ? { cwd: input.cwd } : {}),
+      ...(input.env ? { env: input.env } : {}),
+      cols: input.cols,
+      rows: input.rows,
+    },
+    input.connection,
+  );
 
   let killed = false;
   let exitNotified = false;
@@ -64,9 +69,9 @@ export async function createHostAgentTerminalProcess(input: HostAgentTerminalInp
         if (killed) return;
         notifyExit();
       },
-    });
+    }, input.connection);
   } catch (error) {
-    await killHostAgentPty(opened.sessionKey).catch(() => undefined);
+    await killHostAgentPty(opened.sessionKey, input.connection).catch(() => undefined);
     throw error;
   }
 
@@ -80,17 +85,17 @@ export async function createHostAgentTerminalProcess(input: HostAgentTerminalInp
   return {
     write: (data: string) => {
       if (killed) return;
-      enqueue(() => writeHostAgentPty(opened.sessionKey, data));
+      enqueue(() => writeHostAgentPty(opened.sessionKey, data, input.connection));
     },
     resize: (cols: number, rows: number) => {
       if (killed) return;
-      enqueue(() => resizeHostAgentPty(opened.sessionKey, Math.max(1, cols), Math.max(1, rows)));
+      enqueue(() => resizeHostAgentPty(opened.sessionKey, Math.max(1, cols), Math.max(1, rows), input.connection));
     },
     kill: () => {
       if (killed) return;
       killed = true;
       stream.abort();
-      enqueue(() => killHostAgentPty(opened.sessionKey));
+      enqueue(() => killHostAgentPty(opened.sessionKey, input.connection));
     },
   };
 }

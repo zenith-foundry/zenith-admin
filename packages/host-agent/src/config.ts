@@ -10,6 +10,10 @@ export interface HostAgentConfig {
   /** 允许访问的文件系统根目录；'*' 表示不限制（默认，兼容终端文件管理器） */
   allowedFsRoots: string[];
   dockerSocketPath?: string;
+  tlsCertPath?: string;
+  tlsKeyPath?: string;
+  tlsCaPath?: string;
+  requireClientCert: boolean;
   idleTtlMs: number;
   exitedRetentionMs: number;
   maxPtySessions: number;
@@ -57,6 +61,10 @@ export function loadHostAgentConfig(env: NodeJS.ProcessEnv = process.env): HostA
     allowedBinaries: splitList(env.HOST_AGENT_ALLOWED_BINARIES) ?? ['*'],
     allowedFsRoots: splitList(env.HOST_AGENT_ALLOWED_FS_ROOTS) ?? ['*'],
     dockerSocketPath: env.HOST_AGENT_DOCKER_SOCKET?.trim() || undefined,
+    tlsCertPath: env.HOST_AGENT_TLS_CERT?.trim() || undefined,
+    tlsKeyPath: env.HOST_AGENT_TLS_KEY?.trim() || undefined,
+    tlsCaPath: env.HOST_AGENT_TLS_CA?.trim() || undefined,
+    requireClientCert: env.HOST_AGENT_REQUIRE_CLIENT_CERT === 'true' || env.HOST_AGENT_REQUIRE_CLIENT_CERT === '1',
     idleTtlMs: positiveInt(env.HOST_AGENT_IDLE_TTL_MS, 5 * 60 * 1000, 1000),
     exitedRetentionMs: positiveInt(env.HOST_AGENT_EXITED_RETENTION_MS, 30 * 1000, 1000),
     maxPtySessions: positiveInt(env.HOST_AGENT_MAX_SESSIONS, 32),

@@ -1,7 +1,7 @@
 import * as z from 'zod';
 import { idParam } from '../../core/api-schemas';
 import { defineContract, op } from '../../core/contract';
-import { OPS_HOST_AUTH_TYPES, OPS_HOST_STATUSES } from '../constants';
+import { OPS_HOST_AUTH_TYPES, OPS_HOST_STATUSES, OPS_HOST_TRANSPORTS } from '../constants';
 import { createOpsHostSchema, updateOpsHostSchema } from '../validation';
 
 // ─── 通用：运维主机选择 ─────────────────────────────────────────────────────────
@@ -41,10 +41,16 @@ export const opsHostSchema = z
   .object({
     id: z.int(),
     name: z.string(),
+    /** 连接方式：ssh（默认）或 agent */
+    transport: z.enum(OPS_HOST_TRANSPORTS),
     host: z.string(),
     port: z.int(),
     username: z.string(),
     authType: z.enum(OPS_HOST_AUTH_TYPES),
+    /** Agent 控制面地址；SSH 主机为 null */
+    agentUrl: z.string().nullable(),
+    /** Agent Token 只回传是否已配置 */
+    hasAgentToken: z.boolean(),
     hasPassword: z.boolean().meta({ description: '凭据只回传有无，不回传内容' }),
     hasKeyContent: z.boolean(),
     hasKeyPassphrase: z.boolean(),

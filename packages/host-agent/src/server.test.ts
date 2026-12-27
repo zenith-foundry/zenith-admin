@@ -17,6 +17,7 @@ function createTestConfig(overrides: Partial<HostAgentConfig> = {}): HostAgentCo
     allowedShells: [shell],
     allowedBinaries: ['*'],
     allowedFsRoots: ['*'],
+    requireClientCert: false,
     idleTtlMs: 5_000,
     exitedRetentionMs: 5_000,
     maxPtySessions: 4,

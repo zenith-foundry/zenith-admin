@@ -9,10 +9,13 @@ const hosts: OpsHost[] = [
   {
     id: 1,
     name: '生产应用节点',
+    transport: 'ssh',
     host: '10.0.10.21',
     port: 22,
     username: 'ops',
     authType: 'key_content',
+    agentUrl: null,
+    hasAgentToken: false,
     hasPassword: false,
     hasKeyContent: true,
     hasKeyPassphrase: false,
@@ -41,10 +44,13 @@ const hosts: OpsHost[] = [
   {
     id: 2,
     name: '测试节点',
+    transport: 'agent',
     host: '10.0.20.31',
     port: 22,
-    username: 'deploy',
+    username: 'agent',
     authType: 'password',
+    agentUrl: 'https://10.0.20.31:3302',
+    hasAgentToken: true,
     hasPassword: true,
     hasKeyContent: false,
     hasKeyPassphrase: false,
@@ -73,10 +79,13 @@ export const opsHostHandlers = [
     const host: OpsHost = {
       id: nextId++,
       name: `SSH 配置 ${id}`,
+      transport: 'ssh',
       host: `ssh-${id}.example.internal`,
       port: 22,
       username: 'ops',
       authType: 'key_content',
+      agentUrl: null,
+      hasAgentToken: false,
       hasPassword: false,
       hasKeyContent: true,
       hasKeyPassphrase: false,
@@ -99,16 +108,20 @@ export const opsHostHandlers = [
   }),
   mock(opsHostContract.create, ({ body, ok }) => {
     const now = mockDateTime();
+    const transport = body.transport ?? 'ssh';
     const host: OpsHost = {
       id: nextId++,
       name: body.name,
+      transport,
       host: body.host,
       port: body.port,
       username: body.username,
       authType: body.authType,
-      hasPassword: !!body.password,
-      hasKeyContent: !!body.keyContent,
-      hasKeyPassphrase: !!body.keyPassphrase,
+      agentUrl: transport === 'agent' ? (body.agentUrl ?? null) : null,
+      hasAgentToken: transport === 'agent' && !!body.agentToken,
+      hasPassword: transport === 'ssh' && !!body.password,
+      hasKeyContent: transport === 'ssh' && !!body.keyContent,
+      hasKeyPassphrase: transport === 'ssh' && !!body.keyPassphrase,
       hostKeyFingerprint: null,
       status: 'unknown',
       snapshot: null,
@@ -126,13 +139,17 @@ export const opsHostHandlers = [
     const index = hosts.findIndex((item) => item.id === params.id);
     if (index < 0) return notFound('主机不存在', { status: 404 });
     const current = hosts[index];
+    const transport = body.transport ?? current.transport;
     hosts[index] = {
       ...current,
       name: body.name ?? current.name,
+      transport,
       host: body.host ?? current.host,
       port: body.port ?? current.port,
       username: body.username ?? current.username,
       authType: body.authType ?? current.authType,
+      agentUrl: body.agentUrl === undefined ? current.agentUrl : transport === 'agent' ? body.agentUrl || null : null,
+      hasAgentToken: body.agentToken === undefined ? current.hasAgentToken : transport === 'agent' && !!body.agentToken,
       hasPassword: body.password ? true : current.hasPassword,
       hasKeyContent: body.keyContent ? true : current.hasKeyContent,
       hasKeyPassphrase: body.keyPassphrase ? true : current.hasKeyPassphrase,

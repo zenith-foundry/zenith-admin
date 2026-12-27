@@ -1,6 +1,6 @@
 import { timestampColumns, idColumn, remarkColumn, timestamptz } from './common';
 import { pgTable, varchar, pgEnum, integer, text, jsonb, boolean, index } from './pg-core';
-import { OPS_HOST_AUTH_TYPES, OPS_HOST_STATUSES } from '@zenith/shared/ops';
+import { OPS_HOST_AUTH_TYPES, OPS_HOST_STATUSES, OPS_HOST_TRANSPORTS } from '@zenith/shared/ops';
 import type { OpsHostSnapshot } from '@zenith/shared/ops';
 import { auditColumns } from './core';
 
@@ -16,6 +16,8 @@ import { auditColumns } from './core';
  */
 export const opsHostAuthTypeEnum = pgEnum('ops_host_auth_type', OPS_HOST_AUTH_TYPES);
 
+export const opsHostTransportEnum = pgEnum('ops_host_transport', OPS_HOST_TRANSPORTS);
+
 export const opsHostStatusEnum = pgEnum('ops_host_status', OPS_HOST_STATUSES);
 
 export const opsHosts = pgTable(
@@ -23,6 +25,12 @@ export const opsHosts = pgTable(
   {
     id: idColumn(),
     name: varchar({ length: 64 }).notNull().unique(),
+    /** 连接传输：ssh 或 agent（Host Agent 控制面） */
+    transport: opsHostTransportEnum().notNull().default('ssh'),
+    /** Agent 控制面地址（transport=agent 时必填） */
+    agentUrl: varchar({ length: 512 }),
+    /** Agent Bearer Token（field encryption 加密存储） */
+    agentTokenEncrypted: text(),
     host: varchar({ length: 255 }).notNull(),
     port: integer().notNull().default(22),
     username: varchar({ length: 64 }).notNull(),

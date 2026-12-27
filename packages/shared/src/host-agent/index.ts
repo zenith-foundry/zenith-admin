@@ -53,7 +53,8 @@ export type HostAgentExecStreamEvent =
 
 export const hostAgentPtyOpenRequestSchema = z.object({
   sessionKey: z.string().min(8).max(128).optional(),
-  file: z.string().min(1),
+  /** 可执行文件路径；'default' 表示由 Agent 按操作系统默认 Shell 选择 */
+  file: z.string().min(1).default('default'),
   args: z.array(z.string()).default([]),
   cwd: z.string().min(1).optional(),
   env: z.record(z.string(), z.string()).optional(),

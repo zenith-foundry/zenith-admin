@@ -1,5 +1,6 @@
 import http, { type ClientRequest, type IncomingMessage, type OutgoingHttpHeaders, type RequestOptions } from 'node:http';
 import https from 'node:https';
+import fs from 'node:fs';
 import { PassThrough, Writable, type Readable } from 'node:stream';
 import { config } from '../config';
 import type {
@@ -33,12 +34,15 @@ export function isHostOperationsDisabled(): boolean {
   return config.hostAgent?.mode === 'disabled';
 }
 
-function hostAgentConfig(): {
+export interface HostAgentConnection {
   baseUrl?: string;
   socketPath?: string;
   token: string;
-  requestTimeoutMs: number;
-} {
+  requestTimeoutMs?: number;
+}
+
+function hostAgentConfig(): Required<Pick<HostAgentConnection, 'token' | 'requestTimeoutMs'>> &
+  Pick<HostAgentConnection, 'baseUrl' | 'socketPath'> {
   const hostAgent = config.hostAgent;
   return {
     baseUrl: hostAgent?.baseUrl,
@@ -48,19 +52,35 @@ function hostAgentConfig(): {
   };
 }
 
-function requireHostAgentOptions(): { baseUrl?: string; socketPath?: string; token: string } {
-  const { baseUrl, socketPath, token } = hostAgentConfig();
-  if (!baseUrl && !socketPath) throw new Error('Host Agent is not configured (HOST_AGENT_URL / HOST_AGENT_SOCKET missing)');
-  if (!token) throw new Error('Host Agent token is not configured (HOST_AGENT_TOKEN missing)');
-  return { baseUrl, socketPath, token };
+const tlsFileCache = new Map<string, Buffer>();
+function readTlsFile(filePath: string | undefined): Buffer | undefined {
+  if (!filePath) return undefined;
+  const cached = tlsFileCache.get(filePath);
+  if (cached) return cached;
+  const content = fs.readFileSync(filePath);
+  tlsFileCache.set(filePath, content);
+  return content;
+}
+
+function requireHostAgentOptions(connection?: HostAgentConnection): HostAgentConnection {
+  const base = hostAgentConfig();
+  const merged: HostAgentConnection = connection
+    ? { ...base, ...connection, requestTimeoutMs: connection.requestTimeoutMs ?? base.requestTimeoutMs }
+    : base;
+  if (!merged.baseUrl && !merged.socketPath) {
+    throw new Error('Host Agent is not configured (HOST_AGENT_URL / HOST_AGENT_SOCKET missing)');
+  }
+  if (!merged.token) throw new Error('Host Agent token is not configured (HOST_AGENT_TOKEN missing)');
+  return merged;
 }
 
 function createAgentRequest(
   method: string,
   path: string,
   extraHeaders: OutgoingHttpHeaders = {},
+  connection?: HostAgentConnection,
 ): { request: ClientRequest; module: typeof http | typeof https; options: RequestOptions } {
-  const { baseUrl, socketPath, token } = requireHostAgentOptions();
+  const { baseUrl, socketPath, token } = requireHostAgentOptions(connection);
   const headers: OutgoingHttpHeaders = {
     authorization: `Bearer ${token}`,
     ...extraHeaders,
@@ -74,6 +94,15 @@ function createAgentRequest(
   if (!isHttps && url.protocol !== 'http:') {
     throw new Error(`Unsupported Host Agent URL protocol: ${url.protocol}`);
   }
+  const tls = config.hostAgent?.tls;
+  const tlsOptions = isHttps
+    ? {
+        rejectUnauthorized: tls?.rejectUnauthorized ?? true,
+        ...(readTlsFile(tls?.caPath) ? { ca: readTlsFile(tls?.caPath) } : {}),
+        ...(readTlsFile(tls?.certPath) ? { cert: readTlsFile(tls?.certPath) } : {}),
+        ...(readTlsFile(tls?.keyPath) ? { key: readTlsFile(tls?.keyPath) } : {}),
+      }
+    : {};
   const options: RequestOptions = {
     protocol: url.protocol,
     hostname: url.hostname,
@@ -81,6 +110,7 @@ function createAgentRequest(
     path: `${url.pathname}${url.search}`,
     method,
     headers,
+    ...tlsOptions,
   };
   const mod = isHttps ? https : http;
   return { request: mod.request(options), module: mod, options };
@@ -119,6 +149,7 @@ async function hostAgentRequestJson<T>(
   path: string,
   body?: unknown,
   timeoutMs = hostAgentConfig().requestTimeoutMs,
+  connection?: HostAgentConnection,
 ): Promise<T> {
   const payload = body === undefined ? undefined : JSON.stringify(body);
   const extraHeaders: OutgoingHttpHeaders = {};
@@ -129,7 +160,7 @@ async function hostAgentRequestJson<T>(
   return new Promise<T>((resolve, reject) => {
     let req: ClientRequest;
     try {
-      ({ request: req } = createAgentRequest(method, path, extraHeaders));
+      ({ request: req } = createAgentRequest(method, path, extraHeaders, connection));
     } catch (error) {
       reject(error);
       return;
@@ -166,17 +197,16 @@ async function hostAgentRequestJson<T>(
   });
 }
 
-export async function getHostAgentHealth(): Promise<HostAgentHealth> {
-  return hostAgentRequestJson<HostAgentHealth>('GET', '/v1/health');
+export async function getHostAgentHealth(connection?: HostAgentConnection): Promise<HostAgentHealth> {
+  return hostAgentRequestJson<HostAgentHealth>('GET', '/v1/health', undefined, undefined, connection);
 }
 
-export async function hostAgentExec(request: HostAgentExecRequest): Promise<HostAgentExecResult> {
-  return hostAgentRequestJson<HostAgentExecResult>(
-    'POST',
-    '/v1/exec',
-    request,
-    (request.timeoutMs ?? hostAgentConfig().requestTimeoutMs) + 5_000,
-  );
+export async function hostAgentExec(
+  request: HostAgentExecRequest,
+  connection?: HostAgentConnection,
+): Promise<HostAgentExecResult> {
+  const timeout = (request.timeoutMs ?? connection?.requestTimeoutMs ?? hostAgentConfig().requestTimeoutMs) + 5_000;
+  return hostAgentRequestJson<HostAgentExecResult>('POST', '/v1/exec', request, timeout, connection);
 }
 
 export interface HostAgentExecStreamHandlers {
@@ -191,6 +221,7 @@ export interface HostAgentExecStreamHandle {
 export function streamHostAgentExec(
   request: HostAgentExecRequest,
   handlers: HostAgentExecStreamHandlers,
+  connection?: HostAgentConnection,
 ): HostAgentExecStreamHandle {
   let aborted = false;
   let exitNotified = false;
@@ -202,10 +233,15 @@ export function streamHostAgentExec(
   let req: ClientRequest | null = null;
   try {
     const payload = JSON.stringify(request);
-    ({ request: req } = createAgentRequest('POST', '/v1/exec-stream', {
-      'content-type': 'application/json',
-      'content-length': Buffer.byteLength(payload),
-    }));
+    ({ request: req } = createAgentRequest(
+      'POST',
+      '/v1/exec-stream',
+      {
+        'content-type': 'application/json',
+        'content-length': Buffer.byteLength(payload),
+      },
+      connection,
+    ));
     req.write(payload);
   } catch (error) {
     handlers.onData(`[host-agent] ${error instanceof Error ? error.message : String(error)}\n`);
@@ -271,8 +307,11 @@ export function streamHostAgentExec(
   };
 }
 
-export async function openHostAgentPty(request: HostAgentPtyOpenRequest): Promise<HostAgentPtyOpenResult> {
-  return hostAgentRequestJson<HostAgentPtyOpenResult>('POST', '/v1/pty/open', request);
+export async function openHostAgentPty(
+  request: HostAgentPtyOpenRequest,
+  connection?: HostAgentConnection,
+): Promise<HostAgentPtyOpenResult> {
+  return hostAgentRequestJson<HostAgentPtyOpenResult>('POST', '/v1/pty/open', request, undefined, connection);
 }
 
 export interface HostAgentPtyStreamHandlers {
@@ -289,11 +328,17 @@ export function subscribeHostAgentPty(
   sessionKey: string,
   afterSeq: number,
   handlers: HostAgentPtyStreamHandlers,
+  connection?: HostAgentConnection,
 ): Promise<HostAgentPtyStreamHandle> {
   return new Promise((resolve, reject) => {
     let req: ClientRequest;
     try {
-      ({ request: req } = createAgentRequest('GET', `/v1/pty/${encodeURIComponent(sessionKey)}/stream?afterSeq=${afterSeq}`));
+      ({ request: req } = createAgentRequest(
+        'GET',
+        `/v1/pty/${encodeURIComponent(sessionKey)}/stream?afterSeq=${afterSeq}`,
+        {},
+        connection,
+      ));
     } catch (error) {
       reject(error);
       return;
@@ -358,24 +403,31 @@ export function subscribeHostAgentPty(
   });
 }
 
-export async function writeHostAgentPty(sessionKey: string, data: string): Promise<void> {
-  await hostAgentRequestJson('POST', `/v1/pty/${encodeURIComponent(sessionKey)}/input`, { data });
+export async function writeHostAgentPty(sessionKey: string, data: string, connection?: HostAgentConnection): Promise<void> {
+  await hostAgentRequestJson('POST', `/v1/pty/${encodeURIComponent(sessionKey)}/input`, { data }, undefined, connection);
 }
 
-export async function resizeHostAgentPty(sessionKey: string, cols: number, rows: number): Promise<void> {
-  await hostAgentRequestJson('POST', `/v1/pty/${encodeURIComponent(sessionKey)}/resize`, { cols, rows });
+export async function resizeHostAgentPty(
+  sessionKey: string,
+  cols: number,
+  rows: number,
+  connection?: HostAgentConnection,
+): Promise<void> {
+  await hostAgentRequestJson('POST', `/v1/pty/${encodeURIComponent(sessionKey)}/resize`, { cols, rows }, undefined, connection);
 }
 
-export async function killHostAgentPty(sessionKey: string): Promise<void> {
-  await hostAgentRequestJson('POST', `/v1/pty/${encodeURIComponent(sessionKey)}/kill`, {});
+export async function killHostAgentPty(sessionKey: string, connection?: HostAgentConnection): Promise<void> {
+  await hostAgentRequestJson('POST', `/v1/pty/${encodeURIComponent(sessionKey)}/kill`, {}, undefined, connection);
 }
 
 export async function hostAgentDockerCall<T>(
   action: string,
   payload: Record<string, unknown> = {},
+  connection?: HostAgentConnection,
 ): Promise<T> {
   const body: HostAgentDockerRequest = { action, payload };
-  return hostAgentRequestJson<T>('POST', '/v1/docker', body, Math.max(hostAgentConfig().requestTimeoutMs, 120_000));
+  const timeout = Math.max(connection?.requestTimeoutMs ?? hostAgentConfig().requestTimeoutMs, 120_000);
+  return hostAgentRequestJson<T>('POST', '/v1/docker', body, timeout, connection);
 }
 
 export async function hostAgentFsCall<T>(request: HostAgentFsRequest): Promise<T> {

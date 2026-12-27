@@ -65,6 +65,14 @@ jobs:
           zip -r "../zenith-admin-server-${TAG}.zip" server/
           cd ..
 
+      - name: Package host-agent artifact
+        run: |
+          TAG="${{ steps.tag.outputs.name }}"
+          pnpm run package:host-agent --out release_artifacts/host-agent
+          cd release_artifacts
+          zip -r "../zenith-admin-host-agent-${TAG}.zip" host-agent/
+          cd ..
+
       - name: Package web artifact
         run: |
           TAG="${{ steps.tag.outputs.name }}"
@@ -107,4 +115,5 @@ jobs:
           prerelease: ${{ contains(steps.tag.outputs.name, '-beta') || contains(steps.tag.outputs.name, '-rc') || contains(steps.tag.outputs.name, '-alpha') }}
           files: |
             zenith-admin-server-${{ steps.tag.outputs.name }}.zip
+            zenith-admin-host-agent-${{ steps.tag.outputs.name }}.zip
             zenith-admin-web-${{ steps.tag.outputs.name }}.zip

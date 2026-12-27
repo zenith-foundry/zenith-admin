@@ -38,7 +38,7 @@ import {
   recordTerminalSessionFailure,
 } from '../../services/ops/terminal-sessions.service';
 import { parseDbTerminalShellType, resolveDbPsqlLaunch } from '../../services/ops/db-admin-terminal.service';
-import { getHostSshConnectionOptions, shellQuoteArg } from '../../lib/host-exec';
+import { getHostAgentConnection, getHostSshConnectionOptions, shellQuoteArg } from '../../lib/host-exec';
 import { lazyService } from '../../lib/lazy-service';
 import { isHostAgentEnabled, isHostOperationsDisabled } from '../../lib/host-agent-client';
 import {
@@ -46,6 +46,7 @@ import {
   POWERSHELL_CWD_PROMPT,
   WSL_BASH_CWD_BOOTSTRAP,
 } from '../../lib/local-terminal';
+import { createHostAgentTerminalProcess } from '../../lib/host-agent-terminal';
 const { getSshConnectParams } = lazyService(() => import('../../services/ops/ssh-profiles.service'));
 
 /** 终端会话监控权限码 */
@@ -281,6 +282,30 @@ async function createManagedHostProcess(
   emit: (data: string) => void,
   cwd?: string,
 ): Promise<{ process: TerminalProcess; label: string }> {
+  const agentHost = await getHostAgentConnection(hostId);
+  if (agentHost) {
+    const process = await createHostAgentTerminalProcess({
+      file: 'default',
+      args: [],
+      ...(cwd?.startsWith('/') ? { cwd } : {}),
+      cols: 80,
+      rows: 24,
+      onData: emit,
+      onExit: () => {
+        const session = getSess();
+        if (!session) return;
+        try {
+          session.currentWs?.send(JSON.stringify({ type: 'terminal:exit' }));
+          session.currentWs?.close(1000, 'Process exited');
+        } catch {
+          /* ignore */
+        }
+        endSession(session.sessionId, 'process_exited');
+      },
+      connection: agentHost.connection,
+    });
+    return { process, label: `主机:${agentHost.label}` };
+  }
   const target = await getHostSshConnectionOptions(hostId);
   const SshClient = await loadSshClient();
   const process = await new Promise<TerminalProcess>((resolve, reject) => {

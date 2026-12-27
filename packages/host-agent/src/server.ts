@@ -1,4 +1,6 @@
+import fs from 'node:fs';
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
+import https from 'node:https';
 import os from 'node:os';
 import type { AddressInfo } from 'node:net';
 import {
@@ -61,7 +63,7 @@ function requireAuth(req: IncomingMessage, token: string): boolean {
 }
 
 export interface HostAgentServerHandle {
-  server: http.Server;
+  server: http.Server | https.Server;
   ptyManager: PtySessionManager;
   listen(): Promise<void>;
   close(): Promise<void>;
@@ -77,7 +79,10 @@ export function createHostAgentServer(config: HostAgentConfig): HostAgentServerH
     bufferBytes: config.ptyBufferBytes,
   });
 
-  const server = http.createServer(async (req, res) => {
+  if (Boolean(config.tlsCertPath) !== Boolean(config.tlsKeyPath)) {
+    throw new Error('HOST_AGENT_TLS_CERT and HOST_AGENT_TLS_KEY must be configured together');
+  }
+  const requestHandler = async (req: IncomingMessage, res: ServerResponse) => {
     try {
       if (!requireAuth(req, config.token)) {
         writeJson(res, 401, { error: 'Unauthorized' });
@@ -252,7 +257,17 @@ export function createHostAgentServer(config: HostAgentConfig): HostAgentServerH
       const message = error instanceof Error ? error.message : String(error);
       writeJson(res, 500, { error: message });
     }
-  });
+  };
+
+  const tlsOptions = config.tlsCertPath
+    ? {
+        cert: fs.readFileSync(config.tlsCertPath),
+        key: fs.readFileSync(config.tlsKeyPath!),
+        ...(config.tlsCaPath ? { ca: fs.readFileSync(config.tlsCaPath) } : {}),
+        ...(config.requireClientCert ? { requestCert: true, rejectUnauthorized: true } : {}),
+      }
+    : null;
+  const server = tlsOptions ? https.createServer(tlsOptions, requestHandler) : http.createServer(requestHandler);
 
   // 长连接流式终端/日志允许长时间保持
   server.requestTimeout = 0;
@@ -292,5 +307,6 @@ export function createHostAgentServer(config: HostAgentConfig): HostAgentServerH
 export function describeAddress(handle: HostAgentServerHandle, config: HostAgentConfig): string {
   if (config.socketPath) return `unix://${config.socketPath}`;
   const address = handle.server.address() as AddressInfo | null;
-  return address ? `http://${address.address}:${address.port}` : `http://${config.host}:${config.port}`;
+  const protocol = config.tlsCertPath ? 'https' : 'http';
+  return address ? `${protocol}://${address.address}:${address.port}` : `${protocol}://${config.host}:${config.port}`;
 }
