@@ -43,7 +43,7 @@ jobs:
           path: |
             node_modules
             packages/*/node_modules
-          key: modules-${{ runner.os }}-node26-pnpm12.30.1-${{ hashFiles('package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml') }}
+          key: modules-${{ runner.os }}-node26-pnpm12.31.0-${{ hashFiles('package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml') }}
 
       - name: Install dependencies
         if: steps.modules-cache.outputs.cache-hit != 'true'
@@ -87,7 +87,7 @@ jobs:
           path: |
             node_modules
             packages/*/node_modules
-          key: modules-${{ runner.os }}-node26-pnpm12.30.1-${{ hashFiles('package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml') }}
+          key: modules-${{ runner.os }}-node26-pnpm12.31.0-${{ hashFiles('package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml') }}
 
       - name: Install dependencies
         if: steps.modules-cache.outputs.cache-hit != 'true'
@@ -121,7 +121,7 @@ jobs:
           path: |
             node_modules
             packages/*/node_modules
-          key: modules-${{ runner.os }}-node26-pnpm12.30.1-${{ hashFiles('package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml') }}
+          key: modules-${{ runner.os }}-node26-pnpm12.31.0-${{ hashFiles('package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml') }}
 
       - name: Install dependencies
         if: steps.modules-cache.outputs.cache-hit != 'true'
@@ -155,7 +155,7 @@ jobs:
           path: |
             node_modules
             packages/*/node_modules
-          key: modules-${{ runner.os }}-node26-pnpm12.30.1-${{ hashFiles('package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml') }}
+          key: modules-${{ runner.os }}-node26-pnpm12.31.0-${{ hashFiles('package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml') }}
 
       - name: Install dependencies
         if: steps.modules-cache.outputs.cache-hit != 'true'
@@ -230,7 +230,7 @@ jobs:
           path: |
             node_modules
             packages/*/node_modules
-          key: modules-${{ runner.os }}-node26-pnpm12.30.1-${{ hashFiles('package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml') }}
+          key: modules-${{ runner.os }}-node26-pnpm12.31.0-${{ hashFiles('package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml') }}
       - if: steps.modules-cache.outputs.cache-hit != 'true'
         run: pnpm install --frozen-lockfile
       - name: Test selector and domain boundaries
@@ -278,7 +278,7 @@ jobs:
           path: |
             node_modules
             packages/*/node_modules
-          key: modules-${{ runner.os }}-node26-pnpm12.30.1-${{ hashFiles('package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml') }}
+          key: modules-${{ runner.os }}-node26-pnpm12.31.0-${{ hashFiles('package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml') }}
       - if: steps.modules-cache.outputs.cache-hit != 'true'
         run: pnpm install --frozen-lockfile
       - uses: actions/download-artifact@v4

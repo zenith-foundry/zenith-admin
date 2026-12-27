@@ -589,8 +589,8 @@ export default defineConfig(({ command, mode }) => {
     optimizeDeps: {
       // decimal.js 是 CJS 包（经 @univerjs 公式引擎等间接引入），Vite 在 HMR 热更新时
       // 有时无法保证其初始化顺序，导致 "not a constructor" 报错。强制预构建后，
-      // 模块始终以 ESM 形式完整初始化，消除该竞态问题。
-      include: ['decimal.js'],
+      // 模块始终以 ESM 形式完整初始化，消除该竞态问题；经直接依赖嵌套解析。
+      include: ['@univerjs/preset-sheets-core > @univerjs/engine-formula > decimal.js'],
     },
     server: {
       port,

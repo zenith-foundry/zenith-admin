@@ -4,7 +4,7 @@ FROM node:26-alpine AS builder
 WORKDIR /app
 
 # Use the same package manager and install-script policy as local development / CI.
-RUN npm install --global pnpm@12.30.1
+RUN npm install --global pnpm@12.31.0
 
 # node-pty (packages/server dependency, used by the web terminal feature) ships
 # no prebuilt binary for Linux and must be compiled via node-gyp, which needs
@@ -59,7 +59,7 @@ FROM node:26-alpine AS server
 
 WORKDIR /app
 
-RUN npm install --global pnpm@12.30.1
+RUN npm install --global pnpm@12.31.0
 
 # Copy workspace manifests for production dependency install
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./

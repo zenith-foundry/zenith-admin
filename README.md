@@ -292,7 +292,7 @@ Zenith Admin 专为 AI 辅助开发场景设计，让 GitHub Copilot、Claude、
 
 ## 快速开始
 
-**前置条件**：Node.js 26.15.1+（<27）、pnpm 12.30.1、PostgreSQL、Redis
+**前置条件**：Node.js 26.15.1+（<27）、pnpm 12.31.0、PostgreSQL、Redis
 
 ### 1. 安装依赖
 
@@ -300,7 +300,7 @@ Zenith Admin 专为 AI 辅助开发场景设计，让 GitHub Copilot、Claude、
 pnpm install
 ```
 
-仓库通过 `packageManager` 固定 pnpm 12.30.1；未安装时先执行 `npm install --global pnpm@12.30.1`。
+仓库通过 `packageManager` 固定 pnpm 12.31.0；未安装时先执行 `npm install --global pnpm@12.31.0`。
 
 ### 2. 配置环境变量
 

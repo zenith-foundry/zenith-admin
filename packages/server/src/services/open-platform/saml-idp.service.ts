@@ -4,7 +4,7 @@
 import crypto from 'node:crypto';
 import { inflateRawSync, inflateSync } from 'node:zlib';
 import { and, desc, eq } from 'drizzle-orm';
-import { DOMParser } from '@xmldom/xmldom';
+import { DOMParser, type Element, type Node } from '@xmldom/xmldom';
 import { SignedXml } from 'xml-crypto';
 import { HTTPException } from 'hono/http-exception';
 import type { QueryOutputOf } from '@zenith/shared/core';
@@ -83,17 +83,11 @@ function parseXmlRoot(xml: string): Element {
   if (!source) throw new HTTPException(400, { message: 'SAML 请求为空' });
   if (/<!DOCTYPE/i.test(source)) throw new HTTPException(400, { message: '不支持包含 DOCTYPE 的 SAML 请求' });
   let parseError = '';
-  let doc: Document;
+  let doc: ReturnType<DOMParser['parseFromString']>;
   try {
     const parser = new DOMParser({
-      errorHandler: {
-        warning: () => undefined,
-        error: (message: unknown) => {
-          parseError ||= String(message);
-        },
-        fatalError: (message: unknown) => {
-          parseError ||= String(message);
-        },
+      onError: (level, message) => {
+        if (level !== 'warning') parseError ||= String(message);
       },
     });
     doc = parser.parseFromString(source, 'text/xml');

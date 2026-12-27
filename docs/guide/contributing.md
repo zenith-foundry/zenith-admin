@@ -4,7 +4,7 @@
 
 ## 依赖维护
 
-根 `package.json` 声明 Node.js 版本范围并通过 `packageManager` 固定 pnpm 12.30.1，`pnpm-workspace.yaml` 定义工作区、依赖覆盖 `overrides`、构建许可 `allowBuilds` 与依赖技能隔离策略，`pnpm-lock.yaml` 锁定依赖。GitHub Actions 使用 Node 26 与同一 pnpm 版本，通过 `pnpm install --frozen-lockfile` 安装；容器构建使用同一 pnpm 版本和 lockfile。
+根 `package.json` 声明 Node.js 版本范围并通过 `packageManager` 固定 pnpm 12.31.0，`pnpm-workspace.yaml` 定义工作区、依赖覆盖 `overrides`、构建许可 `allowBuilds` 与依赖技能隔离策略，`pnpm-lock.yaml` 锁定依赖。GitHub Actions 使用 Node 26 与同一 pnpm 版本，通过 `pnpm install --frozen-lockfile` 安装；容器构建使用同一 pnpm 版本和 lockfile。
 
 `pnpm-workspace.yaml` 的 `allowBuilds` 管理依赖安装脚本，覆盖整个工作区。更新依赖时运行 `pnpm ignored-builds` 核对被拒绝或待批准的构建，再根据依赖所需的安装步骤维护许可；`pnpm approve-builds` 可用于交互审批。pnpm 12 默认对发布不足 24 小时的版本执行安装冷却，确需立即采用新发布版本时在 `minimumReleaseAgeExclude` 中登记精确版本。
 

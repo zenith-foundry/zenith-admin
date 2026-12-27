@@ -97,7 +97,7 @@ HTML 入口使用重新验证缓存策略，带哈希的静态资源使用长期
 
 | 入口 | 关键路径 JS | 入口 CSS 文件数 | 入口全部 JS |
 | --- | --- | --- | --- |
-| `index.html` | ≤ 8 个，≤ 345 KB gz | ≤ 4 | ≤ 880 个，≤ 49 MB |
+| `index.html` | ≤ 8 个，≤ 345 KB gz | ≤ 4 | ≤ 880 个，≤ 50 MB |
 | `member.html` | ≤ 8 个，≤ 285 KB gz | ≤ 4 | ≤ 75 个，≤ 2.2 MB |
 | `approval.html` | ≤ 8 个，≤ 255 KB gz | ≤ 4 | ≤ 190 个，≤ 23 MB |
 
@@ -112,3 +112,5 @@ v4.17.0 命令恢复账本与统一客户端接入后，按 CI 同一配置构�
 v4.18.0 自研滑动拼图验证码接入登录首屏后，按 CI 同一配置构建实测：`index.html` 关键路径 341.3 KB gz。预算校准为 `index.html` 关键路径 345 KB gz，对应基线例外同步记录在 `packages/web/bundle-budget.baseline.json`。
 
 v4.20.0 浏览器端 OpenTelemetry 遥测按需加载接入后，按 CI 同一配置构建实测：`member.html` 全部 JS 64 个 chunk、`approval.html` 全部 JS 167 个 chunk（各新增 2 个按需加载 chunk），均仍在硬预算内；基线例外同步放宽至 64 / 167，记录在 `packages/web/bundle-budget.baseline.json`。
+
+v4.21.0 全量依赖升级（Univer 1.7 / html-to-image 2 / Semi 2.106 等）后，按 CI 同一配置构建实测：`index.html` 全部 JS 49.6 MB、`member.html` 全部 JS 65 个 chunk、`approval.html` 全部 JS 168 个 chunk / 22.7 MB。预算校准为 `index.html` 总包 50 MB，对应基线例外同步记录在 `packages/web/bundle-budget.baseline.json`，其余入口仍在既有硬预算内。

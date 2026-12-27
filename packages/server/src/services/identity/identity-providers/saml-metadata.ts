@@ -1,6 +1,6 @@
 /** SAML Metadata 导入导出、证书拆分与 ACS 地址（纯函数，供企业 SSO 与连接测试共用）。 */
 import crypto from 'node:crypto';
-import { DOMParser } from '@xmldom/xmldom';
+import { DOMParser, type Document, type Element, type Node } from '@xmldom/xmldom';
 import { HTTPException } from 'hono/http-exception';
 import { escapeHtml, isHttpUrl, trimTrailingSlash } from '@zenith/shared/core';
 import { config } from '../../../config';
@@ -83,14 +83,8 @@ export function parseSamlIdpMetadata(xml: string): ParsedSamlIdpMetadata {
   let doc: Document;
   try {
     const parser = new DOMParser({
-      errorHandler: {
-        warning: () => undefined,
-        error: (message: unknown) => {
-          parseError ||= String(message);
-        },
-        fatalError: (message: unknown) => {
-          parseError ||= String(message);
-        },
+      onError: (level, message) => {
+        if (level !== 'warning') parseError ||= String(message);
       },
     });
     doc = parser.parseFromString(source, 'text/xml');

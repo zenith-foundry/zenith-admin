@@ -4,7 +4,7 @@ Zenith Admin 使用 Hono、React 和 PostgreSQL，源码由 pnpm workspace 管�
 
 ## 1. 安装依赖 {#安装依赖}
 
-需要 Node.js `>=26.15.1 <27`、pnpm `12.30.1`（由根 `package.json` 的 `packageManager` 固定）、PostgreSQL 15 或更高版本，以及 Redis。仓库的开发 Compose 使用 PostgreSQL 16 和 Redis 7。以下命令在仓库根目录执行。
+需要 Node.js `>=26.15.1 <27`、pnpm `12.31.0`（由根 `package.json` 的 `packageManager` 固定）、PostgreSQL 15 或更高版本，以及 Redis。仓库的开发 Compose 使用 PostgreSQL 16 和 Redis 7。以下命令在仓库根目录执行。
 
 ```bash
 node --version
@@ -12,7 +12,7 @@ pnpm --version
 pnpm install --frozen-lockfile
 ```
 
-未安装 pnpm 时，先执行 `npm install --global pnpm@12.30.1`，再用 `pnpm --version` 确认。
+未安装 pnpm 时，先执行 `npm install --global pnpm@12.31.0`，再用 `pnpm --version` 确认。
 
 ## 2. 准备数据库和 Redis
 

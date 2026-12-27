@@ -103,4 +103,10 @@ describe('SAML Metadata 解析与导出', () => {
     await expectHttpError(() => parseSamlIdpMetadata('<!DOCTYPE foo><root/>'));
     await expectHttpError(() => buildSamlSpMetadata({ samlEntityId: null }));
   });
+
+  it('拒绝闭合标签不匹配的损坏 XML', async () => {
+    await expectHttpError(() =>
+      parseSamlIdpMetadata(metadataXml().replace('</md:EntityDescriptor>', '</md:EntityDescriptorX>')),
+    );
+  });
 });
