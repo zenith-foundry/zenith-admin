@@ -1,13 +1,16 @@
-import { and, asc, eq, gt, isNull, or } from 'drizzle-orm';
+import { and, eq, gt, isNull, or } from 'drizzle-orm';
 import { PAYMENT_DEDUCT_METHODS, PAYMENT_METHOD_CHANNEL, PAYMENT_METHOD_LABELS } from '@zenith/shared/payment';
 import type { MemberPaymentApplicationOption } from '@zenith/shared/member';
 import { db } from '../../db';
-import { memberCoupons, paymentApps, paymentChannelConfigs } from '../../db/schema';
+import { memberCoupons } from '../../db/schema';
 import { currentMember } from '../../lib/member-context';
-import { exactTenantCondition } from '../../lib/tenant';
-import { listEffectiveCashierMethods } from '../payment/payment-cashier-capability.service';
+import {
+  effectiveCashierMethodsFromContext,
+  loadPaymentCapabilityApps,
+  loadPaymentCapabilityContext,
+  resolveApplicationRouteFromContext,
+} from '../payment/payment-cashier-capability.service';
 import { evaluateEffectivePaymentOperation } from '../payment/payment-capability-evaluator';
-import { resolveApplicationChannelConfig } from '../payment/payment-apps.service';
 import { calcDiscount } from '../payment/payment-coupon.service';
 
 export async function quoteMemberRecharge(amount: number) {
@@ -39,32 +42,28 @@ export async function quoteMemberRecharge(amount: number) {
 
 export async function listMemberPaymentOptions(): Promise<MemberPaymentApplicationOption[]> {
   const tenantId = currentMember().tenantId ?? null;
-  const tenantScope = exactTenantCondition(paymentApps.tenantId, tenantId);
-  const apps = await db
-    .select({ id: paymentApps.id, name: paymentApps.name })
-    .from(paymentApps)
-    .where(and(eq(paymentApps.status, 'enabled'), tenantScope))
-    .orderBy(asc(paymentApps.id));
+  const apps = await loadPaymentCapabilityApps(tenantId, { enabledOnly: true });
+  if (apps.length === 0) return [];
+  const context = await loadPaymentCapabilityContext(tenantId, apps);
 
   const options: MemberPaymentApplicationOption[] = [];
   for (const app of apps) {
-    const cashierMethods = await listEffectiveCashierMethods({ tenantId, applicationId: app.id });
+    const cashierMethods = await effectiveCashierMethodsFromContext(context, {
+      applicationId: app.id,
+      currency: 'CNY',
+    });
     const deductMethods: MemberPaymentApplicationOption['deductMethods'] = [];
     for (const method of PAYMENT_DEDUCT_METHODS) {
       try {
-        const route = await resolveApplicationChannelConfig(app.id, PAYMENT_METHOD_CHANNEL[method], tenantId);
-        const configTenant = exactTenantCondition(paymentChannelConfigs.tenantId, tenantId);
-        const [config] = await db
-          .select()
-          .from(paymentChannelConfigs)
-          .where(and(eq(paymentChannelConfigs.id, route.channelConfigId), configTenant))
-          .limit(1);
-        if (!config) continue;
+        const route = resolveApplicationRouteFromContext(context, app.id, PAYMENT_METHOD_CHANNEL[method]);
+        const configRow = context.channelConfigs.get(route.channelConfigId);
+        if (!configRow) continue;
         const { decision } = await evaluateEffectivePaymentOperation({
-          configRow: config,
+          configRow,
           operation: 'contract.sign',
           method,
           currency: 'CNY',
+          methodConfigs: context.methodConfigs,
         });
         if (decision.supported) deductMethods.push({ method, label: PAYMENT_METHOD_LABELS[method] });
       } catch {

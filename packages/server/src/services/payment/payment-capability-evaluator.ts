@@ -197,6 +197,8 @@ export async function evaluateEffectivePaymentOperation(input: {
   method?: PaymentMethod;
   currency?: string;
   recovery?: boolean;
+  /** 已按租户预加载的支付方式配置，传入后不再为单次判断查询数据库。 */
+  methodConfigs?: ReadonlyMap<PaymentMethod, PaymentMethodConfigRow>;
 }): Promise<{ capability: PaymentProviderCapability | null; decision: PaymentCapabilityDecision }> {
   initPaymentAdapters();
   const manifest = getProviderManifest(input.configRow.channel);
@@ -216,19 +218,24 @@ export async function evaluateEffectivePaymentOperation(input: {
   // method configuration. Provider manifests may omit `paymentMethods` for
   // operations shared by all methods (refund/query/transfer), but that does
   // not make a disabled or unconfigured method valid.
-  const methodRows = input.method
-    ? await db
-        .select()
-        .from(paymentMethodConfigs)
-        .where(
-          and(
-            eq(paymentMethodConfigs.method, input.method),
-            exactTenantCondition(paymentMethodConfigs.tenantId, input.configRow.tenantId),
-          ),
-        )
-        .limit(1)
-    : [];
-  const methodByCode = new Map(methodRows.map((item) => [item.method, item]));
+  let methodByCode: ReadonlyMap<PaymentMethod, PaymentMethodConfigRow>;
+  if (input.methodConfigs) {
+    methodByCode = input.methodConfigs;
+  } else if (input.method) {
+    const methodRows = await db
+      .select()
+      .from(paymentMethodConfigs)
+      .where(
+        and(
+          eq(paymentMethodConfigs.method, input.method),
+          exactTenantCondition(paymentMethodConfigs.tenantId, input.configRow.tenantId),
+        ),
+      )
+      .limit(1);
+    methodByCode = new Map(methodRows.map((item) => [item.method as PaymentMethod, item]));
+  } else {
+    methodByCode = new Map();
+  }
   return {
     capability,
     decision: decidePaymentCapability({
