@@ -80,7 +80,8 @@ export interface PushReceiptEvent {
  * 找不到对应记录时静默忽略——回调方无法区分,返回错误只会招致重试轰炸。
  */
 export async function applyPushReceipt(event: PushReceiptEvent): Promise<boolean> {
-  const eventAt = (event.itime ? new Date(event.itime * 1000) : new Date()).toISOString();
+  const parsedTime = typeof event.itime === 'number' && event.itime > 0 ? new Date(event.itime * 1000) : new Date();
+  const eventAt = (Number.isNaN(parsedTime.getTime()) ? new Date() : parsedTime).toISOString();
   const result = await db
     .update(pushSendLogs)
     .set(

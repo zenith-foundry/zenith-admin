@@ -7,7 +7,7 @@ import { jpushCallbackSchema } from '../validation';
 export const pushCallbackResultSchema = z
   .object({
     received: z.int().meta({ example: 2, description: '本次回调携带的事件数' }),
-    processed: z.int().meta({ example: 2, description: '成功写回发送记录的事件数' }),
+    processed: z.int().meta({ example: 2, description: '已受理的事件数（不暴露是否匹配到发送记录）' }),
   })
   .meta({ id: 'PushCallbackResult' });
 

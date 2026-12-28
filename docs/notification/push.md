@@ -63,7 +63,7 @@ flowchart LR
 
 ### 送达回执（公开回调）
 
-`POST /api/public/push/callbacks/jpush` 接收极光送达 / 点击回执（在极光控制台配置回调地址后启用）。报文宽松解析：`data` 支持单事件或事件数组，事件含 `msg_id`、`type`（`received`/`0`=送达，`click`/`opened`/`1`=点击）、可选 `itime` 秒级时间戳。按 `(provider, providerMsgId)` 定位发送记录写回 `deliveryStatus/deliveredAt/clickedAt`——点击蕴含送达，重复回执幂等，未匹配事件静默忽略并恒返 200（避免供应商重试轰炸）。真实对接如启用回调验签，在该路由补 token/sign 校验。
+`POST /api/public/push/callbacks/jpush` 接收极光送达 / 点击回执（在极光控制台配置回调地址后启用）。配置 `JPUSH_CALLBACK_TOKEN` 后，请求必须携带相同的请求体 `token` 或请求头 `X-JPush-Token`，缺失或不匹配返回 401；生产环境未配置密钥时返回 503（非生产环境放行便于本地联调）。报文宽松解析：`data` 支持单事件或最多 100 条事件的数组，事件含 `msg_id`、`type`（`received`/`0`=送达，`click`/`opened`/`1`=点击）、可选 `itime` 秒级时间戳（2000–2100 年范围）。按 `(provider, providerMsgId)` 定位发送记录写回 `deliveryStatus/deliveredAt/clickedAt`——点击蕴含送达，重复回执幂等，未匹配事件静默忽略并返回 200（避免供应商重试轰炸）；响应中的 `processed` 仅表示已受理事件数，不暴露是否匹配到发送记录。
 
 ### 无效设备自动清理
 

@@ -444,13 +444,16 @@ export const testPushSendSchema = z.object({
 export type TestPushSendInput = z.infer<typeof testPushSendSchema>;
 
 // ── App 推送送达回执（供应商回调，公开）──────────────────────────────────────
+/** 单个回调最多携带的事件条数，避免单请求放大数据库更新 */
+export const JPUSH_CALLBACK_MAX_EVENTS = 100;
+
 /** 极光单条回执事件：type 兼容字符串与数字编码（received/0=送达，click/opened/1=点击） */
 export const jpushReceiptEventSchema = z.looseObject({
-  msg_id: z.union([z.string(), z.number()]),
-  type: z.union([z.string(), z.number()]).optional(),
-  registration_id: z.string().optional(),
-  /** 事件发生时间（秒级时间戳） */
-  itime: z.number().optional(),
+  msg_id: z.union([z.string().min(1).max(128), z.number().finite()]),
+  type: z.union([z.string().max(32), z.number().int()]).optional(),
+  registration_id: z.string().max(128).optional(),
+  /** 事件发生时间（秒级时间戳，限制在 2000-01-01 至 2100-01-01 之间） */
+  itime: z.number().int().min(0).max(4_102_444_800).optional(),
 });
 
 export type JPushReceiptEvent = z.infer<typeof jpushReceiptEventSchema>;
@@ -458,9 +461,9 @@ export type JPushReceiptEvent = z.infer<typeof jpushReceiptEventSchema>;
 /** 极光回调报文：data 支持单事件或事件数组 */
 export const jpushCallbackSchema = z
   .object({
-    appKey: z.string().optional(),
-    token: z.string().optional(),
-    data: z.union([jpushReceiptEventSchema, z.array(jpushReceiptEventSchema)]),
+    appKey: z.string().max(128).optional(),
+    token: z.string().max(256).optional(),
+    data: z.union([jpushReceiptEventSchema, z.array(jpushReceiptEventSchema).max(JPUSH_CALLBACK_MAX_EVENTS)]),
   })
   .meta({ id: 'JPushCallbackBody' });
 

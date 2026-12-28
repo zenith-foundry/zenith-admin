@@ -321,6 +321,8 @@ const envSchema = z
     OIDC_ID_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(600),
     OIDC_KEY_PUBLISH_DAYS: z.coerce.number().int().min(1).default(30),
     OIDC_BACKCHANNEL_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
+    // 极光推送回执公开回调共享密钥；生产环境未配置时回调 fail-closed
+    JPUSH_CALLBACK_TOKEN: z.string().default(''),
     // WebRTC 音视频通话 ICE 服务器配置
     WEBRTC_STUN_URLS: z.string().default('stun:stun.l.google.com:19302'),
     WEBRTC_TURN_URLS: z.string().default(''),
@@ -527,10 +529,13 @@ export const config = {
    * 只有它才解锁「内置开发密钥」「验证码回传」等联调便利；未设置 NODE_ENV 一律按严格模式处理。
    */
   isDevelopment: isDevelopmentEnv(process.env.NODE_ENV),
+  isProduction: process.env.NODE_ENV === 'production',
   jwtSecret: runtimeSecrets.jwtSecret,
   /** 字段级加密密钥（64 位 hex）；lib/encryption.ts 与 lib/secret-crypto.ts 的唯一密钥来源 */
   fieldEncryptionKey: runtimeSecrets.fieldEncryptionKey,
   publicBaseUrl: env.PUBLIC_BASE_URL.replace(/\/+$/, ''),
+  /** 极光推送回执公开回调共享密钥（空值时仅非生产环境放行，生产返回 503） */
+  jpushCallbackToken: env.JPUSH_CALLBACK_TOKEN.trim(),
   /** 前端页面深链基地址（密码重置、报表推送等邮件 / 通知里的链接） */
   frontendBaseUrl: env.FRONTEND_BASE_URL.replace(/\/+$/, ''),
   databaseUrl: env.DATABASE_URL,
