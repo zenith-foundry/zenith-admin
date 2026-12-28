@@ -151,13 +151,14 @@ async function deliverBackchannelRow(
     const [client] = await db
       .select({
         status: oauth2Clients.status,
+        reviewStatus: oauth2Clients.reviewStatus,
         backchannelLogoutUri: oauth2Clients.backchannelLogoutUri,
       })
       .from(oauth2Clients)
       .where(eq(oauth2Clients.clientId, row.clientId))
       .limit(1);
-    if (!client || client.status !== 'enabled' || !client.backchannelLogoutUri) {
-      throw new Error('客户端不存在、已禁用或未配置 Back-Channel Logout URL');
+    if (!client || client.status !== 'enabled' || client.reviewStatus !== 'approved' || !client.backchannelLogoutUri) {
+      throw new Error('客户端不存在、已禁用、未通过审核或未配置 Back-Channel Logout URL');
     }
     const now = Math.floor(Date.now() / 1000);
     const logoutToken = await signJwt({
@@ -175,6 +176,8 @@ async function deliverBackchannelRow(
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       timeout: config.oidc.backchannelTimeoutMs,
       retries: 0,
+      ssrfProtection: true,
+      circuitBreaker: false,
     });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     await db
@@ -240,6 +243,7 @@ export async function notifyBackchannelLogout(params: { userId: number; sessionI
         eq(oauth2TokenFamilies.userId, params.userId),
         eq(oauth2TokenFamilies.sessionId, params.sessionId),
         eq(oauth2Clients.status, 'enabled'),
+        eq(oauth2Clients.reviewStatus, 'approved'),
       ),
     );
 

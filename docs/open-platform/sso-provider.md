@@ -65,7 +65,7 @@ Zenith Admin 作为标准身份提供方（IdP）向外部系统提供单点登�
   2. `post_logout_redirect_uri` 必须在客户端 `postLogoutRedirectUris` 精确匹配；
   3. 服务端生成 5 分钟一次性 logout ticket，跳转前端 `/oauth2/logout?ticket=...`；
   4. 前端注销浏览器内全部 Zenith 账号会话并清理令牌，调用 `POST /api/oauth2/logout/complete` 获取回跳地址后跳转。
-- Back-Channel Logout：登出、管理员强制下线、会话并发挤出、改密撤销、用户/租户停用等会话失效事件按会话登记到 `oidc_backchannel_logout_deliveries`，立即投递一次并使用签名 `logout_token`（`aud`、`iss`、`sid`、`sub`、`events`）；失败按指数退避重试，最多 5 次，`attempts`、`nextRetryAt`、`lastError`、`deliveredAt` 持久化保留。系统定时任务 `oidc-backchannel-logout-delivery` 每分钟扫描到期任务并兜底重试。
+- Back-Channel Logout：登出、管理员强制下线、会话并发挤出、改密撤销、用户/租户停用等会话失效事件按会话登记到 `oidc_backchannel_logout_deliveries`，立即投递一次并使用签名 `logout_token`（`aud`、`iss`、`sid`、`sub`、`events`）；失败按指数退避重试，最多 5 次，`attempts`、`nextRetryAt`、`lastError`、`deliveredAt` 持久化保留。系统定时任务 `oidc-backchannel-logout-delivery` 每分钟扫描到期任务并兜底重试。`backchannelLogoutUri` 仅允许公网 HTTPS 地址（拒绝回环、私网/保留地址与自定义协议），仅向审核通过的应用投递；出站请求启用 SSRF 防护并禁止重定向。
 - 签名密钥：启动自动生成 RSA 密钥与自签 X.509 证书；私钥使用 `FIELD_ENCRYPTION_KEY` AES-256-GCM 加密落库；轮换时旧密钥在过渡期内继续发布在 JWKS 与 SAML Metadata 中，已签发令牌/断言仍可验签；管理端“应用管理 → OIDC 签名密钥”可查看状态并轮换。
 
 ## SAML 2.0 IdP

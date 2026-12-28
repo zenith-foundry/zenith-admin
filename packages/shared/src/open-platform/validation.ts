@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import ipaddr from 'ipaddr.js';
 import { httpUrl, partialForUpdate } from '../core/validation';
 import { isSafeOAuthRedirectUri } from '../identity/constants';
 import { RULE_REF_KINDS } from '../rules/constants';
@@ -26,13 +27,44 @@ const redirectUriSchema = z
   .max(500)
   .refine(isSafeOAuthRedirectUri, '回调 URL 仅允许 HTTPS、localhost HTTP 或安全的自定义协议');
 
+/** Back-Channel Logout 由服务端主动 POST，必须是公网 HTTPS 地址，拒绝内网/回环与自定义协议 */
+export function isSafeBackchannelLogoutUri(value: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== 'https:') return false;
+  if (url.username || url.password) return false;
+  const hostname = url.hostname.toLowerCase().replace(/\.$/, '');
+  if (!hostname) return false;
+  if (hostname === 'localhost' || hostname.endsWith('.localhost') || hostname.endsWith('.local')) return false;
+  const candidate = hostname.replace(/^\[|\]$/g, '');
+  if (!ipaddr.isValid(candidate)) return true;
+  try {
+    const address = ipaddr.parse(candidate);
+    const normalized =
+      address instanceof ipaddr.IPv6 && address.isIPv4MappedAddress() ? address.toIPv4Address() : address;
+    return normalized.range() === 'unicast';
+  } catch {
+    return false;
+  }
+}
+
+const backchannelLogoutUriSchema = z
+  .string()
+  .min(1)
+  .max(512)
+  .refine(isSafeBackchannelLogoutUri, 'Back-Channel Logout URL 仅支持公网 HTTPS 地址');
+
 const oauth2ClientFields = {
   name: z.string().trim().min(1).max(64),
   description: z.string().max(256).optional(),
   logoUrl: httpUrl().max(1024).optional().or(z.literal('')),
   redirectUris: z.array(redirectUriSchema).max(20),
   postLogoutRedirectUris: z.array(redirectUriSchema).max(20),
-  backchannelLogoutUri: redirectUriSchema.or(z.literal('')).optional(),
+  backchannelLogoutUri: backchannelLogoutUriSchema.or(z.literal('')).optional(),
   allowedScopes: z.array(z.string().min(1).max(64)).min(1),
   requireConsent: z.boolean(),
   grantTypes: z.array(z.enum(OAUTH2_GRANT_TYPES)).min(1),
