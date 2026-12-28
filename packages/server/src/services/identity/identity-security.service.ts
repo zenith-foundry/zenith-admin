@@ -1,5 +1,5 @@
 import { requireFirstRow, requireRow } from '../../lib/db-assert';
-import { and, desc, eq, gt } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, lt, or } from 'drizzle-orm';
 import { HTTPException } from 'hono/http-exception';
 import { createHash, randomBytes } from 'node:crypto';
 import { db } from '../../db';
@@ -10,7 +10,7 @@ import type { LoginAuditInfo } from './login-log.service';
 import { lookupIpLocation } from '../../lib/ip-location';
 import { decryptSecret, encryptSecret, SecretDecryptError } from '../../lib/secret-crypto';
 import { getSettings } from '../../lib/settings';
-import { buildTotpUri, generateTotpSecret, verifyTotp } from '../../lib/totp';
+import { buildTotpUri, generateTotpSecret, verifyTotpStep } from '../../lib/totp';
 import type { IdentitySecuritySettings } from '@zenith/shared/settings';
 import type { QueryOutputOf } from '@zenith/shared/core';
 import type { identitySecurityContract, MfaLoginChallenge, SessionClientKind } from '@zenith/shared/identity';
@@ -48,7 +48,16 @@ export interface MfaChallengePayload {
 }
 
 const MFA_CHALLENGE_TTL_SECONDS = 5 * 60;
+const MFA_CHALLENGE_MAX_ATTEMPTS = 5;
 const MFA_CHALLENGE_PREFIX = `${config.redis.keyPrefix}mfa-challenge:`;
+
+function mfaChallengeKey(challengeId: string): string {
+  return `${MFA_CHALLENGE_PREFIX}${challengeId}`;
+}
+
+function mfaChallengeAttemptsKey(challengeId: string): string {
+  return `${MFA_CHALLENGE_PREFIX}${challengeId}:attempts`;
+}
 
 /**
  * 身份安全策略：由运行时设置 `identitySecurity` 模块承载（租户级，未覆盖时继承平台值）。
@@ -149,10 +158,11 @@ export async function verifyTotpSetup(factorId: number, code: string) {
   const factor = await ensureOwnTotpFactor(userId, factorId);
   if (!factor.secretEncrypted) throw new HTTPException(400, { message: 'MFA 因子无效' });
   const secret = decryptTotpSecret(factor.secretEncrypted);
-  if (!verifyTotp(code, secret)) throw new HTTPException(400, { message: '动态验证码错误' });
+  const step = verifyTotpStep(code, secret);
+  if (step === null) throw new HTTPException(400, { message: '动态验证码错误' });
   const [row] = await db
     .update(userMfaFactors)
-    .set({ status: 'enabled', verifiedAt: new Date(), lastUsedAt: new Date() })
+    .set({ status: 'enabled', verifiedAt: new Date(), lastUsedAt: new Date(), lastUsedStep: step })
     .where(and(eq(userMfaFactors.id, factorId), eq(userMfaFactors.userId, userId)))
     .returning();
   return mapMfaFactor(row);
@@ -264,17 +274,38 @@ export async function createMfaChallenge(payload: Omit<MfaChallengePayload, 'cre
 
 export async function getMfaChallenge(challengeId: string): Promise<MfaChallengePayload> {
   const { default: redis } = await import('../../lib/redis');
-  const key = `${MFA_CHALLENGE_PREFIX}${challengeId}`;
-  const raw = await redis.get(key);
+  const raw = await redis.get(mfaChallengeKey(challengeId));
   if (!raw) throw new HTTPException(400, { message: 'MFA 验证已过期，请重新登录' });
   const payload = JSON.parse(raw) as MfaChallengePayload;
   if (payload.expiresAt < Date.now()) throw new HTTPException(400, { message: 'MFA 验证已过期，请重新登录' });
   return payload;
 }
 
+/** 原子占用一次 MFA 校验尝试；超过上限立即销毁挑战并要求重新登录。 */
+export async function reserveMfaChallengeAttempt(challengeId: string): Promise<MfaChallengePayload> {
+  const challenge = await getMfaChallenge(challengeId);
+  const { default: redis } = await import('../../lib/redis');
+  const attemptsKey = mfaChallengeAttemptsKey(challengeId);
+  const attempts = await redis.incr(attemptsKey);
+  if (attempts === 1) await redis.expire(attemptsKey, MFA_CHALLENGE_TTL_SECONDS);
+  if (attempts > MFA_CHALLENGE_MAX_ATTEMPTS) {
+    await redis.del(mfaChallengeKey(challengeId), attemptsKey);
+    throw new HTTPException(429, { message: 'MFA 验证尝试次数过多，请重新登录' });
+  }
+  return challenge;
+}
+
+/** 原子消费挑战（GETDEL）；并发请求只能有一个成功返回 true。 */
+export async function consumeMfaChallenge(challengeId: string): Promise<boolean> {
+  const { default: redis } = await import('../../lib/redis');
+  const raw = await redis.getdel(mfaChallengeKey(challengeId));
+  await redis.del(mfaChallengeAttemptsKey(challengeId));
+  return raw !== null;
+}
+
 export async function clearMfaChallenge(challengeId: string): Promise<void> {
   const { default: redis } = await import('../../lib/redis');
-  await redis.del(`${MFA_CHALLENGE_PREFIX}${challengeId}`);
+  await redis.del(mfaChallengeKey(challengeId), mfaChallengeAttemptsKey(challengeId));
 }
 
 export async function verifyUserTotp(userId: number, code: string): Promise<number> {
@@ -296,8 +327,20 @@ export async function verifyUserTotp(userId: number, code: string): Promise<numb
       unreadable += 1;
       continue;
     }
-    if (verifyTotp(code, secret)) {
-      await db.update(userMfaFactors).set({ lastUsedAt: new Date() }).where(eq(userMfaFactors.id, factor.id));
+    const step = verifyTotpStep(code, secret);
+    if (step !== null) {
+      // 条件更新保证同一时间步只能成功使用一次：并发重放时只有一个请求能更新到行
+      const [updated] = await db
+        .update(userMfaFactors)
+        .set({ lastUsedAt: new Date(), lastUsedStep: step })
+        .where(
+          and(
+            eq(userMfaFactors.id, factor.id),
+            or(isNull(userMfaFactors.lastUsedStep), lt(userMfaFactors.lastUsedStep, step)),
+          ),
+        )
+        .returning({ id: userMfaFactors.id });
+      if (!updated) throw new HTTPException(400, { message: '动态验证码已使用，请等待下一个验证码' });
       return factor.id;
     }
   }
@@ -322,11 +365,12 @@ async function verifyPendingTotpAndEnable(userId: number, code: string): Promise
   if (!factor) throw new HTTPException(400, { message: '请先获取身份验证器密钥后再验证' });
   if (!factor.secretEncrypted) throw new HTTPException(400, { message: 'MFA 绑定信息无效，请重新获取密钥' });
   const secret = decryptTotpSecret(factor.secretEncrypted);
-  if (!verifyTotp(code, secret)) throw new HTTPException(400, { message: '动态验证码错误' });
+  const step = verifyTotpStep(code, secret);
+  if (step === null) throw new HTTPException(400, { message: '动态验证码错误' });
   const now = new Date();
   await db
     .update(userMfaFactors)
-    .set({ status: 'enabled', verifiedAt: now, lastUsedAt: now })
+    .set({ status: 'enabled', verifiedAt: now, lastUsedAt: now, lastUsedStep: step })
     .where(and(eq(userMfaFactors.id, factor.id), eq(userMfaFactors.userId, userId)));
   return factor.id;
 }

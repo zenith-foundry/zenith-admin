@@ -46,9 +46,9 @@ import {
 } from '@zenith/shared/identity';
 import {
   buildMfaLoginChallenge,
-  clearMfaChallenge,
+  consumeMfaChallenge,
   createMfaChallenge,
-  getMfaChallenge,
+  reserveMfaChallengeAttempt,
   shouldRequireMfa,
   verifyLoginTotp,
 } from './identity-security.service';
@@ -541,13 +541,16 @@ export async function register(input: RegisterInput) {
 }
 
 export async function verifyMfaLogin(challengeId: string, code: string, rememberDevice?: boolean) {
-  const challenge = await getMfaChallenge(challengeId);
+  const challenge = await reserveMfaChallengeAttempt(challengeId);
   await verifyLoginTotp({ ...challenge, rememberDevice: rememberDevice ?? challenge.rememberDevice }, code);
   const [user] = await db.select().from(users).where(eq(users.id, challenge.userId)).limit(1);
   if (!user) throw new HTTPException(401, { message: '用户不存在' });
   if (user.status === 'disabled') throw new HTTPException(403, { message: '账号已被禁用' });
   const requirePasswordChange = await checkPasswordExpiry(user);
-  await clearMfaChallenge(challengeId);
+  // 原子消费挑战：并发提交同一挑战时只有一个请求能继续签发会话
+  if (!(await consumeMfaChallenge(challengeId))) {
+    throw new HTTPException(400, { message: 'MFA 验证状态已失效，请重新登录' });
+  }
   return finalizeLogin(
     user,
     {

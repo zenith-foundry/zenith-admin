@@ -16,7 +16,14 @@ vi.mock('../../lib/context', () => ({
   currentUser: vi.fn(() => ({ userId: 5, username: 'user' })),
 }));
 vi.mock('../../lib/redis', () => ({
-  default: { get: vi.fn(), set: vi.fn(), del: vi.fn() },
+  default: {
+    get: vi.fn(),
+    set: vi.fn(),
+    del: vi.fn(),
+    incr: vi.fn(),
+    expire: vi.fn(),
+    getdel: vi.fn(),
+  },
 }));
 vi.mock('../../lib/settings', async () => {
   const { SETTINGS_MODULES: modules } = await import('@zenith/shared/settings');
@@ -25,7 +32,7 @@ vi.mock('../../lib/settings', async () => {
 vi.mock('../../lib/totp', () => ({
   buildTotpUri: vi.fn(() => 'otpauth://totp/test'),
   generateTotpSecret: vi.fn(() => 'JBSWY3DPEHPK3PXP'),
-  verifyTotp: vi.fn(),
+  verifyTotpStep: vi.fn(),
 }));
 vi.mock('../../lib/secret-crypto', () => ({
   decryptSecret: vi.fn(() => 'JBSWY3DPEHPK3PXP'),
@@ -36,8 +43,15 @@ vi.mock('../../lib/ip-location', () => ({ lookupIpLocation: vi.fn(() => 'unknown
 
 import { db } from '../../db';
 import redis from '../../lib/redis';
-import { verifyTotp } from '../../lib/totp';
-import { beginMfaEnrollment, shouldRequireMfa, verifyLoginTotp } from './identity-security.service';
+import { verifyTotpStep } from '../../lib/totp';
+import {
+  beginMfaEnrollment,
+  consumeMfaChallenge,
+  reserveMfaChallengeAttempt,
+  shouldRequireMfa,
+  verifyLoginTotp,
+  verifyUserTotp,
+} from './identity-security.service';
 
 const dbMock = vi.mocked(db);
 
@@ -70,7 +84,7 @@ async function expectHttpError(fn: () => Promise<unknown>, status: number) {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.mocked(verifyTotp).mockReturnValue(true);
+  vi.mocked(verifyTotpStep).mockReturnValue(100);
 });
 
 describe('shouldRequireMfa（强制 MFA 对未绑定因子用户返回 enrollmentRequired）', () => {
@@ -137,12 +151,12 @@ describe('verifyLoginTotp（enrollmentRequired 校验待启用因子并启用）
     const updateChain = createChain([]);
     dbMock.update.mockReturnValueOnce(updateChain);
     await verifyLoginTotp(challenge, '123456');
-    expect(verifyTotp).toHaveBeenCalledWith('123456', 'JBSWY3DPEHPK3PXP');
-    expect(updateChain.set).toHaveBeenCalledWith(expect.objectContaining({ status: 'enabled' }));
+    expect(verifyTotpStep).toHaveBeenCalledWith('123456', 'JBSWY3DPEHPK3PXP');
+    expect(updateChain.set).toHaveBeenCalledWith(expect.objectContaining({ status: 'enabled', lastUsedStep: 100 }));
   });
 
   it('验证码错误或缺少 pending 因子时返回 400', async () => {
-    vi.mocked(verifyTotp).mockReturnValueOnce(false);
+    vi.mocked(verifyTotpStep).mockReturnValueOnce(null);
     dbMock.select.mockReturnValueOnce(createChain([{ id: 11, status: 'pending', secretEncrypted: 'enc' }]));
     await expectHttpError(() => verifyLoginTotp(challenge, '000000'), 400);
 
@@ -187,5 +201,52 @@ describe('beginMfaEnrollment', () => {
       }),
     );
     await expectHttpError(() => beginMfaEnrollment('challenge-2'), 400);
+  });
+});
+
+describe('MFA 挑战尝试次数与原子消费', () => {
+  const rawChallenge = JSON.stringify({
+    userId: 5,
+    username: 'user',
+    tenantId: null,
+    ip: '127.0.0.1',
+    ua: 'ua',
+    createdAt: Date.now(),
+    expiresAt: Date.now() + 60_000,
+  });
+
+  it('第 6 次尝试立即销毁挑战并返回 429', async () => {
+    vi.mocked(redis.get).mockResolvedValueOnce(rawChallenge);
+    vi.mocked(redis.incr).mockResolvedValueOnce(6);
+    await expectHttpError(() => reserveMfaChallengeAttempt('challenge-3'), 429);
+    expect(redis.del).toHaveBeenCalledWith(
+      expect.stringContaining('challenge-3'),
+      expect.stringContaining('challenge-3:attempts'),
+    );
+  });
+
+  it('首次尝试记录过期时间并继续校验', async () => {
+    vi.mocked(redis.get).mockResolvedValueOnce(rawChallenge);
+    vi.mocked(redis.incr).mockResolvedValueOnce(1);
+    const challenge = await reserveMfaChallengeAttempt('challenge-4');
+    expect(challenge.userId).toBe(5);
+    expect(redis.expire).toHaveBeenCalledWith(expect.stringContaining('challenge-4:attempts'), 300);
+  });
+
+  it('consumeMfaChallenge 基于 GETDEL 原子消费', async () => {
+    vi.mocked(redis.getdel).mockResolvedValueOnce(rawChallenge);
+    await expect(consumeMfaChallenge('challenge-5')).resolves.toBe(true);
+    vi.mocked(redis.getdel).mockResolvedValueOnce(null);
+    await expect(consumeMfaChallenge('challenge-5')).resolves.toBe(false);
+  });
+});
+
+describe('verifyUserTotp 防重放', () => {
+  it('同一时间步已被使用时不更新成功并返回 400', async () => {
+    dbMock.select.mockReturnValueOnce(createChain([{ id: 11, status: 'enabled', secretEncrypted: 'enc' }]));
+    const updateChain = createChain([]);
+    dbMock.update.mockReturnValueOnce(updateChain);
+    await expectHttpError(() => verifyUserTotp(5, '123456'), 400);
+    expect(updateChain.set).toHaveBeenCalledWith(expect.objectContaining({ lastUsedStep: 100 }));
   });
 });

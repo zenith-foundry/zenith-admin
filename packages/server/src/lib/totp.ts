@@ -20,15 +20,21 @@ export function buildTotpUri(input: { issuer: string; accountName: string; secre
   return `otpauth://totp/${encodeURIComponent(label)}?${params.toString()}`;
 }
 
-export function verifyTotp(token: string, secret: string, window = 1): boolean {
+/** 校验 TOTP 并返回命中的时间步（counter）；不匹配返回 null。 */
+export function verifyTotpStep(token: string, secret: string, window = 1): number | null {
   const normalized = token.replace(/\s/g, '');
-  if (!/^\d{6}$/.test(normalized)) return false;
+  if (!/^\d{6}$/.test(normalized)) return null;
   const nowCounter = Math.floor(Date.now() / 1000 / STEP_SECONDS);
   for (let offset = -window; offset <= window; offset += 1) {
-    const expected = generateTotpAtCounter(secret, nowCounter + offset);
-    if (safeEqual(normalized, expected)) return true;
+    const counter = nowCounter + offset;
+    const expected = generateTotpAtCounter(secret, counter);
+    if (safeEqual(normalized, expected)) return counter;
   }
-  return false;
+  return null;
+}
+
+export function verifyTotp(token: string, secret: string, window = 1): boolean {
+  return verifyTotpStep(token, secret, window) !== null;
 }
 
 function generateTotpAtCounter(secret: string, counter: number): string {

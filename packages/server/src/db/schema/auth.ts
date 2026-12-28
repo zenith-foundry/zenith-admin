@@ -124,6 +124,8 @@ export const userMfaFactors = pgTable(
     status: mfaFactorStatusEnum().notNull().default('pending'),
     verifiedAt: timestamptz(),
     lastUsedAt: timestamptz(),
+    /** 最近一次成功校验的 TOTP 时间步（counter），用于拒绝同窗口验证码重放 */
+    lastUsedStep: integer(),
     ...timestampColumns(),
     tenantId: tenantIdColumn(),
   },

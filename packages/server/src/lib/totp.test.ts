@@ -9,7 +9,7 @@
  *  5. buildTotpUri：otpauth:// URI 结构与参数
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { generateTotpSecret, buildTotpUri, verifyTotp } from './totp';
+import { generateTotpSecret, buildTotpUri, verifyTotp, verifyTotpStep } from './totp';
 
 // RFC 6238 测试密钥 "12345678901234567890"（ASCII）的 base32 编码
 const RFC_SECRET = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
@@ -72,6 +72,13 @@ describe('verifyTotp - 时间窗口', () => {
 });
 
 describe('verifyTotp - 输入规整与格式校验', () => {
+  it('verifyTotpStep 返回命中时间步，未命中返回 null', () => {
+    atTime(59);
+    expect(verifyTotpStep('287082', RFC_SECRET, 0)).toBe(1);
+    expect(verifyTotpStep('755224', RFC_SECRET, 1)).toBe(0);
+    expect(verifyTotpStep('000000', RFC_SECRET, 0)).toBeNull();
+  });
+
   it('剥离空白后校验（"287 082" → 287082）', () => {
     atTime(59);
     expect(verifyTotp('287 082', RFC_SECRET, 0)).toBe(true);
