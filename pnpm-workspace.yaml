@@ -14,9 +14,11 @@ allowBuilds:
 
 # pnpm 12 默认对发布不足 24 小时的版本执行安装冷却；确需立即采用时按精确版本登记例外
 minimumReleaseAgeExclude:
-  - oxlint@1.99.0
-  - oxlint-plugin-eslint@1.99.0
-  - '@oxlint/*@1.99.0'
+  - oxfmt@0.85.0
+  - '@oxfmt/*@0.85.0'
+  - oxlint@1.100.0
+  - oxlint-plugin-eslint@1.100.0
+  - '@oxlint/*@1.100.0'
 
 overrides:
   '@mastra/hono@1.7.33>hono': ^5.0.1

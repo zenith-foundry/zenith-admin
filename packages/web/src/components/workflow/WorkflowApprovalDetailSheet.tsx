@@ -292,18 +292,16 @@ export default function WorkflowApprovalDetailSheet({
       (detail.tasks ?? []).filter((t) => t.id !== currentTask.id && t.status === 'approved').map((t) => t.nodeKey),
     );
 
-    return (
-      flow.nodes
-        .filter(
-          (n) =>
-            (n.data.type === 'approve' || n.data.type === 'handler') &&
-            ancestorKeys.has(n.data.key) &&
-            approvedNodeKeys.has(n.data.key),
-        )
-        .map((n) => ({ label: n.data.label ?? n.data.key, value: n.data.key }))
-        // 恒定提供「退回发起人」：首个审批节点没有前序节点时也能退回补材料重提
-        .concat([{ label: '发起人（退回修改后重新提交）', value: WORKFLOW_RETURN_TO_INITIATOR_KEY }])
-    );
+    return flow.nodes
+      .filter(
+        (n) =>
+          (n.data.type === 'approve' || n.data.type === 'handler') &&
+          ancestorKeys.has(n.data.key) &&
+          approvedNodeKeys.has(n.data.key),
+      )
+      .map((n) => ({ label: n.data.label ?? n.data.key, value: n.data.key }))
+      // 恒定提供「退回发起人」：首个审批节点没有前序节点时也能退回补材料重提
+      .concat([{ label: '发起人（退回修改后重新提交）', value: WORKFLOW_RETURN_TO_INITIATOR_KEY }]);
   }, [currentDetailDefinition, currentTask, detail]);
 
   const defaultReturnTargetKeys = useMemo(
