@@ -54,6 +54,15 @@ type SelectedItem = TransferDataItem & {
 
 type ViewMode = 'flat' | 'tree';
 
+/** 账号 / 昵称 / 部门合并为一次拼音匹配，避免每个候选重复转换三份文本。 */
+function matchesTransferUser(
+  item: { _username?: string; label?: string; _departmentName?: string | null },
+  input: string,
+): boolean {
+  const haystack = [item._username, item.label, item._departmentName].filter(Boolean).join(' ');
+  return textMatches(haystack, input);
+}
+
 function buildHierarchicalTree(
   departments: Department[],
   users: TransferDataItem[],
@@ -165,13 +174,7 @@ export function UserTransferSelect({ dataSource, value, onChange, departments }:
   const filter = (
     input: string,
     item: { _username?: string; label?: string; _departmentName?: string | null; [key: string]: unknown },
-  ) => {
-    return (
-      textMatches(item._username ?? '', input) ||
-      textMatches(item.label ?? '', input) ||
-      textMatches(item._departmentName ?? '', input)
-    );
-  };
+  ) => matchesTransferUser(item, input);
 
   // ─── 扁平模式 - 左侧候选项渲染 ────────────────────────────────
   const renderSourceItem = (item: SourceItem) => (
@@ -291,11 +294,7 @@ export function UserTransferSelect({ dataSource, value, onChange, departments }:
   const filterTreeNode = useCallback((inputValue: string, treeNode: Record<string, unknown>) => {
     const item = treeNode as Partial<TransferDataItem>;
     if (!item._username) return false; // 部门节点不直接匹配
-    return (
-      textMatches(item._username, inputValue) ||
-      textMatches(item.label ?? '', inputValue) ||
-      textMatches(item._departmentName ?? '', inputValue)
-    );
+    return matchesTransferUser(item, inputValue);
   }, []);
 
   // ─── 树形模式 - 节点标签渲染 ──────────────────────────────────

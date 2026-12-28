@@ -6,7 +6,6 @@ import type { TreeNodeData } from '@douyinfe/semi-ui/lib/es/tree';
 import {
   userGroupContract,
   type CreateUserGroupInput,
-  type User,
   type UserGroup,
   type UserGroupMemberRule,
   type UserGroupRulePreview,
@@ -47,7 +46,6 @@ import { useListPage } from '@/hooks/useListPage';
 import { EditFormSheet } from '@/components/EditFormModal';
 
 type SimpleUser = UserTransferUser & {
-  email?: string | null;
   departmentId?: number | null;
 };
 
@@ -67,12 +65,11 @@ export default function UserGroupsPage() {
   // 选项数据
   const allUsersQuery = useAllUsers();
   const departmentsQuery = useFlatDepartments();
-  const allUsers: SimpleUser[] = (allUsersQuery.data ?? []).map((u: User) => ({
+  const allUsers: SimpleUser[] = (allUsersQuery.data ?? []).map((u) => ({
     id: u.id,
     username: u.username,
     nickname: u.nickname,
     avatar: u.avatar,
-    email: u.email,
     departmentId: u.departmentId,
     departmentName: u.departmentName,
   }));

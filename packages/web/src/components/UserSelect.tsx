@@ -1,6 +1,7 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Select } from '@douyinfe/semi-ui';
 import type { CSSProperties } from 'react';
+import { useDebouncedValue } from '@tanstack/react-pacer';
 import { usePinyinReady } from '@/hooks/usePinyinReady';
 import { textMatches } from '@/utils/pinyin';
 import { useAllUsers } from '@/hooks/queries/users';
@@ -52,20 +53,37 @@ export function UserSelectBase({
   );
   // 拼音词典就绪后重渲染，补上已输入关键字的拼音命中
   usePinyinReady();
+  // 大列表下避免每个按键同步对全部用户做拼音匹配：远程模式下由本地防抖过滤驱动 optionList。
+  const [searchText, setSearchText] = useState('');
+  const [debouncedSearch] = useDebouncedValue(searchText, { wait: 150 });
+  const selectedValues = useMemo(() => {
+    const values = Array.isArray(value) ? value : value === undefined ? [] : [value];
+    return new Set(values);
+  }, [value]);
+  const visibleOptions = useMemo(() => {
+    const keyword = debouncedSearch.trim();
+    if (!keyword) return optionList;
+    return optionList.filter((option) => selectedValues.has(option.value) || textMatches(option.label, keyword));
+  }, [debouncedSearch, optionList, selectedValues]);
 
   return (
     <Select
       value={value as never}
       onChange={(v) => onChange?.(v as number | number[] | undefined)}
       multiple={multiple}
-      filter={(inputValue, option) => textMatches(String(option?.label ?? ''), inputValue)}
+      remote
+      filter
+      onSearch={(next) => setSearchText(next)}
+      onDropdownVisibleChange={(visible) => {
+        if (!visible) setSearchText('');
+      }}
       placeholder={loading ? '加载中...' : placeholder}
       disabled={disabled || loading}
       showClear={showClear}
       maxTagCount={3}
       showRestTagsPopover
       style={{ width: '100%', ...style }}
-      optionList={optionList}
+      optionList={visibleOptions}
     />
   );
 }

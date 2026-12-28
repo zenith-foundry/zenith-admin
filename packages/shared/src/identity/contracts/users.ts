@@ -84,6 +84,20 @@ export const userSchema = z
 
 export type User = z.infer<typeof userSchema>;
 
+/** 全量用户下拉源：只暴露选择器展示与分组所需字段，避免返回角色、权限等管理实体。 */
+export const userLookupSchema = z
+  .object({
+    id: z.int(),
+    username: z.string(),
+    nickname: z.string(),
+    avatar: z.string().nullable().optional(),
+    departmentId: z.int().nullable().optional(),
+    departmentName: z.string().nullable().optional(),
+  })
+  .meta({ id: 'UserLookup' });
+
+export type UserLookup = z.infer<typeof userLookupSchema>;
+
 /** 告警接收用户下拉项：只暴露投递所需的最小信息，不返回邮箱原文 */
 export const alertRecipientUserSchema = z
   .object({
@@ -204,7 +218,7 @@ export const userContract = defineContract(
     }),
     all: op.get('/all', {
       access: { permission: 'system:user:list' },
-      response: z.array(userSchema),
+      response: z.array(userLookupSchema),
       summary: '全量用户（供下拉框）',
     }),
     list: op.get('/', {

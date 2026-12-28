@@ -262,8 +262,27 @@ export async function ensurePositionIdsExist(positionIds: number[], user?: JwtPa
 export async function listAllUsers() {
   // 与分页列表同一口径：租户隔离 + 数据范围（防止 self/dept 范围用户经 /all 绕过拿全租户名单）
   const cond = await manageableUsersCondition();
-  const rawList = await findUsersWithRelations({ where: cond, orderBy: users.id });
-  return mapUsers(rawList);
+  const rows = await db
+    .select({
+      id: users.id,
+      username: users.username,
+      nickname: users.nickname,
+      avatar: users.avatar,
+      departmentId: users.departmentId,
+      departmentName: departments.name,
+    })
+    .from(users)
+    .leftJoin(departments, eq(users.departmentId, departments.id))
+    .where(cond)
+    .orderBy(users.id);
+  return rows.map((row) => ({
+    id: row.id,
+    username: row.username,
+    nickname: row.nickname,
+    avatar: row.avatar ?? undefined,
+    departmentId: row.departmentId,
+    departmentName: row.departmentName ?? null,
+  }));
 }
 
 export async function listAlertRecipientUsers(): Promise<AlertRecipientUser[]> {
