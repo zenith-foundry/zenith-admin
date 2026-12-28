@@ -9,6 +9,7 @@ import type { DbTransaction } from './types';
 import * as schema from './schema';
 import { instrumentPostgresClient } from './query-metrics';
 import { createPgClient } from './client';
+import { businessPoolApplicationName, databaseRole } from './pool-identity';
 import { resolveDbScope } from './scope';
 import { createScopedPgClient, MissingDbScopeError } from './scoped-client';
 import { bindTransactionDriver, runWithTransactionDriver } from './transaction-statement';
@@ -23,12 +24,11 @@ class DrizzleLogger implements Logger {
   }
 }
 
-const dbRole = config.roles?.worker ? (config.roles.api ? 'all' : 'worker') : 'api';
 const baseClient = createPgClient(config.databaseUrl, {
   max: config.database.maxConnections,
   idle_timeout: config.database.idleTimeoutSeconds,
   connect_timeout: config.database.connectTimeoutSeconds,
-  connection: { application_name: `zenith-${dbRole}-${process.pid}` },
+  connection: { application_name: businessPoolApplicationName },
   ssl: config.database.ssl,
 });
 
@@ -48,7 +48,7 @@ const adminBaseClient = createPgClient(config.adminDatabaseUrl ?? config.databas
   max: 2,
   idle_timeout: config.database.idleTimeoutSeconds,
   connect_timeout: config.database.connectTimeoutSeconds,
-  connection: { application_name: `zenith-${dbRole}-admin-${process.pid}` },
+  connection: { application_name: `zenith-${databaseRole}-admin-${process.pid}` },
   ssl: config.database.ssl,
 });
 

@@ -1,12 +1,20 @@
 /** 数据库信息与慢查询（原 monitor.service.ts）。 */
 import { sql } from 'drizzle-orm';
 import { db } from '../../../db';
+import { parseBusinessPoolApplicationName } from '../../../db/pool-identity';
 import logger from '../../../lib/logger';
 import { cache, fresh } from './monitor-cache';
-import type { DbConnectionStateBreakdown, DbSlowQuery, DbInfo } from './types';
+import type { DbConnectionStateBreakdown, DbSlowQuery, DbInfo, DbSample } from './types';
+
+type PoolIdentity = NonNullable<ReturnType<typeof parseBusinessPoolApplicationName>>;
+type ConnectionStateRow = { state: string | null; pool_name: string | null; c: number | string };
 
 // ─── 数据库 ────────────────────────────────────────────────────────────
 export async function getDbInfo(): Promise<DbInfo | null> {
+  return (await getDbSample())?.info ?? null;
+}
+
+export async function getDbSample(): Promise<DbSample | null> {
   const cached = fresh(cache.db);
   if (cached !== undefined) return cached;
   try {
@@ -16,10 +24,12 @@ export async function getDbInfo(): Promise<DbInfo | null> {
                current_database() AS name
       `),
       db.execute(sql`
-        SELECT state, count(*)::int AS c
+        SELECT state,
+               CASE WHEN starts_with(application_name, 'zenith-') THEN application_name END AS pool_name,
+               count(*)::int AS c
         FROM pg_stat_activity
         WHERE datname = current_database()
-        GROUP BY state
+        GROUP BY state, pool_name
       `),
       db.execute(sql`
         SELECT count(*)::int AS count
@@ -39,8 +49,9 @@ export async function getDbInfo(): Promise<DbInfo | null> {
     ]);
 
     const states: DbConnectionStateBreakdown = { active: 0, idle: 0, idleInTransaction: 0, other: 0 };
+    const pools = new Map<string, PoolIdentity & { occupiedConnections: number | null }>();
     let totalConn = 0;
-    for (const row of stateRows as unknown as Array<{ state: string | null; c: number | string }>) {
+    for (const row of stateRows as unknown as ConnectionStateRow[]) {
       const c = Number(row.c);
       totalConn += c;
       switch (row.state) {
@@ -58,6 +69,23 @@ export async function getDbInfo(): Promise<DbInfo | null> {
           states.other += c;
           break;
       }
+
+      if (!row.pool_name) continue;
+      let pool = pools.get(row.pool_name);
+      if (!pool) {
+        const identity = parseBusinessPoolApplicationName(row.pool_name);
+        if (!identity) continue;
+        pool = { ...identity, occupiedConnections: 0 };
+        pools.set(row.pool_name, pool);
+      }
+      if (row.state === null || row.state === 'disabled') {
+        pool.occupiedConnections = null;
+      } else if (
+        pool.occupiedConnections !== null &&
+        (row.state === 'active' || row.state.startsWith('idle in transaction'))
+      ) {
+        pool.occupiedConnections += c;
+      }
     }
 
     const m = (meta as unknown as Array<{ size: string | number; name: string }>)[0];
@@ -68,7 +96,7 @@ export async function getDbInfo(): Promise<DbInfo | null> {
     const totalBlks = blksHit + blksRead;
 
     const slowQueries = await getSlowQueries();
-    const value: DbInfo = {
+    const info: DbInfo = {
       name: m?.name ?? 'Unknown',
       size: Number(m?.size ?? 0),
       activeConnections: states.active,
@@ -89,6 +117,11 @@ export async function getDbInfo(): Promise<DbInfo | null> {
       slowQueries,
       slowQueriesAvailable: slowQueries !== null,
     };
+    const processPools = Array.from(pools.values(), (pool) => ({
+      ...pool,
+      utilization: pool.occupiedConnections === null ? null : Math.min(1, pool.occupiedConnections / pool.poolLimit),
+    })).sort((a, b) => (b.utilization ?? -1) - (a.utilization ?? -1) || a.instanceId.localeCompare(b.instanceId));
+    const value = { info, processPools };
     cache.db = { at: Date.now(), value };
     return value;
   } catch (err) {

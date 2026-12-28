@@ -103,7 +103,9 @@ API 的 canonical 探针位于 `/api/health/livez`、`/api/health/startupz` 和 
 
 API 成功率 SLO 使用 `status >= 400` 作为 bad event，fast 窗口为 5 分钟、slow 窗口为 1 小时。`achieved = (total - bad) / total`，错误预算消耗率为 `observedBadRate / (1 - target)`，剩余预算为 `clamp(1 - burn, 0, 1)`；无样本或 target 为 100% 时返回 `null`，不会以 0 或当前请求时间伪造数据。
 
-队列结果也有独立可用性：成功读取到零条队列是 `status: ok, items: []`；scheduler 未初始化、读取失败或数据源不可见时为 `items: null`。数据库 utilization 的 numerator 是当前进程业务池的 active 连接数，分母是 `DATABASE_MAX_CONNECTIONS` 业务连接池上限；`pg_stat_activity` 的全局当前连接数仅作为 observed 值；Redis 没有有效 `maxclients` 时 utilization 为 `null`。未设置 `WORKER_REQUIRED` 时 Worker 期望数显示未知。
+队列成功读取到零条队列时返回 `status: ok, items: []`。scheduler 未初始化、读取失败或数据源不可见时，`items` 为 `null`。Redis 没有有效 `maxclients` 时，使用率为 `null`。未设置 `WORKER_REQUIRED` 时，Worker 期望数显示未知。
+
+数据库业务连接池按进程展示。每个进程的使用率取 `pg_stat_activity` 中自身业务池处于 `active` 或 `idle in transaction`（含已中止事务）状态的连接数，除以该进程的 `DATABASE_MAX_CONNECTIONS`。进程标识包含实例 ID，容器 PID 相同仍分别统计。采样覆盖当前数据库可见、已有连接且带进程标识的业务池。状态不可见时显示未知。数据库总连接数另以 `observedConnections` 返回。
 
 Prometheus 对未采样、失败或不可用的 gauge 不输出伪造 0，也不保留过期的队列/Worker/workflow 值。基础设施历史表的 NOT NULL 采样列在快照不完整时跳过该轮写入，避免把缺失观测写成健康零值。以上指标均为进程本地或当前可见节点口径，不代表多副本全局聚合。
 

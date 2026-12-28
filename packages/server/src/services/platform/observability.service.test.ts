@@ -1,9 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ObservabilityProcessPool } from '@zenith/shared/platform';
+
+const database = vi.hoisted(() => ({
+  info: { activeConnections: 27, totalConnections: 35 },
+  processPools: [
+    { instanceId: 'other', processId: 1, role: 'worker', occupiedConnections: 21, poolLimit: 30, utilization: 0.7 },
+    { instanceId: 'local', processId: 1, role: 'api', occupiedConnections: 3, poolLimit: 20, utilization: 0.15 },
+  ] satisfies ObservabilityProcessPool[],
+}));
 
 const state = vi.hoisted(() => ({
   infra: { database: 'ok', redis: 'ok', invalidationBus: 'ok' } as const,
   monitor: {
-    database: { activeConnections: 3, totalConnections: 8 },
+    database: database as typeof database | null,
     redis: { connectedClients: 20, maxClients: 0, usedMemory: 1024 },
   },
   workers: 2,
@@ -22,6 +31,7 @@ const state = vi.hoisted(() => ({
   },
   workerRequired: null as number | null,
 }));
+vi.mock('../../db/pool-identity', () => ({ businessPoolInstanceId: 'local' }));
 
 vi.mock('../../config', () => ({
   config: {
@@ -37,9 +47,10 @@ vi.mock('../../lib/pg-boss-scheduler', () => ({
   getQueueDepthSnapshot: vi.fn(async () => state.queue),
 }));
 vi.mock('./monitor.service', () => ({
-  getMonitorStatus: vi.fn(async () => state.monitor),
   getMonitorSampleState: vi.fn(() => ({ generatedAt: Date.now() - 1000, error: null })),
 }));
+vi.mock('./monitor/db-info', () => ({ getDbSample: vi.fn(async () => state.monitor.database) }));
+vi.mock('./monitor/redis-info', () => ({ getRedisInfo: vi.fn(async () => state.monitor.redis) }));
 vi.mock('../../lib/telemetry', () => ({
   getTelemetryStatus: vi.fn(() => ({ status: 'disabled', error: null })),
 }));
@@ -58,7 +69,7 @@ import { getObservabilitySummary, observabilityInternals } from './observability
 beforeEach(() => {
   state.infra = { database: 'ok', redis: 'ok', invalidationBus: 'ok' };
   state.monitor = {
-    database: { activeConnections: 3, totalConnections: 8 },
+    database,
     redis: { connectedClients: 20, maxClients: 0, usedMemory: 1024 },
   };
   state.workers = 2;
@@ -95,13 +106,14 @@ describe('observability pure calculations', () => {
 });
 
 describe('getObservabilitySummary', () => {
-  it('uses pool limit as DB denominator, leaves Redis utilization unknown without maxclients, and exposes both burns', async () => {
+  it('reports the local pool independently from other processes and the database totals', async () => {
     const result = await getObservabilitySummary();
     expect(result.capacity.database).toMatchObject({
       activeConnections: 3,
-      observedConnections: 8,
+      observedConnections: 35,
       poolLimit: 20,
       utilization: 0.15,
+      processPools: database.processPools,
     });
     expect(result.capacity.redis).toMatchObject({ connectedClients: 20, maxClients: null, utilization: null });
     expect(result.capacity.workers.required).toBeNull();
@@ -115,6 +127,24 @@ describe('getObservabilitySummary', () => {
       slowWindow: { seconds: 3600 },
     });
     expect(result.sources.find((source) => source.key === 'queue-depth')?.generatedAt).toBe('2026-11-06T00:00:00.000Z');
+  });
+
+  it('keeps unavailable database samples distinct from an empty set of pools', async () => {
+    state.monitor.database = null;
+    expect((await getObservabilitySummary()).capacity.database).toMatchObject({
+      activeConnections: null,
+      observedConnections: null,
+      utilization: null,
+      processPools: null,
+    });
+
+    state.monitor.database = { ...database, processPools: [] };
+    expect((await getObservabilitySummary()).capacity.database).toMatchObject({
+      activeConnections: null,
+      observedConnections: 35,
+      utilization: null,
+      processPools: [],
+    });
   });
 
   it('keeps a successful empty queue distinct from unavailable queue data', async () => {

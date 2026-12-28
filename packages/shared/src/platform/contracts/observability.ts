@@ -62,15 +62,28 @@ export const observabilityQueueSchema = observabilitySourceSchema
   .meta({ id: 'ObservabilityQueue' });
 export type ObservabilityQueue = z.infer<typeof observabilityQueueSchema>;
 
+const observabilityProcessPoolSchema = z.object({
+  instanceId: z.string(),
+  processId: z.int().positive(),
+  role: z.enum(['api', 'worker', 'all']),
+  occupiedConnections: z.int().nonnegative().nullable(),
+  poolLimit: z.int().positive(),
+  utilization: z.number().min(0).max(1).nullable(),
+});
+export type ObservabilityProcessPool = z.infer<typeof observabilityProcessPoolSchema>;
+
 export const observabilityCapacitySchema = z
   .object({
     database: z.object({
+      /** 本进程处于 active 或 idle in transaction 的业务池连接数。 */
       activeConnections: z.number().nonnegative().nullable(),
       /** 当前数据库观测到的连接总数，不是容量分母。 */
       observedConnections: z.number().nonnegative().nullable(),
       /** 本进程业务连接池上限；utilization 的分母。 */
       poolLimit: z.number().positive().nullable(),
       utilization: z.number().min(0).max(1).nullable(),
+      /** 当前数据库可见的业务池。null 表示不可用，空数组表示没有可识别的业务池。 */
+      processPools: z.array(observabilityProcessPoolSchema).nullable().optional(),
     }),
     redis: z.object({
       connectedClients: z.number().nonnegative().nullable(),

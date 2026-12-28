@@ -31,6 +31,7 @@ const DEPENDENCY_LABELS: Record<string, string> = {
   workers: '后台 Worker',
   telemetry: '观测链路',
 };
+const POOL_ROLE_LABELS = { api: 'API', worker: 'Worker', all: 'API + Worker' } as const;
 
 function percent(value: number | null): string {
   return value === null ? '—' : `${Math.round(value * 100)}%`;
@@ -45,6 +46,8 @@ export default function ObservabilitySummaryPanel() {
   }
 
   const summary = query.data;
+  const database = summary.capacity.database;
+  const processPools = database.processPools;
   const queueItems = summary.capacity.queues.items ?? [];
   const queueAvailable = summary.capacity.queues.status === 'ok' && summary.capacity.queues.items !== null;
   const readyQueues = queueAvailable ? queueItems.reduce((total, queue) => total + queue.ready, 0) : null;
@@ -108,9 +111,9 @@ export default function ObservabilitySummaryPanel() {
           icon={<Layers size={18} />}
         />
         <StatCard
-          title="数据库连接"
-          value={percent(summary.capacity.database.utilization)}
-          sub={`${summary.capacity.database.activeConnections ?? '—'} / ${summary.capacity.database.poolLimit ?? '—'}`}
+          title="本进程业务连接池"
+          value={percent(processPools === undefined ? null : database.utilization)}
+          sub={`${processPools === undefined ? '—' : (database.activeConnections ?? '—')} / ${database.poolLimit ?? '—'}`}
           icon={<Database size={18} />}
         />
         <StatCard
@@ -131,6 +134,34 @@ export default function ObservabilitySummaryPanel() {
         />
       </StatGrid>
       <div className="observability-summary-sections">
+        <section className="observability-summary-section">
+          <div className="observability-summary-section__header">
+            <Text strong>业务连接池（按进程）</Text>
+            <Text type="tertiary" size="small">
+              占用 / 上限
+            </Text>
+          </div>
+          {processPools?.length ? (
+            <div className="observability-source-list">
+              {processPools.map((pool) => (
+                <div className="observability-source-item" key={pool.instanceId}>
+                  <Text strong title={pool.instanceId}>
+                    {POOL_ROLE_LABELS[pool.role]} · PID {pool.processId} · {pool.instanceId.slice(0, 8)}
+                  </Text>
+                  <Text>{percent(pool.utilization)}</Text>
+                  <Text type="tertiary" size="small">
+                    {pool.occupiedConnections ?? '—'} / {pool.poolLimit}
+                  </Text>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <Text type="tertiary" size="small">
+              {processPools == null ? '连接池采样暂不可用' : '暂无可识别的进程连接池'}
+            </Text>
+          )}
+        </section>
+
         <section className="observability-summary-section">
           <div className="observability-summary-section__header">
             <Text strong>依赖健康</Text>

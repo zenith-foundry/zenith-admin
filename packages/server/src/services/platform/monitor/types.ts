@@ -1,4 +1,5 @@
 /** 监控指标类型（原 monitor.service.ts）。 */
+import type { ObservabilityProcessPool } from '@zenith/shared/platform';
 
 // ─── 类型 ──────────────────────────────────────────
 export interface DiskInfo {
@@ -83,6 +84,11 @@ export interface DbInfo {
   transactions: DbTxStats;
   slowQueries: DbSlowQuery[] | null;
   slowQueriesAvailable: boolean;
+}
+
+export interface DbSample {
+  info: DbInfo;
+  processPools: ObservabilityProcessPool[];
 }
 
 export interface RedisSlowEntry {

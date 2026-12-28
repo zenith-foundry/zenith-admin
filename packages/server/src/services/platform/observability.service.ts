@@ -1,9 +1,12 @@
 import type { OutputOf } from '@zenith/shared/core';
 import { observabilityContract, type ObservabilitySourceStatus } from '@zenith/shared/platform';
 import { config } from '../../config';
+import { businessPoolInstanceId } from '../../db/pool-identity';
 import { checkInfraHealth } from '../../lib/health-checks';
 import { countActiveWorkerNodes, getQueueDepthSnapshot } from '../../lib/pg-boss-scheduler';
-import { getMonitorSampleState, getMonitorStatus } from './monitor.service';
+import { getMonitorSampleState } from './monitor.service';
+import { getDbSample } from './monitor/db-info';
+import { getRedisInfo } from './monitor/redis-info';
 import { getTelemetryStatus } from '../../lib/telemetry';
 import { metricsSampler, type HttpWindowStats } from '../../lib/metrics-sampler';
 
@@ -91,20 +94,19 @@ function sourceStatusIsUnavailable(status: ObservabilitySummary['sources'][numbe
 export async function getObservabilitySummary(): Promise<ObservabilitySummary> {
   const [infra, monitor, workers, queues] = await Promise.allSettled([
     sampled(checkInfraHealth()),
-    sampled(getMonitorStatus()),
+    Promise.all([getDbSample(), getRedisInfo()]),
     sampled(countActiveWorkerNodes()),
     getQueueDepthSnapshot(),
   ]);
   const now = Date.now();
-  const monitorValue = monitor.status === 'fulfilled' ? monitor.value.value : null;
+  const [db, redis] = monitor.status === 'fulfilled' ? monitor.value : [null, null];
   const infraValue = infra.status === 'fulfilled' ? infra.value.value : null;
   const activeWorkers = workers.status === 'fulfilled' ? workers.value.value : null;
   const queueSnapshot =
     queues.status === 'fulfilled'
       ? queues.value
       : { status: 'error' as const, generatedAt: null, queues: null, error: 'queue_read_error' };
-  const db = monitorValue?.database ?? null;
-  const redis = monitorValue?.redis ?? null;
+  const localPool = db?.processPools.find((pool) => pool.instanceId === businessPoolInstanceId);
   const monitorSampleState = getMonitorSampleState();
   const telemetry = getTelemetryStatus();
   const telemetryStatus: ObservabilitySummary['status'] =
@@ -198,10 +200,11 @@ export async function getObservabilitySummary(): Promise<ObservabilitySummary> {
     slos: [apiSlo],
     capacity: {
       database: {
-        activeConnections: db?.activeConnections ?? null,
-        observedConnections: db?.totalConnections ?? null,
+        activeConnections: localPool?.occupiedConnections ?? null,
+        observedConnections: db?.info.totalConnections ?? null,
         poolLimit,
-        utilization: db && poolLimit > 0 ? Math.min(1, db.activeConnections / poolLimit) : null,
+        utilization: localPool?.utilization ?? null,
+        processPools: db?.processPools ?? null,
       },
       redis: {
         connectedClients: redis?.connectedClients ?? null,
