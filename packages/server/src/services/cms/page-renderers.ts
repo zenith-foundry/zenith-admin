@@ -54,7 +54,7 @@ import { resolveCmsWidgetPlacements } from './cms-widgets.service';
 import type { CmsFormField, CmsPageBlock, CmsResolvedWidget } from '@zenith/shared/cms';
 import { CMS_CONTENT_STATUS_LABELS, isValidCmsAssetUrl, isValidCmsLink } from '@zenith/shared/cms';
 import { stripCmsPreviewScripts } from './cms-preview';
-import { getEffectivelyEnabledCmsChannelIds } from './cms-channel-visibility.service';
+import { getEffectivelyEnabledCmsChannelIds, type CmsDetailChannel } from './cms-channel-visibility.service';
 import { sanitizeCmsHtml } from './cms-html-sanitizer';
 import type { loadCmsRevision } from './cms-content-revisions.service';
 import {
@@ -582,7 +582,7 @@ function buildDetailExtras(
 export async function renderDetailPage(
   site: CmsSiteRow,
   baseUrl: string,
-  channel: CmsChannelRow,
+  channel: CmsDetailChannel,
   idOrSlug: string,
   bodyPage = 1,
   templateOverride?: string | null,

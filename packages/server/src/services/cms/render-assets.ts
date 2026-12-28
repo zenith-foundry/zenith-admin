@@ -131,7 +131,7 @@ export function resolveListComponent(site: CmsSiteRow, channel: CmsChannelRow, t
  */
 export async function resolveDetailComponent(
   site: CmsSiteRow,
-  channel: CmsChannelRow,
+  channel: Pick<CmsChannelRow, 'detailTemplate' | 'modelId'>,
   contentTemplate?: string | null,
   contentModelId?: number | null,
   templateOverride?: string | null,
@@ -496,14 +496,16 @@ export function buildPagination(
   });
 }
 
+type BreadcrumbChannel = Pick<CmsChannelRow, 'name' | 'path' | 'parentId'>;
+
 export async function buildBreadcrumbs(
   site: CmsSiteRow,
   baseUrl: string,
-  channel: CmsChannelRow,
+  channel: BreadcrumbChannel,
 ): Promise<CmsBreadcrumb[]> {
   const crumbs: CmsBreadcrumb[] = [{ name: '首页', url: `${baseUrl}/` }];
-  const chain: CmsChannelRow[] = [];
-  let cursor: CmsChannelRow | null = channel;
+  const chain: BreadcrumbChannel[] = [];
+  let cursor: BreadcrumbChannel | null = channel;
   while (cursor) {
     chain.unshift(cursor);
     if (cursor.parentId === 0) break;
@@ -522,7 +524,10 @@ export async function buildBreadcrumbs(
   return crumbs;
 }
 
-export function toChannelInfo(channel: CmsChannelRow, baseUrl: string): CmsChannelInfo {
+export function toChannelInfo(
+  channel: Pick<CmsChannelRow, 'id' | 'name' | 'path' | 'seoDescription' | 'image'>,
+  baseUrl: string,
+): CmsChannelInfo {
   return {
     id: channel.id,
     name: channel.name,

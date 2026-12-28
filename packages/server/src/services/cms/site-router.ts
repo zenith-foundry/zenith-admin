@@ -15,7 +15,7 @@ import { listPublishedContentsByTag, findPublishedContentByStaticPath } from './
 import { cmsContentListColumns, listSummaryOf } from './cms-content-columns';
 import { resolveCmsContentRows } from './cms-resource-refs.service';
 import { stripHtml } from './cms-search.service';
-import { getEffectivelyEnabledCmsChannelIds } from './cms-channel-visibility.service';
+import { findChannelByPathPrefix, getEffectivelyEnabledCmsChannelIds } from './cms-channel-visibility.service';
 import {
   buildBaseContext,
   mergeSeo,
@@ -47,22 +47,6 @@ export async function findChannelByPath(siteId: number, path: string): Promise<C
   });
 }
 
-/** 归档目录最多占 3 段（date 规则的 年/月/日） */
-const MAX_ARCHIVE_SEGMENTS = 3;
-
-/**
- * 按最长前缀查找栏目：详情页目录可能带归档段（`news/2026/7/5`），
- * 逐级剥离尾段重试。同名子栏目真实存在时会先命中子栏目，语义正确。
- */
-export async function findChannelByPathPrefix(siteId: number, dir: string): Promise<CmsChannelRow | null> {
-  const segments = dir.split('/');
-  const minLength = Math.max(1, segments.length - MAX_ARCHIVE_SEGMENTS);
-  for (let length = segments.length; length >= minLength; length--) {
-    const hit = await findChannelByPath(siteId, segments.slice(0, length).join('/'));
-    if (hit) return hit;
-  }
-  return null;
-}
 /** 内容正文分页数（静态化生成 _n.html 时使用目标行的本地快照） */
 export async function countContentBodyPages(
   row: Pick<CmsContentRow, 'body' | 'extend' | 'mappingSourceId'>,
@@ -297,8 +281,7 @@ export async function renderSitePath(
       return renderChannelPage(site, baseUrl, channel, Number(pageMatch[1]), templateOverride);
     }
     if (!dir) return renderNotFound(site, baseUrl, `/${cleaned}`);
-    // 详情页目录可能带归档段（如 news/2026/7/5），栏目路径按最长前缀匹配后逐级剥离；
-    // 真实存在同名子栏目时先命中子栏目，语义正确。
+    // 详情页目录可能带归档段（如 news/2026/7/5），优先匹配真实存在的最长栏目路径。
     const detail = await findChannelByPathPrefix(site.id, dir);
     if (!detail) return renderNotFound(site, baseUrl, `/${cleaned}`);
     const fileBase = file.slice(0, -'.html'.length);

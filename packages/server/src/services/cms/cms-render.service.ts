@@ -28,10 +28,10 @@ export {
 export {
   countContentBodyPages,
   findChannelByPath,
-  findChannelByPathPrefix,
   findTagBySlug,
   generateRssXml,
   listSiteTags,
   renderSitePath,
   renderTagPage,
 } from './site-router';
+export { findChannelByPathPrefix } from './cms-channel-visibility.service';
