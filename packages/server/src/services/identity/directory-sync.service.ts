@@ -338,6 +338,17 @@ export async function updateDirectorySyncSource(id: number, data: UpdateDirector
   if (data.lifecycle !== undefined || tenantId !== before.tenantId) {
     await assertDefaultRolesGrantable(lifecycle?.defaultRoleIds ?? [], tenantId);
   }
+  const nextCallbackToken =
+    data.callbackToken === undefined || data.callbackToken === ''
+      ? before.callbackToken
+      : data.callbackToken === null
+        ? null
+        : data.callbackToken.trim();
+  if ((before.type === 'feishu' || before.type === 'scim') && !nextCallbackToken?.trim()) {
+    throw new HTTPException(400, {
+      message: before.type === 'feishu' ? '飞书源必须保留回调 Verification Token' : 'SCIM 源必须保留 Bearer Token',
+    });
+  }
   const cron = data.cronExpression !== undefined ? data.cronExpression : before.cronExpression;
   const status = data.status ?? before.status;
   try {

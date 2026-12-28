@@ -557,6 +557,9 @@ export const createDirectorySyncSourceSchema = directorySyncSourceBaseSchema.sup
   if (v.type === 'scim' && !v.callbackToken?.trim()) {
     ctx.addIssue({ code: 'custom', path: ['callbackToken'], message: 'SCIM 源必须设置 Bearer Token' });
   }
+  if (v.type === 'feishu' && !v.callbackToken?.trim()) {
+    ctx.addIssue({ code: 'custom', path: ['callbackToken'], message: '飞书源必须设置回调 Verification Token' });
+  }
 });
 
 /** 源类型一经创建不可变更；密钥类字段缺省保持不变、空串视为不修改、null 显式清除（由 service 解释） */

@@ -185,9 +185,9 @@ export async function handleFeishuCallback(
   source: DirectorySyncSourceRow,
   body: FeishuEventBody,
 ): Promise<CallbackHandleResult> {
+  const aesKey = source.callbackAesKey?.trim();
   let event = body;
   if (typeof body.encrypt === 'string') {
-    const aesKey = source.callbackAesKey?.trim();
     if (!aesKey) return { status: 403, body: 'encrypt key not configured' };
     try {
       event = JSON.parse(decryptFeishuEvent(aesKey, body.encrypt)) as FeishuEventBody;
@@ -195,11 +195,14 @@ export async function handleFeishuCallback(
       logger.warn(`[directory-sync] 飞书回调解密失败（source ${source.id}）: ${(err as Error).message}`);
       return { status: 403, body: 'decrypt failed' };
     }
+  } else if (aesKey) {
+    return { status: 403, body: 'encrypted event required' };
   }
-  // Verification Token 校验（明文模式与解密后均携带）
+  // Verification Token 校验（明文模式与解密后均携带）；未配置时 fail-closed。
   const expectedToken = source.callbackToken?.trim();
+  if (!expectedToken) return { status: 403, body: 'callback token not configured' };
   const actualToken = event.token ?? event.header?.token;
-  if (expectedToken && !timingSafeCompare(expectedToken, actualToken)) {
+  if (!timingSafeCompare(expectedToken, actualToken)) {
     return { status: 403, body: 'invalid token' };
   }
   if (event.type === 'url_verification') {

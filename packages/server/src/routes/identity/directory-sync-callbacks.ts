@@ -67,7 +67,7 @@ router.get('/callbacks/:key', async (c) => {
 router.post('/callbacks/:key', async (c) => {
   const source = await getSourceByCallbackKey(c.req.param('key') ?? '');
   if (!source) return c.text('', 404);
-  const rawBody = await c.req.raw.clone().text();
+  const rawBody = await c.req.text();
   if (rawBody.length > MAX_CALLBACK_BODY) return c.text('', 403);
   const query = callbackQuery(c);
   try {
