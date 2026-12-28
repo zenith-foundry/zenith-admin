@@ -16,6 +16,12 @@ export const logViewerContentQuery = logViewerPathQuery.extend(logTailQuery.shap
 export const logViewerContract = defineContract(
   '/api/log-viewer',
   {
+    roots: op.get('/roots', {
+      access: { permission: 'system:log:view', platformOnly: 'multi-tenant' },
+      query: hostQuery,
+      response: z.object({ roots: z.array(z.string()) }),
+      summary: '获取允许读取的日志目录白名单',
+    }),
     tail: op.get('/tail', {
       access: { permission: 'system:log:view', platformOnly: 'multi-tenant' },
       query: logViewerPathQuery,

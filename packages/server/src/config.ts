@@ -244,6 +244,11 @@ const envSchema = z
     /** 级别默认值按环境分档：开发 debug（解锁 debug 上下文日志），其余 info */
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default(devLog.level),
     LOG_DIR: z.string().default('logs'),
+    /**
+     * 日志查看器允许读取的目录白名单（逗号分隔绝对路径）。应用自身日志目录（LOG_DIR）始终允许；
+     * 非 Windows 默认额外允许 /var/log。目录外路径一律拒绝，避免持有 system:log:view 的用户读取任意文件。
+     */
+    LOG_VIEWER_ROOTS: z.string().default(process.platform === 'win32' ? '' : '/var/log'),
     /** 轮转日志文件保留份数（按天轮转，1 份 = 1 天） */
     LOG_MAX_FILES: z.coerce.number().int().min(1).default(30),
     /** 控制台输出 pino-pretty 彩色单行（开发默认开启）；日志文件不受影响，始终 NDJSON */
@@ -693,6 +698,10 @@ export const config = {
   log: {
     level: env.LOG_LEVEL,
     dir: env.LOG_DIR,
+    /** 日志查看器附加允许目录（不含 LOG_DIR，由服务层合并） */
+    viewerRoots: env.LOG_VIEWER_ROOTS.split(',')
+      .map((s) => s.trim())
+      .filter(Boolean),
     maxFiles: env.LOG_MAX_FILES,
     pretty: env.LOG_CONSOLE_PRETTY,
     /** SQL 明细开关（见 LOG_SQL）；关闭时 db 层完全不安装查询日志器 */

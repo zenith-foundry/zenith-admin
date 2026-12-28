@@ -7,6 +7,7 @@ import { request } from '@/utils/request';
 import { logSourceDownloadUrl } from '@/hooks/queries/log-source';
 import { logSourceKey, type LogSource } from '@/hooks/queries/log-source';
 import { useLogFiles } from '@/hooks/queries/log-files';
+import { useLogViewerRoots } from '@/hooks/queries/log-viewer';
 import { HostSelector } from '@/components/HostSelector';
 import { deriveInitialHostSelection, useOpsHostSelection } from '@/hooks/useOpsHostSelection';
 import { usePermission } from '@/hooks/usePermission';
@@ -262,6 +263,7 @@ export default function LogViewerPage() {
   );
   const [downloading, setDownloading] = useState(false);
   const [pathPickerVisible, setPathPickerVisible] = useState(false);
+  const rootsQuery = useLogViewerRoots(hostId, hasPermission('system:log:view'));
   const canUseProjectLogs = hostId == null && hasPermission('system:log:files');
   const canBrowseFiles = hasPermission('system:file:use') || hasPermission('system:terminal:execute');
   const rootInfoQuery = useTerminalRootInfo(canBrowseFiles);
@@ -331,7 +333,8 @@ export default function LogViewerPage() {
 
   const source = submitted?.source ?? null;
   const currentProjectFile = projectFile;
-  const pathPlaceholder = hostId == null ? '输入当前服务端上的绝对路径' : '输入远端主机上的绝对路径';
+  const pathPlaceholder =
+    hostId == null ? '输入当前服务端白名单目录内的绝对路径' : '输入远端主机白名单目录内的绝对路径';
   const commonPathOptions = useMemo(() => {
     if (hostId != null || rootInfoQuery.data?.isWindows === false) {
       return LINUX_COMMON_PATHS.map((path) => ({ value: path, label: path }));
@@ -515,7 +518,13 @@ export default function LogViewerPage() {
             }}
           >
             <FileText size={40} style={{ color: 'var(--semi-color-text-3)' }} />
-            <Typography.Text type="tertiary">从上方选择当前项目日志，或输入其他日志的完整路径</Typography.Text>
+            <Typography.Text type="tertiary">从上方选择当前项目日志，或输入白名单目录内的日志路径</Typography.Text>
+            {rootsQuery.data && (
+              <Typography.Text size="small" type="tertiary">
+                允许目录：
+                {rootsQuery.data.roots.length > 0 ? rootsQuery.data.roots.join('、') : '未配置 LOG_VIEWER_ROOTS'}
+              </Typography.Text>
+            )}
           </div>
         )}
       </div>
