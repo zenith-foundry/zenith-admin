@@ -19,7 +19,16 @@ vi.mock('../../lib/ws-auth', () => ({
     const token = c.req.query('token');
     if (!token) return null;
     const userId = Number(token.replace('user-', ''));
-    return { payload: { userId, username: `u${userId}`, roles: [], tenantId: null }, nickname: `u${userId}` };
+    const payload = {
+      userId,
+      username: `u${userId}`,
+      roles: [],
+      tenantId: null,
+      ...(c.req.query('impersonation') === 'readonly'
+        ? { impersonation: { id: 1, byUserId: 99, byUsername: 'admin', readOnly: true } }
+        : {}),
+    };
+    return { payload, nickname: `u${userId}` };
   }),
 }));
 vi.mock('../../lib/session-manager', () => ({ isTokenBlacklisted: vi.fn(async () => false) }));
@@ -115,6 +124,11 @@ describe('terminal websocket session ownership', () => {
     maintenance.allowed = true;
     endSession(VICTIM_SESSION_ID, 'client_closed');
     handlerFactory = null;
+  });
+
+  it('rejects a read-only impersonation session from opening a terminal', async () => {
+    const { ws } = await connect({ token: 'user-1', impersonation: 'readonly', shell: 'bash' });
+    expect(ws.closed).toEqual([{ code: 4003 }]);
   });
 
   it('blocks input on an existing terminal after maintenance begins', async () => {

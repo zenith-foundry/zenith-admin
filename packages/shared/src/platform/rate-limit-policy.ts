@@ -101,6 +101,17 @@ export const DEFAULT_RATE_LIMIT_RULES: Record<string, BuiltinRateLimitPolicy> = 
     blockedMessage: '访问过于频繁，请稍后再试',
     pathPatterns: ['/api/report/public/*'],
   },
+  app_release_public: {
+    ...RULE_BASE,
+    name: 'app_release_public',
+    description: '公开应用版本检查与安装事件上报限流',
+    windowMs: 60 * 1000,
+    limit: 120,
+    keyType: 'ip',
+    enabled: true,
+    blockedMessage: '版本检查或事件上报过于频繁，请稍后再试',
+    pathPatterns: ['/api/public/app-releases/check', '/api/public/app-releases/events'],
+  },
   saml_idp: {
     ...RULE_BASE,
     name: 'saml_idp',

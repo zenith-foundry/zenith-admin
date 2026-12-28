@@ -280,6 +280,10 @@ export function createWsTerminalRoute(upgradeWebSocket: UpgradeWebSocket) {
             ws.close(4001, 'Unauthorized');
             return;
           }
+          if (payload.impersonation?.readOnly) {
+            ws.close(4003, 'Forbidden');
+            return;
+          }
           await withDbScope(scopeFromUser(payload), async () => {
             // 检查 token 黑名单
             if (payload.jti) {
@@ -647,6 +651,10 @@ export function createWsTerminalMonitorRoute(upgradeWebSocket: UpgradeWebSocket)
             ws.close(4001, 'Unauthorized');
             return;
           }
+          if (payload.impersonation?.readOnly && allowTakeover) {
+            ws.close(4003, 'Forbidden');
+            return;
+          }
           await withDbScope(scopeFromUser(payload), async () => {
             if (payload.jti) {
               try {
@@ -701,7 +709,7 @@ export function createWsTerminalMonitorRoute(upgradeWebSocket: UpgradeWebSocket)
         },
 
         async onMessage(evt, _ws) {
-          if (!payload || !allowTakeover || !monitored) return;
+          if (!payload || payload.impersonation?.readOnly || !allowTakeover || !monitored) return;
           const watchedSession = monitored;
           await withDbScope(scopeFromUser(payload), async () => {
             if (!(await maintenanceRealtimeAllowed(payload))) {

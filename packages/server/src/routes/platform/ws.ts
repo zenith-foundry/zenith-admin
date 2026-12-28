@@ -334,6 +334,7 @@ export function createWsRoute(upgradeWebSocket: UpgradeWebSocket) {
                 return;
               }
               if (!(await maintenanceRealtimeAllowed(identity.payload))) return;
+              if (identity.payload.impersonation?.readOnly) return;
               if (frame.type === 'chat:typing') {
                 const { conversationId } = frame.payload;
                 if (!(await isMember(conversationId, identity.payload.userId))) return;

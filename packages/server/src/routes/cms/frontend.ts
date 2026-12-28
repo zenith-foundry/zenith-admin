@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import type { Context } from 'hono';
-import { CMS_PREVIEW_PREFIX } from '@zenith/shared/cms';
+import { CMS_PREVIEW_PREFIX, isSafeCmsFavicon } from '@zenith/shared/cms';
 import { db } from '../../db';
 import redis from '../../lib/redis';
 import { config } from '../../config';
@@ -251,8 +251,15 @@ export function createCmsFrontendRoutes(): Hono {
       // 站点 favicon：外链/站内路径直跳，句柄型或未配置时返回内置默认图（避免浏览器 /favicon.ico 404 噪声）
       if (sitePath === 'favicon.ico') {
         const favicon = (site as { favicon?: string | null }).favicon?.trim();
-        if (favicon && /^https?:\/\//.test(favicon)) return c.redirect(favicon);
-        if (favicon?.startsWith('/')) return c.redirect(`${baseUrl}${favicon}`);
+        if (favicon && isSafeCmsFavicon(favicon) && favicon.startsWith('/')) {
+          const location = `${baseUrl}${favicon}`;
+          try {
+            const probeOrigin = 'https://favicon.invalid';
+            if (new URL(location, probeOrigin).origin === probeOrigin) return c.redirect(location);
+          } catch {
+            /* 非法地址回落默认图标 */
+          }
+        }
         return c.text(
           '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="6" fill="#2f6fed"/><text x="16" y="22" font-size="16" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif">Z</text></svg>',
           200,

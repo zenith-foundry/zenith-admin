@@ -3,7 +3,14 @@ import type { Context } from 'hono';
 import type { MemberJwtPayload } from '../../middleware/member-auth';
 
 const state = vi.hoisted(() => ({
-  site: { id: 3, code: 'delivery', name: 'Delivery', staticMode: 'static', settings: {} },
+  site: {
+    id: 3,
+    code: 'delivery',
+    name: 'Delivery',
+    staticMode: 'static',
+    settings: {},
+    favicon: null as string | null,
+  },
   run: vi.fn(),
   blocked: vi.fn(),
   readStatic: vi.fn(),
@@ -96,6 +103,19 @@ beforeEach(() => {
 });
 
 describe('CMS public HTML delivery snapshot', () => {
+  it('restricts favicon redirects to same-origin root-relative paths', async () => {
+    for (const favicon of ['//evil.example', 'https://evil.example/x.ico', '/\\evil.example']) {
+      state.site.favicon = favicon;
+      const response = await createCmsFrontendRoutes().request('http://delivery.example/favicon.ico');
+      expect(response.status).toBe(200);
+      expect(response.headers.get('location')).toBeNull();
+    }
+    state.site.favicon = '/favicon.png';
+    const sameOrigin = await createCmsFrontendRoutes().request('http://delivery.example/favicon.ico');
+    expect(sameOrigin.status).toBe(302);
+    expect(sameOrigin.headers.get('location')).toBe('/favicon.png');
+  });
+
   it('serves a verified static body with matching generation, release and epoch headers', async () => {
     const cached = stampCmsDeliveryMarkers(html, captured);
     state.readStatic.mockResolvedValue(cached);

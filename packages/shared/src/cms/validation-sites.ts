@@ -4,6 +4,22 @@ import { CMS_DISTRIBUTION_CONFLICT_STRATEGIES, CMS_DISTRIBUTION_MODES, CMS_SITE_
 import { entityStatusSchema } from '../core/api-schemas';
 import { cmsSlugRegex } from './validation-shared';
 
+const CMS_FAVICON_HANDLE_RE = /^cms-res:\/\/\d+$/;
+
+/**
+ * 站点 favicon 只允许同源根相对路径或 CMS 素材句柄，拒绝协议相对地址、外链与反斜杠/控制字符。
+ */
+export function isSafeCmsFavicon(value: string): boolean {
+  const trimmed = value.trim();
+  if (CMS_FAVICON_HANDLE_RE.test(trimmed)) return true;
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//') || trimmed.includes('\\')) return false;
+  for (const char of trimmed) {
+    const code = char.codePointAt(0) ?? 0;
+    if (code <= 0x1f || code === 0x7f) return false;
+  }
+  return true;
+}
+
 export const cmsSiteInheritanceSchema = z.object({
   seoTitle: z.boolean().default(false),
   seoKeywords: z.boolean().default(false),
@@ -40,7 +56,7 @@ export const createCmsSiteSchema = z.object({
   keywords: z.string().max(500).nullable().optional(),
   description: z.string().max(1000).nullable().optional(),
   logo: z.string().max(500).nullable().optional(),
-  favicon: z.string().max(500).nullable().optional(),
+  favicon: z.string().max(500).refine(isSafeCmsFavicon, '站点图标仅支持站内路径或素材引用').nullable().optional(),
   icp: z.string().max(100).nullable().optional(),
   copyright: z.string().max(255).nullable().optional(),
   theme: z.string().max(50).default('default'),
