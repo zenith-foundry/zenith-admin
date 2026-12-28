@@ -14,6 +14,7 @@ import { memberWallets, memberWalletTransactions, members, paymentOrders, paymen
 import type { MemberWalletRow, MemberWalletTransactionRow } from '../../db/schema';
 import type { DbTransaction } from '../../db/types';
 import { currentMemberId, currentMemberOrNull } from '../../lib/member-context';
+import { currentUserOrNull } from '../../lib/context';
 import { exactTenantCondition } from '../../lib/tenant';
 import { withOptimisticRetry, OptimisticLockError } from '../../lib/optimistic';
 import { pageOffset } from '../../lib/pagination';
@@ -24,7 +25,7 @@ import { config } from '../../config';
 import { createPayment } from '../payment/payment.service';
 import { memberReferenceCondition, mapLedgerTransaction } from './member-query-helpers';
 import { lockMemberForActivityWithin } from './member-activity';
-import { optionalMemberAdminVisibility } from './member-admin-scope';
+import { optionalMemberAdminVisibility, requireAdminMemberVisible } from './member-admin-scope';
 import type { MemberWalletRechargeInput, WalletTxType } from '@zenith/shared/member';
 
 /** 钱包充值的支付业务类型标识 */
@@ -52,10 +53,14 @@ async function adminMemberScope(): Promise<SQL | undefined> {
 }
 
 async function ensureWalletMember(memberId: number): Promise<void> {
+  if (currentUserOrNull()) {
+    await requireAdminMemberVisible(memberId);
+    return;
+  }
   const [member] = await db
     .select({ id: members.id })
     .from(members)
-    .where(buildWhere(eq(members.id, memberId), isNull(members.deletedAt), await adminMemberScope()))
+    .where(buildWhere(eq(members.id, memberId), isNull(members.deletedAt)))
     .limit(1);
   requireRow(member, '会员不存在');
 }

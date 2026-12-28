@@ -49,7 +49,6 @@ const tenantChildAccessBaseline: readonly TenantIsolationBaselineEntry[] = (
     ['services/iot/iot-telemetry.service.ts', 'markCommandsDelivered', 'iotCommands'],
     ['services/marketing/marketing-campaigns.service.ts', 'saveMarketingPrize', 'marketingPrizes'],
     ['services/marketing/marketing-campaigns.service.ts', 'deleteMarketingPrize', 'marketingPrizes'],
-    ['services/member/coupons.service.ts', 'getMemberCouponBeforeAudit', 'memberCoupons'],
     ['services/member/coupons.service.ts', 'revokeCoupon', 'memberCoupons'],
     ['services/open-platform/oauth2-clients.service.ts', 'getOAuth2TokenBeforeAudit', 'oauth2Tokens'],
     ['services/open-platform/oauth2-clients.service.ts', 'revokeToken', 'oauth2Tokens'],

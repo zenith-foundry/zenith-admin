@@ -72,12 +72,17 @@ export async function requireAdminMemberVisible(
   message = '会员不存在',
   executor: DbExecutor = db,
 ): Promise<MemberRow> {
-  const scope = await memberAdminVisibility(executor);
+  const user = currentUser();
+  const scope = await getDataScopeCondition({
+    currentUserId: user.userId,
+    executor,
+    ownerColumn: members.createdBy,
+  });
   return requireFirstRow(
     executor
       .select()
       .from(members)
-      .where(buildWhere(eq(members.id, id), isNull(members.deletedAt), scope))
+      .where(buildWhere(eq(members.id, id), isNull(members.deletedAt), tenantCondition(members, user), scope))
       .limit(1),
     message,
   );

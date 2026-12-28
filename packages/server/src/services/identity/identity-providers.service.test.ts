@@ -23,7 +23,7 @@ vi.mock('../../db', () => {
   return { db };
 });
 vi.mock('../../lib/redis', () => ({
-  default: { get: vi.fn(), set: vi.fn(), del: vi.fn(), scan: vi.fn() },
+  default: { get: vi.fn(), getdel: vi.fn(), set: vi.fn(), del: vi.fn(), scan: vi.fn() },
 }));
 vi.mock('ldapts', () => ({ Client: class {}, InvalidCredentialsError: class extends Error {} }));
 vi.mock('@node-saml/node-saml', () => ({ SAML: class {}, ValidateInResponseTo: { always: 'always' } }));
@@ -496,7 +496,7 @@ describe('createIdentityProvider（归属与默认角色）', () => {
 describe('handleEnterpriseOidcCallback（SSO 复用 MFA 决策）', () => {
   function mockOidcExchange() {
     const row = provider();
-    vi.mocked(redis.get).mockResolvedValueOnce(
+    vi.mocked(redis.getdel).mockResolvedValueOnce(
       JSON.stringify({
         providerId: row.id,
         tenantId: row.tenantId,
