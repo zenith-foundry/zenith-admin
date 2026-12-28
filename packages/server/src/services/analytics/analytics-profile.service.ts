@@ -1,5 +1,4 @@
-import { and, eq, sql } from 'drizzle-orm';
-import { exactTenantCondition } from '../../lib/tenant';
+import { sql } from 'drizzle-orm';
 import { analyticsUserProfiles } from '../../db/schema';
 import type { DbExecutor } from '../../db/types';
 import type { AnalyticsIdentityType } from '@zenith/shared/analytics';
@@ -26,7 +25,7 @@ export interface ProfileUpsertInput {
  * 批量 upsert 用户画像（tenant + distinctId 唯一）。
  *
  * 唯一索引为表达式索引（coalesce(tenant_id, 0), distinct_id），Drizzle 的
- * onConflictDoUpdate 难以直接指定该 target；改用「插入忽略冲突 + 逐条更新」，
+ * onConflictDoUpdate 难以直接指定该 target；改用「插入忽略冲突 + 一次批量更新」，
  * 竞态安全：并发写入即使同时插入也不会因唯一键冲突而报错，更新语句在插入是否
  * 命中冲突的两种情形下都会执行，保证画像最终一致。
  *
@@ -50,26 +49,47 @@ export async function upsertUserProfilesBatch(executor: DbExecutor, inputs: Prof
   }));
 
   await executor.insert(analyticsUserProfiles).values(values).onConflictDoNothing();
-  for (const v of values) {
-    const tenantMatch = exactTenantCondition(analyticsUserProfiles.tenantId, v.tenantId);
-    await executor
-      .update(analyticsUserProfiles)
-      .set({
-        // 身份只升不降：匿名写入不把已识别画像（admin/member）刷回 anonymous——
-        // 前向身份合并后匿名批次会直接写权威 distinctId，必须保护既有身份归属
-        ...(v.identityType === 'anonymous' ? {} : { identityType: v.identityType }),
-        ...(v.userId != null ? { userId: v.userId } : {}),
-        ...(v.memberId != null ? { memberId: v.memberId } : {}),
-        // 两类写入方信息不对称（HTTP 采集带 displayName / 环境属性，服务端事件多为 null）：
-        // displayName 仅在有新值时覆盖，properties 做 jsonb 合并（新键覆盖、旧键保留），
-        // 避免服务端事件把 SPA 采集写入的画像字段冲刷为 null / 整包替换
-        ...(v.displayName != null ? { displayName: v.displayName } : {}),
-        properties: sql`COALESCE(${analyticsUserProfiles.properties}, '{}'::jsonb) || ${JSON.stringify(v.properties)}::jsonb`,
-        // 只要出现过一次真实流量，画像就不再是测试用户
-        isTest: sql`${analyticsUserProfiles.isTest} AND ${v.isTest}`,
-        firstSeenAt: sql`LEAST(${analyticsUserProfiles.firstSeenAt}, ${v.firstSeenAt.toISOString()}::timestamptz)`,
-        lastSeenAt: sql`GREATEST(${analyticsUserProfiles.lastSeenAt}, ${v.lastSeenAt.toISOString()}::timestamptz)`,
-      })
-      .where(and(tenantMatch, eq(analyticsUserProfiles.distinctId, v.distinctId)));
-  }
+  // 冲突后的合并改为单条 UPDATE ... FROM jsonb_to_recordset，
+  // 避免同一采集批次按画像逐条串行往返（采集热路径 N+1）。
+  const rows = values.map((v) => ({
+    tenant_id: v.tenantId,
+    distinct_id: v.distinctId,
+    identity_type: v.identityType,
+    user_id: v.userId,
+    member_id: v.memberId,
+    display_name: v.displayName,
+    properties: v.properties,
+    is_test: v.isTest,
+    first_seen_at: v.firstSeenAt.toISOString(),
+    last_seen_at: v.lastSeenAt.toISOString(),
+  }));
+  await executor.execute(sql`
+    UPDATE ${analyticsUserProfiles} AS p
+    SET identity_type = CASE
+          WHEN v.identity_type = 'anonymous' THEN p.identity_type
+          ELSE v.identity_type::analytics_identity_type
+        END,
+        user_id = COALESCE(v.user_id, p.user_id),
+        member_id = COALESCE(v.member_id, p.member_id),
+        display_name = COALESCE(v.display_name, p.display_name),
+        properties = COALESCE(p.properties, '{}'::jsonb) || COALESCE(v.properties, '{}'::jsonb),
+        is_test = p.is_test AND v.is_test,
+        first_seen_at = LEAST(p.first_seen_at, v.first_seen_at),
+        last_seen_at = GREATEST(p.last_seen_at, v.last_seen_at),
+        updated_at = now()
+    FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) AS v(
+      tenant_id integer,
+      distinct_id text,
+      identity_type text,
+      user_id integer,
+      member_id integer,
+      display_name text,
+      properties jsonb,
+      is_test boolean,
+      first_seen_at timestamptz,
+      last_seen_at timestamptz
+    )
+    WHERE p.distinct_id = v.distinct_id
+      AND COALESCE(p.tenant_id, 0) = COALESCE(v.tenant_id, 0)
+  `);
 }

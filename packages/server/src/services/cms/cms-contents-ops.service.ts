@@ -25,7 +25,7 @@ import { resolveCmsSiteOpsSettings } from './cms-site-settings';
 import { assertCompleteCmsBatch } from './cms-access';
 import { assertCmsContentsUnlocked, assertNoLockedCmsMappedCopies } from './cms-content-lock.service';
 import { bumpCmsTemplateRefsRevision, lockCmsSitesForRows } from './cms-site-publish-lock.service';
-import { captureCmsContentPublishSnapshot } from './cms-content-publish-snapshot.service';
+import { captureCmsContentPublishSnapshots } from './cms-content-publish-snapshot.service';
 import { adoptCmsResourcesIntoSite, deleteCmsResourceRefsForOwner } from './cms-resource-refs.service';
 import { enqueueCmsPublishOutboxes, insertCmsSiteRefsRebuildOutbox } from './cms-publish-outbox.service';
 import logger from '../../lib/logger';
@@ -142,10 +142,7 @@ export async function recycleCmsContents(ids: number[], expectedVersions?: Expec
       locked.map((row) => row.id),
       tx,
     );
-    const oldSnapshots = new Map<number, Awaited<ReturnType<typeof captureCmsContentPublishSnapshot>>>();
-    for (const row of locked) {
-      oldSnapshots.set(row.id, await captureCmsContentPublishSnapshot(tx, row, { includeExistingArtifacts: true }));
-    }
+    const oldSnapshots = await captureCmsContentPublishSnapshots(tx, locked, { includeExistingArtifacts: true });
     const rows = await tx
       .update(cmsContents)
       .set({ deletedAt: new Date(), status: 'offline', version: sql`${cmsContents.version} + 1` })
@@ -169,17 +166,14 @@ export async function recycleCmsContents(ids: number[], expectedVersions?: Expec
     const tasks: AsyncTask[] = [];
     const webhookTasks: CmsWebhookEventRef[] = [];
     for (const row of rows) {
+      const old = oldSnapshots.get(row.id);
       tasks.push(
-        await insertContentPublishOutbox(
-          tx,
-          sites.get(row.siteId)!,
-          row,
-          'recycle',
-          oldSnapshots.get(row.id)?.deletePaths ?? [],
-          { build: false },
-        ),
+        await insertContentPublishOutbox(tx, sites.get(row.siteId)!, row, 'recycle', old?.deletePaths ?? [], {
+          build: false,
+          snapshot: old?.snapshot,
+        }),
       );
-      webhookTasks.push(await insertCmsContentWebhookOutbox(tx, 'cms.content.recycled', row));
+      webhookTasks.push(await insertCmsContentWebhookOutbox(tx, 'cms.content.recycled', row, sites.get(row.siteId)!));
     }
     return { rows, tasks: [...tasks, ...refsTasks], webhookTasks };
   });
@@ -258,10 +252,7 @@ export async function purgeCmsContents(
       lockedTargets.map((row) => row.id),
       tx,
     );
-    const captured = new Map<number, Awaited<ReturnType<typeof captureCmsContentPublishSnapshot>>>();
-    for (const row of lockedTargets) {
-      captured.set(row.id, await captureCmsContentPublishSnapshot(tx, row, { includeExistingArtifacts: true }));
-    }
+    const captured = await captureCmsContentPublishSnapshots(tx, lockedTargets, { includeExistingArtifacts: true });
     const lockedIds = lockedTargets.map((row) => row.id);
     if (lockedIds.length === 0) return { count: 0, tasks: [] as AsyncTask[], webhookTasks: [] as CmsWebhookEventRef[] };
     // Mapping targets already contain a local snapshot; source purge only
@@ -343,7 +334,7 @@ export async function purgeCmsContents(
           snapshot: old.snapshot,
         }),
       );
-      webhookTasks.push(await insertCmsContentWebhookOutbox(tx, 'cms.content.deleted', row));
+      webhookTasks.push(await insertCmsContentWebhookOutbox(tx, 'cms.content.deleted', row, sites.get(row.siteId)!));
     }
     return { count: lockedIds.length, tasks: [...tasks, ...refsTasks], webhookTasks };
   });
@@ -382,10 +373,11 @@ async function setCmsContentsArchived(
       )
       .for('update');
     if (!locked.length) return { rows: [] as CmsContentRow[], tasks: [] as AsyncTask[] };
-    const oldSnapshots = new Map<number, Awaited<ReturnType<typeof captureCmsContentPublishSnapshot>>>();
-    for (const row of locked.filter((item) => item.status === 'published')) {
-      oldSnapshots.set(row.id, await captureCmsContentPublishSnapshot(tx, row, { includeExistingArtifacts: true }));
-    }
+    const oldSnapshots = await captureCmsContentPublishSnapshots(
+      tx,
+      locked.filter((item) => item.status === 'published'),
+      { includeExistingArtifacts: true },
+    );
     const rows = await tx
       .update(cmsContents)
       .set({ archivedAt: archived ? new Date() : null, version: sql`${cmsContents.version} + 1` })
@@ -410,7 +402,7 @@ async function setCmsContentsArchived(
           row,
           archived ? 'archive' : 'unarchive',
           oldSnapshots.get(row.id)!.deletePaths,
-          { build: true },
+          { build: true, snapshot: oldSnapshots.get(row.id)!.snapshot },
         ),
       );
     }
@@ -514,10 +506,11 @@ export async function cancelExpiredTopContents(now = new Date()): Promise<number
       )
       .for('update');
     if (!locked.length) return { rows: [] as CmsContentRow[], tasks: [] as AsyncTask[] };
-    const oldSnapshots = new Map<number, Awaited<ReturnType<typeof captureCmsContentPublishSnapshot>>>();
-    for (const row of locked.filter((item) => item.status === 'published')) {
-      oldSnapshots.set(row.id, await captureCmsContentPublishSnapshot(tx, row, { includeExistingArtifacts: true }));
-    }
+    const oldSnapshots = await captureCmsContentPublishSnapshots(
+      tx,
+      locked.filter((item) => item.status === 'published'),
+      { includeExistingArtifacts: true },
+    );
     const rows = await tx
       .update(cmsContents)
       .set({ isTop: false, topWeight: 0, topExpireAt: null, version: sql`${cmsContents.version} + 1` })
@@ -543,7 +536,7 @@ export async function cancelExpiredTopContents(now = new Date()): Promise<number
           row,
           'top-expired',
           oldSnapshots.get(row.id)!.deletePaths,
-          { build: true },
+          { build: true, snapshot: oldSnapshots.get(row.id)!.snapshot },
         ),
       );
     }

@@ -154,11 +154,51 @@ export async function mergeAnonymousIdentity(binding: IdentityBinding): Promise<
 
 /** $identify 批次的合并入口：首绑 + 回溯，全程 best-effort 不阻塞采集响应。 */
 export async function processIdentityBindings(bindings: IdentityBinding[]): Promise<void> {
+  if (bindings.length === 0) return;
+  try {
+    // 批次首绑一次写入（ON CONFLICT DO NOTHING 保持首绑优先，避免逐条插入 RTT）
+    await upsertIdentityBindings(db, bindings);
+  } catch (err) {
+    logger.warn('[analytics] identity binding batch failed (will retry on next identify)', {
+      count: bindings.length,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return;
+  }
+
+  // 按租户批量解析匿名映射（通常整批同一租户，仅一次查询）
+  const anonymousIdsByTenant = new Map<number | null, Set<string>>();
   for (const binding of bindings) {
+    const ids = anonymousIdsByTenant.get(binding.tenantId);
+    if (ids) ids.add(binding.anonymousId);
+    else anonymousIdsByTenant.set(binding.tenantId, new Set([binding.anonymousId]));
+  }
+  const ownerByTenantAndAnonymous = new Map<string, { distinctId: string }>();
+  await Promise.all(
+    [...anonymousIdsByTenant].map(async ([tenantId, anonymousIds]) => {
+      try {
+        const owners = await resolveAnonymousMappings([...anonymousIds], tenantId);
+        for (const [anonymousId, owner] of owners) {
+          ownerByTenantAndAnonymous.set(`${tenantId ?? 'null'}:${anonymousId}`, owner);
+        }
+      } catch (err) {
+        logger.warn('[analytics] identity mapping lookup failed (will retry on next identify)', {
+          tenantId,
+          count: anonymousIds.size,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }),
+  );
+
+  const merged = new Set<string>();
+  for (const binding of bindings) {
+    const key = `${binding.tenantId ?? 'null'}:${binding.anonymousId}`;
+    if (ownerByTenantAndAnonymous.get(key)?.distinctId !== binding.distinctId) continue;
+    const mergeKey = `${key}:${binding.distinctId}`;
+    if (merged.has(mergeKey)) continue;
+    merged.add(mergeKey);
     try {
-      await upsertIdentityBindings(db, [binding]);
-      const owner = await resolveAnonymousMappings([binding.anonymousId], binding.tenantId);
-      if (owner.get(binding.anonymousId)?.distinctId !== binding.distinctId) continue;
       await mergeAnonymousIdentity(binding);
     } catch (err) {
       logger.warn('[analytics] identity merge failed (will retry on next identify)', {

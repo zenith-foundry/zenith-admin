@@ -338,4 +338,31 @@ describe('defineCrudService · 写', () => {
     expect(await service.removeMany([2, 3])).toBe(2);
     expect(seen).toEqual([2, 3]);
   });
+
+  it('removeMany 优先调用 beforeMany / afterMany，只触发一次批处理', async () => {
+    const events: string[] = [];
+    const service = makeService({
+      remove: {
+        before: async () => {
+          events.push('before-one');
+        },
+        beforeMany: async (rows) => {
+          events.push(`before-many:${rows.length}`);
+        },
+        after: async () => {
+          events.push('after-one');
+        },
+        afterMany: async (rows) => {
+          events.push(`after-many:${rows.length}`);
+        },
+      },
+    });
+    dbMock.state.selectRows = [
+      { id: 2, tenantId: null, name: 'a', remark: null },
+      { id: 3, tenantId: null, name: 'b', remark: null },
+    ];
+    dbMock.state.deleteRows = dbMock.state.selectRows;
+    expect(await service.removeMany([2, 3])).toBe(2);
+    expect(events).toEqual(['before-many:2', 'after-many:2']);
+  });
 });

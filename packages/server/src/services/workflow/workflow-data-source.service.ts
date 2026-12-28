@@ -121,6 +121,10 @@ export const workflowDataSourceService = defineCrudService(workflowDataSourceCon
       optionsCache.clear();
       rawItemsCache.clear();
     },
+    afterMany: () => {
+      optionsCache.clear();
+      rawItemsCache.clear();
+    },
   },
 });
 

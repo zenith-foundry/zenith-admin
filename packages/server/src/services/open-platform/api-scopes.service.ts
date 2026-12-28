@@ -130,6 +130,9 @@ export const apiScopeService = defineCrudService(apiScopeContract, {
     before: async (existing) => {
       await ensureScopesUnreferenced([existing.code]);
     },
+    beforeMany: async (existing) => {
+      await ensureScopesUnreferenced(existing.map((row) => row.code));
+    },
   },
 });
 

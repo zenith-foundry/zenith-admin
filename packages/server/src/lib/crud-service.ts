@@ -116,9 +116,14 @@ export interface CrudUpdateSpec<T extends CrudTable, TInput, TEntity> {
 }
 
 export interface CrudRemoveSpec<T extends CrudTable> {
-  /** 删除前：引用检查 / 系统内置保护；批量删除逐行调用 */
+  /** 单条删除前：引用检查 / 系统内置保护 */
   readonly before?: (existing: Row<T>) => MaybePromise<void>;
+  /** 批量删除前：存在时优先于逐行 before，用于一次查询完成整批校验 */
+  readonly beforeMany?: (existing: readonly Row<T>[]) => MaybePromise<void>;
+  /** 单条删除后副作用（缓存失效、事件发布） */
   readonly after?: (existing: Row<T>) => MaybePromise<void>;
+  /** 批量删除后：存在时优先于逐行 after */
+  readonly afterMany?: (deleted: readonly Row<T>[]) => MaybePromise<void>;
 }
 
 export interface CrudServiceConfig<C extends CrudContractLike, T extends CrudTable> {
@@ -270,9 +275,11 @@ export function defineCrudService<C extends CrudContractLike, T extends CrudTabl
     const hooks = config.remove;
     if (hooks) {
       const rows = (await db.select().from(base).where(where)) as unknown as Row<T>[];
-      for (const row of rows) await hooks.before?.(row);
+      if (hooks.beforeMany) await hooks.beforeMany(rows);
+      else for (const row of rows) await hooks.before?.(row);
       const deleted = (await db.delete(base).where(where).returning()) as unknown as Row<T>[];
-      for (const row of deleted) await hooks.after?.(row);
+      if (hooks.afterMany) await hooks.afterMany(deleted);
+      else for (const row of deleted) await hooks.after?.(row);
       return deleted.length;
     }
     const deleted = await db.delete(base).where(where).returning({ id: idColumn });

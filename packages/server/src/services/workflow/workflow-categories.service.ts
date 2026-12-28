@@ -1,5 +1,5 @@
 import { workflowCategoryContract, workflowCategorySchema } from '@zenith/shared/workflow';
-import { asc, desc, eq } from 'drizzle-orm';
+import { asc, desc, eq, inArray } from 'drizzle-orm';
 import { db } from '../../db';
 import { workflowCategories, workflowDefinitions } from '../../db/schema';
 import { HTTPException } from 'hono/http-exception';
@@ -43,6 +43,20 @@ export const workflowCategoryService = defineCrudService(workflowCategoryContrac
     before: async (row) => {
       const used = await db.$count(workflowDefinitions, eq(workflowDefinitions.categoryId, row.id));
       if (used > 0) throw new HTTPException(400, { message: '该分类下仍有流程定义，无法删除' });
+    },
+    beforeMany: async (rows) => {
+      if (rows.length === 0) return;
+      const [used] = await db
+        .select({ id: workflowDefinitions.id })
+        .from(workflowDefinitions)
+        .where(
+          inArray(
+            workflowDefinitions.categoryId,
+            rows.map((row) => row.id),
+          ),
+        )
+        .limit(1);
+      if (used) throw new HTTPException(400, { message: '该分类下仍有流程定义，无法删除' });
     },
   },
 });

@@ -380,18 +380,90 @@ async function replaceModelFields(executor: DbExecutor, modelId: number, fields:
   });
   const removed = existing.filter((field) => !retained.has(field.id)).map((field) => field.id);
   if (removed.length) await executor.delete(cmsModelFields).where(inArray(cmsModelFields.id, removed));
+  const existingPrepared = prepared.filter((field) => field.id !== undefined);
+  const newPrepared = prepared.filter((field) => field.id === undefined);
   // Free old names before applying simultaneous renames, while retaining stable numeric IDs.
-  for (const field of prepared) {
-    if (field.id && existing.find((previous) => previous.id === field.id)?.name !== field.value.name) {
-      await executor
-        .update(cmsModelFields)
-        .set({ name: `_cms_field_${field.id}` })
-        .where(eq(cmsModelFields.id, field.id));
-    }
+  const renamed = existingPrepared.filter(
+    (field) => existing.find((previous) => previous.id === field.id)?.name !== field.value.name,
+  );
+  if (renamed.length > 0) {
+    const cases = renamed.map((field) => sql`WHEN ${field.id} THEN ${`_cms_field_${field.id}`}`);
+    await executor
+      .update(cmsModelFields)
+      .set({ name: sql`CASE ${cmsModelFields.id} ${sql.join(cases, sql` `)} ELSE ${cmsModelFields.name} END` })
+      .where(
+        inArray(
+          cmsModelFields.id,
+          renamed.map((field) => field.id!),
+        ),
+      );
   }
-  for (const field of prepared) {
-    if (field.id) await executor.update(cmsModelFields).set(field.value).where(eq(cmsModelFields.id, field.id));
-    else await executor.insert(cmsModelFields).values(field.value);
+  if (existingPrepared.length > 0) {
+    const rows = existingPrepared.map((field) => ({
+      id: field.id,
+      model_id: field.value.modelId,
+      name: field.value.name,
+      label: field.value.label,
+      field_type: field.value.fieldType,
+      configuration: field.value.configuration,
+      required: field.value.required,
+      searchable: field.value.searchable,
+      show_in_list: field.value.showInList,
+      show_in_detail: field.value.showInDetail,
+      detail_group: field.value.detailGroup,
+      detail_sort: field.value.detailSort,
+      placeholder: field.value.placeholder,
+      default_value: field.value.defaultValue,
+      option_source: field.value.optionSource,
+      dict_code: field.value.dictCode,
+      options: field.value.options,
+      sort: field.value.sort,
+    }));
+    await executor.execute(sql`
+      UPDATE ${cmsModelFields} AS f
+      SET model_id = v.model_id,
+          name = v.name,
+          label = v.label,
+          field_type = v.field_type::cms_field_type,
+          configuration = v.configuration,
+          required = v.required,
+          searchable = v.searchable,
+          show_in_list = v.show_in_list,
+          show_in_detail = v.show_in_detail,
+          detail_group = v.detail_group,
+          detail_sort = v.detail_sort,
+          placeholder = v.placeholder,
+          default_value = v.default_value,
+          option_source = v.option_source::cms_field_option_source,
+          dict_code = v.dict_code,
+          options = v.options,
+          sort = v.sort,
+          updated_at = now()
+      FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) AS v(
+        id integer,
+        model_id integer,
+        name text,
+        label text,
+        field_type text,
+        configuration jsonb,
+        required boolean,
+        searchable boolean,
+        show_in_list boolean,
+        show_in_detail boolean,
+        detail_group text,
+        detail_sort integer,
+        placeholder text,
+        default_value text,
+        option_source text,
+        dict_code text,
+        options jsonb,
+        sort integer
+      )
+      WHERE f.id = v.id
+    `);
+  }
+  if (newPrepared.length > 0) {
+    await executor.insert(cmsModelFields).values(newPrepared.map((field) => field.value));
   }
 }
 

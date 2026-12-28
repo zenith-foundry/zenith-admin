@@ -110,4 +110,19 @@ describe('analytics-identity.service', () => {
     await processIdentityBindings([binding]);
     expect(transaction).not.toHaveBeenCalled();
   });
+
+  it('processIdentityBindings 批量首绑并仅解析一次匿名映射', async () => {
+    dbSelect.mockReturnValue({
+      from: () => ({
+        where: async () => [
+          { anonymousId: 'anon-1', distinctId: 'u:42', identityType: 'admin', userId: 42, memberId: null },
+          { anonymousId: 'anon-2', distinctId: 'u:42', identityType: 'admin', userId: 42, memberId: null },
+        ],
+      }),
+    });
+    await processIdentityBindings([binding, { ...binding, anonymousId: 'anon-2' }]);
+    expect(dbInsert).toHaveBeenCalledTimes(1);
+    expect(dbSelect).toHaveBeenCalledTimes(1);
+    expect(transaction).toHaveBeenCalledTimes(2);
+  });
 });

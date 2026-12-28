@@ -81,12 +81,18 @@ export async function insertCmsContentWebhookOutbox(
   executor: DbTransaction,
   event: CmsOpenWebhookEvent,
   content: Pick<CmsContentRow, 'id' | 'siteId' | 'version'> & Partial<CmsContentRow>,
+  preloadedSite?: { code: string | null; name: string | null },
 ): Promise<CmsWebhookEventRef> {
-  const [site] = await executor
-    .select({ code: cmsSites.code, name: cmsSites.name })
-    .from(cmsSites)
-    .where(eq(cmsSites.id, content.siteId))
-    .limit(1);
+  // 批量操作已通过站点锁预取站点行时直接复用，避免每条内容重复查询 cms_sites
+  const site =
+    preloadedSite ??
+    (
+      await executor
+        .select({ code: cmsSites.code, name: cmsSites.name })
+        .from(cmsSites)
+        .where(eq(cmsSites.id, content.siteId))
+        .limit(1)
+    )[0];
   return insertCmsWebhookOutbox(
     executor,
     event,

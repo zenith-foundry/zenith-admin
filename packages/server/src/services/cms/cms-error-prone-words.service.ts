@@ -58,7 +58,7 @@ export const cmsErrorProneWordService = defineCrudService(cmsErrorProneWordContr
   }),
   create: { after: () => invalidateErrorProneCaches() },
   update: { after: () => invalidateErrorProneCaches() },
-  remove: { after: () => invalidateErrorProneCaches() },
+  remove: { after: () => invalidateErrorProneCaches(), afterMany: () => invalidateErrorProneCaches() },
 });
 
 export const {

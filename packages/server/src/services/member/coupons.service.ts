@@ -6,7 +6,7 @@ import type { QueryOutputOf } from '@zenith/shared/core';
  * - 核销 redeemCoupon() 预留统一入口，供未来订单系统接入
  */
 import crypto from 'node:crypto';
-import { and, asc, desc, eq, gt, isNull, lt, lte, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, lt, lte, or, sql, type SQL } from 'drizzle-orm';
 import { HTTPException } from 'hono/http-exception';
 import { db } from '../../db';
 import { coupons, memberCoupons } from '../../db/schema';
@@ -163,6 +163,20 @@ export const couponService = defineCrudService(couponContract, {
       if (await db.$count(memberCoupons, eq(memberCoupons.couponId, row.id))) {
         throw new HTTPException(409, { message: '已发放优惠券的模板应停用，无法删除' });
       }
+    },
+    beforeMany: async (rows) => {
+      if (rows.length === 0) return;
+      const [used] = await db
+        .select({ couponId: memberCoupons.couponId })
+        .from(memberCoupons)
+        .where(
+          inArray(
+            memberCoupons.couponId,
+            rows.map((row) => row.id),
+          ),
+        )
+        .limit(1);
+      if (used) throw new HTTPException(409, { message: '已发放优惠券的模板应停用，无法删除' });
     },
   },
 });

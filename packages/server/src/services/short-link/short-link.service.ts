@@ -163,6 +163,9 @@ export const shortLinkService = defineCrudService(shortLinkContract, {
     after: async (row) => {
       await invalidateShortLinkCache(row.code);
     },
+    afterMany: async (rows) => {
+      await Promise.all(rows.map((row) => invalidateShortLinkCache(row.code)));
+    },
   },
 });
 

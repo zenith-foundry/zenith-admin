@@ -1,4 +1,4 @@
-import { eq, and, ne, desc } from 'drizzle-orm';
+import { eq, and, ne, desc, inArray, sql } from 'drizzle-orm';
 import { ratePlanContract, ratePlanSchema } from '@zenith/shared/open-platform';
 import { clearDefaultFlag } from '../../lib/default-flag';
 import { db } from '../../db';
@@ -14,6 +14,27 @@ import { entityMapper } from '../../lib/entity-map';
 
 export const mapRatePlan = entityMapper(ratePlanSchema);
 
+async function ensureRatePlansDeletable(existing: readonly RatePlanRow[]): Promise<void> {
+  if (existing.length === 0) return;
+  if (existing.some((row) => row.isDefault)) {
+    throw new HTTPException(400, { message: '默认套餐不可删除，请先将其他套餐设为默认' });
+  }
+  const usedRows = await db
+    .select({ ratePlanId: oauth2Clients.ratePlanId, count: sql<number>`count(*)::int` })
+    .from(oauth2Clients)
+    .where(
+      inArray(
+        oauth2Clients.ratePlanId,
+        existing.map((row) => row.id),
+      ),
+    )
+    .groupBy(oauth2Clients.ratePlanId);
+  const used = usedRows[0];
+  if (used) {
+    throw new HTTPException(400, { message: `该套餐已被 ${Number(used.count)} 个应用绑定，无法删除` });
+  }
+}
+
 export const ratePlanService = defineCrudService(ratePlanContract, {
   table: ratePlans,
   map: mapRatePlan,
@@ -26,15 +47,8 @@ export const ratePlanService = defineCrudService(ratePlanContract, {
     orderBy: [desc(ratePlans.isDefault), desc(ratePlans.createdAt)],
   }),
   remove: {
-    before: async (existing) => {
-      if (existing.isDefault) {
-        throw new HTTPException(400, { message: '默认套餐不可删除，请先将其他套餐设为默认' });
-      }
-      const usedBy = await db.$count(oauth2Clients, eq(oauth2Clients.ratePlanId, existing.id));
-      if (usedBy > 0) {
-        throw new HTTPException(400, { message: `该套餐已被 ${usedBy} 个应用绑定，无法删除` });
-      }
-    },
+    before: (existing) => ensureRatePlansDeletable([existing]),
+    beforeMany: ensureRatePlansDeletable,
   },
 });
 

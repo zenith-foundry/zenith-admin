@@ -2,6 +2,7 @@ import { HTTPException } from 'hono/http-exception';
 import { requireRow } from '../../lib/db-assert';
 import { getMastra } from '../../lib/mastra';
 import { currentDateTime, formatDateTime } from '../../lib/datetime';
+import { mapWithConcurrency } from '../../lib/concurrency';
 import logger from '../../lib/logger';
 import { AI_EVAL_SCORERS } from '@zenith/shared/ai';
 import type {
@@ -96,10 +97,53 @@ async function getDatasetOrThrow(id: string) {
   }
 }
 
+interface DatasetItemsCounter {
+  listItems: (args: {
+    datasetId: string;
+    pagination: { page: number; perPage: number };
+  }) => Promise<{ pagination?: { total?: number } }>;
+}
+
+async function getDatasetsStore(mastra: Awaited<ReturnType<typeof getMastra>>): Promise<DatasetItemsCounter | null> {
+  const storage = mastra.getStorage() as unknown as {
+    stores?: { datasets?: DatasetItemsCounter };
+    getStore?: (name: string) => Promise<DatasetItemsCounter | undefined>;
+  } | null;
+  if (!storage) return null;
+  if (storage.stores?.datasets) return storage.stores.datasets;
+  return (await storage.getStore?.('datasets')) ?? null;
+}
+
+async function countDatasetItems(
+  mastra: Awaited<ReturnType<typeof getMastra>>,
+  datasetId: string,
+  store?: DatasetItemsCounter | null,
+): Promise<number> {
+  const datasetsStore = store === undefined ? await getDatasetsStore(mastra) : store;
+  if (datasetsStore) {
+    try {
+      const res = await datasetsStore.listItems({
+        datasetId,
+        pagination: { page: 0, perPage: 0 },
+      });
+      return res.pagination?.total ?? 0;
+    } catch {
+      // 数据集刚被删除等竞态,按 0 处理
+      return 0;
+    }
+  }
+  try {
+    const dataset = await mastra.datasets.get({ id: datasetId });
+    return await countItems(dataset);
+  } catch {
+    return 0;
+  }
+}
+
 async function countItems(dataset: {
   listItems: (args: { page: number; perPage: number }) => Promise<unknown>;
 }): Promise<number> {
-  const res = (await dataset.listItems({ page: 0, perPage: 1 })) as { pagination?: { total?: number } };
+  const res = (await dataset.listItems({ page: 0, perPage: 0 })) as { pagination?: { total?: number } };
   return res.pagination?.total ?? 0;
 }
 
@@ -128,18 +172,10 @@ function itemToView(item: { id: string; input: unknown; groundTruth?: unknown })
 export async function listEvalDatasets(): Promise<AiEvalDataset[]> {
   const mastra = await getMastra();
   const { datasets } = await mastra.datasets.list({ page: 0, perPage: 100 });
-  const out: AiEvalDataset[] = [];
-  for (const record of datasets as DatasetRecordView[]) {
-    let itemCount = 0;
-    try {
-      const dataset = await mastra.datasets.get({ id: record.id });
-      itemCount = await countItems(dataset);
-    } catch {
-      // 数据集刚被删除等竞态,按 0 处理
-    }
-    out.push(mapDataset(record, itemCount));
-  }
-  return out;
+  const store = await getDatasetsStore(mastra);
+  return mapWithConcurrency(datasets as DatasetRecordView[], 5, async (record) =>
+    mapDataset(record, await countDatasetItems(mastra, record.id, store)),
+  );
 }
 
 export async function createEvalDataset(input: CreateAiEvalDatasetInput): Promise<AiEvalDataset> {
@@ -325,13 +361,11 @@ export async function listEvalExperiments(datasetId: string): Promise<AiEvalExpe
   const { experiments } = (await dataset.listExperiments({ page: 0, perPage: 20 })) as unknown as {
     experiments: ExperimentView[];
   };
-  const out: AiEvalExperiment[] = [];
-  for (const exp of experiments) {
-    // 分数存 scores 域,实验记录不含;只为已完成实验聚合平均分
+  // 分数存 scores 域,实验记录不含;只为已完成实验聚合平均分，按受控并发读取避免串行 RTT 叠加
+  return mapWithConcurrency(experiments, 4, async (exp) => {
     const avgScores = exp.status === 'completed' ? avgByScorer(await listScoreRows(exp.id)) : null;
-    out.push(mapExperiment(exp, datasetId, avgScores));
-  }
-  return out;
+    return mapExperiment(exp, datasetId, avgScores);
+  });
 }
 
 export async function getEvalExperimentResults(

@@ -60,7 +60,7 @@ export const cmsSensitiveWordService = defineCrudService(cmsSensitiveWordContrac
   }),
   create: { after: () => invalidateSensitiveWordCache() },
   update: { after: () => invalidateSensitiveWordCache() },
-  remove: { after: () => invalidateSensitiveWordCache() },
+  remove: { after: () => invalidateSensitiveWordCache(), afterMany: () => invalidateSensitiveWordCache() },
 });
 
 export const {
