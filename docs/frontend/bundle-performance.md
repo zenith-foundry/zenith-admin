@@ -118,3 +118,5 @@ v4.20.0 浏览器端 OpenTelemetry 遥测按需加载接入后，按 CI 同一�
 v4.21.0 全量依赖升级（Univer 1.7 / html-to-image 2 / Semi 2.106 等）后，按 CI 同一配置构建实测：`index.html` 全部 JS 49.6 MB、`member.html` 全部 JS 65 个 chunk、`approval.html` 全部 JS 168 个 chunk / 22.7 MB。预算校准为 `index.html` 总包 50 MB，对应基线例外同步记录在 `packages/web/bundle-budget.baseline.json`，其余入口仍在既有硬预算内。
 
 2026-12 首屏优化后，按 CI 同一配置构建实测：`index.html` 关键路径 JS 321.4 KB gz、`AdminLayout` 增量 30 个文件 / 396.6 KB gz、`DashboardPage` 增量 14 个文件 / 337.1 KB gz、认证首屏 40 个文件 / 725.1 KB gz（较优化前 1,060 KB gz 降低约 31%），`approval.html` 关键路径 243.6 KB gz、全量 JS 1,099 个 chunk。预算收紧为上述当前预算表数值，基线实测值与过期例外同步更新到 `packages/web/bundle-budget.baseline.json`。
+
+v4.30.0 安全修复与变更合入后，按 CI 同一配置构建实测：`index.html` 全部 JS 49.7 MB（仍在 50 MB 硬预算内）；基线例外校准为 49.7 MB，同步更新到 `packages/web/bundle-budget.baseline.json`。

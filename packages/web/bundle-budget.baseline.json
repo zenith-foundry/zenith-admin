@@ -1,6 +1,6 @@
 {
   "$comment": "Bundle 基线（历史最优值，只降不升；由 scripts/bundle-baseline.mjs --write 逐项取较小值生成，禁止手改数字）。exceptions 为临时放宽：必须带 owner/reason/expires，过期自动失效回基线。",
-  "generatedAt": "2026-12-27T22:40:50.433Z",
+  "generatedAt": "2026-12-28T12:30:55.227Z",
   "dist": "packages/web/dist",
   "metrics": {
     "totals": {
@@ -13,8 +13,8 @@
       "maxTotalJsMB": 45.9,
       "routes": {
         "AdminLayout": {
-          "maxFiles": 30,
-          "maxGzKB": 396.6
+          "maxFiles": 29,
+          "maxGzKB": 393.4
         },
         "DashboardPage": {
           "maxFiles": 14,
@@ -22,8 +22,8 @@
         }
       },
       "authenticatedFirstScreen": {
-        "maxFiles": 40,
-        "maxGzKB": 725.1
+        "maxFiles": 39,
+        "maxGzKB": 721.9
       }
     },
     "member.html": {
@@ -42,11 +42,11 @@
   "exceptions": [
     {
       "metric": "index.html.maxTotalJsMB",
-      "value": 49.6,
+      "value": 49.7,
       "owner": "@frontend",
-      "reason": "v4.23.0 全量构建实测 index 总 JS 49.6 MB；历史结构余量见 baseline metrics，此处锁住当前上限",
+      "reason": "v4.23.0 全量构建实测 index 总 JS 49.6 MB；v4.29.0 安全修复与 v4.30.0 变更后按 CI 同配置实测 49.7 MB（仍在 50 MB 硬预算内）",
       "expires": "2027-06-30",
-      "tracking": "React Compiler 全量接入 / v4.14.0 Command Kernel 客户端 / v4.21.0 全量依赖升级"
+      "tracking": "React Compiler 全量接入 / v4.14.0 Command Kernel 客户端 / v4.21.0 全量依赖升级 / v4.30.0 安全修复"
     },
     {
       "metric": "approval.html.maxCriticalGzKB",
@@ -129,6 +129,10 @@
     {
       "at": "2026-12-27T22:40:50.433Z",
       "note": "v4.23.0 首屏 chunk 隔离后收紧基线并清理过期例外"
+    },
+    {
+      "at": "2026-12-28T12:30:55.227Z",
+      "note": "baseline --write"
     }
   ]
 }
