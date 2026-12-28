@@ -1,5 +1,6 @@
 import { eq, inArray } from 'drizzle-orm';
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { tryGetContext } from 'hono/context-storage';
 import type { DbExecutor } from '../db/types';
 import { SUPER_ADMIN_CODE, type DataScope } from '@zenith/shared/identity';
 import { db } from '../db';
@@ -20,10 +21,7 @@ const PERM_GENERATION_KEY = `${config.redis.keyPrefix}perm-generation`;
 let cacheResetRequired = false;
 
 async function readPermissionGeneration(userId: number): Promise<string> {
-  const [global, personal] = await Promise.all([
-    redis.get(PERM_GENERATION_KEY),
-    redis.get(`${PERM_GENERATION_KEY}:user:${userId}`),
-  ]);
+  const [global, personal] = await redis.mget(PERM_GENERATION_KEY, `${PERM_GENERATION_KEY}:user:${userId}`);
   return `${global ?? '0'}:${personal ?? '0'}`;
 }
 
@@ -72,6 +70,33 @@ const freshPermissionStore = new AsyncLocalStorage<{
   access: EffectiveUserAccess;
 }>();
 
+/**
+ * 请求级权限副本：同一请求内多次 hasPermission / 服务内权限判断只查询一次 Redis。
+ * 使用 Hono 请求上下文作为生命周期键，请求结束自动回收；后台任务无请求上下文时不缓存。
+ * 主动失效（clearRedisPermCache）会同步清理当前请求内的对应条目，避免撤权后读到旧值。
+ */
+const requestAccessCache = new WeakMap<object, Map<number, Promise<EffectiveUserAccess>>>();
+
+function requestAccessEntries(): Map<number, Promise<EffectiveUserAccess>> | null {
+  const ctx = tryGetContext();
+  if (!ctx) return null;
+  let entries = requestAccessCache.get(ctx);
+  if (!entries) {
+    entries = new Map();
+    requestAccessCache.set(ctx, entries);
+  }
+  return entries;
+}
+
+function forgetRequestAccess(userId?: number): void {
+  const ctx = tryGetContext();
+  if (!ctx) return;
+  const entries = requestAccessCache.get(ctx);
+  if (!entries) return;
+  if (userId === undefined) entries.clear();
+  else entries.delete(userId);
+}
+
 /** Background delivery guards must not reuse a permissions snapshot taken before revocation. */
 export async function runWithFreshUserPermissions<T>(
   userId: number,
@@ -94,11 +119,13 @@ async function readCacheEntry(userId: number): Promise<CacheEntry | null> {
       await clearRedisPermCache();
       cacheResetRequired = false;
     }
-    const [raw, generation] = await Promise.all([
-      redis.get(`${PERM_CACHE_PREFIX}${userId}`),
-      readPermissionGeneration(userId),
-    ]);
+    const [raw, global, personal] = await redis.mget(
+      `${PERM_CACHE_PREFIX}${userId}`,
+      PERM_GENERATION_KEY,
+      `${PERM_GENERATION_KEY}:user:${userId}`,
+    );
     const entry = raw ? (JSON.parse(raw) as CacheEntry) : null;
+    const generation = `${global ?? '0'}:${personal ?? '0'}`;
     return isCacheEntryValid(entry) && entry.generation === generation ? entry : null;
   } catch {
     cacheResetRequired = true;
@@ -106,7 +133,7 @@ async function readCacheEntry(userId: number): Promise<CacheEntry | null> {
   }
 }
 
-async function loadPermissionData(userId: number) {
+async function loadPermissionDataUncached(userId: number): Promise<EffectiveUserAccess> {
   const cached = await readCacheEntry(userId);
   if (cached) return cached;
   // Read the generation before the database so an in-flight old read cannot repopulate a revoked cache.
@@ -130,7 +157,22 @@ async function loadPermissionData(userId: number) {
   return data;
 }
 
+function loadPermissionData(userId: number): Promise<EffectiveUserAccess> {
+  const entries = requestAccessEntries();
+  const existing = entries?.get(userId);
+  if (existing) return existing;
+  const pending = loadPermissionDataUncached(userId);
+  entries?.set(userId, pending);
+  if (entries) {
+    void pending.catch(() => {
+      if (entries.get(userId) === pending) entries.delete(userId);
+    });
+  }
+  return pending;
+}
+
 async function clearRedisPermCache(userId?: number): Promise<void> {
+  forgetRequestAccess(userId);
   await redis.incr(userId === undefined ? PERM_GENERATION_KEY : `${PERM_GENERATION_KEY}:user:${userId}`);
   if (userId !== undefined) {
     await redis.del(`${PERM_CACHE_PREFIX}${userId}`);

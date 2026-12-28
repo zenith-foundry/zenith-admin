@@ -64,6 +64,7 @@ export function createRedisStub(): Record<string, unknown> {
     keys: vi.fn().mockResolvedValue([]),
     scan: vi.fn().mockResolvedValue(['0', []]),
     exists: vi.fn().mockResolvedValue(0),
+    mget: vi.fn(async (...keys: string[]) => keys.map(() => null)),
     // 幂等中间件用 SET NX 判断是否首次请求，'OK' 表示放行
     set: vi.fn().mockResolvedValue('OK'),
     // pub/sub：publish 同步经经纪投给所有订阅了该频道的替身（含跨模块实例）

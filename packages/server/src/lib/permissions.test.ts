@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { Hono } from 'hono';
+import { contextStorage } from 'hono/context-storage';
 
 const state = vi.hoisted(() => ({
   findUser: vi.fn(),
@@ -23,6 +25,7 @@ vi.mock('./invalidation-bus', () => ({
 vi.mock('./redis', () => ({
   default: {
     get: vi.fn(async (key: string) => state.cache.get(key) ?? null),
+    mget: vi.fn(async (...keys: string[]) => keys.map((key) => state.cache.get(key) ?? null)),
     set: vi.fn(async (key: string, value: string) => {
       state.cache.set(key, value);
       return 'OK';
@@ -220,6 +223,24 @@ describe('permission source aggregation', () => {
 });
 
 describe('permission cache revocation', () => {
+  it('reuses one Redis snapshot across permission checks in the same request context', async () => {
+    state.findUser.mockResolvedValue(user({ userRoles: [role(['system:user:list'])] }));
+    await getUserPermissions(7);
+    vi.mocked(redis.mget).mockClear();
+
+    const app = new Hono();
+    app.use('*', contextStorage());
+    app.get('/', async (c) => {
+      await getUserPermissions(7);
+      await getUserMenuIds(7);
+      return c.text('ok');
+    });
+
+    expect((await app.request('/')).status).toBe(200);
+    expect(redis.mget).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(redis.mget).mock.calls[0]).toHaveLength(3);
+  });
+
   it('reuses a current cache and re-reads after explicit invalidation', async () => {
     state.findUser.mockResolvedValue(user({ userRoles: [role(['system:user:list'])] }));
     await getUserPermissions(7);
@@ -249,7 +270,7 @@ describe('permission cache revocation', () => {
     state.findUser.mockResolvedValue(user({ userRoles: [role(['system:user:list'])] }));
     await getUserPermissions(7);
     state.findUser.mockResolvedValue(user());
-    vi.mocked(redis.get).mockRejectedValueOnce(new Error('Redis unavailable'));
+    vi.mocked(redis.mget).mockRejectedValueOnce(new Error('Redis unavailable'));
     expect(await getUserPermissions(7)).toEqual([]);
     state.bus = 'degraded';
     state.findUser.mockResolvedValue(user({ userRoles: [role(['system:user:update'])] }));
