@@ -4,9 +4,12 @@ import { workflowDataSourceContract, workflowDataSourceSchema } from '@zenith/sh
  * CRUD + 代理拉取选项（仅登记 URL 可被调用；保存时与请求时都经 workflow-outbound 做 SSRF 防护）。
  */
 import { HTTPException } from 'hono/http-exception';
-import { desc, eq } from 'drizzle-orm';
-import { workflowDataSources } from '../../db/schema';
-import { keywordCondition } from '../../lib/where-helpers';
+import { desc, eq, sql } from 'drizzle-orm';
+import { db } from '../../db';
+import { workflowDataSources, workflowDefinitions, workflowForms } from '../../db/schema';
+import { currentUser, hasPermission } from '../../lib/context';
+import { tenantCondition } from '../../lib/tenant';
+import { buildWhere, keywordCondition } from '../../lib/where-helpers';
 import { assertSafeWorkflowUrl, workflowHttp } from '../../lib/workflow-outbound';
 import { decryptSecret, encryptSecret } from '../../lib/secret-crypto';
 import type { WorkflowDataSourceRow } from '../../db/schema';
@@ -14,6 +17,95 @@ import type { WorkflowDataSourceOption } from '@zenith/shared/workflow';
 import { SECRET_PLACEHOLDER, getByPath } from '@zenith/shared/core';
 import { defineCrudService } from '../../lib/crud-service';
 import { entityMapper } from '../../lib/entity-map';
+
+const DATA_SOURCE_ADMIN_PERMISSIONS = [
+  'workflow:datasource:list',
+  'workflow:datasource:create',
+  'workflow:datasource:update',
+  'workflow:datasource:delete',
+  'workflow:definition:create',
+  'workflow:definition:edit',
+  'workflow:definition:publish',
+  'workflow:form:create',
+  'workflow:form:edit',
+] as const;
+
+const DATA_SOURCE_RUNTIME_PERMISSIONS = [
+  'workflow:instance:create',
+  'workflow:instance:list',
+  'workflow:instance:collaborate',
+  'workflow:instance:monitor',
+  'workflow:instance:print',
+  'workflow:task:list',
+  'workflow:task:handle',
+  'workflow:definition:list',
+  'workflow:form:list',
+] as const;
+
+type DataSourceAccess = {
+  unrestricted: boolean;
+  allowedFields: Set<string>;
+};
+
+function collectDataSourceFields(
+  node: unknown,
+  dataSourceId: number,
+  out: Record<string, unknown>[] = [],
+): Record<string, unknown>[] {
+  if (Array.isArray(node)) {
+    for (const item of node) collectDataSourceFields(item, dataSourceId, out);
+    return out;
+  }
+  if (!node || typeof node !== 'object') return out;
+  const record = node as Record<string, unknown>;
+  if (record.dataSourceId === dataSourceId) out.push(record);
+  for (const value of Object.values(record)) collectDataSourceFields(value, dataSourceId, out);
+  return out;
+}
+
+export function workflowFormSchemaReferencesDataSource(schema: unknown, dataSourceId: number): boolean {
+  return collectDataSourceFields(schema, dataSourceId).length > 0;
+}
+
+async function publishedDataSourceFields(dataSourceId: number, user: ReturnType<typeof currentUser>) {
+  const rows = await db
+    .select({ schema: workflowForms.schema })
+    .from(workflowForms)
+    .innerJoin(workflowDefinitions, eq(workflowDefinitions.formId, workflowForms.id))
+    .where(
+      buildWhere(
+        eq(workflowDefinitions.status, 'published'),
+        tenantCondition(workflowDefinitions, user),
+        sql`${workflowForms.tenantId} is not distinct from ${workflowDefinitions.tenantId}`,
+      ),
+    );
+  return rows.flatMap((row) => collectDataSourceFields(row.schema, dataSourceId));
+}
+
+async function resolveDataSourceAccess(dataSourceId: number): Promise<DataSourceAccess> {
+  const user = currentUser();
+  if (await hasPermission(...DATA_SOURCE_ADMIN_PERMISSIONS)) {
+    return { unrestricted: true, allowedFields: new Set() };
+  }
+  if (!(await hasPermission(...DATA_SOURCE_RUNTIME_PERMISSIONS))) {
+    throw new HTTPException(403, { message: '无权读取流程数据源' });
+  }
+  const fields = await publishedDataSourceFields(dataSourceId, user);
+  if (fields.length === 0) {
+    throw new HTTPException(403, { message: '无权读取流程数据源' });
+  }
+  const allowedFields = new Set<string>();
+  for (const field of fields) {
+    const autoFill = field.autoFill;
+    if (!autoFill || typeof autoFill !== 'object' || Array.isArray(autoFill)) continue;
+    const map = (autoFill as { dataSourceFieldMap?: unknown }).dataSourceFieldMap;
+    if (!map || typeof map !== 'object' || Array.isArray(map)) continue;
+    for (const sourceKey of Object.values(map)) {
+      if (typeof sourceKey === 'string' && sourceKey) allowedFields.add(sourceKey);
+    }
+  }
+  return { unrestricted: false, allowedFields };
+}
 
 const OPTIONS_CACHE_TTL = 30_000;
 const optionsCache = new Map<string, { data: WorkflowDataSourceOption[]; expire: number }>();
@@ -207,6 +299,7 @@ function toOptionText(v: unknown): string {
 
 /** 代理拉取数据源选项（带 30s 缓存）。仅启用的登记数据源可被调用。 */
 export async function fetchDataSourceOptions(id: number, keyword?: string): Promise<WorkflowDataSourceOption[]> {
+  await resolveDataSourceAccess(id);
   const src = await ensureDataSourceExists(id);
   const cacheKey = `options:${src.tenantId ?? 'platform'}:${id}:${keyword ?? ''}`;
   const cached = optionsCache.get(cacheKey);
@@ -227,7 +320,10 @@ export async function fetchDataSourceOptions(id: number, keyword?: string): Prom
 
 /** 按选项值取数据源完整记录（联动赋值回填其它字段用）；未命中返回 null */
 export async function fetchDataSourceRecord(id: number, value: string): Promise<Record<string, unknown> | null> {
+  const access = await resolveDataSourceAccess(id);
   const src = await ensureDataSourceExists(id);
   const items = await fetchDataSourceRawItems(id);
-  return items.find((rec) => toOptionText(rec[src.valueField]) === value) ?? null;
+  const record = items.find((rec) => toOptionText(rec[src.valueField]) === value) ?? null;
+  if (!record || access.unrestricted) return record;
+  return Object.fromEntries(Object.entries(record).filter(([key]) => access.allowedFields.has(key)));
 }
