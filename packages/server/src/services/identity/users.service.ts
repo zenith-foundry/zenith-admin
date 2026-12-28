@@ -23,6 +23,8 @@ import { enabledGroupRolesWith, extractEnabledGroupRoles } from '../../lib/user-
 import { syncUserDynamicMembershipsSafe } from './user-group-rules.service';
 import { pageOffset } from '../../lib/pagination';
 import { getDataScopeCondition } from '../../lib/data-scope';
+import { manageableUsersCondition } from './users-access';
+import { buildUserOnlinePresence } from './users-presence';
 import { buildWhere, dateRangeConditions, keywordCondition } from '../../lib/where-helpers';
 import { validatePassword } from '@zenith/shared/settings';
 import { getSettings } from '../../lib/settings';
@@ -116,20 +118,6 @@ async function ensureNoProtectedAdminInIds(ids: number[], action: '删除' | '�
   if (adminUser) {
     throw new HTTPException(400, { message: `admin 账号不允许${action}` });
   }
-}
-
-// ─── 可管理范围校验（租户隔离 + 数据范围，对齐列表查询口径） ─────────────────────
-
-/** 构造「当前操作者可管理的用户」过滤条件；返回 undefined 表示不限制（全量权限） */
-async function manageableUsersCondition(): Promise<SQL | undefined> {
-  const user = currentUser();
-  const tc = tenantCondition(users, user);
-  const scope = await getDataScopeCondition({
-    currentUserId: user.userId,
-    deptColumn: users.departmentId,
-    ownerColumn: users.id,
-  });
-  return buildWhere(tc, scope);
 }
 
 /** 校验目标用户存在且落在当前操作者可管理范围内（防越权/跨租户 IDOR），返回其租户归属 */
@@ -259,31 +247,7 @@ export async function ensurePositionIdsExist(positionIds: number[], user?: JwtPa
 
 // ─── 业务逻辑 ─────────────────────────────────────────────────────────────────
 
-export async function listAllUsers() {
-  // 与分页列表同一口径：租户隔离 + 数据范围（防止 self/dept 范围用户经 /all 绕过拿全租户名单）
-  const cond = await manageableUsersCondition();
-  const rows = await db
-    .select({
-      id: users.id,
-      username: users.username,
-      nickname: users.nickname,
-      avatar: users.avatar,
-      departmentId: users.departmentId,
-      departmentName: departments.name,
-    })
-    .from(users)
-    .leftJoin(departments, eq(users.departmentId, departments.id))
-    .where(cond)
-    .orderBy(users.id);
-  return rows.map((row) => ({
-    id: row.id,
-    username: row.username,
-    nickname: row.nickname,
-    avatar: row.avatar ?? undefined,
-    departmentId: row.departmentId,
-    departmentName: row.departmentName ?? null,
-  }));
-}
+export { listAllUsers } from './users-lookup.service';
 
 export async function listAlertRecipientUsers(): Promise<AlertRecipientUser[]> {
   const rows = await db.query.users.findMany({
@@ -379,36 +343,18 @@ export async function listUsers(q: QueryOutputOf<typeof userContract.list>) {
       });
       const challengeRequired = await batchLoginChallengeRequired(rawList);
       // 同一用户多会话取最新活跃时间；离线用户为 null，前端显示占位符
-      const sessionsByUser = onlineSnapshot ? null : await listUserSessionsByOwners(rawList.map((row) => row.id));
-      const lastActiveMap = new Map<number, Date>();
-      const pageOnlineIds = onlineUserIds ?? new Set<number>();
-      const collect = (userId: number, sessions: Array<{ lastActiveAt: Date }>) => {
-        for (const session of sessions) {
-          const prev = lastActiveMap.get(userId);
-          if (!prev || session.lastActiveAt.getTime() > prev.getTime()) {
-            lastActiveMap.set(userId, session.lastActiveAt);
-          }
-          pageOnlineIds.add(userId);
-        }
-      };
-      if (onlineSnapshot) {
-        const grouped = new Map<number, Array<{ lastActiveAt: Date }>>();
-        for (const session of onlineSnapshot) {
-          const list = grouped.get(session.userId);
-          if (list) list.push(session);
-          else grouped.set(session.userId, [session]);
-        }
-        for (const [userId, sessions] of grouped) collect(userId, sessions);
-      } else if (sessionsByUser) {
-        for (const [userId, sessions] of sessionsByUser) collect(userId, sessions);
-      }
+      const presence = buildUserOnlinePresence(
+        rawList.map((row) => row.id),
+        onlineSnapshot,
+        onlineSnapshot ? null : await listUserSessionsByOwners(rawList.map((row) => row.id)),
+      );
       const mapped = mapUsers(rawList);
       return mapped.map((u) => {
-        const lastActive = lastActiveMap.get(u.id);
+        const lastActive = presence.get(u.id);
         return {
           ...u,
           loginChallengeRequired: challengeRequired.has(u.id),
-          isOnline: pageOnlineIds.has(u.id),
+          isOnline: lastActive !== undefined,
           lastActiveAt: lastActive ? formatDateTime(lastActive) : null,
         };
       });

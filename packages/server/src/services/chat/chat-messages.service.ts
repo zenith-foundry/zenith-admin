@@ -31,14 +31,11 @@ import {
   ensureMessageAccessible,
   touchConversation,
   requireGroupMember,
+  parseMessageTypes,
 } from './chat-shared';
 import { aggregateReactions } from './chat-reactions.service';
 import { buildWhere, dateRangeConditions, keywordCondition, withPagination } from '../../lib/where-helpers';
 import { mapWithConcurrency } from '../../lib/concurrency';
-
-function parseMessageTypes(types: string | undefined): ChatMessage['type'][] {
-  return types ? (types.split(',').filter(Boolean) as ChatMessage['type'][]) : [];
-}
 
 async function fetchReplySnapshotMap(
   rows: Array<{ replyToId: number | null }>,
@@ -909,7 +906,6 @@ export async function searchGlobalMessages(
 
   const types = parseMessageTypes(params.types);
   const includeTotal = options.includeTotal !== false;
-
   const where = buildWhere(
     // 只搜当前用户参与的会话
     eq(chatConversationMembers.userId, me.userId),

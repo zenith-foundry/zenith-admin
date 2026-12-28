@@ -3,7 +3,7 @@ import { hasPermission } from '../../../../lib/context';
 import { db } from '../../../../db';
 import { cmsSites } from '../../../../db/schema';
 import { getAccessibleSiteIds } from '../../../cms/cms-sites.service';
-import { searchCmsContentsForPalette } from '../../../cms/cms-contents-query.service';
+import { searchCmsContentsForPalette } from '../../../cms/cms-contents-search.service';
 import type { GlobalSearchAdapter } from '../types';
 import { result } from '../helpers';
 

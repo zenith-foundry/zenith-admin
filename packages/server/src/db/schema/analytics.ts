@@ -394,7 +394,6 @@ export const errorGroups = pgTable(
     index('error_groups_assignee_idx').on(t.assigneeId),
     // 异常日志页 / 前端错误页各自只看一种来源，列表按来源 + 最近发生排序
     index('error_groups_source_last_seen_idx').on(t.source, t.lastSeenAt),
-    // pg_trgm：全局搜索 / 异常列表按错误消息包含匹配
     index('error_groups_message_trgm_idx').using('gin', t.message.op('gin_trgm_ops')),
   ],
 );

@@ -9,6 +9,10 @@ import { formatTimestamps } from '../../lib/datetime';
 import { exactTenantCondition, optionalExactTenantCondition } from '../../lib/tenant';
 import type { ChatMessage, ChatReactionGroup } from '@zenith/shared/chat';
 
+export function parseMessageTypes(types: string | undefined): ChatMessage['type'][] {
+  return types ? (types.split(',').filter(Boolean) as ChatMessage['type'][]) : [];
+}
+
 /** 生成排除当前用户已删除消息的 SQL 条件 */
 export function notHiddenFor(userId: number) {
   // to_jsonb 是多态函数，prepared statement 参数需要显式 CAST 才能正确推断类型

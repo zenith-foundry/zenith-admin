@@ -921,10 +921,8 @@ export interface WikiSearchOptions {
   readonly recordSearchLog?: boolean;
   /** 正文只用于召回时关闭命中片段，避免摘要通道泄露正文。 */
   readonly includeSnippet?: boolean;
-  /** 联想查询只需要命中行，跳过 count 查询。 */
   readonly includeTotal?: boolean;
 }
-
 export async function searchWikiDocs(q: QueryOutputOf<typeof wikiDocContract.search>, options: WikiSearchOptions = {}) {
   const { page, pageSize } = q;
   const kw = q.keyword.trim();
