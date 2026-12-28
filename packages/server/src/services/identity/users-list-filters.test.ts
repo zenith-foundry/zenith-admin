@@ -5,7 +5,13 @@ import type { JwtPayload } from '../../middleware/auth';
 import type { SessionInfo } from '../../lib/session-manager';
 import type { ExportRuntimeContext } from '../../lib/export-center/types';
 
-const mocks = vi.hoisted(() => ({ sessions: vi.fn(), count: vi.fn(), rows: vi.fn(), scope: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  sessions: vi.fn(),
+  pageSessions: vi.fn(),
+  count: vi.fn(),
+  rows: vi.fn(),
+  scope: vi.fn(),
+}));
 
 vi.mock('../../db', async () => {
   const { drizzle } = await import('drizzle-orm/node-postgres');
@@ -28,6 +34,8 @@ vi.mock('../../lib/context', () => ({
 }));
 vi.mock('../../lib/session-manager', () => ({
   getOnlineSessions: mocks.sessions,
+  listUserSessionsByOwners: mocks.pageSessions,
+  listUserSessions: vi.fn(),
   batchLoginChallengeRequired: async () => new Set(),
   loginGuardAccountKey: (username: string, tenantId: number | null) => `t:${tenantId ?? 'platform'}:${username}`,
   unlockUser: vi.fn(),
@@ -46,6 +54,7 @@ const session = (userId: number) => ({ userId, lastActiveAt: new Date('2026-11-0
 beforeEach(() => {
   for (const mock of Object.values(mocks)) mock.mockReset();
   mocks.sessions.mockResolvedValue([session(2), session(2), session(8)]);
+  mocks.pageSessions.mockResolvedValue(new Map());
   mocks.scope.mockResolvedValue(eq(users.departmentId, 7));
   mocks.count.mockResolvedValue(0);
   mocks.rows.mockResolvedValue([]);
@@ -101,6 +110,33 @@ describe('user list filtering', () => {
     expect(rowQuery).toMatchObject({ limit: 1, offset: 1 });
     expect(rowQuery.where).toBe(mocks.count.mock.calls[0][1]);
     expect(render(rowQuery.where).params).toEqual([8, 7, 3]);
+  });
+
+  it('reads only the current page users sessions when no online-status filter is applied', async () => {
+    const stamp = new Date('2026-11-04T10:00:00Z');
+    mocks.rows.mockResolvedValue([
+      {
+        id: 8,
+        username: 'user8',
+        nickname: '用户八',
+        email: null,
+        status: 'enabled',
+        departmentId: 7,
+        department: null,
+        userRoles: [],
+        userPositions: [],
+        passwordUpdatedAt: stamp,
+        createdAt: stamp,
+        updatedAt: stamp,
+      } as unknown as UserWithRelations,
+    ]);
+    mocks.pageSessions.mockResolvedValue(new Map([[8, [session(8)]]]));
+
+    const result = await listUsers({ page: 1, pageSize: 20 });
+
+    expect(mocks.sessions).not.toHaveBeenCalled();
+    expect(mocks.pageSessions).toHaveBeenCalledWith([8]);
+    expect(result.list[0]).toMatchObject({ id: 8, isOnline: true });
   });
 
   it('keeps export counting and rows aligned with the same filters, including email and position', async () => {

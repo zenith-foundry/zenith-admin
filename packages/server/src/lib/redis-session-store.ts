@@ -209,6 +209,59 @@ export function createRedisSessionStore<T extends BaseSessionInfo>(options: Redi
     return alive.sort((a, b) => b.loginAt.getTime() - a.loginAt.getTime());
   }
 
+  /**
+   * 批量取多个主体的在线会话（按主体索引，不执行全量 SCAN）。
+   * 一次 pipeline 取全部索引，再一次 MGET 取会话正文；过期成员按主体懒清理。
+   */
+  async function listByOwners(ownerIds: readonly number[]): Promise<Map<number, T[]>> {
+    const uniqueOwners = [...new Set(ownerIds)];
+    const result = new Map<number, T[]>(uniqueOwners.map((ownerId) => [ownerId, []]));
+    if (uniqueOwners.length === 0) return result;
+
+    const pipeline = redis.pipeline();
+    for (const ownerId of uniqueOwners) pipeline.smembers(ownerKey(ownerId));
+    const results = await pipeline.exec();
+    const tokensByOwner = new Map<number, string[]>();
+    const tokenIds: string[] = [];
+    const seenTokens = new Set<string>();
+    uniqueOwners.forEach((ownerId, index) => {
+      const [error, members] = results?.[index] ?? [null, []];
+      const ids = !error && Array.isArray(members) ? (members as string[]) : [];
+      tokensByOwner.set(ownerId, ids);
+      for (const tokenId of ids) {
+        if (seenTokens.has(tokenId)) continue;
+        seenTokens.add(tokenId);
+        tokenIds.push(tokenId);
+      }
+    });
+    if (tokenIds.length === 0) return result;
+
+    const values = await redis.mget(...tokenIds.map(sessionKey));
+    const sessionsByToken = new Map<string, T>();
+    tokenIds.forEach((tokenId, index) => {
+      const raw = values[index];
+      if (raw) sessionsByToken.set(tokenId, reviveSession<T>(raw));
+    });
+    for (const ownerId of uniqueOwners) {
+      const alive: T[] = [];
+      const stale: string[] = [];
+      for (const tokenId of tokensByOwner.get(ownerId) ?? []) {
+        const session = sessionsByToken.get(tokenId);
+        if (session) alive.push(session);
+        else stale.push(tokenId);
+      }
+      if (stale.length > 0)
+        void redis.srem(ownerKey(ownerId), ...stale).catch(() => {
+          /* 懒清理失败无害，下次再摘 */
+        });
+      result.set(
+        ownerId,
+        alive.sort((a, b) => b.loginAt.getTime() - a.loginAt.getTime()),
+      );
+    }
+    return result;
+  }
+
   /** 强制下线某主体的全部会话（可保留一个 jti，如改密后保留当前设备），返回被下线的 tokenId 列表 */
   async function forceLogoutByOwner(
     ownerId: number,
@@ -280,6 +333,7 @@ export function createRedisSessionStore<T extends BaseSessionInfo>(options: Redi
     forceLogoutMatching,
     forceLogoutByOwner,
     listByOwner,
+    listByOwners,
     rebuildOwnerIndex,
     remove,
     get,

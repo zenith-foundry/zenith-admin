@@ -165,6 +165,11 @@ export async function listUserSessions(userId: number): Promise<SessionInfo[]> {
   return store.listByOwner(userId);
 }
 
+/** 批量读取多个用户的在线会话（按主体索引，不执行全量 SCAN） */
+export async function listUserSessionsByOwners(userIds: readonly number[]): Promise<Map<number, SessionInfo[]>> {
+  return store.listByOwners(userIds);
+}
+
 /** 启动时把索引外的在线会话补挂到用户索引（升级前登录的会话 / 恢复的 Redis 数据），返回处理数 */
 export async function rebuildUserSessionIndex(): Promise<number> {
   return store.rebuildOwnerIndex();

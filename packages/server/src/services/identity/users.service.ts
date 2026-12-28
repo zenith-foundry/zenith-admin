@@ -31,6 +31,8 @@ import {
   batchLoginChallengeRequired,
   getOnlineSessions,
   forceLogoutAllByUsers,
+  listUserSessions,
+  listUserSessionsByOwners,
 } from '../../lib/session-manager';
 import {
   batchIterable,
@@ -339,9 +341,10 @@ export async function buildUsersListWhere(
 export async function listUsers(q: QueryOutputOf<typeof userContract.list>) {
   const user = currentUser();
   const { page, pageSize } = q;
-  const onlineSessions = await getOnlineSessions();
-  const onlineUserIds = new Set(onlineSessions.map((session) => session.userId));
-  const where = await buildUsersListWhere(q, user, [...onlineUserIds]);
+  // 在线状态筛选取一次全量会话快照；普通列表只读取当前页用户的按主体索引，避免每页全量 SCAN。
+  const onlineSnapshot = q.onlineStatus ? await getOnlineSessions() : null;
+  const onlineUserIds = onlineSnapshot ? new Set(onlineSnapshot.map((session) => session.userId)) : null;
+  const where = await buildUsersListWhere(q, user, onlineUserIds ? [...onlineUserIds] : []);
   return buildListResult({
     page,
     pageSize,
@@ -357,10 +360,28 @@ export async function listUsers(q: QueryOutputOf<typeof userContract.list>) {
       });
       const challengeRequired = await batchLoginChallengeRequired(rawList);
       // 同一用户多会话取最新活跃时间；离线用户为 null，前端显示占位符
+      const sessionsByUser = onlineSnapshot ? null : await listUserSessionsByOwners(rawList.map((row) => row.id));
       const lastActiveMap = new Map<number, Date>();
-      for (const s of onlineSessions) {
-        const prev = lastActiveMap.get(s.userId);
-        if (!prev || s.lastActiveAt.getTime() > prev.getTime()) lastActiveMap.set(s.userId, s.lastActiveAt);
+      const pageOnlineIds = onlineUserIds ?? new Set<number>();
+      const collect = (userId: number, sessions: Array<{ lastActiveAt: Date }>) => {
+        for (const session of sessions) {
+          const prev = lastActiveMap.get(userId);
+          if (!prev || session.lastActiveAt.getTime() > prev.getTime()) {
+            lastActiveMap.set(userId, session.lastActiveAt);
+          }
+          pageOnlineIds.add(userId);
+        }
+      };
+      if (onlineSnapshot) {
+        const grouped = new Map<number, Array<{ lastActiveAt: Date }>>();
+        for (const session of onlineSnapshot) {
+          const list = grouped.get(session.userId);
+          if (list) list.push(session);
+          else grouped.set(session.userId, [session]);
+        }
+        for (const [userId, sessions] of grouped) collect(userId, sessions);
+      } else if (sessionsByUser) {
+        for (const [userId, sessions] of sessionsByUser) collect(userId, sessions);
       }
       const mapped = mapUsers(rawList);
       return mapped.map((u) => {
@@ -368,7 +389,7 @@ export async function listUsers(q: QueryOutputOf<typeof userContract.list>) {
         return {
           ...u,
           loginChallengeRequired: challengeRequired.has(u.id),
-          isOnline: onlineUserIds.has(u.id),
+          isOnline: pageOnlineIds.has(u.id),
           lastActiveAt: lastActive ? formatDateTime(lastActive) : null,
         };
       });
@@ -543,8 +564,7 @@ export async function getUser(id: number) {
   const cond = await manageableUsersCondition();
   const full = await findUserWithRelations({ where: cond ? and(eq(users.id, id), cond) : eq(users.id, id) });
   const user = mapUser(requireRow(full, '用户不存在'));
-  const onlineSessions = await getOnlineSessions();
-  const userSessions = onlineSessions.filter((session) => session.userId === id);
+  const userSessions = await listUserSessions(id);
   const lastActive = userSessions.reduce<Date | null>(
     (latest, session) => (!latest || session.lastActiveAt.getTime() > latest.getTime() ? session.lastActiveAt : latest),
     null,
