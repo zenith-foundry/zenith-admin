@@ -6,7 +6,7 @@
 
 import { createMiddleware } from 'hono/factory';
 import { formatDateTime } from '../lib/datetime';
-import { redactUrl } from '../lib/sanitize';
+import { safeRequestTarget } from '../lib/safe-request-path';
 import { config } from '../config';
 import type { HttpLogLevel } from '../config';
 import {
@@ -71,13 +71,10 @@ export const httpLoggerMiddleware = createMiddleware(async (c, next) => {
     return;
   }
 
-  // ─── 请求目标：路径 + 查询串 ────────────────────────────────────────────
-  // 排除判断只用 path（防止 `?next=/api/health` 之类绕过）；但记录时必须带上查询串：
-  // GET 不携带请求体，查询参数就是它的「请求数据」，只记 path 会让这类请求在日志里
-  // 看起来没有任何入参（与异常采集的 `c.req.url` 口径对齐）。
-  const searchIndex = c.req.url.indexOf('?');
-  const rawRequestTarget = searchIndex === -1 ? path : `${path}${c.req.url.slice(searchIndex)}`;
-  const requestTarget = redactUrl(rawRequestTarget).slice(0, MAX_URL_LENGTH);
+  // ─── 请求目标：路由模板 + 脱敏查询串 ───────────────────────────────────
+  // 排除判断只用 path（防止 `?next=/api/health` 之类绕过）；记录时路径中的凭证参数
+  // 使用路由模板替代，查询串继续脱敏，避免分享/回调令牌写入未来日志。
+  const requestTarget = safeRequestTarget(c).slice(0, MAX_URL_LENGTH);
 
   const method = c.req.method.toUpperCase();
   const startedAt = Date.now();

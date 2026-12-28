@@ -3,6 +3,7 @@ import type { Context } from 'hono';
 import type { MiddlewareHandler } from 'hono';
 import { config } from '../config';
 import { getRequestRoute } from './request-helpers';
+import { safeRequestPath } from './safe-request-path';
 
 /**
  * Keep server-span URLs free of query strings and replace identifier-heavy path segments
@@ -48,7 +49,17 @@ export function createHttpInstrumentationMiddleware(options: HttpInstrumentation
         serviceVersion: config.otel.serviceVersion,
         spanNameFactory: (ctx) => `${ctx.req.method} ${getRequestRoute(ctx)}`,
         getRoute: getRequestRoute,
-        getUrlFull: (ctx: Context) => sanitizeHttpSpanUrl(ctx.req.url),
+        getUrlFull: (ctx: Context) => {
+          const template = safeRequestPath(ctx).replace(/\{([^}]+)\}/g, ':$1');
+          if (template === '/api/[unmatched]' && !ctx.req.path.startsWith('/api/')) {
+            return sanitizeHttpSpanUrl(ctx.req.url);
+          }
+          try {
+            return `${new URL(ctx.req.url).origin}${template}`;
+          } catch {
+            return template;
+          }
+        },
         captureRequestHeaders: ['x-request-id', 'user-agent'],
         captureResponseHeaders: ['x-request-id'],
       });

@@ -88,6 +88,16 @@ describe('请求目标（路径 + 查询串）', () => {
     expect(requestEntry().url).toBe('/api/users');
   });
 
+  it('路径中的分享/回调令牌使用路由模板，不写入日志', async () => {
+    const app = new Hono();
+    app.use('*', httpLoggerMiddleware);
+    app.get('/api/ai/public/chat/:token', (c) => c.json({ ok: true }));
+    await app.request('/api/ai/public/chat/private-share-token?token=query-secret');
+    expect(requestEntry().url).toBe('/api/ai/public/chat/{token}?token=***');
+    expect(JSON.stringify(entries())).not.toContain('private-share-token');
+    expect(JSON.stringify(entries())).not.toContain('query-secret');
+  });
+
   it('排除判断只看路径：带查询串的基础设施请求同样不记录', async () => {
     await makeApp().request('/api/health?verbose=1');
     expect(writeMock).not.toHaveBeenCalled();

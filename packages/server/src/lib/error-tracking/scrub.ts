@@ -1,6 +1,7 @@
 import type { Context } from 'hono';
 import { routePath } from 'hono/route';
 import { redactBody, redactText, redactUrl } from '../sanitize';
+import { safeRequestUrl } from '../safe-request-path';
 import type { RequestSnapshot } from './types';
 
 /** 只保留对定位有用的请求头；凭证类（authorization / cookie / x-api-key…）根本不进快照 */
@@ -112,7 +113,7 @@ export async function snapshotRequest(
   options: { status?: number; captureBody: boolean; bodyMaxBytes: number; extraKeys: readonly string[] },
 ): Promise<RequestSnapshot> {
   const method = c.req.method;
-  const url = redactUrl(c.req.url).slice(0, 1024);
+  const url = safeRequestUrl(c).slice(0, 1024);
   const base: RequestSnapshot = {
     method,
     url,

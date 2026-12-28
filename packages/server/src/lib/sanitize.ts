@@ -140,12 +140,36 @@ export function redactQueryString(query: string): string {
     .join('&');
 }
 
-/** 脱敏日志 URL：保留路径、普通查询参数和 hash，隐藏敏感参数值与 URL 中的用户口令。 */
+/** 路径中的能力令牌（分享 / 回调 / 邀请 / 验真等），日志与来源引用中必须隐藏。 */
+const SENSITIVE_PATH_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/\/api\/report\/public\/(dashboards|embed)\/[^/?#]+/gi, '/api/report/public/$1/[redacted]'],
+  [/\/api\/drive\/public\/shares\/[^/?#]+/gi, '/api/drive/public/shares/[redacted]'],
+  [/\/api\/ai\/public\/chat\/[^/?#]+/gi, '/api/ai/public/chat/[redacted]'],
+  [/\/api\/public\/chat\/webhook\/[^/?#]+/gi, '/api/public/chat/webhook/[redacted]'],
+  [/\/api\/public\/payment\/notify\/[^/?#]+\/[^/?#]+/gi, '/api/public/payment/notify/[channel]/[redacted]'],
+  [/\/api\/public\/payment\/link\/[^/?#]+/gi, '/api/public/payment/link/[redacted]'],
+  [/\/api\/chat\/invites\/[^/?#]+/gi, '/api/chat/invites/[redacted]'],
+  [/\/api\/workflows\/print-verify\/[^/?#]+/gi, '/api/workflows/print-verify/[redacted]'],
+  [/\/public\/report\/[^/?#]+/gi, '/public/report/[redacted]'],
+  [/\/public\/drive\/[^/?#]+/gi, '/public/drive/[redacted]'],
+  [/\/public\/ai-chat\/[^/?#]+/gi, '/public/ai-chat/[redacted]'],
+  [/\/public\/payment\/link\/[^/?#]+/gi, '/public/payment/link/[redacted]'],
+];
+
+export function redactSensitivePath(rawUrl: string): string {
+  let out = rawUrl;
+  for (const [pattern, replacement] of SENSITIVE_PATH_PATTERNS) {
+    out = out.replace(pattern, replacement);
+  }
+  return out;
+}
+
+/** 脱敏日志 URL：保留路径、普通查询参数和 hash，隐藏路径令牌、敏感参数值与 URL 中的用户口令。 */
 export function redactUrl(rawUrl: string): string {
   if (!rawUrl) return rawUrl;
   const hashIndex = rawUrl.indexOf('#');
   const hash = hashIndex >= 0 ? rawUrl.slice(hashIndex) : '';
-  const beforeHash = hashIndex >= 0 ? rawUrl.slice(0, hashIndex) : rawUrl;
+  const beforeHash = rawUrl.slice(0, hashIndex >= 0 ? hashIndex : undefined);
   const withRedactedUserInfo = beforeHash.replace(
     /^([a-z][a-z0-9+.-]*:\/\/)([^/@]+)@/i,
     (match, scheme: string, userInfo: string) => {
@@ -155,8 +179,8 @@ export function redactUrl(rawUrl: string): string {
     },
   );
   const queryIndex = withRedactedUserInfo.indexOf('?');
-  if (queryIndex === -1) return `${withRedactedUserInfo}${hash}`;
-  const base = withRedactedUserInfo.slice(0, queryIndex);
+  if (queryIndex === -1) return `${redactSensitivePath(withRedactedUserInfo)}${hash}`;
+  const base = redactSensitivePath(withRedactedUserInfo.slice(0, queryIndex));
   const query = withRedactedUserInfo.slice(queryIndex + 1);
   return `${base}?${redactQueryString(query)}${hash}`;
 }

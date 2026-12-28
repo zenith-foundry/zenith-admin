@@ -10,6 +10,7 @@ import {
   AUDIT_SNAPSHOT_BUDGET_BYTES,
 } from '../lib/audit-clamp';
 import { redactBody, redactText, truncateVarchar } from '../lib/sanitize';
+import { maskedRequestPath } from '../lib/safe-request-path';
 import { db } from '../db';
 import { operationLogSubjects, operationLogs } from '../db/schema';
 import { errBody } from '../lib/openapi-schemas';
@@ -89,7 +90,7 @@ async function writeOperationLog(
       module: options.module ?? null,
       description: options.description,
       method: c.req.method,
-      path: truncateVarchar(c.req.path, 256) ?? '',
+      path: truncateVarchar(maskedRequestPath(c), 256) ?? '',
       correlationId: (c.get('requestId') as string | undefined) ?? null,
       requestBody: bodyStr ?? null,
       beforeData: beforeData ?? null,
@@ -127,7 +128,7 @@ async function writeOperationLog(
     logger.error('[audit] operation and subjects were not persisted', {
       err,
       correlationId: c.get('requestId'),
-      path: c.req.path,
+      path: maskedRequestPath(c),
     });
   }
 }
@@ -239,7 +240,7 @@ export function guard(opts: GuardOptions) {
             auditSubjects,
             auditTenantId,
           );
-        })().catch((err) => logger.error('[audit] operation audit failed', { err, path: c.req.path }));
+        })().catch((err) => logger.error('[audit] operation audit failed', { err, path: maskedRequestPath(c) }));
       });
       return;
     }

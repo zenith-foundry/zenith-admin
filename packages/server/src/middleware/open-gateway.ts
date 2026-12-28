@@ -28,6 +28,7 @@ import redis from '../lib/redis';
 import { config } from '../config';
 import { errBody } from '../lib/openapi-schemas';
 import { getClientIp } from '../lib/request-helpers';
+import { maskedRequestPath } from '../lib/safe-request-path';
 import logger from '../lib/logger';
 import { OPEN_SIGNATURE_HEADERS as H, OPEN_SIGNATURE_TIMESTAMP_WINDOW } from '@zenith/shared/open-platform';
 import { signRequest, timingSafeEqualHex } from '../lib/open-signature';
@@ -155,7 +156,7 @@ export const openGatewayAuth: MiddlewareHandler = async (c, next) => {
           clientId: clientId.slice(0, 64),
           appName: null,
           method: c.req.method,
-          path: new URL(c.req.url).pathname,
+          path: maskedRequestPath(c),
           statusCode,
           success: false,
           durationMs: Date.now() - authStartedAt,
@@ -424,7 +425,7 @@ export const openApiMetering: MiddlewareHandler = async (c, next) => {
   const durationMs = Date.now() - start;
   const principal = c.get('openPrincipal');
   const app = principal?.app;
-  const url = new URL(c.req.url);
+  const recordedPath = maskedRequestPath(c);
   const statusCode = thrown ? (thrown instanceof HTTPException ? thrown.status : 500) : c.res.status;
   // 错误信息落库：异常取 message；正常响应取业务信封 message（仅 JSON 响应）
   let errorMessage: string | null = null;
@@ -453,7 +454,7 @@ export const openApiMetering: MiddlewareHandler = async (c, next) => {
     clientId: app?.clientId ?? 'unknown',
     appName: app?.name ?? null,
     method: c.req.method,
-    path: url.pathname,
+    path: recordedPath,
     statusCode,
     success: statusCode < 400,
     durationMs,
@@ -473,11 +474,11 @@ export const openApiMetering: MiddlewareHandler = async (c, next) => {
     if (statusCode === 403) {
       emitOpenAppEvent(app, 'app.scope.denied', {
         method: c.req.method,
-        path: url.pathname,
+        path: recordedPath,
         scope: c.get('openScope') ?? null,
       });
     } else if (statusCode >= 400 && statusCode !== 429) {
-      emitOpenAppEvent(app, 'app.call.failed', { method: c.req.method, path: url.pathname, statusCode });
+      emitOpenAppEvent(app, 'app.call.failed', { method: c.req.method, path: recordedPath, statusCode });
     }
   }
   if (thrown) throw thrown;

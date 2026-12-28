@@ -27,6 +27,7 @@ import logger from './lib/logger';
 import { htmlSecurityHeadersMiddleware } from './lib/html-security-headers';
 import { errBody, internalErrorBody } from './lib/openapi-schemas';
 import { redactUrl } from './lib/sanitize';
+import { safeRequestTarget } from './lib/safe-request-path';
 import { captureRequestException } from './lib/error-tracking/reporter';
 import { CONTRACT_SECURITY_SCHEMES } from './lib/contract-route';
 import { OAuth2Error, oauth2ErrorBody } from './lib/oauth2-error';
@@ -210,6 +211,7 @@ export function createAppWithDomains(
   // c.env.incoming 不存在时跳过（访问日志本就属于服务器运行时）。
   // 基础设施路径不记访问日志；5xx 记 error（计入 logErrorPerMin），其余 info。
   const ACCESS_LOG_IGNORE_PREFIXES = ['/api/health', '/api/metrics', '/api/ws'];
+  const accessLogTargets = new WeakMap<object, string>();
   const accessLog: HttpLogger = pinoHttp({
     logger,
     autoLogging: {
@@ -217,8 +219,9 @@ export function createAppWithDomains(
     },
     customLogLevel: (_req, res) => (res.statusCode >= 500 ? 'error' : 'info'),
     customSuccessMessage: (req, res, responseTime) =>
-      `${req.method} ${redactUrl(req.url ?? '')} ${res.statusCode} ${responseTime}ms`,
-    customErrorMessage: (req, res) => `${req.method} ${redactUrl(req.url ?? '')} ${res.statusCode}`,
+      `${req.method} ${accessLogTargets.get(req) ?? redactUrl(req.url ?? '')} ${res.statusCode} ${responseTime}ms`,
+    customErrorMessage: (req, res) =>
+      `${req.method} ${accessLogTargets.get(req) ?? redactUrl(req.url ?? '')} ${res.statusCode}`,
     // 精简序列化：访问行只留 correlationId（quietReqLogger 绑定）+ 方法/路径/状态码/耗时，
     // 不倾倒 req/res 对象与 headers（敏感且冗长）
     serializers: {
@@ -232,6 +235,7 @@ export function createAppWithDomains(
     const env = c.env as { incoming?: IncomingMessage & { id?: string }; outgoing?: ServerResponse } | undefined;
     if (env?.incoming && env.outgoing) {
       env.incoming.id = c.get('requestId'); // 复用 hono requestId 作为访问日志关联 ID
+      accessLogTargets.set(env.incoming, safeRequestTarget(c));
       accessLog(env.incoming, env.outgoing);
       c.set('logger', env.incoming.log); // 请求级子 logger，handler 内 c.get('logger') 可用
     }

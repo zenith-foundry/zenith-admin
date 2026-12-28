@@ -96,6 +96,21 @@ describe('日志 PII 与 URL 脱敏', () => {
     expect(redactUrl('https://user:pass@example.com/a?token=x')).toBe('https://user:***@example.com/a?token=***');
   });
 
+  it('脱敏路径中的分享、回调、邀请等能力令牌', () => {
+    expect(redactUrl('/api/ai/public/chat/secret-share-token?x=1')).toBe('/api/ai/public/chat/[redacted]?x=1');
+    expect(redactUrl('/api/drive/public/shares/share-token/nodes/12/content')).toBe(
+      '/api/drive/public/shares/[redacted]/nodes/12/content',
+    );
+    expect(redactUrl('/api/report/public/dashboards/share-token/data')).toBe(
+      '/api/report/public/dashboards/[redacted]/data',
+    );
+    expect(redactUrl('/api/public/payment/notify/wechat/callback-token/complaints')).toBe(
+      '/api/public/payment/notify/[channel]/[redacted]/complaints',
+    );
+    expect(redactUrl('/public/report/share-token?foo=1')).toBe('/public/report/[redacted]?foo=1');
+    expect(redactUrl('/public/payment/link/pay-token')).toBe('/public/payment/link/[redacted]');
+  });
+
   it('循环引用对象脱敏不会无限递归', () => {
     const input: Record<string, unknown> = { phone: '13812341234', secret: 'hidden' };
     input.self = input;

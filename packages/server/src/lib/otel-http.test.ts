@@ -85,6 +85,19 @@ describe('createHttpInstrumentationMiddleware', () => {
     expect(sanitizeHttpSpanUrl('not-a-url?token=secret')).toBe('not-a-url');
   });
 
+  it('does not export share tokens in url.full', async () => {
+    const { tracer, spans } = createFakeTracer();
+    const app = new Hono();
+    app.use('*', createHttpInstrumentationMiddleware({ tracer }));
+    app.get('/api/ai/public/chat/:token', (c) => c.json({ ok: true }));
+
+    await app.request('/api/ai/public/chat/private-share-token?token=query-secret');
+
+    expect(spans[0]?.attributes['url.full']).toBe('http://localhost/api/ai/public/chat/:token');
+    expect(JSON.stringify(spans[0]?.attributes)).not.toContain('private-share-token');
+    expect(JSON.stringify(spans[0]?.attributes)).not.toContain('query-secret');
+  });
+
   it('records errors once through @hono/otel for 5xx responses', async () => {
     const { tracer, spans } = createFakeTracer();
     const app = new Hono();
