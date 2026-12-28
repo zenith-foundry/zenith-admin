@@ -132,16 +132,17 @@ export async function saveBusinessFiles(
  * 移除单个附件关联
  */
 export async function removeBusinessFile(businessType: BusinessFileType, businessId: number, fileId: string) {
-  const user = currentUser();
-  const result = await db
+  const [removed] = await db
     .delete(businessFiles)
     .where(
-      and(
+      buildWhere(
         eq(businessFiles.businessType, businessType),
         eq(businessFiles.businessId, businessId),
         eq(businessFiles.fileId, fileId),
-        tenantCondition(businessFiles, user),
+        await visibleBusinessFileCondition(),
       ),
-    );
-  return result;
+    )
+    .returning({ id: businessFiles.id });
+  if (!removed) throw new HTTPException(404, { message: '业务附件不存在或无权移除' });
+  return removed;
 }

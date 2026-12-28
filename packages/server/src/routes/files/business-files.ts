@@ -1,4 +1,5 @@
 import { OpenAPIHono } from '@hono/zod-openapi';
+import { HTTPException } from 'hono/http-exception';
 import { businessFileContract } from '@zenith/shared/platform';
 import { setAuditAfterData, setAuditBeforeData } from '../../middleware/guard';
 import { defineContractRoute } from '../../lib/contract-route';
@@ -10,7 +11,7 @@ import { parseRangeHeader, rangeContentHeaders, rangeNotSatisfiable, supportsRan
 import { formatDateTime } from '../../lib/datetime';
 import { lazyService } from '../../lib/lazy-service';
 import type { BusinessFileType } from '../../services/files/business-files.service';
-const { listBusinessFiles, listVisibleBusinessFiles, removeBusinessFile } = lazyService(
+const { listVisibleBusinessFiles, removeBusinessFile } = lazyService(
   () => import('../../services/files/business-files.service'),
 );
 const { requireVisibleManagedBusinessFile } = lazyService(
@@ -72,8 +73,10 @@ const removeRoute = defineContractRoute(businessFileContract.remove, {
   handler: async (c) => {
     const { businessType, businessId, fileId } = c.req.valid('param');
     const type = assertBusinessType(businessType);
-    const beforeFiles = await listBusinessFiles(type, businessId);
-    setAuditBeforeData(c, beforeFiles.find((item) => item.fileId === fileId) ?? { businessType, businessId, fileId });
+    const beforeFiles = await listVisibleBusinessFiles(type, businessId);
+    const before = beforeFiles.find((item) => item.fileId === fileId);
+    if (!before) throw new HTTPException(404, { message: '业务附件不存在或无权移除' });
+    setAuditBeforeData(c, before);
     await removeBusinessFile(type, businessId, fileId);
     setAuditAfterData(c, { businessType, businessId, fileId, removed: true });
     return c.json(okBody(null, '移除成功'), 200);
