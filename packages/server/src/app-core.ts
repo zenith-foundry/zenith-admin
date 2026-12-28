@@ -78,7 +78,6 @@ const LONG_REQUEST_EXCLUDE_PREFIXES = [
   '/api/log-files',
   '/api/log-viewer',
   '/api/monitor/stream',
-  '/api/public/app-releases',
   '/api/app-releases',
   '/api/terminal-files',
   '/api/ssh-sftp',

@@ -9,10 +9,11 @@
  * 用于灰度命中判定与设备数统计；不携带时灰度中的版本对其不可见（fail-closed）。
  */
 import { OpenAPIHono, z } from '@hono/zod-openapi';
+import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
 import { publicAppReleaseContract } from '@zenith/shared/ops';
 import { defineContractRoute } from '../../lib/contract-route';
-import { ErrorResponse, jsonContent, okBody, validationHook } from '../../lib/openapi-schemas';
+import { ErrorResponse, errBody, jsonContent, okBody, validationHook } from '../../lib/openapi-schemas';
 
 import { readStoredFile } from '../../lib/file-storage';
 import { parseRangeHeader, rangeNotSatisfiable, supportsRange, rangeContentHeaders } from '../../lib/http-range';
@@ -29,6 +30,13 @@ const {
 } = lazyService(() => import('../../services/ops/app-releases.service'));
 
 const router = new OpenAPIHono({ defaultHook: validationHook });
+
+const APP_RELEASE_EVENT_MAX_BODY_BYTES = 64 * 1024;
+const appReleaseEventBodyLimit = bodyLimit({
+  maxSize: APP_RELEASE_EVENT_MAX_BODY_BYTES,
+  onError: (c) => c.json(errBody('请求体超出大小限制', 413), 413),
+});
+router.use('/events', appReleaseEventBodyLimit);
 
 /** 提取设备标识：query 优先，其次自定义请求头 */
 function resolveDeviceId(c: {
