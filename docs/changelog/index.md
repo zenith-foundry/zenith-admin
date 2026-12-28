@@ -4,6 +4,21 @@
 
 ---
 
+## v4.27.0 - 2026-12-28
+
+### Fixed
+
+#### 安全修复
+- 固定 Docker Compose 服务网段与 Nginx 静态地址，`TRUSTED_PROXY_CIDRS` 默认仅信任 Nginx（`172.30.0.10/32`），防止伪造 `X-Forwarded-For` 干扰客户端 IP 识别与限流、审计。
+- 统一脱敏日志中的分享与回调路径令牌：访问日志、HTTP 流量日志、操作审计、错误快照、OpenTelemetry、开放网关与 Nginx 日志仅记录模板化路径（如 `{token}`），不再写入原始令牌；历史日志不做重写。
+- 浏览器会话 refresh token 移出 `localStorage`：改为 `HttpOnly`、`SameSite=Lax`、HTTPS 下 `Secure` 的 Cookie（`zenith_rt` / `zenith_member_rt`），access token 仅驻留内存；服务端停靠 Cookie 支撑多账号切换与模拟登录恢复；Electron 通过主进程 `safeStorage` 加密保存并通过请求体传输 refresh token；启动时清理旧版本遗留的本地令牌键。
+
+### Changed
+
+- 前端登录、会员、移动审批、WebSocket/终端与分析上报统一改从内存读取 access token；刷新请求跨标签页通过 Web Locks 串行。
+
+---
+
 ## v4.26.0 - 2026-12-28
 
 ### Added
