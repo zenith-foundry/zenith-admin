@@ -29,6 +29,9 @@ describe('formatDateTime', () => {
 
   it('should keep unified date-time string', () => {
     expect(formatDateTime('2025-03-15 14:30:00')).toBe('2025-03-15 14:30:00');
+    expect(formatDateTime('2024-02-29 00:00:00')).toBe('2024-02-29 00:00:00');
+    expect(formatDateTime('2025-02-30 10:00:00')).toBe('Invalid Date');
+    expect(formatDateTime('2025-01-01 24:00:00')).toBe('Invalid Date');
   });
 
   it('should format timestamp number', () => {
@@ -39,6 +42,8 @@ describe('formatDateTime', () => {
 
   it('should format date only string', () => {
     expect(formatDate('2025-06-01 12:00:00')).toBe('2025-06-01');
+    expect(formatDate('2025-06-01')).toBe('2025-06-01');
+    expect(formatDate(new Date(2026, 2, 22, 20, 9, 37))).toBe('2026-03-22');
   });
 
   it('should format API date-time without timezone conversion', () => {

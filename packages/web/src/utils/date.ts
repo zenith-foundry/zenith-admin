@@ -6,27 +6,62 @@ dayjs.extend(customParseFormat);
 export const DATE_TIME_FORMAT = 'YYYY-MM-DD HH:mm:ss';
 export const DATE_FORMAT = 'YYYY-MM-DD';
 
-const DATE_TIME_PATTERN = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
+const DATE_TIME_PARTS_PATTERN = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/;
+const DATE_PARTS_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 type DateInput = Date | string | number | null | undefined;
 type DefinedDateInput = Exclude<DateInput, null | undefined>;
 type DateRangeInput = readonly DateInput[] | null | undefined;
 
+function isLeapYear(year: number): boolean {
+  return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+}
+
+function isValidDateParts(year: number, month: number, day: number): boolean {
+  if (month < 1 || month > 12 || day < 1) return false;
+  const maxDay = month === 2 && isLeapYear(year) ? 29 : MONTH_DAYS[month - 1];
+  return day <= maxDay;
+}
+
 /**
  * 格式化日期时间为 YYYY-MM-DD HH:mm:ss
+ *
+ * 已符合规范格式且日期合法的字符串直接返回，避免表格/列表每行重复走 dayjs 解析与格式化。
  */
 export function formatDateTime(date: DateInput): string {
   if (!date) return '';
-  if (typeof date === 'string' && DATE_TIME_PATTERN.test(date)) {
-    return dayjs(date, DATE_TIME_FORMAT, true).format(DATE_TIME_FORMAT);
+  if (typeof date === 'string') {
+    const match = DATE_TIME_PARTS_PATTERN.exec(date);
+    if (match) {
+      const [, year, month, day, hour, minute, second] = match;
+      if (
+        isValidDateParts(Number(year), Number(month), Number(day)) &&
+        Number(hour) <= 23 &&
+        Number(minute) <= 59 &&
+        Number(second) <= 59
+      ) {
+        return date;
+      }
+      return dayjs(date, DATE_TIME_FORMAT, true).format(DATE_TIME_FORMAT);
+    }
   }
   return dayjs(date).format(DATE_TIME_FORMAT);
 }
 
 /**
  * 格式化日期为 YYYY-MM-DD
+ *
+ * 已符合规范格式且日期合法的字符串直接返回。
  */
 export function formatDate(date: DateInput): string {
   if (!date) return '';
+  if (typeof date === 'string') {
+    const match = DATE_PARTS_PATTERN.exec(date);
+    if (match) {
+      const [, year, month, day] = match;
+      if (isValidDateParts(Number(year), Number(month), Number(day))) return date;
+    }
+  }
   return dayjs(date).format(DATE_FORMAT);
 }
 
