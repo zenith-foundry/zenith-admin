@@ -12,11 +12,8 @@
  *  3) 禁止任意成员访问、函数构造器、this、赋值、模板串和全局标识符，无任何代码编译。
  */
 import dayjs from 'dayjs';
-import jsep from 'jsep';
+import { parseFormulaAst, type FormulaNode } from './formula-parser';
 import type { WorkflowFormField } from './types';
-
-jsep.addBinaryOp('===', 9);
-jsep.addBinaryOp('!==', 9);
 
 // ─── 函数元信息（用于配置面板的「插入函数」助手） ──────────────────────
 export interface FormulaFnMeta {
@@ -259,64 +256,6 @@ const FORMULA_IMPL: Record<string, AnyFn> = {
   ),
 };
 
-interface LiteralNode {
-  type: 'Literal';
-  value: unknown;
-}
-interface IdentifierNode {
-  type: 'Identifier';
-  name: string;
-}
-interface CallNode {
-  type: 'CallExpression';
-  callee: FormulaNode;
-  arguments: FormulaNode[];
-}
-interface MemberNode {
-  type: 'MemberExpression';
-  object: FormulaNode;
-  property: FormulaNode;
-  computed: boolean;
-}
-interface ArrayNode {
-  type: 'ArrayExpression';
-  elements: Array<FormulaNode | null>;
-}
-interface UnaryNode {
-  type: 'UnaryExpression';
-  operator: string;
-  argument: FormulaNode;
-}
-interface BinaryNode {
-  type: 'BinaryExpression';
-  operator: string;
-  left: FormulaNode;
-  right: FormulaNode;
-}
-interface LogicalNode {
-  type: 'LogicalExpression';
-  operator: string;
-  left: FormulaNode;
-  right: FormulaNode;
-}
-interface ConditionalNode {
-  type: 'ConditionalExpression';
-  test: FormulaNode;
-  consequent: FormulaNode;
-  alternate: FormulaNode;
-}
-
-type FormulaNode =
-  | LiteralNode
-  | IdentifierNode
-  | CallNode
-  | MemberNode
-  | ArrayNode
-  | UnaryNode
-  | BinaryNode
-  | LogicalNode
-  | ConditionalNode;
-
 const ALLOWED_UNARY_OPERATORS = new Set(['!', '+', '-', '~']);
 const ALLOWED_BINARY_OPERATORS = new Set([
   '+',
@@ -348,120 +287,73 @@ interface CompiledFormula {
 
 const compiledFormulas = new Map<string, CompiledFormula | null>();
 
-function isValidFormulaNode(node: FormulaNode): boolean {
+function isValidFormulaNode(node: FormulaNode, state: { usesClock: boolean }): boolean {
   switch (node.type) {
-    case 'Literal':
+    case 'L':
       return true;
-    case 'Identifier':
+    case 'I':
       return node.name === 'NaN' || node.name === 'true' || node.name === 'false';
-    case 'CallExpression':
+    case 'C':
+      if (node.callee.type !== 'I' || !FUNC_SET.has(node.callee.name)) return false;
+      if (node.callee.name === 'TODAY' || node.callee.name === 'NOW') state.usesClock = true;
+      return node.arguments.every((argument) => isValidFormulaNode(argument, state));
+    case 'M':
       return (
-        node.callee.type === 'Identifier' &&
-        FUNC_SET.has(node.callee.name) &&
-        node.arguments.every((argument) => isValidFormulaNode(argument))
-      );
-    case 'MemberExpression':
-      return (
-        node.computed &&
-        node.object.type === 'Identifier' &&
+        node.object.type === 'I' &&
         node.object.name === 'R' &&
-        node.property.type === 'Literal' &&
+        node.property.type === 'L' &&
         typeof node.property.value === 'number' &&
         Number.isInteger(node.property.value) &&
         node.property.value >= 0
       );
-    case 'ArrayExpression':
-      return node.elements.every((element) => element != null && isValidFormulaNode(element));
-    case 'UnaryExpression':
-      return ALLOWED_UNARY_OPERATORS.has(node.operator) && isValidFormulaNode(node.argument);
-    case 'BinaryExpression':
+    case 'A':
+      return node.elements.every((element) => isValidFormulaNode(element, state));
+    case 'U':
+      return ALLOWED_UNARY_OPERATORS.has(node.operator) && isValidFormulaNode(node.argument, state);
+    case 'B':
       return (
-        ALLOWED_BINARY_OPERATORS.has(node.operator) && isValidFormulaNode(node.left) && isValidFormulaNode(node.right)
+        ALLOWED_BINARY_OPERATORS.has(node.operator) &&
+        isValidFormulaNode(node.left, state) &&
+        isValidFormulaNode(node.right, state)
       );
-    case 'LogicalExpression':
+    case 'G':
       return (
-        ALLOWED_LOGICAL_OPERATORS.has(node.operator) && isValidFormulaNode(node.left) && isValidFormulaNode(node.right)
+        ALLOWED_LOGICAL_OPERATORS.has(node.operator) &&
+        isValidFormulaNode(node.left, state) &&
+        isValidFormulaNode(node.right, state)
       );
-    case 'ConditionalExpression':
-      return isValidFormulaNode(node.test) && isValidFormulaNode(node.consequent) && isValidFormulaNode(node.alternate);
-    default:
-      return false;
-  }
-}
-
-function formulaUsesClock(node: FormulaNode): boolean {
-  switch (node.type) {
-    case 'CallExpression':
+    case 'Q':
       return (
-        (node.callee.type === 'Identifier' && (node.callee.name === 'TODAY' || node.callee.name === 'NOW')) ||
-        formulaUsesClock(node.callee) ||
-        node.arguments.some(formulaUsesClock)
+        isValidFormulaNode(node.test, state) &&
+        isValidFormulaNode(node.consequent, state) &&
+        isValidFormulaNode(node.alternate, state)
       );
-    case 'UnaryExpression':
-      return formulaUsesClock(node.argument);
-    case 'BinaryExpression':
-    case 'LogicalExpression':
-      return formulaUsesClock(node.left) || formulaUsesClock(node.right);
-    case 'ConditionalExpression':
-      return formulaUsesClock(node.test) || formulaUsesClock(node.consequent) || formulaUsesClock(node.alternate);
-    case 'ArrayExpression':
-      return node.elements.some((element) => element != null && formulaUsesClock(element));
-    default:
-      return false;
   }
 }
 
 function evaluateFormulaNode(node: FormulaNode, refValues: readonly unknown[]): unknown {
   switch (node.type) {
-    case 'Literal':
+    case 'L':
       return node.value;
-    case 'Identifier':
-      if (node.name === 'NaN') return Number.NaN;
-      if (node.name === 'true') return true;
-      if (node.name === 'false') return false;
-      throw new Error('不允许的标识符');
-    case 'CallExpression': {
-      if (node.callee.type !== 'Identifier' || !FUNC_SET.has(node.callee.name)) {
-        throw new Error('不允许的函数调用');
-      }
-      const implementation = FORMULA_IMPL[node.callee.name];
-      if (!implementation) throw new Error('未知公式函数');
-      const args = node.arguments.map((argument) => evaluateFormulaNode(argument, refValues));
-      return implementation(...(args as never[]));
-    }
-    case 'MemberExpression': {
-      if (
-        !node.computed ||
-        node.object.type !== 'Identifier' ||
-        node.object.name !== 'R' ||
-        node.property.type !== 'Literal' ||
-        typeof node.property.value !== 'number' ||
-        !Number.isInteger(node.property.value) ||
-        node.property.value < 0
-      ) {
-        throw new Error('不允许的属性访问');
-      }
-      return refValues[node.property.value];
-    }
-    case 'ArrayExpression':
-      return node.elements.map((element) => (element == null ? undefined : evaluateFormulaNode(element, refValues)));
-    case 'UnaryExpression': {
+    case 'I':
+      return node.name === 'NaN' ? Number.NaN : node.name === 'true';
+    case 'C':
+      return FORMULA_IMPL[(node.callee as { name: string }).name](
+        ...(node.arguments.map((argument) => evaluateFormulaNode(argument, refValues)) as never[]),
+      );
+    case 'M':
+      return refValues[(node.property as { value: number }).value];
+    case 'A':
+      return node.elements.map((element) => evaluateFormulaNode(element, refValues));
+    case 'U': {
       const value = evaluateFormulaNode(node.argument, refValues) as never;
-      switch (node.operator) {
-        case '!':
-          return !value;
-        case '+':
-          return +(value as number);
-        case '-':
-          return -(value as number);
-        case '~':
-          return ~(value as number);
-        default:
-          throw new Error('不允许的一元运算符');
-      }
+      if (node.operator === '!') return !value;
+      if (node.operator === '+') return +(value as number);
+      if (node.operator === '-') return -(value as number);
+      return ~(value as number);
     }
-    case 'BinaryExpression':
-    case 'LogicalExpression': {
+    case 'B':
+    case 'G': {
       if (node.operator === '&&') {
         const left = evaluateFormulaNode(node.left, refValues);
         return left ? evaluateFormulaNode(node.right, refValues) : left;
@@ -470,7 +362,6 @@ function evaluateFormulaNode(node: FormulaNode, refValues: readonly unknown[]): 
         const left = evaluateFormulaNode(node.left, refValues);
         return left ? left : evaluateFormulaNode(node.right, refValues);
       }
-      if (node.type === 'LogicalExpression') throw new Error('不允许的逻辑运算符');
       const left = evaluateFormulaNode(node.left, refValues) as never;
       const right = evaluateFormulaNode(node.right, refValues) as never;
       switch (node.operator) {
@@ -506,34 +397,26 @@ function evaluateFormulaNode(node: FormulaNode, refValues: readonly unknown[]): 
           return (left as number) & (right as number);
         case '|':
           return (left as number) | (right as number);
-        case '^':
-          return (left as number) ^ (right as number);
         default:
-          throw new Error('不允许的二元运算符');
+          return (left as number) ^ (right as number);
       }
     }
-    case 'ConditionalExpression':
+    case 'Q':
       return evaluateFormulaNode(node.test, refValues)
         ? evaluateFormulaNode(node.consequent, refValues)
         : evaluateFormulaNode(node.alternate, refValues);
-    default:
-      throw new Error('不允许的语法');
   }
 }
 
 function parseFormula(formula: string): CompiledFormula | null {
   const references: string[] = [];
   const replaced = formula.replace(/\{([^}]+)\}/g, (_, reference: string) => `R[${references.push(reference) - 1}]`);
-  let ast: FormulaNode;
-  try {
-    ast = jsep(replaced) as unknown as FormulaNode;
-  } catch {
-    return null;
-  }
-  if (!isValidFormulaNode(ast)) return null;
+  const ast = parseFormulaAst(replaced);
+  const state = { usesClock: false };
+  if (!ast || !isValidFormulaNode(ast, state)) return null;
   return {
     references,
-    usesClock: formulaUsesClock(ast),
+    usesClock: state.usesClock,
     evaluate: (values) => evaluateFormulaNode(ast, values),
   };
 }
