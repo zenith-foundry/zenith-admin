@@ -303,6 +303,13 @@ export async function consumeMfaChallenge(challengeId: string): Promise<boolean>
   return raw !== null;
 }
 
+/** 原子消费挑战，失败时提示重新登录；并发提交同一挑战仅一个请求可继续签发会话。 */
+export async function consumeMfaChallengeOrThrow(challengeId: string): Promise<void> {
+  if (!(await consumeMfaChallenge(challengeId))) {
+    throw new HTTPException(400, { message: 'MFA 验证状态已失效，请重新登录' });
+  }
+}
+
 export async function clearMfaChallenge(challengeId: string): Promise<void> {
   const { default: redis } = await import('../../lib/redis');
   await redis.del(mfaChallengeKey(challengeId), mfaChallengeAttemptsKey(challengeId));

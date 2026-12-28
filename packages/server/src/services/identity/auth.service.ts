@@ -46,7 +46,7 @@ import {
 } from '@zenith/shared/identity';
 import {
   buildMfaLoginChallenge,
-  consumeMfaChallenge,
+  consumeMfaChallengeOrThrow,
   createMfaChallenge,
   reserveMfaChallengeAttempt,
   shouldRequireMfa,
@@ -547,10 +547,7 @@ export async function verifyMfaLogin(challengeId: string, code: string, remember
   if (!user) throw new HTTPException(401, { message: '用户不存在' });
   if (user.status === 'disabled') throw new HTTPException(403, { message: '账号已被禁用' });
   const requirePasswordChange = await checkPasswordExpiry(user);
-  // 原子消费挑战：并发提交同一挑战时只有一个请求能继续签发会话
-  if (!(await consumeMfaChallenge(challengeId))) {
-    throw new HTTPException(400, { message: 'MFA 验证状态已失效，请重新登录' });
-  }
+  await consumeMfaChallengeOrThrow(challengeId);
   return finalizeLogin(
     user,
     {
