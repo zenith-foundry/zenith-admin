@@ -12,7 +12,7 @@ import { pageOffset } from '../../lib/pagination';
 import { formatTimestamps } from '../../lib/datetime';
 import { buildListResult } from '../../lib/list-query';
 import { requireFirstRow, requireRow } from '../../lib/db-assert';
-import { renameWorkflowFormFieldKeys } from '@zenith/shared/workflow';
+import { findInvalidWorkflowFormulas, renameWorkflowFormFieldKeys } from '@zenith/shared/workflow';
 import type {
   CreateWorkflowFormInput,
   UpdateWorkflowFormInput,
@@ -53,6 +53,20 @@ export function mapForm(row: FormRow, usageCount?: number) {
 
 function findForm(id: number) {
   return buildWhere(eq(workflowForms.id, id), tenantCondition(workflowForms, currentUser()));
+}
+
+const FORMULA_PROPERTY_LABELS = {
+  formula: '计算公式',
+  defaultFormula: '默认值公式',
+  validationFormula: '校验公式',
+} as const;
+
+function assertWorkflowFormulasValid(fields: readonly WorkflowFormField[] | undefined): void {
+  const [issue] = findInvalidWorkflowFormulas(fields ?? []);
+  if (!issue) return;
+  throw new HTTPException(400, {
+    message: `字段「${issue.fieldLabel}」的${FORMULA_PROPERTY_LABELS[issue.property]}格式无效`,
+  });
 }
 
 export async function ensureFormExists(id: number) {
@@ -166,6 +180,7 @@ export async function getWorkflowForm(id: number) {
 }
 
 export async function createWorkflowForm(input: CreateWorkflowFormInput) {
+  assertWorkflowFormulasValid(input.schema?.fields as WorkflowFormField[] | undefined);
   try {
     const [row] = await db
       .insert(workflowForms)
@@ -220,6 +235,9 @@ async function cascadeRenamedKeys(tx: DbTransaction, formId: number, renames: Re
 }
 
 export async function updateWorkflowForm(id: number, input: UpdateWorkflowFormInput) {
+  if (input.schema !== undefined) {
+    assertWorkflowFormulasValid(input.schema?.fields as WorkflowFormField[] | undefined);
+  }
   const existing = await ensureFormExists(id);
   if (input.expectedRevision != null && existing.revision !== input.expectedRevision) {
     throw new HTTPException(409, { message: '表单已被其他人更新，请刷新后重试' });

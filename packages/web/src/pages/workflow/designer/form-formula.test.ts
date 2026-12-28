@@ -64,6 +64,8 @@ describe('evalFormula 边界与安全', () => {
     expect(evalFormula('window.location', {})).toBeNull();
     expect(evalFormula('constructor("return 1")()', {})).toBeNull();
     expect(evalFormula('SUM({a}) + fetch("x")', { a: 1 })).toBeNull();
+    expect(evalFormula('SUM["constructor"]("return 123")()', {})).toBeNull();
+    expect(evalFormula('SUM.constructor("return 123")()', {})).toBeNull();
   });
 
   it('拒绝非法字符', () => {

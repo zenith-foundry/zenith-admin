@@ -7,12 +7,16 @@
  * 明细列引用 {明细key.列key}（解析为数组，供 SUM/AVG/COUNT 等聚合）。
  *
  * 安全模型：
- *  1) 先把所有 {引用} 替换为受控数组 R[i]，引用值作为数据传入，绝不拼进代码；
- *  2) 去掉字符串字面量后，校验剩余标识符必须是白名单函数名 / R / 布尔 / NaN；
- *  3) 再做字符白名单校验，杜绝任意 JS 注入；
- *  4) 以白名单函数为入参，通过 new Function 求值。
+ *  1) 先用 jsep 解析为 AST，再把所有 {引用} 替换为受控引用节点（只允许 R[数字]）；
+ *  2) 仅解释执行白名单节点：字面量、白名单函数调用、数组、一元/二元/逻辑/三元运算；
+ *  3) 禁止任意成员访问、函数构造器、this、赋值、模板串和全局标识符，无任何代码编译。
  */
 import dayjs from 'dayjs';
+import jsep from 'jsep';
+import type { WorkflowFormField } from './types';
+
+jsep.addBinaryOp('===', 9);
+jsep.addBinaryOp('!==', 9);
 
 // ─── 函数元信息（用于配置面板的「插入函数」助手） ──────────────────────
 export interface FormulaFnMeta {
@@ -255,41 +259,283 @@ const FORMULA_IMPL: Record<string, AnyFn> = {
   ),
 };
 
-const STRING_LITERAL_RE = /"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g;
-const IDENT_RE = /[A-Za-z_$][A-Za-z0-9_$]*/g;
-const SAFE_KEYWORDS = new Set(['R', 'NaN', 'true', 'false']);
-const ALLOWED_NAMES_RE = new RegExp(`\\b(?:${FUNC_NAMES.join('|')}|R|NaN|true|false)\\b`, 'g');
-const FORMULA_FUNCTIONS = FUNC_NAMES.map((name) => FORMULA_IMPL[name]);
+interface LiteralNode {
+  type: 'Literal';
+  value: unknown;
+}
+interface IdentifierNode {
+  type: 'Identifier';
+  name: string;
+}
+interface CallNode {
+  type: 'CallExpression';
+  callee: FormulaNode;
+  arguments: FormulaNode[];
+}
+interface MemberNode {
+  type: 'MemberExpression';
+  object: FormulaNode;
+  property: FormulaNode;
+  computed: boolean;
+}
+interface ArrayNode {
+  type: 'ArrayExpression';
+  elements: Array<FormulaNode | null>;
+}
+interface UnaryNode {
+  type: 'UnaryExpression';
+  operator: string;
+  argument: FormulaNode;
+}
+interface BinaryNode {
+  type: 'BinaryExpression';
+  operator: string;
+  left: FormulaNode;
+  right: FormulaNode;
+}
+interface LogicalNode {
+  type: 'LogicalExpression';
+  operator: string;
+  left: FormulaNode;
+  right: FormulaNode;
+}
+interface ConditionalNode {
+  type: 'ConditionalExpression';
+  test: FormulaNode;
+  consequent: FormulaNode;
+  alternate: FormulaNode;
+}
+
+type FormulaNode =
+  | LiteralNode
+  | IdentifierNode
+  | CallNode
+  | MemberNode
+  | ArrayNode
+  | UnaryNode
+  | BinaryNode
+  | LogicalNode
+  | ConditionalNode;
+
+const ALLOWED_UNARY_OPERATORS = new Set(['!', '+', '-', '~']);
+const ALLOWED_BINARY_OPERATORS = new Set([
+  '+',
+  '-',
+  '*',
+  '/',
+  '%',
+  '**',
+  '==',
+  '!=',
+  '===',
+  '!==',
+  '<',
+  '<=',
+  '>',
+  '>=',
+  '&',
+  '|',
+  '^',
+]);
+const ALLOWED_LOGICAL_OPERATORS = new Set(['&&', '||']);
 const MAX_COMPILED_FORMULAS = 1024;
 
 interface CompiledFormula {
   references: string[];
   usesClock: boolean;
-  evaluate: (values: unknown[], ...functions: typeof FORMULA_FUNCTIONS) => unknown;
+  evaluate: (values: unknown[]) => unknown;
 }
 
 const compiledFormulas = new Map<string, CompiledFormula | null>();
 
+function isValidFormulaNode(node: FormulaNode): boolean {
+  switch (node.type) {
+    case 'Literal':
+      return true;
+    case 'Identifier':
+      return node.name === 'NaN' || node.name === 'true' || node.name === 'false';
+    case 'CallExpression':
+      return (
+        node.callee.type === 'Identifier' &&
+        FUNC_SET.has(node.callee.name) &&
+        node.arguments.every((argument) => isValidFormulaNode(argument))
+      );
+    case 'MemberExpression':
+      return (
+        node.computed &&
+        node.object.type === 'Identifier' &&
+        node.object.name === 'R' &&
+        node.property.type === 'Literal' &&
+        typeof node.property.value === 'number' &&
+        Number.isInteger(node.property.value) &&
+        node.property.value >= 0
+      );
+    case 'ArrayExpression':
+      return node.elements.every((element) => element != null && isValidFormulaNode(element));
+    case 'UnaryExpression':
+      return ALLOWED_UNARY_OPERATORS.has(node.operator) && isValidFormulaNode(node.argument);
+    case 'BinaryExpression':
+      return (
+        ALLOWED_BINARY_OPERATORS.has(node.operator) && isValidFormulaNode(node.left) && isValidFormulaNode(node.right)
+      );
+    case 'LogicalExpression':
+      return (
+        ALLOWED_LOGICAL_OPERATORS.has(node.operator) && isValidFormulaNode(node.left) && isValidFormulaNode(node.right)
+      );
+    case 'ConditionalExpression':
+      return isValidFormulaNode(node.test) && isValidFormulaNode(node.consequent) && isValidFormulaNode(node.alternate);
+    default:
+      return false;
+  }
+}
+
+function formulaUsesClock(node: FormulaNode): boolean {
+  switch (node.type) {
+    case 'CallExpression':
+      return (
+        (node.callee.type === 'Identifier' && (node.callee.name === 'TODAY' || node.callee.name === 'NOW')) ||
+        formulaUsesClock(node.callee) ||
+        node.arguments.some(formulaUsesClock)
+      );
+    case 'UnaryExpression':
+      return formulaUsesClock(node.argument);
+    case 'BinaryExpression':
+    case 'LogicalExpression':
+      return formulaUsesClock(node.left) || formulaUsesClock(node.right);
+    case 'ConditionalExpression':
+      return formulaUsesClock(node.test) || formulaUsesClock(node.consequent) || formulaUsesClock(node.alternate);
+    case 'ArrayExpression':
+      return node.elements.some((element) => element != null && formulaUsesClock(element));
+    default:
+      return false;
+  }
+}
+
+function evaluateFormulaNode(node: FormulaNode, refValues: readonly unknown[]): unknown {
+  switch (node.type) {
+    case 'Literal':
+      return node.value;
+    case 'Identifier':
+      if (node.name === 'NaN') return Number.NaN;
+      if (node.name === 'true') return true;
+      if (node.name === 'false') return false;
+      throw new Error('不允许的标识符');
+    case 'CallExpression': {
+      if (node.callee.type !== 'Identifier' || !FUNC_SET.has(node.callee.name)) {
+        throw new Error('不允许的函数调用');
+      }
+      const implementation = FORMULA_IMPL[node.callee.name];
+      if (!implementation) throw new Error('未知公式函数');
+      const args = node.arguments.map((argument) => evaluateFormulaNode(argument, refValues));
+      return implementation(...(args as never[]));
+    }
+    case 'MemberExpression': {
+      if (
+        !node.computed ||
+        node.object.type !== 'Identifier' ||
+        node.object.name !== 'R' ||
+        node.property.type !== 'Literal' ||
+        typeof node.property.value !== 'number' ||
+        !Number.isInteger(node.property.value) ||
+        node.property.value < 0
+      ) {
+        throw new Error('不允许的属性访问');
+      }
+      return refValues[node.property.value];
+    }
+    case 'ArrayExpression':
+      return node.elements.map((element) => (element == null ? undefined : evaluateFormulaNode(element, refValues)));
+    case 'UnaryExpression': {
+      const value = evaluateFormulaNode(node.argument, refValues) as never;
+      switch (node.operator) {
+        case '!':
+          return !value;
+        case '+':
+          return +(value as number);
+        case '-':
+          return -(value as number);
+        case '~':
+          return ~(value as number);
+        default:
+          throw new Error('不允许的一元运算符');
+      }
+    }
+    case 'BinaryExpression':
+    case 'LogicalExpression': {
+      if (node.operator === '&&') {
+        const left = evaluateFormulaNode(node.left, refValues);
+        return left ? evaluateFormulaNode(node.right, refValues) : left;
+      }
+      if (node.operator === '||') {
+        const left = evaluateFormulaNode(node.left, refValues);
+        return left ? left : evaluateFormulaNode(node.right, refValues);
+      }
+      if (node.type === 'LogicalExpression') throw new Error('不允许的逻辑运算符');
+      const left = evaluateFormulaNode(node.left, refValues) as never;
+      const right = evaluateFormulaNode(node.right, refValues) as never;
+      switch (node.operator) {
+        case '+':
+          return (left as number) + (right as number);
+        case '-':
+          return (left as number) - (right as number);
+        case '*':
+          return (left as number) * (right as number);
+        case '/':
+          return (left as number) / (right as number);
+        case '%':
+          return (left as number) % (right as number);
+        case '**':
+          return (left as number) ** (right as number);
+        case '==':
+          return left == right;
+        case '!=':
+          return left != right;
+        case '===':
+          return left === right;
+        case '!==':
+          return left !== right;
+        case '<':
+          return left < right;
+        case '<=':
+          return left <= right;
+        case '>':
+          return left > right;
+        case '>=':
+          return left >= right;
+        case '&':
+          return (left as number) & (right as number);
+        case '|':
+          return (left as number) | (right as number);
+        case '^':
+          return (left as number) ^ (right as number);
+        default:
+          throw new Error('不允许的二元运算符');
+      }
+    }
+    case 'ConditionalExpression':
+      return evaluateFormulaNode(node.test, refValues)
+        ? evaluateFormulaNode(node.consequent, refValues)
+        : evaluateFormulaNode(node.alternate, refValues);
+    default:
+      throw new Error('不允许的语法');
+  }
+}
+
 function parseFormula(formula: string): CompiledFormula | null {
   const references: string[] = [];
   const replaced = formula.replace(/\{([^}]+)\}/g, (_, reference: string) => `R[${references.push(reference) - 1}]`);
-  const noStrings = replaced.replace(STRING_LITERAL_RE, ' ');
-  const names: readonly string[] = noStrings.match(IDENT_RE) ?? [];
-  if (names.some((name) => !SAFE_KEYWORDS.has(name) && !FUNC_SET.has(name))) return null;
-
-  const operators = noStrings.replace(ALLOWED_NAMES_RE, '').replace(/\[\d+\]/g, '');
-  if (/[^0-9+\-*/%(),.<>=!&|?:\s[\]]/.test(operators)) return null;
-
+  let ast: FormulaNode;
   try {
-    const evaluate = new Function(
-      'R',
-      ...FUNC_NAMES,
-      `"use strict"; return (${replaced});`,
-    ) as CompiledFormula['evaluate'];
-    return { references, usesClock: names.some((name) => name === 'TODAY' || name === 'NOW'), evaluate };
+    ast = jsep(replaced) as unknown as FormulaNode;
   } catch {
     return null;
   }
+  if (!isValidFormulaNode(ast)) return null;
+  return {
+    references,
+    usesClock: formulaUsesClock(ast),
+    evaluate: (values) => evaluateFormulaNode(ast, values),
+  };
 }
 
 function getCompiledFormula(formula: string): CompiledFormula | null {
@@ -305,6 +551,46 @@ export function workflowFormulaUsesClock(formula: string): boolean {
   return getCompiledFormula(formula)?.usesClock ?? false;
 }
 
+/** 公式是否通过安全 AST 白名单校验（空串视为无效）。 */
+export function isValidWorkflowFormula(formula: string): boolean {
+  return typeof formula === 'string' && formula.trim() !== '' && getCompiledFormula(formula) !== null;
+}
+
+export type WorkflowFormulaFieldProperty = 'formula' | 'defaultFormula' | 'validationFormula';
+
+export interface InvalidWorkflowFormula {
+  fieldKey: string;
+  fieldLabel: string;
+  property: WorkflowFormulaFieldProperty;
+  formula: string;
+}
+
+const FORMULA_FIELD_PROPERTIES: readonly WorkflowFormulaFieldProperty[] = [
+  'formula',
+  'defaultFormula',
+  'validationFormula',
+];
+
+/** 递归收集表单字段中无法通过安全解析的公式，供服务端保存校验使用。 */
+export function findInvalidWorkflowFormulas(fields: readonly WorkflowFormField[]): InvalidWorkflowFormula[] {
+  const issues: InvalidWorkflowFormula[] = [];
+  const walk = (list: readonly WorkflowFormField[]): void => {
+    for (const field of list) {
+      for (const property of FORMULA_FIELD_PROPERTIES) {
+        const formula = field[property];
+        if (typeof formula === 'string' && formula.trim() && !isValidWorkflowFormula(formula)) {
+          issues.push({ fieldKey: field.key, fieldLabel: field.label || field.key, property, formula });
+        }
+      }
+      if (field.children?.length) walk(field.children);
+      for (const column of field.columns ?? []) walk(column.fields ?? []);
+      for (const pane of field.panes ?? []) walk(pane.fields ?? []);
+    }
+  };
+  walk(fields);
+  return issues;
+}
+
 /**
  * 计算公式，返回数字 / 文本 / null（不可计算）。
  */
@@ -314,7 +600,7 @@ export function evalFormula(formula: string, values: Record<string, unknown>, pr
   if (!compiled) return null;
   try {
     const refValues = compiled.references.map((reference) => normalizeRef(resolveFormulaRef(values, reference)));
-    const result = compiled.evaluate(refValues, ...FORMULA_FUNCTIONS);
+    const result = compiled.evaluate(refValues);
     if (typeof result === 'string') return result;
     const num = typeof result === 'boolean' ? (result ? 1 : 0) : Number(result);
     if (!Number.isFinite(num)) return null;
