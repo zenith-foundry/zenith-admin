@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useDebouncedCallback } from '@tanstack/react-pacer';
 import { Banner, Button, Empty, Input, Select, Skeleton, Spin, Tag, Toast, Typography } from '@douyinfe/semi-ui';
 import type { FormApi } from '@douyinfe/semi-ui/lib/es/form/interface';
@@ -6,7 +6,6 @@ import { ChevronLeft, Clock, GitBranch, Mail, Send, UserPlus, type LucideIcon } 
 import dayjs from 'dayjs';
 import type { WorkflowApproverPreviewNode, WorkflowInstancePriority } from '@zenith/shared/workflow';
 import { applyFieldPermissionsToFields, WORKFLOW_APPROVE_METHOD_LABELS as METHOD_LABEL } from '@zenith/shared/workflow';
-import WorkflowFormRenderer from '@/pages/workflow/designer/components/WorkflowFormRenderer';
 import BusinessFormHost, { type WorkflowBusinessFormApi } from '@/components/workflow/BusinessFormHost';
 import { SignatureClientProvider } from '@/components/signature/SignatureClientContext';
 import { approvalRequest } from '../lib/approval-request';
@@ -36,6 +35,8 @@ import {
   useUpdateApprovalDraft,
 } from '../lib/queries';
 import { approvalHref, useApprovalNavigate, useApprovalRouterInstance } from '../router';
+
+const WorkflowFormRenderer = lazy(() => import('@/pages/workflow/designer/components/WorkflowFormRenderer'));
 
 const CHAIN_ICON: Record<string, LucideIcon> = {
   approve: Clock,

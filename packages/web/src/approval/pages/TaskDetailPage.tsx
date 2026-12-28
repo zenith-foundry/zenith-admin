@@ -45,7 +45,6 @@ import type { SignatureInput } from '@zenith/shared/core';
 import { SignatureClientProvider } from '@/components/signature/SignatureClientContext';
 import { approvalRequest } from '../lib/approval-request';
 import { UserAvatar } from '@/components/UserAvatar';
-import WorkflowFormRenderer from '@/pages/workflow/designer/components/WorkflowFormRenderer';
 import BusinessFormHost, { type WorkflowBusinessFormApi } from '@/components/workflow/BusinessFormHost';
 import WorkflowPriorityTag from '@/components/workflow/WorkflowPriorityTag';
 import { linearizeApprovalNodes } from '@/components/workflow/workflow-runtime';
@@ -85,6 +84,7 @@ import { approvalHref, useApprovalNavigate, useApprovalRouterInstance } from '..
 type ActionKind = 'approve' | 'reject' | 'transfer' | 'delegate' | 'addSign' | 'return' | null;
 const SignatureField = lazy(() => import('@/components/signature/SignatureField'));
 const ApprovalTimeline = lazy(() => import('@/components/ApprovalTimeline'));
+const WorkflowFormRenderer = lazy(() => import('@/pages/workflow/designer/components/WorkflowFormRenderer'));
 
 /** 移动审批端按钮默认值同样取 shared 唯一事实源（与审批面板 / 设计器 / 服务端一致） */
 function resolveBtn(
