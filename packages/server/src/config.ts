@@ -106,7 +106,7 @@ const envSchema = z
      * 列表接口 count + rows 并行即占 2 连接，仪表盘 / 统计类接口扇出更多；pg-boss 与 Mastra 另有独立池（上限均显式配置），
      * 单进程连接总量由 lib/db-budget.ts 按角色汇总并在启动时对照 PG_MAX_CONNECTIONS 校验，多实例部署须核对副本数 × 单进程总量
      */
-    DATABASE_MAX_CONNECTIONS: z.coerce.number().int().positive().default(20),
+    DATABASE_MAX_CONNECTIONS: z.coerce.number().int().positive().default(30),
     /** PostgreSQL `max_connections` 的声明值（部署侧核对项）：连接预算校验以它为分母，缺省按 PG 默认 100 计 */
     PG_MAX_CONNECTIONS: z.coerce.number().int().positive().default(100),
     /** pg-boss 执行端（worker 角色）连接池上限：显式声明，禁止依赖 pg-boss 内置默认 */

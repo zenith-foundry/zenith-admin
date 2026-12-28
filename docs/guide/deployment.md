@@ -104,7 +104,7 @@ pnpm --filter @zenith/server start
 
 纯 Worker 使用本地存储或生成 CMS 静态文件时，启动自检要求 `STORAGE_SHARED=true`，并实际共享受影响的目录。Compose 已共享 `storage/` 卷。 [文件与存储](../storage/index.md) [CMS 渲染与静态化](../cms/static-and-render.md)
 
-连接池预算按进程累计，需同时考虑业务池（`DATABASE_MAX_CONNECTIONS` 默认 20）、pg-boss、失效监听与 API 进程的 Mastra 连接。PostgreSQL 的连接路径要支持 LISTEN/NOTIFY，才能及时广播配置失效。跨进程 WebSocket 和 IoT 推送使用 Redis pub/sub。 [数据库与迁移](../backend/database.md) [观测体系](../ops/observability.md)
+连接池预算按进程累计，需同时考虑业务池（`DATABASE_MAX_CONNECTIONS` 默认 30）、管理池、pg-boss、失效监听与 Mastra 连接。PostgreSQL 的连接路径要支持 LISTEN/NOTIFY，才能及时广播配置失效。跨进程 WebSocket 和 IoT 推送使用 Redis pub/sub。 [数据库与迁移](../backend/database.md) [观测体系](../ops/observability.md)
 
 ### 维护模式与受控恢复
 

@@ -23,7 +23,7 @@ DATABASE_BOOTSTRAP_URL=postgresql://postgres:postgres@localhost:5432/zenith_admi
 
 角色密码缺省与角色名一致仅用于本地开发；生产通过 `ZENITH_OWNER_PASSWORD` / `ZENITH_APP_PASSWORD` / `ZENITH_ADMIN_PASSWORD` 注入强密码，不要把密码写入迁移文件。`zenith_readonly` 为 `NOLOGIN` 权限角色，供数据库管理台通过 `SET LOCAL ROLE` 切换。
 
-运行时连接池参数由 `config.database` 控制（`DATABASE_MAX_CONNECTIONS` 默认 20、`DATABASE_IDLE_TIMEOUT_SECONDS` 默认 20、
+运行时连接池参数由 `config.database` 控制（`DATABASE_MAX_CONNECTIONS` 默认 30、`DATABASE_IDLE_TIMEOUT_SECONDS` 默认 20、
 `DATABASE_CONNECT_TIMEOUT_SECONDS` 默认 10），`db/index.ts` 经 `db/client.ts` 的 `createPgClient()` 创建单例连接池（会话时区固定 UTC，见「时间与时区」）。
 这一个池由 HTTP、WebSocket、任务 worker、事件订阅、指标采样与 CMS SSR 同进程共用；pg-boss 与 Mastra 各自另开独立连接池，
 容量核算与多实例部署的取值见 [部署指南](../guide/deployment.md)。

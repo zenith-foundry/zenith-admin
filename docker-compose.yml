@@ -46,7 +46,7 @@ x-server-env: &server-env
   # 仅信任由 Nginx 容器固定地址转发的客户端 IP；web 服务地址由本文件 networks.default 固定
   TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:-172.30.0.10/32}
   # 连接预算（② Phase 0）：与 postgres 服务的 max_connections=400 对齐；单进程总量由 db-budget 启动校验
-  # 文档推荐的 2 api + 3 worker 规模：2×58 + 3×62 = 302，另需为 superuser 保留连接与迁移/运维留余量
+  # 2 api + 3 worker 按默认配置预留 2×71 + 3×75 = 367 条连接（含各进程管理池），另为迁移和运维留余量
   PG_MAX_CONNECTIONS: ${PG_MAX_CONNECTIONS:-400}
   METRICS_TOKEN: ${METRICS_TOKEN:-}
   OPENAPI_PUBLIC: ${OPENAPI_PUBLIC:-false}
