@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { transaction, txInsert, txUpdate, touchEventMeta } = vi.hoisted(() => ({
+const { transaction, txInsert, txExecute, touchEventMeta } = vi.hoisted(() => ({
   transaction: vi.fn(),
   txInsert: vi.fn(),
-  txUpdate: vi.fn(),
+  txExecute: vi.fn(async () => undefined),
   touchEventMeta: vi.fn(async () => undefined),
 }));
 
@@ -104,8 +104,8 @@ describe('analytics event ingest transaction', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     transaction.mockImplementation(
-      async (callback: (tx: { insert: typeof txInsert; update: typeof txUpdate }) => Promise<unknown>) =>
-        callback({ insert: txInsert, update: txUpdate }),
+      async (callback: (tx: { insert: typeof txInsert; execute: typeof txExecute }) => Promise<unknown>) =>
+        callback({ insert: txInsert, execute: txExecute }),
     );
   });
 
@@ -128,11 +128,6 @@ describe('analytics event ingest transaction', () => {
           onConflictDoNothing: async () => undefined,
         }),
       });
-    txUpdate.mockReturnValue({
-      set: () => ({
-        where: async () => undefined,
-      }),
-    });
 
     await batchInsertEvents(
       [
@@ -149,7 +144,7 @@ describe('analytics event ingest transaction', () => {
 
     expect(transaction).toHaveBeenCalledTimes(1);
     expect(txInsert).toHaveBeenCalledTimes(3);
-    expect(txUpdate).toHaveBeenCalledTimes(1);
+    expect(txExecute).toHaveBeenCalledTimes(1);
     expect(touchEventMeta).toHaveBeenCalledTimes(1);
   });
 
@@ -175,7 +170,7 @@ describe('analytics event ingest transaction', () => {
     );
 
     expect(txInsert).toHaveBeenCalledTimes(1);
-    expect(txUpdate).not.toHaveBeenCalled();
+    expect(txExecute).not.toHaveBeenCalled();
     expect(touchEventMeta).not.toHaveBeenCalled();
   });
 
@@ -193,7 +188,6 @@ describe('analytics event ingest transaction', () => {
       .mockReturnValueOnce({ values })
       .mockReturnValueOnce({ values: () => ({ onConflictDoUpdate: async () => undefined }) })
       .mockReturnValueOnce({ values: () => ({ onConflictDoNothing: async () => undefined }) });
-    txUpdate.mockReturnValue({ set: () => ({ where: async () => undefined }) });
     const receipt = await batchInsertEvents([event, event], { ip: '127.0.0.1', ua: 'fixture' });
     expect(receipt.results.map((row) => row.status)).toEqual(['accepted', 'duplicate']);
     expect(values).toHaveBeenCalledWith([expect.objectContaining({ eventId: event.eventId })]);

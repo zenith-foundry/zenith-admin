@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const {
   transaction,
   txInsert,
-  txUpdate,
+  txExecute,
   touchEventMeta,
   evaluateEvents,
   recordQualityIssue,
@@ -12,7 +12,7 @@ const {
 } = vi.hoisted(() => ({
   transaction: vi.fn(),
   txInsert: vi.fn(),
-  txUpdate: vi.fn(),
+  txExecute: vi.fn(async () => undefined),
   touchEventMeta: vi.fn(async () => undefined),
   evaluateEvents: vi.fn(),
   recordQualityIssue: vi.fn(async () => undefined),
@@ -123,8 +123,8 @@ describe('batchInsertEvents — site origin and quota guards', () => {
     });
     evaluateEvents.mockResolvedValue({ accepted: [event], pendingSchemaIssues: [] });
     transaction.mockImplementation(
-      async (callback: (tx: { insert: typeof txInsert; update: typeof txUpdate }) => Promise<unknown>) =>
-        callback({ insert: txInsert, update: txUpdate }),
+      async (callback: (tx: { insert: typeof txInsert; execute: typeof txExecute }) => Promise<unknown>) =>
+        callback({ insert: txInsert, execute: txExecute }),
     );
     txInsert
       .mockReturnValueOnce({
@@ -132,7 +132,6 @@ describe('batchInsertEvents — site origin and quota guards', () => {
       })
       .mockReturnValueOnce({ values: () => ({ onConflictDoUpdate: async () => undefined }) })
       .mockReturnValueOnce({ values: () => ({ onConflictDoNothing: async () => undefined }) });
-    txUpdate.mockReturnValue({ set: () => ({ where: async () => undefined }) });
     checkAndConsumeSiteQuota.mockResolvedValue({ allowed: true, current: 1 });
   });
 

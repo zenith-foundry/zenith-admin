@@ -9,10 +9,10 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { transaction, txInsert, txUpdate, touchEventMeta } = vi.hoisted(() => ({
+const { transaction, txInsert, txExecute, touchEventMeta } = vi.hoisted(() => ({
   transaction: vi.fn(),
   txInsert: vi.fn(),
-  txUpdate: vi.fn(),
+  txExecute: vi.fn(async () => undefined),
   touchEventMeta: vi.fn(async () => undefined),
 }));
 
@@ -117,8 +117,8 @@ describe('analytics event ingest — member identity (行为中心阶段 1)', ()
     capturedSessionRows = [];
     capturedProfileRows = [];
     transaction.mockImplementation(
-      async (callback: (tx: { insert: typeof txInsert; update: typeof txUpdate }) => Promise<unknown>) =>
-        callback({ insert: txInsert, update: txUpdate }),
+      async (callback: (tx: { insert: typeof txInsert; execute: typeof txExecute }) => Promise<unknown>) =>
+        callback({ insert: txInsert, execute: txExecute }),
     );
 
     txInsert.mockImplementation((_table: { [Symbol.toStringTag]?: string } & Record<string, unknown>) => ({
@@ -143,7 +143,6 @@ describe('analytics event ingest — member identity (行为中心阶段 1)', ()
         };
       },
     }));
-    txUpdate.mockReturnValue({ set: () => ({ where: async () => undefined }) });
   });
 
   it('writes memberId + source=web_member on both the event row and the session row', async () => {
@@ -210,7 +209,7 @@ describe('analytics event ingest — member identity (行为中心阶段 1)', ()
       appId: 'member',
       environment: 'production',
     });
-    expect(txUpdate).toHaveBeenCalledTimes(1);
+    expect(txExecute).toHaveBeenCalledTimes(1);
   });
 
   it('drops identify events for anonymous callers but not for members', async () => {

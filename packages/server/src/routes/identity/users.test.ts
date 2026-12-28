@@ -63,6 +63,8 @@ vi.mock('../../lib/session-manager', () => ({
   recordLoginFailure: vi.fn(),
   clearLoginAttempts: vi.fn(),
   getOnlineSessions: vi.fn().mockResolvedValue([]),
+  listUserSessions: vi.fn().mockResolvedValue([]),
+  listUserSessionsByOwners: vi.fn().mockResolvedValue(new Map()),
   unlockUser: vi.fn(),
   forceLogoutAllByUsers: vi.fn().mockResolvedValue([]),
   // 列表查询经 users.service 调用，批量返回当前要求验证码的账号；空 Set = 均无需验证码

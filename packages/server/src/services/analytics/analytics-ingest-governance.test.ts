@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TrackEventInput } from '@zenith/shared/analytics';
 
-const { transaction, txInsert, txUpdate, touchEventMeta, evaluateEvents, recordSchemaIssues } = vi.hoisted(() => ({
+const { transaction, txInsert, txExecute, touchEventMeta, evaluateEvents, recordSchemaIssues } = vi.hoisted(() => ({
   transaction: vi.fn(),
   txInsert: vi.fn(),
-  txUpdate: vi.fn(),
+  txExecute: vi.fn(async () => undefined),
   touchEventMeta: vi.fn(async () => undefined),
   evaluateEvents: vi.fn(),
   recordSchemaIssues: vi.fn(async () => undefined),
@@ -87,8 +87,8 @@ describe('batchInsertEvents — governance integration', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     transaction.mockImplementation(
-      async (callback: (tx: { insert: typeof txInsert; update: typeof txUpdate }) => Promise<unknown>) =>
-        callback({ insert: txInsert, update: txUpdate }),
+      async (callback: (tx: { insert: typeof txInsert; execute: typeof txExecute }) => Promise<unknown>) =>
+        callback({ insert: txInsert, execute: txExecute }),
     );
   });
 
@@ -153,7 +153,6 @@ describe('batchInsertEvents — governance integration', () => {
       })
       .mockReturnValueOnce({ values: () => ({ onConflictDoUpdate: async () => undefined }) })
       .mockReturnValueOnce({ values: () => ({ onConflictDoNothing: async () => undefined }) });
-    txUpdate.mockReturnValue({ set: () => ({ where: async () => undefined }) });
 
     await batchInsertEvents([freshEvent, dupEvent], { ip: '127.0.0.1', ua: 'test' });
 
