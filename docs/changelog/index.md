@@ -4,6 +4,26 @@
 
 ---
 
+## v4.25.0 - 2026-12-28
+
+### Fixed
+
+#### 安全修复
+- 加固 AI 出站请求 SSRF 防护：个人 AI 配置的 `baseUrl` 在保存、更新与执行阶段严格校验；Mastra 模型请求在 AI 出站作用域内执行 SSRF 校验、固定安全 DNS 解析结果并禁止自动重定向；知识库 URL 抓取不再复用 AI 服务商内网白名单，个人配置测试连接/模型发现使用严格策略。
+- 收紧 MFA 验证：TOTP 校验记录命中时间步并通过条件更新防重放；MFA 挑战增加每挑战尝试次数上限（5 次），最终消费改为 `GETDEL` 原子操作，防止并发重复通过。
+- 加固企业身份源出站 SSRF 防护：OIDC Discovery/Token/UserInfo/JWKS、SAML Metadata 导入与 LDAP/AD 连接统一进行目标校验和安全 DNS 解析，默认拒绝私网、回环与保留地址，LDAP 连接固定解析结果并保留 TLS 主机名校验。
+- 修复本地存储路径穿越：存储路径与对象 Key 拒绝反斜杠、控制字符、`.`/`..` 与盘符段，本地读取、删除、浏览、上传和对象头查询增加根目录 containment 及 `realpath` 校验，防止通过符号链接逃出存储根目录。
+
+### Changed
+
+- `AI_OUTBOUND_PRIVATE_ALLOWLIST` 默认值改为空（默认禁止访问私网/回环；本地 Ollama 等可信内网 AI 网关需显式放行）；新增 `IDENTITY_PROVIDER_OUTBOUND_ALLOWLIST`（默认空），用于显式放行需要访问内网 IdP / 目录服务的企业身份源出站请求。
+
+### 数据库说明
+
+- 新增迁移 `0006_burly_the_spike.sql`，为 `user_mfa_factors` 增加 `last_used_step` 列；升级现有环境请执行 `pnpm run db:migrate`。
+
+---
+
 ## v4.24.0 - 2026-12-28
 
 ### Changed
