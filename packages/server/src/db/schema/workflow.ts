@@ -683,6 +683,9 @@ export const workflowInstances = pgTable(
     index('workflow_instances_tenant_status_idx').on(t.tenantId, t.status),
     // 我的申请 / 交接扫描按发起人过滤的高频组合条件
     index('workflow_instances_initiator_status_idx').on(t.initiatorId, t.status),
+    // pg_trgm：全局搜索按标题 / 编号包含匹配
+    index('workflow_instances_title_trgm_idx').using('gin', t.title.op('gin_trgm_ops')),
+    index('workflow_instances_serial_no_trgm_idx').using('gin', t.serialNo.op('gin_trgm_ops')),
   ],
 );
 

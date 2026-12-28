@@ -225,6 +225,9 @@ export const reportDatasets = pgTable(
     index('report_datasets_datasource_idx').on(t.datasourceId),
     index('report_datasets_folder_idx').on(t.folderId),
     index('report_datasets_owner_idx').on(t.ownerId),
+    // pg_trgm：全局搜索与列表按名称 / 备注包含匹配
+    index('report_datasets_name_trgm_idx').using('gin', t.name.op('gin_trgm_ops')),
+    index('report_datasets_remark_trgm_idx').using('gin', t.remark.op('gin_trgm_ops')),
   ],
 );
 
@@ -483,6 +486,9 @@ export const reportDashboards = pgTable(
     index('report_dashboards_category_idx').on(t.categoryId),
     index('report_dashboards_folder_idx').on(t.folderId),
     index('report_dashboards_owner_idx').on(t.ownerId),
+    // pg_trgm：全局搜索与列表按名称 / 备注包含匹配
+    index('report_dashboards_name_trgm_idx').using('gin', t.name.op('gin_trgm_ops')),
+    index('report_dashboards_remark_trgm_idx').using('gin', t.remark.op('gin_trgm_ops')),
   ],
 );
 

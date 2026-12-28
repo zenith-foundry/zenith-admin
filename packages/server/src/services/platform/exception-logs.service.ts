@@ -55,6 +55,22 @@ const dateBucket = sql<string>`to_char(timezone(${APP_TIME_ZONE}, ${errorEvents.
 
 // ─── 分组 ────────────────────────────────────────────────────────────────────
 
+/** 顶部统一搜索使用：只取异常分组摘要，不执行 count 与近 7 日趋势聚合。 */
+export async function searchServerExceptionGroups(keyword: string, limit: number) {
+  return db
+    .select({
+      id: errorGroups.id,
+      message: errorGroups.message,
+      errorType: errorGroups.errorType,
+      level: errorGroups.level,
+      status: errorGroups.status,
+    })
+    .from(errorGroups)
+    .where(buildWhere(serverGroups(), keywordCondition(keyword, [errorGroups.message], 'ilike')))
+    .orderBy(desc(errorGroups.lastSeenAt), desc(errorGroups.id))
+    .limit(limit);
+}
+
 export async function listExceptionGroups(q: QueryOutputOf<typeof exceptionLogContract.groups>) {
   const { page, pageSize } = q;
   const where = buildWhere(

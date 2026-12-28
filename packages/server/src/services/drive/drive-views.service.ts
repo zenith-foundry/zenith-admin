@@ -227,7 +227,10 @@ function substringSnippet(content: string, keyword: string, radius = 40): string
   return `${start > 0 ? '…' : ''}${content.slice(start, end).replaceAll(/\s+/g, ' ')}${end < content.length ? '…' : ''}`;
 }
 
-export async function searchDriveNodes(q: QueryOutputOf<typeof driveNodeContract.search>) {
+export async function searchDriveNodes(
+  q: QueryOutputOf<typeof driveNodeContract.search>,
+  options: { includeTotal?: boolean } = {},
+) {
   const { page, pageSize } = q;
   const keyword = q.keyword?.trim();
   if (!keyword) throw new HTTPException(400, { message: '请输入搜索关键词' });
@@ -256,7 +259,7 @@ export async function searchDriveNodes(q: QueryOutputOf<typeof driveNodeContract
   return buildListResult({
     page,
     pageSize,
-    count: () => db.$count(driveNodes, where),
+    count: () => (options.includeTotal === false ? Promise.resolve(0) : db.$count(driveNodes, where)),
     rows: async () => {
       const rows = await selectViewNodes(where, page, pageSize);
       const { visible, list } = await decorateVisibleNodes(rows, subjects);

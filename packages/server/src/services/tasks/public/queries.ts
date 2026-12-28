@@ -95,6 +95,32 @@ export async function listAsyncTasks(query: QueryOutputOf<typeof asyncTaskContra
   });
 }
 
+/** 顶部统一搜索使用：只取前 limit 条摘要，不执行 count 与完整任务映射。 */
+export async function searchAsyncTasksForPalette(keyword: string, limit: number) {
+  const where = buildAsyncTaskWhere({ keyword }, await asyncTaskScopedWhere('read'));
+  const rows = await db
+    .select({
+      id: asyncTasks.id,
+      title: asyncTasks.title,
+      taskType: asyncTasks.taskType,
+      status: asyncTasks.status,
+      creatorNickname: users.nickname,
+      creatorUsername: users.username,
+    })
+    .from(asyncTasks)
+    .leftJoin(users, eq(users.id, asyncTasks.createdBy))
+    .where(where)
+    .orderBy(desc(asyncTasks.id))
+    .limit(limit);
+  return rows.map((row) => ({
+    id: row.id,
+    title: row.title,
+    taskType: row.taskType,
+    status: row.status,
+    createdByName: row.creatorNickname || row.creatorUsername || null,
+  }));
+}
+
 /** 当前用户自己的任务列表（业务页面进度展示） */
 export async function listMyAsyncTasks(query: QueryOutputOf<typeof asyncTaskContract.mine>) {
   const { page, pageSize } = query;

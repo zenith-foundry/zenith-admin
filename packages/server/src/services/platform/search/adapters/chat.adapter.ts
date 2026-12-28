@@ -10,7 +10,9 @@ export const chatMessageSearchAdapter: GlobalSearchAdapter = {
   type: 'chat-message',
   permissions: 'authenticated',
   async search({ q, limit }) {
-    const page = await searchGlobalMessages({ keyword: q, page: 1, pageSize: limit } satisfies ChatSearchQuery);
+    const page = await searchGlobalMessages({ keyword: q, page: 1, pageSize: limit } satisfies ChatSearchQuery, {
+      includeTotal: false,
+    });
     return page.list.map((item) => {
       const message = item.message;
       const conversationName = page.conversationNames[message.conversationId] ?? '会话';

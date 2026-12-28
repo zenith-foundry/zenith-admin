@@ -60,6 +60,9 @@ export const cmsContentWorkingCopies = pgTable(
     uniqueIndex('cms_working_translation_locale_uq')
       .on(sql`(${t.snapshot}->>'translationOfId')`, sql`(${t.snapshot}->>'locale')`)
       .where(sql`${t.snapshot}->>'translationOfId' is not null`),
+    // pg_trgm：内容列表 / 全局搜索按工作稿标题、作者包含匹配
+    index('cms_working_title_trgm_idx').using('gin', sql`(${t.snapshot}->>'title') gin_trgm_ops`),
+    index('cms_working_author_trgm_idx').using('gin', sql`(${t.snapshot}->>'author') gin_trgm_ops`),
   ],
 );
 

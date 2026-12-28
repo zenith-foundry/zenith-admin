@@ -212,7 +212,10 @@ export async function getDataset(id: number): Promise<ReportDataset> {
   return mapDataset(row);
 }
 
-export async function listDatasets(query: QueryOutputOf<typeof reportDatasetContract.list>) {
+export async function listDatasets(
+  query: QueryOutputOf<typeof reportDatasetContract.list>,
+  options: { includeTotal?: boolean } = {},
+) {
   const { page, pageSize, keyword, folderId, ownerId, datasourceId, type, status } = query;
   const tenantScope = reportTenantScope(reportDatasets);
   const visible = await accessibleReportResourceCondition('dataset', reportDatasets.id);
@@ -230,7 +233,7 @@ export async function listDatasets(query: QueryOutputOf<typeof reportDatasetCont
   return buildListResult({
     page,
     pageSize,
-    count: () => db.$count(reportDatasets, where),
+    count: () => (options.includeTotal === false ? Promise.resolve(0) : db.$count(reportDatasets, where)),
     rows: () =>
       db.query.reportDatasets.findMany({
         where,

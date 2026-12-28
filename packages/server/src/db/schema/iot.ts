@@ -108,7 +108,10 @@ export const iotProducts = pgTable(
     ...auditColumns(),
     ...timestampColumns(),
   },
-  (t) => [index('idx_iot_products_tenant').on(t.tenantId)],
+  (t) => [
+    index('idx_iot_products_tenant').on(t.tenantId),
+    index('idx_iot_products_name_trgm').using('gin', t.name.op('gin_trgm_ops')),
+  ],
 );
 
 export type IotProductRow = typeof iotProducts.$inferSelect;
@@ -249,6 +252,9 @@ export const iotDevices = pgTable(
     index('idx_iot_devices_product').on(t.productId),
     index('idx_iot_devices_tenant').on(t.tenantId),
     index('idx_iot_devices_gateway').on(t.gatewayId),
+    // pg_trgm：全局搜索按设备编号 / 名称包含匹配
+    index('idx_iot_devices_sn_trgm').using('gin', t.sn.op('gin_trgm_ops')),
+    index('idx_iot_devices_name_trgm').using('gin', t.name.op('gin_trgm_ops')),
   ],
 );
 
@@ -451,6 +457,9 @@ export const iotAlarms = pgTable(
   (t) => [
     index('idx_iot_alarms_device_time').on(t.deviceId, t.firedAt),
     index('idx_iot_alarms_status').on(t.status),
+    // pg_trgm：全局搜索按规则名 / 告警消息包含匹配
+    index('idx_iot_alarms_rule_name_trgm').using('gin', t.ruleName.op('gin_trgm_ops')),
+    index('idx_iot_alarms_message_trgm').using('gin', t.message.op('gin_trgm_ops')),
     /** 同规则同设备仅一条未解决告警（firing/acknowledged 都算活跃，去重防风暴） */
     uniqueIndex('uq_iot_alarms_active')
       .on(t.ruleId, t.deviceId)

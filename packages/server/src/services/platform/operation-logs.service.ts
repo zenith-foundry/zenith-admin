@@ -54,6 +54,26 @@ export async function buildOperationLogsWhere(q: OperationLogsListFilter) {
   );
 }
 
+/** 顶部统一搜索使用：只按描述取前 limit 条摘要，不执行 count 与昵称补全。 */
+export async function searchOperationLogsByDescription(description: string, limit: number) {
+  const where = await buildOperationLogsWhere({ description });
+  const rows = await db
+    .select({
+      id: operationLogs.id,
+      description: operationLogs.description,
+      module: operationLogs.module,
+      method: operationLogs.method,
+      path: operationLogs.path,
+      responseCode: operationLogs.responseCode,
+      createdAt: operationLogs.createdAt,
+    })
+    .from(operationLogs)
+    .where(where)
+    .orderBy(desc(operationLogs.createdAt), desc(operationLogs.id))
+    .limit(limit);
+  return rows.map((row) => ({ ...row, createdAt: formatDateTime(row.createdAt) }));
+}
+
 export async function listOperationLogs(q: QueryOutputOf<typeof operationLogContract.list>) {
   const { page, pageSize } = q;
   const finalWhere = await buildOperationLogsWhere(q);

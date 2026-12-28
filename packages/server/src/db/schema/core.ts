@@ -178,6 +178,11 @@ export const users = pgTable(
       .where(sql`${t.tenantId} is null and ${t.phone} is not null`),
     // tenantId 可空的部分由上方唯一约束与部分索引覆盖；departmentId 无覆盖，用于外键清理、按部门圈选与审批人解析。
     index('users_department_idx').on(t.departmentId),
+    // pg_trgm：加速全局搜索与用户列表的包含匹配（ILIKE '%kw%'）
+    index('users_username_trgm_idx').using('gin', t.username.op('gin_trgm_ops')),
+    index('users_nickname_trgm_idx').using('gin', t.nickname.op('gin_trgm_ops')),
+    index('users_email_trgm_idx').using('gin', t.email.op('gin_trgm_ops')),
+    index('users_phone_trgm_idx').using('gin', t.phone.op('gin_trgm_ops')),
   ],
 );
 

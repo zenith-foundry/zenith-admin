@@ -20,7 +20,10 @@ export const announcements = pgTable(
     ...auditColumns(),
     ...timestampColumns(),
   },
-  (t) => [index('announcements_tenant_idx').on(t.tenantId)],
+  (t) => [
+    index('announcements_tenant_idx').on(t.tenantId),
+    index('announcements_title_trgm_idx').using('gin', t.title.op('gin_trgm_ops')),
+  ],
 );
 
 export type AnnouncementRow = typeof announcements.$inferSelect;

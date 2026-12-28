@@ -900,6 +900,7 @@ export async function editMessage(messageId: number, content: string): Promise<C
 
 export async function searchGlobalMessages(
   params: QueryOutputOf<typeof chatContract.globalSearch>,
+  options: { includeTotal?: boolean } = {},
 ): Promise<ChatMessageSearchResult & { conversationNames: Record<number, string> }> {
   const me = currentUser();
 
@@ -907,6 +908,7 @@ export async function searchGlobalMessages(
   if (!keyword) return { ...emptyListResult(params.page, params.pageSize), conversationNames: {} };
 
   const types = parseMessageTypes(params.types);
+  const includeTotal = options.includeTotal !== false;
 
   const where = buildWhere(
     // 只搜当前用户参与的会话
@@ -921,11 +923,13 @@ export async function searchGlobalMessages(
   );
 
   const [countRows, rows] = await Promise.all([
-    db
-      .select({ count: sql<number>`count(distinct ${chatMessages.id})` })
-      .from(chatMessages)
-      .innerJoin(chatConversationMembers, eq(chatConversationMembers.conversationId, chatMessages.conversationId))
-      .where(where),
+    includeTotal
+      ? db
+          .select({ count: sql<number>`count(distinct ${chatMessages.id})` })
+          .from(chatMessages)
+          .innerJoin(chatConversationMembers, eq(chatConversationMembers.conversationId, chatMessages.conversationId))
+          .where(where)
+      : Promise.resolve(null),
     withPagination(
       db
         .select({ msg: chatMessages, nickname: users.nickname, avatar: users.avatar })
@@ -976,7 +980,7 @@ export async function searchGlobalMessages(
 
   return {
     list,
-    total: Number(countRows[0]?.count ?? 0),
+    total: Number(countRows?.[0]?.count ?? 0),
     page: params.page,
     pageSize: params.pageSize,
     conversationNames,

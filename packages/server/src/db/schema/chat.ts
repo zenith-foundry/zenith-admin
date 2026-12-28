@@ -99,6 +99,8 @@ export const chatMessages = pgTable(
     index('chat_messages_conversation_created_idx').on(t.conversationId, t.createdAt),
     // sender FK 无自动索引：加速按发送者过滤搜索及用户删除时的 ON DELETE SET NULL
     index('chat_messages_sender_idx').on(t.senderId),
+    // pg_trgm：全局消息搜索按内容包含匹配（ILIKE '%kw%'）
+    index('chat_messages_content_trgm_idx').using('gin', t.content.op('gin_trgm_ops')),
   ],
 );
 

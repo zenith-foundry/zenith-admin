@@ -9,7 +9,10 @@ export const driveSearchAdapter: GlobalSearchAdapter = {
   permissions: ['drive:node:list'],
   async search({ q, limit }) {
     if (!(await hasPermission('drive:node:list'))) return [];
-    const page = await searchDriveNodes({ page: 1, pageSize: limit, keyword: q, fullText: false });
+    const page = await searchDriveNodes(
+      { page: 1, pageSize: limit, keyword: q, fullText: false },
+      { includeTotal: false },
+    );
     const canDownload = await hasPermission('drive:node:download');
     return page.list.map((node) =>
       result({

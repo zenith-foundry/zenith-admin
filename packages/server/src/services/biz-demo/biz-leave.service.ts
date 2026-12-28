@@ -109,7 +109,7 @@ async function linkLeaveWorkflow(
 
 type BizLeaveListQuery = QueryOutputOf<typeof bizLeaveContract.list>;
 
-export async function listBizLeaves(query: BizLeaveListQuery) {
+export async function listBizLeaves(query: BizLeaveListQuery, options: { includeTotal?: boolean } = {}) {
   const user = currentUser();
   const { page, pageSize } = query;
   const where = buildWhere(
@@ -123,7 +123,7 @@ export async function listBizLeaves(query: BizLeaveListQuery) {
   return buildListResult({
     page,
     pageSize,
-    count: () => db.$count(bizLeaves, where),
+    count: () => (options.includeTotal === false ? Promise.resolve(0) : db.$count(bizLeaves, where)),
     rows: async () => {
       const rows = await withPagination(
         db

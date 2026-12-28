@@ -94,6 +94,7 @@ export const operationLogs = pgTable(
     index('operation_logs_before_trgm_idx').using('gin', t.beforeData.op('gin_trgm_ops')),
     index('operation_logs_after_trgm_idx').using('gin', t.afterData.op('gin_trgm_ops')),
     index('operation_logs_reqbody_trgm_idx').using('gin', t.requestBody.op('gin_trgm_ops')),
+    index('operation_logs_description_trgm_idx').using('gin', t.description.op('gin_trgm_ops')),
   ],
 );
 

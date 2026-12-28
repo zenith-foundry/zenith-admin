@@ -207,7 +207,10 @@ export async function getDashboard(
   return mapDashboard(row, favorited, snapshot);
 }
 
-export async function listDashboards(query: QueryOutputOf<typeof reportDashboardContract.list>) {
+export async function listDashboards(
+  query: QueryOutputOf<typeof reportDashboardContract.list>,
+  options: { includeTotal?: boolean } = {},
+) {
   const { page, pageSize, keyword, folderId, ownerId, status, lifecycleStatus, categoryId, favorited } = query;
   const uid = currentUserOrNull()?.userId;
   const visible = await accessibleReportResourceCondition('dashboard', reportDashboards.id);
@@ -245,7 +248,7 @@ export async function listDashboards(query: QueryOutputOf<typeof reportDashboard
   return buildListResult({
     page,
     pageSize,
-    count: () => db.$count(reportDashboards, where),
+    count: () => (options.includeTotal === false ? Promise.resolve(0) : db.$count(reportDashboards, where)),
     rows: async () => {
       const rows = await db.query.reportDashboards.findMany({
         where,

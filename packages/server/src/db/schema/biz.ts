@@ -29,6 +29,9 @@ export const bizLeaves = pgTable(
   (t) => [
     index('biz_leaves_tenant_idx').on(t.tenantId),
     uniqueIndex('biz_leaves_tenant_leave_no_unique').on(sql`coalesce(${t.tenantId}, 0)`, t.leaveNo),
+    // pg_trgm：全局搜索 / 请假列表按单号 / 事由包含匹配
+    index('biz_leaves_leave_no_trgm_idx').using('gin', t.leaveNo.op('gin_trgm_ops')),
+    index('biz_leaves_reason_trgm_idx').using('gin', t.reason.op('gin_trgm_ops')),
   ],
 );
 

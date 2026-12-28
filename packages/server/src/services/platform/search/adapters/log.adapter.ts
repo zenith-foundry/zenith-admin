@@ -1,6 +1,6 @@
 import { hasPermission } from '../../../../lib/context';
-import { listOperationLogs } from '../../operation-logs.service';
-import { listExceptionGroups } from '../../exception-logs.service';
+import { searchOperationLogsByDescription } from '../../operation-logs.service';
+import { searchServerExceptionGroups } from '../../exception-logs.service';
 import type { GlobalSearchAdapter } from '../types';
 import { result } from '../helpers';
 
@@ -9,8 +9,8 @@ export const operationLogSearchAdapter: GlobalSearchAdapter = {
   permissions: ['system:log:operation'],
   async search({ q, limit }) {
     if (!(await hasPermission('system:log:operation'))) return [];
-    const page = await listOperationLogs({ page: 1, pageSize: limit, description: q });
-    return page.list.map((log) =>
+    const logs = await searchOperationLogsByDescription(q, limit);
+    return logs.map((log) =>
       result({
         type: 'operation-log',
         id: String(log.id),
@@ -30,8 +30,8 @@ export const exceptionLogSearchAdapter: GlobalSearchAdapter = {
   permissions: ['system:exception-log:list'],
   async search({ q, limit }) {
     if (!(await hasPermission('system:exception-log:list'))) return [];
-    const page = await listExceptionGroups({ page: 1, pageSize: limit, keyword: q });
-    return page.list.map((group) =>
+    const groups = await searchServerExceptionGroups(q, limit);
+    return groups.map((group) =>
       result({
         type: 'exception-log',
         id: String(group.id),

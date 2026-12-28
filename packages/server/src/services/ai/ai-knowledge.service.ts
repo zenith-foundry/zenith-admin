@@ -4,6 +4,7 @@ import { db } from '../../db';
 import { aiKnowledgeBases, aiKbDocuments, aiKbChunks, aiConversations } from '../../db/schema';
 import { currentUser } from '../../lib/context';
 import { formatDateTime, formatTimestamps } from '../../lib/datetime';
+import { keywordCondition } from '../../lib/where-helpers';
 import { estimateTokens } from '../../lib/ai/tokens';
 import { getSettings } from '../../lib/settings';
 import { getMastraVector, resolveEmbedderConfig } from '../../lib/mastra';
@@ -78,6 +79,22 @@ export async function listKnowledgeBases() {
     .from(aiKnowledgeBases)
     .where(eq(aiKnowledgeBases.userId, user.userId))
     .orderBy(desc(aiKnowledgeBases.updatedAt));
+  return rows.map((r) => mapKb(r.kb, r.documentCount, r.chunkCount));
+}
+
+/** 顶部统一搜索使用：名称过滤与 limit 下推数据库，避免先加载全部知识库再在内存过滤。 */
+export async function searchKnowledgeBasesForPalette(keyword: string, limit: number) {
+  const user = currentUser();
+  const rows = await db
+    .select({
+      kb: aiKnowledgeBases,
+      documentCount: sql<number>`(select count(*) from ai_kb_documents d where d.kb_id = "ai_knowledge_bases"."id")::int`,
+      chunkCount: sql<number>`(select count(*) from ai_kb_chunks c where c.kb_id = "ai_knowledge_bases"."id")::int`,
+    })
+    .from(aiKnowledgeBases)
+    .where(and(eq(aiKnowledgeBases.userId, user.userId), keywordCondition(keyword, [aiKnowledgeBases.name], 'ilike')))
+    .orderBy(desc(aiKnowledgeBases.updatedAt))
+    .limit(limit);
   return rows.map((r) => mapKb(r.kb, r.documentCount, r.chunkCount));
 }
 

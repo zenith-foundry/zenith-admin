@@ -15,7 +15,9 @@ export const reportDashboardSearchAdapter: GlobalSearchAdapter = {
   permissions: ['report:dashboard:list'],
   async search({ q, limit }) {
     if (!(await hasPermission('report:dashboard:list'))) return [];
-    const page = await listDashboards({ page: 1, pageSize: limit, keyword: q } satisfies DashboardQuery);
+    const page = await listDashboards({ page: 1, pageSize: limit, keyword: q } satisfies DashboardQuery, {
+      includeTotal: false,
+    });
     return page.list.map((dashboard) =>
       result({
         type: 'report-dashboard',
@@ -36,7 +38,9 @@ export const reportDatasetSearchAdapter: GlobalSearchAdapter = {
   permissions: ['report:dataset:list'],
   async search({ q, limit }) {
     if (!(await hasPermission('report:dataset:list'))) return [];
-    const page = await listDatasets({ page: 1, pageSize: limit, keyword: q } satisfies DatasetQuery);
+    const page = await listDatasets({ page: 1, pageSize: limit, keyword: q } satisfies DatasetQuery, {
+      includeTotal: false,
+    });
     return page.list.map((dataset) =>
       result({
         type: 'report-dataset',

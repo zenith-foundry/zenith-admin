@@ -1,5 +1,5 @@
 import { hasPermission } from '../../../../lib/context';
-import { listAsyncTasks } from '../../../tasks/public/queries';
+import { searchAsyncTasksForPalette } from '../../../tasks/public/queries';
 import type { GlobalSearchAdapter } from '../types';
 import { result } from '../helpers';
 
@@ -8,8 +8,8 @@ export const asyncTaskSearchAdapter: GlobalSearchAdapter = {
   permissions: ['system:async-task:list'],
   async search({ q, limit }) {
     if (!(await hasPermission('system:async-task:list'))) return [];
-    const page = await listAsyncTasks({ page: 1, pageSize: limit, keyword: q });
-    return page.list.map((task) =>
+    const tasks = await searchAsyncTasksForPalette(q, limit);
+    return tasks.map((task) =>
       result({
         type: 'async-task',
         id: String(task.id),

@@ -206,6 +206,10 @@ export const managedFiles = pgTable(
     // 库排序规则为 en_US.utf8，普通 btree 无法服务 LIKE 前缀，须用 varchar_pattern_ops
     index('managed_files_storage_object_key_idx').on(t.storageConfigId, t.objectKey.op('varchar_pattern_ops')),
     index('managed_files_audit_scope_idx').on(t.tenantId, t.visibility, t.createdAt),
+    // pg_trgm：全局搜索按原始文件名 / 对象键 / 存储文件名包含匹配
+    index('managed_files_original_name_trgm_idx').using('gin', t.originalName.op('gin_trgm_ops')),
+    index('managed_files_object_key_trgm_idx').using('gin', t.objectKey.op('gin_trgm_ops')),
+    index('managed_files_storage_name_trgm_idx').using('gin', t.storageName.op('gin_trgm_ops')),
   ],
 );
 

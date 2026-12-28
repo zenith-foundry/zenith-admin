@@ -151,6 +151,10 @@ export const paymentOrders = pgTable(
     index('payment_orders_status_paid_idx').on(t.status, t.paidAt),
     index('payment_orders_tenant_created_idx').on(t.tenantId, t.createdAt),
     index('payment_orders_expired_idx').on(t.expiredAt),
+    // pg_trgm：全局搜索按订单号 / 商户订单号 / 商品标题包含匹配
+    index('payment_orders_order_no_trgm_idx').using('gin', t.orderNo.op('gin_trgm_ops')),
+    index('payment_orders_out_trade_no_trgm_idx').using('gin', t.outTradeNo.op('gin_trgm_ops')),
+    index('payment_orders_subject_trgm_idx').using('gin', t.subject.op('gin_trgm_ops')),
   ],
 );
 

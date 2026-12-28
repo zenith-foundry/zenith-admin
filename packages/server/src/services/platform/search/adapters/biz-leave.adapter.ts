@@ -6,7 +6,7 @@ export const bizLeaveSearchAdapter: GlobalSearchAdapter = {
   type: 'biz-leave',
   permissions: 'authenticated',
   async search({ q, limit }) {
-    const page = await listBizLeaves({ page: 1, pageSize: limit, keyword: q });
+    const page = await listBizLeaves({ page: 1, pageSize: limit, keyword: q }, { includeTotal: false });
     return page.list.map((leave) =>
       result({
         type: 'biz-leave',

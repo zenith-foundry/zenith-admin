@@ -119,8 +119,9 @@ export const wikiDocs = pgTable(
     index('wiki_docs_space_idx').on(t.spaceId),
     index('wiki_docs_parent_idx').on(t.parentId),
     index('wiki_docs_status_idx').on(t.status),
-    // pg_trgm：加速标题/正文 ILIKE 模糊检索（扩展在 0001_baseline.sql 顶部创建）
+    // pg_trgm：加速标题/摘要/正文 ILIKE 模糊检索（扩展在 0001_baseline.sql 顶部创建）
     index('wiki_docs_title_trgm_idx').using('gin', t.title.op('gin_trgm_ops')),
+    index('wiki_docs_summary_trgm_idx').using('gin', t.summary.op('gin_trgm_ops')),
     index('wiki_docs_content_trgm_idx').using('gin', t.content.op('gin_trgm_ops')),
   ],
 );

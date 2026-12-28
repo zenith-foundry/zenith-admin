@@ -279,7 +279,10 @@ export const aiKnowledgeBases = pgTable(
     ...timestampColumns(),
     tenantId: tenantIdColumn(),
   },
-  (t) => [index('ai_knowledge_bases_user_idx').on(t.userId)],
+  (t) => [
+    index('ai_knowledge_bases_user_idx').on(t.userId),
+    index('ai_knowledge_bases_name_trgm_idx').using('gin', t.name.op('gin_trgm_ops')),
+  ],
 );
 
 export type AiKnowledgeBaseRow = typeof aiKnowledgeBases.$inferSelect;

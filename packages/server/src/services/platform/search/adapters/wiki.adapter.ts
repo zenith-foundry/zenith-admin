@@ -10,7 +10,7 @@ export const wikiDocumentSearchAdapter: GlobalSearchAdapter = {
     if (!(await hasPermission('wiki:doc:list'))) return [];
     const page = await searchWikiDocs(
       { page: 1, pageSize: limit, keyword: q },
-      { recordSearchLog: false, includeSnippet: false },
+      { recordSearchLog: false, includeSnippet: false, includeTotal: false },
     );
     return page.list.map((doc) =>
       result({

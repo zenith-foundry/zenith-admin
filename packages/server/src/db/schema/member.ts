@@ -127,6 +127,11 @@ export const members = pgTable(
     index('members_deactivation_pending_idx')
       .on(t.deactivationRequestedAt)
       .where(sql`${t.deactivationRequestedAt} is not null and ${t.deletedAt} is null`),
+    // pg_trgm：全局搜索与会员列表的昵称 / 账号 / 手机号 / 邮箱包含匹配
+    index('members_nickname_trgm_idx').using('gin', t.nickname.op('gin_trgm_ops')),
+    index('members_username_trgm_idx').using('gin', t.username.op('gin_trgm_ops')),
+    index('members_phone_trgm_idx').using('gin', t.phone.op('gin_trgm_ops')),
+    index('members_email_trgm_idx').using('gin', t.email.op('gin_trgm_ops')),
   ],
 );
 
