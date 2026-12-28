@@ -13,7 +13,7 @@ const calls = vi.hoisted(() => ({
 vi.mock('../../db', () => ({ db: { transaction: calls.transaction } }));
 vi.mock('./cms-stats-query', () => ({
   assertCmsStatisticsAccess: calls.access,
-  cmsStatsAggregateCte: calls.aggregate,
+  cmsStatsReportPlan: () => ({ cte: calls.aggregate(), filter: sql``, orderBy: sql`"pv" desc,key asc` }),
   mapCmsStatMetrics: (row: { pv: number }) => ({ pv: row.pv }),
 }));
 import { prepareCmsStatisticsExportQuery, withCmsStatisticsExportSnapshot } from './cms-stats-export-query';

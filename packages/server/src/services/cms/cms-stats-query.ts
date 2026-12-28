@@ -1,3 +1,4 @@
+import { toSnakeCase } from 'drizzle-orm/casing';
 import { readCmsGenerationSnapshot } from './cms-generation-read';
 import { sql, type SQL } from 'drizzle-orm';
 import type { QueryOutputOf } from '@zenith/shared/core';
@@ -31,7 +32,8 @@ export type SqlMetricRow = Record<keyof CmsStatMetrics, number | string> & {
   searchClickThroughs: number;
 };
 const conversionNames = sql`('cms.form_complete','cms.vote_complete','cms.comment_complete','cms.follow_complete')`;
-const property = (key: string) => sql`e.properties->>${key}`;
+const property = (key: string) => sql<string | null>`(e.properties->>${key}::text)`;
+const numericProperty = (key: string) => sql<number | null>`(nullif(${property(key)},'')::numeric)`;
 const textProperty = (key: string, fallback = '未标注') => sql`coalesce(nullif(${property(key)},''),${fallback})`;
 const creditedProperty = (key: string) =>
   sql`coalesce(nullif(${property(`origin${key[0].toUpperCase()}${key.slice(1)}`)},''),nullif(${property(key)},''))`;
@@ -68,10 +70,11 @@ export function cmsStatisticsWhere(q: CmsStatsQuery, scope: CmsStatScope): SQL {
     ${q.device ? sql`and e.device_type::text=${q.device}` : sql``}`;
 }
 
-function grouping(dimension?: Dimension): { key: SQL; label: SQL; condition: SQL } {
+type DimensionPlan = { key: SQL; label: SQL; condition: SQL; fields?: readonly string[] };
+function grouping(dimension?: Dimension): DimensionPlan {
   const all = sql`true`;
   if (!dimension) return { key: sql`'all'`, label: sql`'全部'`, condition: all };
-  const definition: Record<Dimension, { key: SQL; label: SQL; condition: SQL }> = {
+  const definition: Record<Dimension, DimensionPlan> = {
     content: {
       key: sql`coalesce(${creditedContentId},'未标注')`,
       label: sql`coalesce(nullif(${property('originContentTitle')},''),case when ${property('originContentId')} is null then nullif(${property('contentTitle')},'') end,'内容 #' || ${creditedContentId},'非内容页面')`,
@@ -127,23 +130,27 @@ function grouping(dimension?: Dimension): { key: SQL; label: SQL; condition: SQL
       condition: sql`e.event_name in ('cms.search','cms.search_click','cms.read','cms.form_complete','cms.vote_complete','cms.comment_complete','cms.follow_complete') and nullif(trim(${property('keyword')}),'') is not null`,
     },
     media: {
-      key: sql`concat(${textProperty('resourceId')},':',${textProperty('assetVersionId')})`,
-      label: sql`concat(coalesce(nullif(${property('resourceName')},''),'媒体 #' || ${property('resourceId')},'未标注媒体'),' · 版本 ',${textProperty('assetVersionId')})`,
+      fields: ['resourceId', 'resourceName', 'assetVersionId'],
+      key: sql`concat(coalesce(dims.resource_id,'未标注'),':',coalesce(dims.asset_version_id,'未标注'))`,
+      label: sql`concat(coalesce(dims.resource_name,'媒体 #' || dims.resource_id,'未标注媒体'),' · 版本 ',coalesce(dims.asset_version_id,'未标注'))`,
       condition: sql`e.event_name in ('cms.media_start','cms.media_progress','cms.media_error','cms.download_click','cms.download_delivered')`,
     },
     placement: {
-      key: sql`concat(${textProperty('componentSlot')},':',${textProperty('componentId')})`,
-      label: sql`coalesce(nullif(${property('componentName')},''),${property('componentSlot')},${property('componentId')},'未标注版位')`,
+      fields: ['componentSlot', 'componentId', 'componentName'],
+      key: sql`concat(coalesce(dims.component_slot,'未标注'),':',coalesce(dims.component_id,'未标注'))`,
+      label: sql`coalesce(dims.component_name,dims.component_slot,dims.component_id,'未标注版位')`,
       condition: sql`e.event_name in ('cms.component_impression','cms.component_click')`,
     },
     form: {
-      key: textProperty('formId'),
-      label: sql`coalesce(nullif(${property('formName')},''),'表单 #' || ${property('formId')},'未标注表单')`,
+      fields: ['formId', 'formName'],
+      key: sql`coalesce(dims.form_id,'未标注')`,
+      label: sql`coalesce(dims.form_name,'表单 #' || dims.form_id,'未标注表单')`,
       condition: sql`e.event_name in ('cms.form_start','cms.form_error','cms.form_complete')`,
     },
     interaction: {
-      key: sql`concat(e.event_name,':',coalesce(${property('interactionId')},${property('targetId')},'未标注'))`,
-      label: sql`coalesce(nullif(${property('interactionName')},''),nullif(${property('targetName')},''),nullif(${property('contentTitle')},''),'互动 #' || ${property('interactionId')},e.event_name)`,
+      fields: ['interactionId', 'targetId', 'interactionName', 'targetName', 'contentTitle'],
+      key: sql`concat(e.event_name,':',coalesce(dims.interaction_id,dims.target_id,'未标注'))`,
+      label: sql`coalesce(dims.interaction_name,dims.target_name,dims.content_title,'互动 #' || coalesce(dims.interaction_id,dims.target_id),e.event_name)`,
       condition: sql`e.event_name in ('cms.vote_complete','cms.comment_complete','cms.follow_complete')`,
     },
   };
@@ -153,6 +160,13 @@ function grouping(dimension?: Dimension): { key: SQL; label: SQL; condition: SQL
 /** All reduction happens in PostgreSQL; only the requested aggregate page reaches Node. */
 export function cmsStatsAggregateCte(q: CmsStatsQuery, scope: CmsStatScope, dimension?: Dimension): SQL {
   const group = grouping(dimension);
+  // 仅展开当前维度用到的文本属性，键与标签不直接操作 JSON。
+  const extract = group.fields
+    ? sql`cross join lateral (select ${sql.join(
+        group.fields.map((field) => sql`nullif(${property(field)},'') as ${sql.identifier(toSnakeCase(field))}`),
+        sql`, `,
+      )}) dims`
+    : sql``;
   const behaviorDimension = Boolean(
     dimension && ['search', 'media', 'placement', 'form', 'interaction'].includes(dimension),
   );
@@ -175,14 +189,19 @@ export function cmsStatsAggregateCte(q: CmsStatsQuery, scope: CmsStatScope, dime
   )`
       : cmsStatisticsSource();
   return sql`with base as materialized (
-    select e.id,e.event_name,e.properties,${group.key} as key,${group.label} as label,
+    select e.id,e.event_name,${group.key} as key,${group.label} as label,
+      coalesce(${property('isNewVisitor')},'false')='true' as is_new_visitor,
+      case when e.event_name='cms.media_progress' then ${numericProperty('mediaProgress')} end as media_progress,
+      case when e.event_name='cms.search' then ${numericProperty('resultCount')} end as result_count,
+      lower(trim(${property('keyword')})) as keyword, ${property('componentId')} as component_id,
+      ${property('resourceId')} as resource_id, ${property('assetVersionId')} as asset_version_id,
       nullif(${property('visitorId')},'') as visitor,nullif(${property('sessionId')},'') as sid,
       nullif(${property('pageViewId')},'') as view_id,nullif(${property('searchId')},'') as search_id,
-      greatest(0,coalesce((${property('activeMs')})::numeric,0)) as active_ms,
-      least(100,greatest(0,coalesce((${property('scrollDepth')})::numeric,0))) as scroll_depth
-    from ${source} e where ${cmsStatisticsWhere(q, scope)} and ${group.condition}
+      greatest(0,coalesce(${numericProperty('activeMs')},0)) as active_ms,
+      least(100,greatest(0,coalesce(${numericProperty('scrollDepth')},0))) as scroll_depth
+    from ${source} e ${extract} where ${cmsStatisticsWhere(q, scope)} and ${group.condition}
   ), page_baselines as (
-    select ${property('pageViewId')} as view_id,max(greatest(0,coalesce((${property('activeMs')})::numeric,0))) as active_ms
+    select ${property('pageViewId')} as view_id,max(greatest(0,coalesce(${numericProperty('activeMs')},0))) as active_ms
     from ${cmsStatisticsSource()} e where ${cmsStatisticsWhere(q, { ...scope, startTime: '1970-01-01T00:00:00.000Z', endTime: scope.startTime })}
       and e.event_name='cms.engagement' and ${property('pageViewId')} in(select distinct view_id from base where active_ms>0)
     group by 1
@@ -199,7 +218,7 @@ export function cmsStatsAggregateCte(q: CmsStatsQuery, scope: CmsStatScope, dime
     from base b left join session_activity a on a.key=b.key and a.sid=b.sid where b.sid is not null group by b.key,b.sid
   ), visitors as (
     select key,visitor,bool_or(event_name='cms.page_view') as viewed,
-      bool_or(event_name='cms.page_view' and coalesce(properties->>'isNewVisitor','false')='true') as is_new,
+      bool_or(event_name='cms.page_view' and is_new_visitor) as is_new,
       bool_or(event_name in ${conversionNames}) as converted from base where visitor is not null group by key,visitor
   ), event_metrics as (
     select key,(array_agg(label order by id desc))[1] as label,
@@ -208,9 +227,9 @@ export function cmsStatsAggregateCte(q: CmsStatsQuery, scope: CmsStatScope, dime
       count(distinct view_id) filter(where event_name='cms.read' and exists(select 1 from base v where v.key=base.key and v.view_id=base.view_id and v.event_name='cms.page_view'))::int as "readThroughs",
       count(*) filter(where event_name in ${conversionNames})::int as conversions,
       count(distinct search_id) filter(where event_name='cms.search')::int as searches,
-      count(distinct search_id) filter(where event_name='cms.search' and coalesce(properties->>'resultCount','0')::int=0)::int as "noResultSearches",
-      count(distinct lower(trim(properties->>'keyword'))) filter(where event_name='cms.search')::int as "uniqueKeywords",
-      count(distinct lower(trim(properties->>'keyword'))) filter(where event_name='cms.search' and coalesce(properties->>'resultCount','0')::int=0)::int as "noResultKeywords",
+      count(distinct search_id) filter(where event_name='cms.search' and coalesce(result_count,0)=0)::int as "noResultSearches",
+      count(distinct keyword) filter(where event_name='cms.search')::int as "uniqueKeywords",
+      count(distinct keyword) filter(where event_name='cms.search' and coalesce(result_count,0)=0)::int as "noResultKeywords",
       count(*) filter(where event_name='cms.search_click')::int as "searchClicks",
       count(distinct search_id) filter(where event_name='cms.search_click' and exists(select 1 from base s where s.key=base.key and s.search_id=base.search_id and s.event_name='cms.search'))::int as "searchClickThroughs",
       count(*) filter(where event_name='cms.download_click')::int as "downloadClicks",
@@ -221,17 +240,17 @@ export function cmsStatsAggregateCte(q: CmsStatsQuery, scope: CmsStatScope, dime
       count(*) filter(where event_name='cms.vote_complete')::int as votes,
       count(*) filter(where event_name='cms.comment_complete')::int as comments,
       count(*) filter(where event_name='cms.follow_complete')::int as follows,
-      count(distinct concat(view_id,':',properties->>'componentId')) filter(where event_name='cms.component_impression')::int as impressions,
+      count(distinct concat(view_id,':',component_id)) filter(where event_name='cms.component_impression')::int as impressions,
       count(*) filter(where event_name='cms.component_click')::int as clicks,
-      count(distinct concat(view_id,':',properties->>'componentId')) filter(where event_name='cms.component_click' and exists(
+      count(distinct concat(view_id,':',component_id)) filter(where event_name='cms.component_click' and exists(
         select 1 from base impression where impression.key=base.key and impression.view_id=base.view_id and impression.event_name='cms.component_impression'
-          and impression.properties->>'componentId'=base.properties->>'componentId'
+          and impression.component_id=base.component_id
       ))::int as "clickThroughs",
-      count(distinct concat(view_id,':',properties->>'resourceId',':',properties->>'assetVersionId')) filter(where event_name='cms.media_start')::int as "mediaStarts",
-      count(distinct concat(view_id,':',properties->>'resourceId',':',properties->>'assetVersionId')) filter(where event_name='cms.media_progress' and coalesce(properties->>'mediaProgress','0')::numeric>=25)::int as "media25",
-      count(distinct concat(view_id,':',properties->>'resourceId',':',properties->>'assetVersionId')) filter(where event_name='cms.media_progress' and coalesce(properties->>'mediaProgress','0')::numeric>=50)::int as "media50",
-      count(distinct concat(view_id,':',properties->>'resourceId',':',properties->>'assetVersionId')) filter(where event_name='cms.media_progress' and coalesce(properties->>'mediaProgress','0')::numeric>=75)::int as "media75",
-      count(distinct concat(view_id,':',properties->>'resourceId',':',properties->>'assetVersionId')) filter(where event_name='cms.media_progress' and coalesce(properties->>'mediaProgress','0')::numeric>=100)::int as "mediaCompletions",
+      count(distinct concat(view_id,':',resource_id,':',asset_version_id)) filter(where event_name='cms.media_start')::int as "mediaStarts",
+      count(distinct concat(view_id,':',resource_id,':',asset_version_id)) filter(where event_name='cms.media_progress' and coalesce(media_progress,0)>=25)::int as "media25",
+      count(distinct concat(view_id,':',resource_id,':',asset_version_id)) filter(where event_name='cms.media_progress' and coalesce(media_progress,0)>=50)::int as "media50",
+      count(distinct concat(view_id,':',resource_id,':',asset_version_id)) filter(where event_name='cms.media_progress' and coalesce(media_progress,0)>=75)::int as "media75",
+      count(distinct concat(view_id,':',resource_id,':',asset_version_id)) filter(where event_name='cms.media_progress' and coalesce(media_progress,0)>=100)::int as "mediaCompletions",
       count(*) filter(where event_name='cms.media_error')::int as "mediaErrors"
     from base group by key
   ), visitor_metrics as (
@@ -384,16 +403,21 @@ export async function getCmsStatsOverview(q: CmsStatsQuery): Promise<CmsStatOver
   });
 }
 
+/** 在线分页和快照导出共享水位、筛选和稳定的并列次序。 */
+export function cmsStatsReportPlan(q: Omit<ReportQuery, 'page' | 'pageSize'>, scope: CmsStatScope) {
+  const cte = cmsStatsAggregateCte(q, scope, q.dimension);
+  const keyword = keywordCondition(q.keyword, [sql`label`], 'ilike');
+  const filter = keyword ? sql`where ${keyword}` : sql``;
+  const sort = sql.identifier(q.sortBy ?? 'pv');
+  const direction = q.sortOrder === 'asc' ? sql`asc` : sql`desc`;
+  return { cte, filter, orderBy: sql`${sort} ${direction},key asc` };
+}
+
 export async function getCmsStatsReport(q: ReportQuery): Promise<CmsStatReport> {
   await assertCmsStatisticsAccess(q.siteId);
   const scope = resolveCmsStatsWindow(q);
   const dimension = q.dimension ?? 'content';
-  const cte = cmsStatsAggregateCte(q, scope, dimension);
-  const keywordFilter = keywordCondition(q.keyword, [sql`label`], 'ilike');
-  const filter = keywordFilter ? sql`where ${keywordFilter}` : sql``;
-  // Identifiers are closed contract enums; user strings never enter raw SQL.
-  const sort = sql.identifier(q.sortBy ?? 'pv');
-  const order = q.sortOrder === 'asc' ? sql`asc` : sql`desc`;
+  const { cte, filter, orderBy } = cmsStatsReportPlan({ ...q, dimension }, scope);
   return readSnapshot(async (tx) => ({
     scope,
     dimension,
@@ -408,7 +432,7 @@ export async function getCmsStatsReport(q: ReportQuery): Promise<CmsStatReport> 
       },
       rows: () =>
         tx.execute<SqlMetricRow>(
-          sql`${cte} select * from metrics ${filter} order by ${sort} ${order},key asc limit ${q.pageSize} offset ${(q.page - 1) * q.pageSize}`,
+          sql`${cte} select * from metrics ${filter} order by ${orderBy} limit ${q.pageSize} offset ${(q.page - 1) * q.pageSize}`,
         ),
       map: (row) => ({ key: row.key, label: row.label, ...mapCmsStatMetrics(row) }),
     })),

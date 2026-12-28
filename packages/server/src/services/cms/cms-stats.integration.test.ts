@@ -3,10 +3,11 @@ import { randomUUID } from 'node:crypto';
 import { createPgClient } from '../../db/client';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { afterAll, describe, expect, it } from 'vitest';
-import { cmsStatReportQuery, cmsStatsQuery } from '@zenith/shared/cms';
+import { CMS_STAT_DIMENSIONS, cmsStatReportQuery, cmsStatsQuery } from '@zenith/shared/cms';
 import * as schema from '../../db/schema';
 import { withDbExecutor } from '../../db';
 import { runWithCurrentUser } from '../../lib/context';
+import { withCmsStatisticsExportSnapshot } from './cms-stats-export-query';
 import { getCmsStatsOverview, getCmsStatsReport, getCmsStatsQuality } from './cms-stats-query';
 
 const connection = process.env.TEST_DATABASE_URL;
@@ -115,6 +116,13 @@ describe.skipIf(!connection)('CMS v2 statistics PostgreSQL reconciliation', () =
                 endTime: '2026-01-02',
                 compare: 'none',
               });
+              for (const dimension of CMS_STAT_DIMENSIONS) {
+                const empty = await getCmsStatsReport(
+                  cmsStatReportQuery.parse({ ...query, channelId: 987654, dimension }),
+                );
+                expect(empty.list, dimension).toEqual([]);
+                expect(empty.total).toBe(0);
+              }
               const overview = await getCmsStatsOverview(query);
               const incompleteComparison = await getCmsStatsOverview({ ...query, compare: 'previous_period' });
               expect(incompleteComparison.previousMetrics).toBeNull();
@@ -245,6 +253,69 @@ describe.skipIf(!connection)('CMS v2 statistics PostgreSQL reconciliation', () =
               expect(filteredQuality.eventTypes).toEqual(quality.eventTypes);
               expect(filteredQuality.eventsWithoutPage).toBe(quality.eventsWithoutPage);
               // A conversion's derived attribution can move without mutating the business fact.
+              await tx
+                .insert(schema.userEvents)
+                .values([
+                  record('cms.media_start', 'a', 'test-a', { resourceId: 15, assetVersionId: 7, resourceName: '' }),
+                  record('cms.media_start', 'a', 'test-a', { resourceId: 15, assetVersionId: 7 }),
+                  record('cms.media_start', 'a', 'test-b', { resourceId: 15, assetVersionId: 9, resourceName: '同名' }),
+                  record('cms.media_start', 'a', 'test-c', { resourceId: 16, assetVersionId: 9, resourceName: '同名' }),
+                  record('cms.form_start', 'a', 'test-a', { formId: 44, formName: '' }),
+                  record('cms.form_start', 'a', 'test-b', { formId: 45, formName: '测试' }),
+                  record('cms.form_error', 'a', 'test-c', { formId: 46, formName: '测试' }),
+                  record('cms.vote_complete', 'a', 'test-a', { interactionId: 88, contentTitle: '' }),
+                  record('cms.comment_complete', 'a', 'test-b', { targetId: 88, contentTitle: '', targetName: '' }),
+                  record('cms.follow_complete', 'a', 'test-c', { interactionId: 91, interactionName: '测试' }),
+                  record('cms.form_start', 'cross', 'test-a', { cmsSiteId: other.id, formId: 44 }),
+                ]);
+              for (const dimension of CMS_STAT_DIMENSIONS) {
+                const filter = cmsStatReportQuery.parse({ ...query, dimension, pageSize: 200 });
+                const view = await getCmsStatsReport(filter);
+                const actual: Array<
+                  Pick<(typeof view.list)[number], 'key' | 'label' | 'pv' | 'mediaStarts' | 'votes' | 'formStarts'>
+                > = [];
+                await withCmsStatisticsExportSnapshot(
+                  { ...filter, watermark: view.scope.watermark },
+                  async (stream, total) => {
+                    expect(total, dimension).toBe(view.total);
+                    for await (const { key, label, ...row } of stream)
+                      actual.push({
+                        key,
+                        label,
+                        pv: row.pv,
+                        mediaStarts: row.mediaStarts,
+                        votes: row.votes,
+                        formStarts: row.formStarts,
+                      });
+                  },
+                );
+                expect(actual, dimension).toEqual(
+                  view.list.map(({ key, label, pv, mediaStarts, votes, formStarts }) => ({
+                    key,
+                    label,
+                    pv,
+                    mediaStarts,
+                    votes,
+                    formStarts,
+                  })),
+                );
+                if (dimension === 'media') {
+                  expect(view.list).toHaveLength(3);
+                  expect(view.list.find((x) => x.key === '15:7')).toMatchObject({
+                    label: '媒体 #15 · 版本 7',
+                    mediaStarts: 1,
+                  });
+                }
+                if (dimension === 'form')
+                  expect(view.list.find((x) => x.key === '44')).toMatchObject({ label: '表单 #44', formStarts: 1 });
+                if (dimension === 'interaction')
+                  expect(view.list).toEqual(
+                    expect.arrayContaining([
+                      expect.objectContaining({ key: 'cms.vote_complete:88', label: '互动 #88', votes: 1 }),
+                      expect.objectContaining({ key: 'cms.comment_complete:88', label: '互动 #88', comments: 1 }),
+                    ]),
+                  );
+              }
               const [conversion] = await tx
                 .select()
                 .from(schema.userEvents)

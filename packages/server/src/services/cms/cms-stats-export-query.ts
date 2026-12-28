@@ -3,13 +3,7 @@ import { sql } from 'drizzle-orm';
 import { HTTPException } from 'hono/http-exception';
 import { cmsStatExportQuerySchema, type CmsStatReportRow, type CmsStatScope } from '@zenith/shared/cms';
 import { db } from '../../db';
-import { keywordCondition } from '../../lib/where-helpers';
-import {
-  assertCmsStatisticsAccess,
-  cmsStatsAggregateCte,
-  mapCmsStatMetrics,
-  type SqlMetricRow,
-} from './cms-stats-query';
+import { assertCmsStatisticsAccess, cmsStatsReportPlan, mapCmsStatMetrics, type SqlMetricRow } from './cms-stats-query';
 import { resolveCmsStatsWindow } from './cms-stats-window';
 
 type ExportQuery = z.output<typeof cmsStatExportQuerySchema>;
@@ -51,14 +45,11 @@ export async function withCmsStatisticsExportSnapshot(
   await assertCmsStatisticsAccess(parsed.siteId);
   const scope: CmsStatScope = resolveCmsStatsWindow(parsed);
   const dimension = parsed.dimension ?? 'content';
-  const keyword = keywordCondition(parsed.keyword, [sql`label`], 'ilike');
-  const filter = keyword ? sql`where ${keyword}` : sql``;
-  const sort = sql.identifier(parsed.sortBy ?? 'pv');
-  const order = parsed.sortOrder === 'asc' ? sql`asc` : sql`desc`;
+  const { cte, filter, orderBy } = cmsStatsReportPlan({ ...parsed, dimension }, scope);
   await db.transaction(
     async (tx) => {
       await tx.execute(sql`create temporary table cms_statistics_export_rows on commit drop as
-      ${cmsStatsAggregateCte(parsed, scope, dimension)} select row_number() over(order by ${sort} ${order},key asc)::int as __row,metrics.* from metrics ${filter}`);
+      ${cte} select row_number() over(order by ${orderBy})::int as __row,metrics.* from metrics ${filter}`);
       await tx.execute(sql`create unique index on cms_statistics_export_rows (__row)`);
       const [count] = await tx.execute<{ total: number }>(
         sql`select count(*)::int as total from pg_temp.cms_statistics_export_rows`,
@@ -87,6 +78,8 @@ export async function withCmsStatisticsExportSnapshot(
         }
       }
       await consume(stream(), count?.total ?? 0);
+      // A report may be followed by another export inside the same outer transaction.
+      await tx.execute(sql`drop table pg_temp.cms_statistics_export_rows`);
     },
     { isolationLevel: 'repeatable read' },
   );
