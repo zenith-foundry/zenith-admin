@@ -6,11 +6,11 @@ export {
   getFeatureStats,
   getOverview,
   getPageStats,
-  getScopeOptions,
   getTrends,
   type OverviewRangeInput,
   type TrendsInput,
 } from './reports';
+export { getScopeOptions } from './analytics-scope-options.service';
 export {
   getHeatmapData,
   getHeatmapPageList,

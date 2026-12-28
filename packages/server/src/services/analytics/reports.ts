@@ -2,13 +2,7 @@ import { and, eq, gte, lt, lte, isNotNull, sql, countDistinct, inArray, type SQL
 import { type PgColumn } from 'drizzle-orm/pg-core';
 import { HTTPException } from 'hono/http-exception';
 import { db } from '../../db';
-import {
-  userEvents,
-  analyticsSessions,
-  analyticsDailyRollup,
-  analyticsUserProfiles,
-  analyticsSites,
-} from '../../db/schema';
+import { userEvents, analyticsSessions, analyticsDailyRollup, analyticsUserProfiles } from '../../db/schema';
 import type { QueryOutputOf } from '@zenith/shared/core';
 import type { AnalyticsEnvironment } from '@zenith/shared/analytics';
 import { analyticsContract } from '@zenith/shared/analytics';
@@ -209,29 +203,6 @@ export async function getActiveAdminUserCount(): Promise<number> {
       ),
     );
   return Number(row?.n ?? 0);
-}
-
-/** 分析范围下拉：站点列表 + 事件中实际出现的应用 ID（不需要数据分析明细权限）。 */
-export async function getScopeOptions() {
-  const [sites, appRows] = await Promise.all([
-    db
-      .select({ id: analyticsSites.id, name: analyticsSites.name, appId: analyticsSites.appId })
-      .from(analyticsSites)
-      .where(tenantScope(analyticsSites))
-      .orderBy(analyticsSites.name)
-      .limit(200),
-    db
-      .select({ appId: userEvents.appId })
-      .from(userEvents)
-      .where(analyticsEventScope())
-      .groupBy(userEvents.appId)
-      .orderBy(userEvents.appId)
-      .limit(100),
-  ]);
-  return {
-    sites,
-    appIds: [...new Set([...sites.map((site) => site.appId), ...appRows.map((row) => row.appId)])].sort(),
-  };
 }
 
 export function dateAxis(days: number): string[] {
