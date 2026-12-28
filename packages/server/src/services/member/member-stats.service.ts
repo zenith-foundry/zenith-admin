@@ -4,8 +4,11 @@
  */
 import { percentOf } from '@zenith/shared/core';
 import { MEMBER_COUPON_STATUSES, MEMBER_COUPON_STATUS_LABELS } from '@zenith/shared/member';
-import { count, sql, and, gte, gt, lt, eq, isNull, or } from 'drizzle-orm';
+import { count, sql, gte, gt, lt, eq, isNull, or, type SQL } from 'drizzle-orm';
 import { db } from '../../db';
+import { currentUserOrNull } from '../../lib/context';
+import { buildWhere } from '../../lib/where-helpers';
+import { memberAdminVisibilityForUser } from './member-admin-scope';
 import {
   members,
   memberLevels,
@@ -24,9 +27,16 @@ import { localDate } from '../../lib/datetime-sql';
 
 const DAY_MS = 86_400_000;
 
-async function getActivation7d(now: Date) {
+async function getStatsMemberScope(): Promise<SQL | undefined> {
+  const user = currentUserOrNull();
+  if (!user) return undefined;
+  return memberAdminVisibilityForUser(user, db, ['member:dashboard:view']);
+}
+
+async function getActivation7d(now: Date, memberScope?: SQL) {
   const start = new Date(now.getTime() - 30 * DAY_MS).toISOString();
   const latestEligibleRegistration = new Date(now.getTime() - 7 * DAY_MS).toISOString();
+  const scopeFilter = memberScope ? sql`AND ${memberScope}` : sql``;
   const [row] = await db.execute<{ eligible: number; activated: number; checkedIn: number; exchanged: number }>(sql`
     WITH cohort AS (
       SELECT ${members.id} AS id, ${members.createdAt} AS registered_at,
@@ -36,6 +46,7 @@ async function getActivation7d(now: Date) {
         AND ${members.registerSource} IN ('web', 'h5', 'app')
         AND ${members.createdAt} >= ${start}::timestamptz
         AND ${members.createdAt} <= ${latestEligibleRegistration}::timestamptz
+        ${scopeFilter}
     ), activation AS (
       SELECT EXISTS (SELECT 1 FROM ${memberCheckins}
         WHERE ${memberCheckins.memberId} = cohort.id AND ${memberCheckins.isMakeup} = false
@@ -57,10 +68,11 @@ async function getActivation7d(now: Date) {
   return row;
 }
 
-async function getExpiryReminderCouponRedemption(now: Date) {
+async function getExpiryReminderCouponRedemption(now: Date, memberScope?: SQL) {
   // Keep the entire 30-day expiry window and an additional 30 days of advance reminders.
   const expiryStart = new Date(now.getTime() - 30 * DAY_MS).toISOString();
   const evidenceStart = new Date(now.getTime() - 60 * DAY_MS).toISOString();
+  const scopeFilter = memberScope ? sql`AND ${memberScope}` : sql``;
   const [row] = await db.execute<{ retained: boolean; reminded: number; redeemed: number }>(sql`
     WITH retention AS (
       SELECT NOT EXISTS (SELECT 1 FROM ${retentionPolicies}
@@ -90,6 +102,7 @@ async function getExpiryReminderCouponRedemption(now: Date) {
         AND ${notificationDispatches.createdAt} < ${memberCoupons.expireAt}
         AND ${memberCoupons.expireAt} >= ${expiryStart}::timestamptz AND ${memberCoupons.expireAt} <= ${now.toISOString()}::timestamptz
         AND (${memberCoupons.usedAt} IS NULL OR ${memberCoupons.usedAt} > ${notificationDispatches.createdAt})
+        ${scopeFilter}
       GROUP BY ${memberCoupons.id}
     )
     SELECT (SELECT retained FROM retention) AS retained, count(*)::int AS reminded,
@@ -106,6 +119,7 @@ export async function getMemberStats() {
   const days30Ago = startOfDayAgo(29);
   const todayStr = formatDate(todayStart);
   const now = new Date();
+  const memberScope = await getStatsMemberScope();
 
   // 统计口径统一排除软删除会员；积分/余额为当前负债，随会员删除移出统计
   const notDeleted = isNull(members.deletedAt);
@@ -121,38 +135,45 @@ export async function getMemberStats() {
     activation7d,
     expiryReminderCouponRedemption,
   ] = await Promise.all([
-    db.$count(members, notDeleted),
-    db.$count(members, and(notDeleted, gte(members.createdAt, todayStart), lt(members.createdAt, todayEnd))),
-    db.$count(members, and(notDeleted, gte(members.createdAt, monthStart))),
-    db.$count(members, and(notDeleted, gte(members.lastLoginAt, days30Ago), lt(members.lastLoginAt, todayEnd))),
+    db.$count(members, buildWhere(notDeleted, memberScope)),
+    db.$count(
+      members,
+      buildWhere(notDeleted, gte(members.createdAt, todayStart), lt(members.createdAt, todayEnd), memberScope),
+    ),
+    db.$count(members, buildWhere(notDeleted, gte(members.createdAt, monthStart), memberScope)),
+    db.$count(
+      members,
+      buildWhere(notDeleted, gte(members.lastLoginAt, days30Ago), lt(members.lastLoginAt, todayEnd), memberScope),
+    ),
     db
       .select({ v: sql<number>`coalesce(sum(${memberPointAccounts.balance}), 0)::int` })
       .from(memberPointAccounts)
       .innerJoin(members, eq(members.id, memberPointAccounts.memberId))
-      .where(notDeleted),
+      .where(buildWhere(notDeleted, memberScope)),
     db
       .select({ v: sql<number>`coalesce(sum(${memberWallets.balance}), 0)::int` })
       .from(memberWallets)
       .innerJoin(members, eq(members.id, memberWallets.memberId))
-      .where(notDeleted),
+      .where(buildWhere(notDeleted, memberScope)),
     db
       .select({ v: count() })
       .from(memberCheckins)
       .innerJoin(members, eq(members.id, memberCheckins.memberId))
-      .where(and(eq(memberCheckins.checkinDate, todayStr), notDeleted)),
+      .where(buildWhere(eq(memberCheckins.checkinDate, todayStr), notDeleted, memberScope)),
     db
       .select({ v: count() })
       .from(memberCoupons)
       .innerJoin(members, eq(members.id, memberCoupons.memberId))
       .where(
-        and(
+        buildWhere(
           eq(memberCoupons.status, 'unused'),
           or(isNull(memberCoupons.expireAt), gt(memberCoupons.expireAt, now)),
           notDeleted,
+          memberScope,
         ),
       ),
-    getActivation7d(now),
-    getExpiryReminderCouponRedemption(now),
+    getActivation7d(now, memberScope),
+    getExpiryReminderCouponRedemption(now, memberScope),
   ]);
 
   const todayCheckins = todayCheckinRows[0]?.v ?? 0;
@@ -183,6 +204,7 @@ export async function getMemberCharts() {
   const active7 = days7Ago;
   const active30 = days30Ago;
   const active90 = startOfDayAgo(89);
+  const memberScope = await getStatsMemberScope();
 
   const [
     registerRows,
@@ -201,7 +223,7 @@ export async function getMemberCharts() {
         count: count(),
       })
       .from(members)
-      .where(and(isNull(members.deletedAt), gte(members.createdAt, days30Ago)))
+      .where(buildWhere(isNull(members.deletedAt), gte(members.createdAt, days30Ago), memberScope))
       .groupBy(localDate(members.createdAt))
       .orderBy(localDate(members.createdAt)),
     db
@@ -212,7 +234,7 @@ export async function getMemberCharts() {
       })
       .from(members)
       .leftJoin(memberLevels, eq(memberLevels.id, members.levelId))
-      .where(isNull(members.deletedAt))
+      .where(buildWhere(isNull(members.deletedAt), memberScope))
       .groupBy(members.levelId, memberLevels.name),
     db
       .select({
@@ -221,7 +243,8 @@ export async function getMemberCharts() {
         spent: sql<number>`coalesce(sum(case when ${memberPointTransactions.amount} < 0 then -${memberPointTransactions.amount} else 0 end), 0)::int`,
       })
       .from(memberPointTransactions)
-      .where(gte(memberPointTransactions.createdAt, days30Ago))
+      .innerJoin(members, eq(members.id, memberPointTransactions.memberId))
+      .where(buildWhere(gte(memberPointTransactions.createdAt, days30Ago), memberScope))
       .groupBy(localDate(memberPointTransactions.createdAt))
       .orderBy(localDate(memberPointTransactions.createdAt)),
     db
@@ -230,7 +253,8 @@ export async function getMemberCharts() {
         count: count(),
       })
       .from(memberCheckins)
-      .where(gte(memberCheckins.checkinDate, formatDate(days7Ago)))
+      .innerJoin(members, eq(members.id, memberCheckins.memberId))
+      .where(buildWhere(gte(memberCheckins.checkinDate, formatDate(days7Ago)), memberScope))
       .groupBy(memberCheckins.checkinDate)
       .orderBy(memberCheckins.checkinDate),
     // 活跃分层（按最后登录时间分桶，RFM 中的 Recency）
@@ -246,7 +270,7 @@ export async function getMemberCharts() {
         count: count(),
       })
       .from(members)
-      .where(isNull(members.deletedAt))
+      .where(buildWhere(isNull(members.deletedAt), memberScope))
       .groupBy(sql`1`),
     // 充值能力分层（累计充值金额分档，RFM 中的 Monetary；单位分）
     db
@@ -260,7 +284,7 @@ export async function getMemberCharts() {
       })
       .from(memberWallets)
       .innerJoin(members, eq(members.id, memberWallets.memberId))
-      .where(isNull(members.deletedAt))
+      .where(buildWhere(isNull(members.deletedAt), memberScope))
       .groupBy(sql`1`),
     // 近30天钱包收支（单位分）
     db
@@ -270,15 +294,21 @@ export async function getMemberCharts() {
         expense: sql<number>`coalesce(sum(case when ${memberWalletTransactions.amount} < 0 then -${memberWalletTransactions.amount} else 0 end), 0)::int`,
       })
       .from(memberWalletTransactions)
-      .where(gte(memberWalletTransactions.createdAt, days30Ago))
+      .innerJoin(members, eq(members.id, memberWalletTransactions.memberId))
+      .where(buildWhere(gte(memberWalletTransactions.createdAt, days30Ago), memberScope))
       .groupBy(localDate(memberWalletTransactions.createdAt))
       .orderBy(localDate(memberWalletTransactions.createdAt)),
     db
       .select({ source: members.registerSource, count: count() })
       .from(members)
-      .where(isNull(members.deletedAt))
+      .where(buildWhere(isNull(members.deletedAt), memberScope))
       .groupBy(members.registerSource),
-    db.select({ status: memberCoupons.status, count: count() }).from(memberCoupons).groupBy(memberCoupons.status),
+    db
+      .select({ status: memberCoupons.status, count: count() })
+      .from(memberCoupons)
+      .innerJoin(members, eq(members.id, memberCoupons.memberId))
+      .where(buildWhere(memberScope))
+      .groupBy(memberCoupons.status),
   ]);
 
   const axis30 = buildDateAxis(days30Ago, 30);
