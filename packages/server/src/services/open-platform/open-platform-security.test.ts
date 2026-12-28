@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { isSafeOAuthRedirectUri } from '@zenith/shared/identity';
 import {
   createDeveloperOAuth2ClientSchema,
+  hasSensitiveOpenPlatformScopes,
   isSafeBackchannelLogoutUri,
   updateOAuth2ClientSchema,
 } from '@zenith/shared/open-platform';
@@ -65,6 +66,24 @@ describe('开放平台安全约束', () => {
     expect(
       createDeveloperOAuth2ClientSchema.safeParse({ ...base, backchannelLogoutUri: 'https://127.0.0.1/bcl' }).success,
     ).toBe(false);
+  });
+
+  it('只有低风险只读 Scope 允许未审核应用使用，敏感与未知 Scope 默认需要审核', () => {
+    expect(hasSensitiveOpenPlatformScopes([])).toBe(false);
+    expect(hasSensitiveOpenPlatformScopes(['openid', 'cms:read', 'drive:read', 'data:read'])).toBe(false);
+    for (const scopes of [
+      ['iot:read'],
+      ['iot:write'],
+      ['cms:write'],
+      ['cms:publish'],
+      ['drive:write'],
+      ['data:write'],
+      ['rules:evaluate'],
+      ['payment:intent:create'],
+      ['custom:new-scope'],
+    ]) {
+      expect(hasSensitiveOpenPlatformScopes(scopes), scopes.join(',')).toBe(true);
+    }
   });
 
   it('部分更新不会注入创建时默认值', () => {

@@ -18,7 +18,11 @@ import { currentUser } from '../../lib/context';
 import { HTTPException } from 'hono/http-exception';
 
 import { isSafeOAuthRedirectUri } from '@zenith/shared/identity';
-import { OIDC_IDENTITY_SCOPES, OAUTH2_TOKEN_EXPIRY } from '@zenith/shared/open-platform';
+import {
+  OIDC_IDENTITY_SCOPES,
+  OAUTH2_TOKEN_EXPIRY,
+  hasSensitiveOpenPlatformScopes,
+} from '@zenith/shared/open-platform';
 import type { DbExecutor, DbTransaction } from '../../db/types';
 import { config } from '../../config';
 import { OAuth2Error } from '../../lib/oauth2-error';
@@ -127,13 +131,12 @@ async function lockUsableClientForToken(tx: DbTransaction, clientId: string) {
 
 function isClientUsable(client: typeof oauth2Clients.$inferSelect): boolean {
   if (client.status !== 'enabled') return false;
-  // 与网关 checkAppUsable 对齐：仅生产环境要求审核通过，沙箱豁免
-  if (
-    config.openPlatform.gatewayRequireApproval &&
-    client.environment === 'production' &&
-    client.reviewStatus !== 'approved'
-  ) {
-    return false;
+  // 与网关 checkAppUsable 对齐：生产环境按配置要求审核通过；沙箱免审仅限低风险 Scope 白名单
+  if (client.reviewStatus !== 'approved') {
+    const productionNeedsApproval = config.openPlatform.gatewayRequireApproval && client.environment === 'production';
+    if (productionNeedsApproval || hasSensitiveOpenPlatformScopes(client.allowedScopes)) {
+      return false;
+    }
   }
   return true;
 }

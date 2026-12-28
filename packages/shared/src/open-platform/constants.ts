@@ -35,6 +35,34 @@ export const OIDC_IDENTITY_SCOPES = new Set<string>([
   'tenant',
 ]);
 
+/**
+ * 沙箱应用免审可用的低风险 Scope 白名单。
+ * 白名单之外的已注册 Scope（如 iot:*、写入类、payment:*、rules:evaluate 以及未来新增 Scope）
+ * 均视为敏感 Scope：无论 production 还是 sandbox，应用都必须审核通过后才可签发令牌、调用开放网关。
+ */
+export const OPEN_PLATFORM_SANDBOX_APPROVAL_EXEMPT_SCOPES = [
+  'openid',
+  'profile',
+  'email',
+  'offline_access',
+  'roles',
+  'groups',
+  'tenant',
+  'user:read',
+  'data:read',
+  'order:read',
+  'cms:read',
+  'drive:read',
+] as const;
+
+const sandboxApprovalExemptScopeSet = new Set<string>(OPEN_PLATFORM_SANDBOX_APPROVAL_EXEMPT_SCOPES);
+
+/** 是否包含未审核应用不可使用的敏感 Scope（未知/新增 Scope 默认 fail-closed 视为敏感） */
+export function hasSensitiveOpenPlatformScopes(scopes: readonly string[] | null | undefined): boolean {
+  if (!scopes || scopes.length === 0) return false;
+  return scopes.some((scope) => !sandboxApprovalExemptScopeSet.has(scope));
+}
+
 export const OIDC_PROMPT_VALUES = ['none', 'login', 'consent'] as const;
 
 export type OidcPromptValue = (typeof OIDC_PROMPT_VALUES)[number];

@@ -79,6 +79,7 @@ API Scope 存储在 `api_scopes`，字段包括 `code`、`name`、`description`�
 
 ## 限流行为
 
+- 沙箱免审仅适用于低风险只读 Scope（`openid` / `profile` / `email` / `offline_access` / `roles` / `groups` / `tenant` / `user:read` / `data:read` / `order:read` / `cms:read` / `drive:read`）；其余 Scope（如 `iot:*`、写入类、`payment:*`、`rules:evaluate` 及新增未列入白名单的 Scope）均视为敏感 Scope，无论生产或沙箱都必须审核通过后才能签发令牌或调用网关。
 - 生产应用执行套餐限流；沙箱应用的非支付接口跳过套餐限流，`/api/open/v1/payments` 下的支付请求仍执行套餐策略。
 - 应用绑定套餐时使用绑定套餐；未绑定时使用默认套餐。
 - QPS 计数 key 按秒过期，超限返回 429 并附带 `Retry-After: 1`。

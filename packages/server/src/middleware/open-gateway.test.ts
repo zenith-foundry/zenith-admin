@@ -221,12 +221,38 @@ describe('openGatewayAuth - AppKey 鉴权', () => {
 
   it('审核门禁开启时沙箱应用仍可用于接入调试', async () => {
     config.openPlatform.gatewayRequireApproval = true;
-    getAppMock.mockResolvedValue(makeApp({ environment: 'sandbox', reviewStatus: 'draft' }));
+    getAppMock.mockResolvedValue(
+      makeApp({ environment: 'sandbox', reviewStatus: 'draft', allowedScopes: ['cms:read', 'openid'] }),
+    );
     const res = await buildAuthApp().request('/open/api/v1/echo', {
       method: 'POST',
       headers: signedHeaders(''),
     });
     expect(res.status).toBe(200);
+  });
+
+  it('沙箱未审核应用携带敏感 Scope → 403', async () => {
+    config.openPlatform.gatewayRequireApproval = true;
+    getAppMock.mockResolvedValue(
+      makeApp({ environment: 'sandbox', reviewStatus: 'draft', allowedScopes: ['iot:write'] }),
+    );
+    const res = await buildAuthApp().request('/open/api/v1/echo', {
+      method: 'POST',
+      headers: signedHeaders(''),
+    });
+    expect(res.status).toBe(403);
+  });
+
+  it('审核门禁关闭时沙箱未审核应用的敏感 Scope 仍拒绝', async () => {
+    config.openPlatform.gatewayRequireApproval = false;
+    getAppMock.mockResolvedValue(
+      makeApp({ environment: 'sandbox', reviewStatus: 'pending', allowedScopes: ['cms:write'] }),
+    );
+    const res = await buildAuthApp().request('/open/api/v1/echo', {
+      method: 'POST',
+      headers: signedHeaders(''),
+    });
+    expect(res.status).toBe(403);
   });
 });
 

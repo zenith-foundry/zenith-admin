@@ -12,7 +12,7 @@ openGatewayAuth → openApiMetering → openRateLimit → handler
 
 | 阶段 | 行为 |
 | --- | --- |
-| 鉴权 | 解析 OAuth2 Bearer 或 AppKey + HMAC，检查应用状态、审核状态与 IP 白名单 |
+| 鉴权 | 解析 OAuth2 Bearer 或 AppKey + HMAC，检查应用状态、审核状态（含敏感 Scope 的沙箱应用须 `approved`）与 IP 白名单 |
 | 计量 | 异步写入 `open_api_call_logs`，记录方法、路径、状态码、耗时、Scope、鉴权通道、用户与环境 |
 | 限流 | 生产环境按套餐执行 QPS、每日、每月配额；沙箱环境跳过限流 |
 

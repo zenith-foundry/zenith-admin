@@ -30,7 +30,11 @@ import { errBody } from '../lib/openapi-schemas';
 import { getClientIp } from '../lib/request-helpers';
 import { maskedRequestPath } from '../lib/safe-request-path';
 import logger from '../lib/logger';
-import { OPEN_SIGNATURE_HEADERS as H, OPEN_SIGNATURE_TIMESTAMP_WINDOW } from '@zenith/shared/open-platform';
+import {
+  OPEN_SIGNATURE_HEADERS as H,
+  OPEN_SIGNATURE_TIMESTAMP_WINDOW,
+  hasSensitiveOpenPlatformScopes,
+} from '@zenith/shared/open-platform';
 import { signRequest, timingSafeEqualHex } from '../lib/open-signature';
 import { getRawBody } from '../lib/raw-body-cache';
 import { HTTPException } from 'hono/http-exception';
@@ -78,12 +82,11 @@ function checkAppUsable(
   app: OpenApiAppContext,
 ): { message: string; status: 401 | 403 } | null {
   if (app.status !== 'enabled') return { message: '应用已禁用', status: 403 };
-  if (
-    config.openPlatform.gatewayRequireApproval &&
-    app.environment === 'production' &&
-    app.reviewStatus !== 'approved'
-  ) {
-    return { message: '应用尚未审核通过', status: 403 };
+  if (app.reviewStatus !== 'approved') {
+    const productionNeedsApproval = config.openPlatform.gatewayRequireApproval && app.environment === 'production';
+    if (productionNeedsApproval || hasSensitiveOpenPlatformScopes(app.allowedScopes)) {
+      return { message: '应用尚未审核通过', status: 403 };
+    }
   }
   if (app.ipAllowlist.length > 0) {
     const clientIp = getClientIp(c);

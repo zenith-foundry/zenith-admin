@@ -147,7 +147,7 @@
 | `OPEN_RATE_LIMIT_FAIL_CLOSED` | `true` | 限流服务异常时是否拒绝请求 |
 | `OPEN_WEBHOOK_AUTO_DISABLE_FAILURES` | `5` | Webhook 连续失败尝试自动停用阈值 |
 | `OPEN_SECRET_ROTATION_GRACE_HOURS` | `24` | 应用密钥轮换旧密钥宽限小时数 |
-| `OPEN_GATEWAY_REQUIRE_APPROVAL` | `true` | 是否要求生产应用审核通过（网关与令牌端点同口径；沙箱豁免） |
+| `OPEN_GATEWAY_REQUIRE_APPROVAL` | `true` | 是否要求生产应用审核通过（网关与令牌端点同口径；沙箱仅低风险只读 Scope 豁免，敏感 Scope 始终要求 `approved`） |
 | `OPEN_WEBHOOK_ALLOWED_HOSTS` | 空 | Webhook SSRF 防护放行主机，逗号分隔 |
 | `OPEN_API_INTERNAL_BASE_URL` | `http://127.0.0.1:<PORT>` | 调试台内部请求基地址 |
 | `OIDC_ISSUER` | `${PUBLIC_BASE_URL}/api/oauth2` | OIDC Issuer |

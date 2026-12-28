@@ -44,7 +44,7 @@ stateDiagram-v2
 | 环境 | 网关审核要求 | 限流 |
 | --- | --- | --- |
 | `production` | 当 `OPEN_GATEWAY_REQUIRE_APPROVAL=true` 时必须 `approved` | 执行套餐 QPS / 日 / 月配额 |
-| `sandbox` | 豁免审核要求：网关（HMAC/Bearer）与 OAuth2 令牌端点同口径，草稿/待审沙箱应用可直接联调 | 跳过套餐限流（支付接口除外） |
+| `sandbox` | 仅低风险只读 Scope（`openid` / `profile` / `email` / `offline_access` / `roles` / `groups` / `tenant` / `user:read` / `data:read` / `order:read` / `cms:read` / `drive:read`）豁免审核：网关（HMAC/Bearer）与 OAuth2 令牌端点同口径，草稿沙箱应用可直接联调；包含 `iot:*`、写入类、`payment:*`、`rules:evaluate` 等敏感 Scope 时仍须 `approved` | 跳过套餐限流（支付接口除外） |
 
 ## 密钥与轮换
 
