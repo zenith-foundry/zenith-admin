@@ -3,16 +3,11 @@ import { HTTPException } from 'hono/http-exception';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { eq, sql } from 'drizzle-orm';
-import { db, withDbExecutor, publicationReadExecutor } from '../../db';
+import { db, withDbExecutor } from '../../db';
 import type { DbExecutor, DbTransaction } from '../../db/types';
 import { cmsDeploymentStorage, type CmsDeploymentSnapshot } from '../../db/schema';
 import { cmsDeployments } from '../../db/schema/cms-releases';
-import {
-  cmsDeliverySnapshot,
-  cmsGenerationContext,
-  withCmsDeliverySnapshot,
-  withCmsGenerationContext,
-} from './cms-generation-context';
+import { cmsDeliverySnapshot, cmsGenerationContext, withCmsGenerationContext } from './cms-generation-context';
 import { readCmsGenerationDelivery } from './cms-generation-delivery';
 import { cmsDeliveryEpochRequiresDynamic } from './cms-delivery-markers';
 import { CMS_STATIC_ROOT, isStrictlyWithin } from './cms-static-path';
@@ -21,7 +16,7 @@ import type { CmsConfigurationSnapshot } from '@zenith/shared/cms';
 import { CMS_PUBLIC_SITE_SETTINGS, CMS_CONFIGURATION_TABLES } from './cms-public-settings';
 import { cmsBuildArtifactFile } from './cms-release-build-artifacts';
 import { assertCmsDeploymentStorageAvailable } from './cms-deployment-storage-state';
-import { pinCmsGenerationRead, readCmsGenerationSnapshot } from './cms-generation-read';
+import { pinCmsGenerationRead } from './cms-generation-read';
 import {
   cmsChainSearchPath,
   cmsGenerationSchemaName,
@@ -29,6 +24,7 @@ import {
   resolveCmsGenerationTableSchemas,
 } from './cms-generation-layers';
 export { cmsGenerationSchemaName } from './cms-generation-layers';
+export { withCmsPublicGeneration } from './cms-generation-read';
 
 /** Only publication definitions are copied. Sessions, permissions, submissions and telemetry remain live.
  * 定义类（站点栏目内容/模型/页面部件/互动/表单/广告）进代次快照、经发布单激活生效；评论/答卷/提交/广告事件等运行时记录保持 live。 */
@@ -626,37 +622,6 @@ export async function withCmsGenerationTransaction<T>(
       );
     },
     { isolationLevel: 'repeatable read', ...(candidate ? {} : { accessMode: 'read only' as const }) },
-  );
-}
-
-/** Capture the pointer and all public reads in one MVCC snapshot. No streaming response is held here. */
-export async function withCmsPublicGeneration<T>(siteId: number, fn: (tx: DbExecutor) => Promise<T>): Promise<T> {
-  if (cmsGenerationContext()) return fn(db);
-  return readCmsGenerationSnapshot(
-    siteId,
-    async (tx, generation, delivery) => {
-      if (!generation) return withDbExecutor(tx, () => withCmsDeliverySnapshot(delivery, () => fn(tx)));
-      const { id: generationId, chain } = generation;
-      await tx.execute(
-        sql`select set_config('search_path', ${cmsChainSearchPath(chain)}, true), set_config('statement_timeout', '15000', true)`,
-      );
-      return withDbExecutor(tx, () =>
-        withCmsGenerationContext(
-          {
-            siteId,
-            generationId,
-            candidate: false,
-            releaseId: delivery.releaseId ?? undefined,
-            visibilityEpoch: delivery.visibilityEpoch,
-            capturedVisibilityEpoch: delivery.capturedVisibilityEpoch ?? 0,
-            generationSchemas: chain.schemas,
-            ...(chain.contentOnly ? { contentOnly: true, configGenerationId: chain.configGenerationId } : {}),
-          },
-          () => fn(tx),
-        ),
-      );
-    },
-    publicationReadExecutor(),
   );
 }
 

@@ -747,7 +747,7 @@ export async function submitCmsInteraction(
         published.title,
       );
     }
-    return { responseId: created?.id ?? null, repeatKey, interaction: published };
+    return { responseId: created?.id ?? null, repeatKey, interaction: published, questions };
   });
   const responseId = transactionResult.responseId;
   if (!responseId) {
@@ -763,10 +763,7 @@ export async function submitCmsInteraction(
     message: finalInteraction.thankYouMessage,
     results: canSee
       ? toCmsInteractionPublicStats(
-          await getCmsInteractionStatsInternal(
-            finalInteraction.id,
-            finalInteraction.questions ?? interaction.questions,
-          ),
+          await getCmsInteractionStatsInternal(finalInteraction.id, transactionResult.questions),
         )
       : null,
   };

@@ -1,7 +1,15 @@
-import { eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import { HTTPException } from 'hono/http-exception';
 import { db } from '../../db';
-import { cmsChannels, cmsContents, cmsContentWorkingCopies, cmsContentRevisions, cmsReleases } from '../../db/schema';
+import {
+  cmsChannels,
+  cmsContents,
+  cmsContentWorkingCopies,
+  cmsContentRevisions,
+  cmsReleases,
+  type CmsReleaseRow,
+} from '../../db/schema';
+import { requireRow } from '../../lib/db-assert';
 import { buildWhere } from '../../lib/where-helpers';
 import { cmsContentDataScope, requireCmsContentsAccess } from './cms-content-access.service';
 import { assertAllCmsSiteChannelsAccess, assertChannelAccess, getAccessibleChannelIds } from './cms-channels.service';
@@ -78,4 +86,18 @@ export async function assertCmsReleaseSelectionAccess(
   const rows = await requireCmsContentsAccess([...revisions.map((row) => row.contentId), ...withdrawIds]);
   if (rows.some((row) => row.siteId !== siteId)) throw new HTTPException(404, { message: '所选内容不属于当前站点' });
   for (const channelId of new Set(revisions.map((row) => row.channelId))) await assertChannelAccess(channelId);
+}
+
+export async function requireRelease(id: number, options?: { skipAccessCheck?: boolean }): Promise<CmsReleaseRow> {
+  const [row] = await db.select().from(cmsReleases).where(eq(cmsReleases.id, id)).limit(1);
+  const release = requireRow(row, '发布单不存在');
+  if (options?.skipAccessCheck) return release;
+  const scope = await cmsReleaseScope(release.siteId);
+  const [permitted] = await db
+    .select({ id: cmsReleases.id })
+    .from(cmsReleases)
+    .where(and(eq(cmsReleases.id, id), scope))
+    .limit(1);
+  if (!permitted) throw new HTTPException(404, { message: '发布单不存在或无权访问其中对象' });
+  return release;
 }

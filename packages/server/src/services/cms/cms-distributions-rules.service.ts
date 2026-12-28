@@ -13,7 +13,12 @@ import type {
 } from '@zenith/shared/cms';
 import { db, withDbExecutor } from '../../db';
 import { isDeepStrictEqual } from 'node:util';
-import { cmsDistributionRules, type CmsDistributionRuleRow } from '../../db/schema';
+import { cmsContents, cmsDistributionRules, cmsSites, type CmsDistributionRuleRow } from '../../db/schema';
+import type { AsyncTask } from '@zenith/shared/tasks';
+import { acquireCmsSitePublishLock } from './cms-site-publish-lock.service';
+import { enqueueCmsPublishOutboxes, insertCmsSiteRefsRebuildOutbox } from './cms-publish-outbox.service';
+import { syncCmsResourceRefs } from './cms-resource-refs.service';
+import { logContentOp } from './cms-content-op-logs.service';
 import { formatNullableDateTime, formatTimestamps } from '../../lib/datetime';
 import { pageOffset } from '../../lib/pagination';
 import { buildWhere, keywordCondition } from '../../lib/where-helpers';
@@ -252,4 +257,89 @@ async function changeDistributionRule(id: number, expectedRevision: number, chan
       return getCmsDistributionRule(id);
     }),
   );
+}
+
+export async function deleteCmsDistributionRule(id: number): Promise<void> {
+  await ensureRuleAccessible(id);
+  const result = await db.transaction(async (tx) => {
+    const initialRule = await tx.select().from(cmsDistributionRules).where(eq(cmsDistributionRules.id, id)).limit(1);
+    const rule = initialRule[0];
+    requireRow(rule, '分发规则不存在');
+    await acquireCmsSitePublishLock(tx, rule.targetSiteId);
+    const [lockedRule] = await tx
+      .select()
+      .from(cmsDistributionRules)
+      .where(eq(cmsDistributionRules.id, id))
+      .for('update')
+      .limit(1);
+    requireRow(lockedRule, '分发规则不存在');
+    if (lockedRule.targetSiteId !== rule.targetSiteId)
+      throw new HTTPException(409, { message: '分发规则目标站点已变化，请重试' });
+    const [lockedSite] = await tx
+      .select()
+      .from(cmsSites)
+      .where(eq(cmsSites.id, rule.targetSiteId))
+      .for('update')
+      .limit(1);
+    requireRow(lockedSite, '目标站点不存在');
+    const materialized = await tx
+      .select()
+      .from(cmsContents)
+      .where(and(eq(cmsContents.distributionRuleId, id), eq(cmsContents.siteId, rule.targetSiteId)))
+      .for('update');
+    const lockedMapping = materialized.find((content) => content.mappingSourceId != null && content.lockedAt);
+    if (lockedMapping) {
+      throw new HTTPException(423, {
+        message: `映射内容 #${lockedMapping.id} 已锁定，不能删除规则并解除映射`,
+      });
+    }
+    for (const content of materialized) {
+      if (content.mappingSourceId == null) {
+        await tx
+          .update(cmsContents)
+          .set({
+            distributionRuleId: null,
+            distributionSourceId: null,
+            distributionSourceVersion: null,
+            version: sql`${cmsContents.version} + 1`,
+          })
+          .where(eq(cmsContents.id, content.id));
+        continue;
+      }
+      const [materializedRow] = await tx
+        .update(cmsContents)
+        .set({
+          mappingSourceId: null,
+          distributionRuleId: null,
+          distributionSourceId: null,
+          distributionSourceVersion: null,
+          version: sql`${cmsContents.version} + 1`,
+        })
+        .where(eq(cmsContents.id, content.id))
+        .returning();
+      // 正文从来源转移到本行，引用索引要跟着搬家，否则来源删除后素材被判为孤立
+      if (materializedRow) {
+        await syncCmsResourceRefs(tx, 'content', materializedRow.id, materializedRow.siteId, materializedRow);
+      }
+      await logContentOp(tx, content.id, 'updated', `分发规则 #${id} 删除，映射已物化为独立内容`);
+    }
+    const [deleted] = await tx.delete(cmsDistributionRules).where(eq(cmsDistributionRules.id, id)).returning();
+    requireRow(deleted, '分发规则不存在');
+    const publicRows = materialized.filter(
+      (content) => content.status === 'published' && content.deletedAt == null && content.archivedAt == null,
+    );
+    const tasks: AsyncTask[] = [];
+    if (publicRows.length > 0) {
+      tasks.push(
+        await insertCmsSiteRefsRebuildOutbox(
+          tx,
+          lockedSite,
+          '分发规则删除后内容物化',
+          `site:${rule.targetSiteId}:distribution-delete:${id}:${lockedSite.publicRevision + 1}`,
+        ),
+      );
+    }
+    return { tasks };
+  });
+  if (result.tasks.length > 0) await enqueueCmsPublishOutboxes(result.tasks, '分发规则删除');
 }

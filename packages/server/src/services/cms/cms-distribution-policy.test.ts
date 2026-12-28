@@ -94,7 +94,10 @@ describe('CMS governed distribution policy', () => {
   });
 
   it('wires ACL, sanitizer, locks, revision fence, task items and publish outbox semantics', async () => {
-    const source = await readFile(new URL('./cms-distributions-sync.service.ts', import.meta.url), 'utf8');
+    const [source, rules] = await Promise.all([
+      readFile(new URL('./cms-distributions-sync.service.ts', import.meta.url), 'utf8'),
+      readFile(new URL('./cms-distributions-rules.service.ts', import.meta.url), 'utf8'),
+    ]);
     expect(source).toContain('assertSiteAccess(rule.sourceSiteId)');
     expect(source).toContain('assertSiteAccess(rule.targetSiteId)');
     expect(source).toContain('assertChannelAccess(rule.targetChannelId)');
@@ -109,7 +112,7 @@ describe('CMS governed distribution policy', () => {
     expect(source).toContain('detachStaleMapping');
     expect(source).toContain("status: oldPublish ? 'offline' : locked.status");
     expect(source).toContain("'distribution-detach'");
-    expect(source).toContain('不能删除规则并解除映射');
+    expect(rules).toContain('不能删除规则并解除映射');
   });
 
   it('requires complete site and channel ACL before group publishing', async () => {

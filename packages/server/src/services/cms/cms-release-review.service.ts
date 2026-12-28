@@ -12,7 +12,8 @@ import {
 } from '@zenith/shared/cms';
 import { readSnapshot, withDbExecutor } from '../../db';
 import { asyncTasks, cmsChannels, cmsContents, cmsDeployments, cmsDeploymentStorage } from '../../db/schema';
-import { createCmsRelease, getCmsReleaseDetail, requireRelease } from './cms-releases.service';
+import { createCmsRelease, getCmsReleaseDetail } from './cms-releases.service';
+import { requireRelease } from './cms-release-access.service';
 import { loadCmsRevision } from './cms-content-revisions.service';
 import { cmsReleaseInputFingerprint } from './cms-release-fingerprint';
 import {

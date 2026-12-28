@@ -29,7 +29,6 @@ import {
 } from '../../db/schema';
 import { assertCmsDeploymentStorageAvailable } from './cms-deployment-storage-state';
 import type { DbTransaction } from '../../db/types';
-import { requireRow } from '../../lib/db-assert';
 import { entityMapper } from '../../lib/entity-map';
 import { currentUserOrNull, hasPermission } from '../../lib/context';
 import { listRows } from '../../lib/list-query';
@@ -69,7 +68,7 @@ import { CMS_CONTENT_PUBLISH_COALESCE_MS, coalesceCmsContentReleaseInput } from 
 import { withCmsRevisionTaxonomyRows } from './cms-release-taxonomy';
 import { cmsReleaseInputFingerprint } from './cms-release-fingerprint';
 import { stageCmsConfigurationDraft } from './cms-configuration-drafts.service';
-import { assertCmsReleaseSelectionAccess, cmsReleaseScope } from './cms-release-access.service';
+import { assertCmsReleaseSelectionAccess, cmsReleaseScope, requireRelease } from './cms-release-access.service';
 import { isCmsRevisionAssetVisible } from './cms-asset-rights.service';
 import { APP_TIME_ZONE, formatDateTime } from '../../lib/datetime';
 import { formatCmsReleaseActivationTime, resolveCmsReleaseActivationTime } from './cms-release-time';
@@ -126,19 +125,6 @@ async function lockCurrentReleaseExecution(
     .for('update')
     .limit(1);
   return run;
-}
-export async function requireRelease(id: number, options?: { skipAccessCheck?: boolean }): Promise<CmsReleaseRow> {
-  const [row] = await db.select().from(cmsReleases).where(eq(cmsReleases.id, id)).limit(1);
-  const release = requireRow(row, '发布单不存在');
-  if (options?.skipAccessCheck) return release;
-  const scope = await cmsReleaseScope(release.siteId);
-  const [permitted] = await db
-    .select({ id: cmsReleases.id })
-    .from(cmsReleases)
-    .where(and(eq(cmsReleases.id, id), scope))
-    .limit(1);
-  if (!permitted) throw new HTTPException(404, { message: '发布单不存在或无权访问其中对象' });
-  return release;
 }
 async function activeGeneration(siteId: number, tx: DbTransaction | typeof db = db): Promise<number | null> {
   const [row] = await tx.select().from(cmsSiteGenerations).where(eq(cmsSiteGenerations.siteId, siteId)).limit(1);
