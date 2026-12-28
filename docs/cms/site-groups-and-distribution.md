@@ -89,6 +89,8 @@ CMS 站群是平台级全局能力，不带 `tenant_id`，涵盖**站点层级�
 
 - `GET/POST /api/cms/distributions`
 - `GET/PUT/DELETE /api/cms/distributions/{id}`
+- `PUT /api/cms/distributions/{id}/status` 单独启停，提交目标状态和列表中的 `expectedRevision`。编辑策略同样携带该版本号。并发过期返回 409，刷新后再提交。
+- 来源站点与栏目、目标站点与栏目、分发模式在创建时确定，调整这些关系需要创建新规则。停用保留已提交稿件，过期任务不能继续写入。
 - `POST /api/cms/distributions/{id}/run`
 - `GET /api/cms/distributions/runs`、`GET /api/cms/distributions/runs/{id}`
 - `GET/POST /api/cms/editorial/{id}/distribution-conflict`（映射目标的三方差异与合并）
@@ -113,4 +115,4 @@ CMS 站群是平台级全局能力，不带 `tenant_id`，涵盖**站点层级�
 
 - 站群：`cms:site:hierarchy`
 - 整组发布：`cms:publish:group`
-- 分发：`cms:distribution:list|create|update|delete|run|export`
+- 分发：`cms:distribution:list|create|update|status|delete|run|export`

@@ -20,7 +20,11 @@ import {
   CMS_DISTRIBUTION_RUN_TRIGGERS,
   CMS_DISTRIBUTION_TASK_STATUSES,
 } from '../constants';
-import { createCmsDistributionRuleSchema, updateCmsDistributionRuleSchema } from '../validation';
+import {
+  createCmsDistributionRuleSchema,
+  updateCmsDistributionRuleSchema,
+  setCmsDistributionRuleStatusSchema,
+} from '../validation';
 
 // ─── 实体 ────────────────────────────────────────────────────────────────────
 
@@ -170,7 +174,21 @@ export const cmsDistributionContract = defineContract(
       params: idParam,
       body: updateCmsDistributionRuleSchema,
       response: cmsDistributionRuleSchema,
-      summary: '编辑或启停分发规则',
+      summary: '编辑分发策略',
+    }),
+    setStatus: op.put('/{id}/status', {
+      command: {
+        type: 'cms.cms.distributions.status',
+        execution: 'sync',
+        idempotency: 'required',
+        maxExecutionMs: 2000,
+      },
+      access: { permission: 'cms:distribution:status' },
+      audit: '启停 CMS 内容分发规则',
+      params: idParam,
+      body: setCmsDistributionRuleStatusSchema,
+      response: cmsDistributionRuleSchema,
+      summary: '启停分发规则',
     }),
     remove: op.delete('/{id}', {
       command: {

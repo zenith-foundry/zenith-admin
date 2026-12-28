@@ -6,6 +6,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { renderCmsWorkbenchPreviewSchema } from '@zenith/shared/cms';
 import * as schema from '../../db/schema';
 import { withDbExecutor } from '../../db';
+import { withSystemDbScope } from '../../db/scope';
 import { runWithCurrentUser } from '../../lib/context';
 import { initializeCmsContentWorkingCopy } from './cms-content-revisions.service';
 import { renderCmsWorkbenchPreview } from './cms-workbench-preview.service';
@@ -107,12 +108,14 @@ describe.skipIf(!connection)('CMS workbench PostgreSQL isolation', () => {
                 renderCmsWorkbenchPreview({ ...input, expectedFingerprint: result.fingerprint }),
               ).rejects.toMatchObject({ status: 409 });
               await expect(
-                renderCmsWorkbenchPreview({
-                  ...input,
-                  mode: 'online',
-                  includeSiteConfiguration: false,
-                  contentIds: [],
-                }),
+                withSystemDbScope('CMS workbench public read', () =>
+                  renderCmsWorkbenchPreview({
+                    ...input,
+                    mode: 'online',
+                    includeSiteConfiguration: false,
+                    contentIds: [],
+                  }),
+                ),
               ).rejects.toMatchObject({ status: 409 });
               const releasesBefore = await tx.$count(schema.cmsReleases);
               const approved = await approveCmsContentForRelease(content.id, 2);

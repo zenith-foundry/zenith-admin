@@ -14,6 +14,7 @@ const {
   listCmsDistributionRules,
   listCmsDistributionRuns,
   submitCmsDistributionRun,
+  setCmsDistributionRuleStatus,
   updateCmsDistributionRule,
 } = lazyService(() => import('../../services/cms/cms-distributions.service'));
 
@@ -43,6 +44,15 @@ const updateRoute = defineContractRoute(cmsDistributionContract.update, {
     return c.json(okBody(result, '分发规则已更新'), 200);
   },
 });
+const statusRoute = defineContractRoute(cmsDistributionContract.setStatus, {
+  handler: async (c) => {
+    const { id } = c.req.valid('param');
+    setAuditBeforeData(c, await getCmsDistributionRule(id));
+    const result = await setCmsDistributionRuleStatus(id, c.req.valid('json'));
+    setAuditAfterData(c, result);
+    return c.json(okBody(result, '分发规则状态已更新'), 200);
+  },
+});
 
 const runRoute = defineContractRoute(cmsDistributionContract.run, {
   handler: async (c) => c.json(okBody(await submitCmsDistributionRun(c.req.valid('param').id), '分发任务已提交'), 200),
@@ -53,7 +63,7 @@ mountCrud(
   cmsDistributionContract,
   { list: listCmsDistributionRules, get: getCmsDistributionRule, remove: deleteCmsDistributionRule },
   { exclude: ['create', 'update'] },
-  [runsRoute, runDetailRoute, createRouteDef, runRoute, updateRoute],
+  [runsRoute, runDetailRoute, createRouteDef, runRoute, updateRoute, statusRoute],
 );
 
 export default router;

@@ -43,6 +43,7 @@ import {
   useDeleteCmsDistributionRules,
   useRunCmsDistributionRule,
   useSaveCmsDistributionRule,
+  useSetCmsDistributionRuleStatus,
 } from '@/hooks/queries/cms-stage5';
 import { useQueryClient } from '@tanstack/react-query';
 import { CreateButton } from '@/components/toolbar-controls';
@@ -128,6 +129,7 @@ export default function DistributionPage() {
   const runManualLoading = useManualSearchLoading(runSearch.searchVersion, runQuery.isFetching);
   const runDetailQuery = useCmsDistributionRunDetail(detailRunId, detailRunId !== undefined);
   const saveMutation = useSaveCmsDistributionRule();
+  const statusMutation = useSetCmsDistributionRuleStatus();
   const ruleModal = useEditModal<CmsDistributionRule, Record<string, unknown>, Record<string, unknown>>({
     entityName: '分发规则',
     save: saveMutation,
@@ -149,13 +151,18 @@ export default function DistributionPage() {
       status: rule.status,
       remark: rule.remark ?? '',
     }),
-    beforeSave: (values) => ({
+    beforeSave: (values, { editing }) => ({
       name: values.name,
-      sourceSiteId: values.sourceSiteId,
-      sourceChannelId: values.sourceChannelId ?? null,
-      targetSiteId: values.targetSiteId,
-      targetChannelId: values.targetChannelId,
-      mode: values.mode,
+      ...(editing
+        ? { expectedRevision: editing.revision }
+        : {
+            sourceSiteId: values.sourceSiteId,
+            sourceChannelId: values.sourceChannelId ?? null,
+            targetSiteId: values.targetSiteId,
+            targetChannelId: values.targetChannelId,
+            mode: values.mode,
+            status: values.status,
+          }),
       conflictStrategy: values.conflictStrategy,
       filters: {
         statuses: ['published'],
@@ -164,8 +171,7 @@ export default function DistributionPage() {
         publishedFrom: values.publishedFrom instanceof Date ? formatDateTimeForApi(values.publishedFrom) : null,
         publishedTo: values.publishedTo instanceof Date ? formatDateTimeForApi(values.publishedTo) : null,
       },
-      scheduleCron: values.mode === 'scheduled' ? String(values.scheduleCron ?? '').trim() : null,
-      status: values.status,
+      scheduleCron: (editing?.mode ?? values.mode) === 'scheduled' ? String(values.scheduleCron ?? '').trim() : null,
       remark: String(values.remark ?? '').trim() || null,
     }),
     successMessage: ({ isEdit }) => (isEdit ? '分发规则已更新' : '分发规则已创建'),
@@ -202,9 +208,9 @@ export default function DistributionPage() {
   }
 
   async function toggleRule(rule: CmsDistributionRule) {
-    await saveMutation.mutateAsync({
-      id: rule.id,
-      values: { status: rule.status === 'enabled' ? 'disabled' : 'enabled' },
+    await statusMutation.mutateAsync({
+      params: { id: rule.id },
+      body: { expectedRevision: rule.revision, status: rule.status === 'enabled' ? 'disabled' : 'enabled' },
     });
     Toast.success(rule.status === 'enabled' ? '规则已停用' : '规则已启用');
   }
@@ -276,18 +282,17 @@ export default function DistributionPage() {
             ...(rule.status !== 'enabled' ? { disabledReason: '规则已停用' } : {}),
           });
         if (hasPermission('cms:distribution:update'))
-          actions.push(
-            {
-              key: 'edit',
-              label: '编辑',
-              onClick: () => openEdit(rule),
-            },
-            {
-              key: 'toggle',
-              label: rule.status === 'enabled' ? '停用' : '启用',
-              onClick: () => void toggleRule(rule),
-            },
-          );
+          actions.push({
+            key: 'edit',
+            label: '编辑',
+            onClick: () => openEdit(rule),
+          });
+        if (hasPermission('cms:distribution:status'))
+          actions.push({
+            key: 'toggle',
+            label: rule.status === 'enabled' ? '停用' : '启用',
+            onClick: () => void toggleRule(rule),
+          });
         actions.push(
           deleteAction({
             hidden: !hasPermission('cms:distribution:delete'),
@@ -512,19 +517,27 @@ export default function DistributionPage() {
           },
         }}
       >
+        {ruleModal.isEdit ? (
+          <Typography.Text type="tertiary">来源、目标与同步模式创建后固定，调整分发关系请新建规则。</Typography.Text>
+        ) : null}
         <Form.Section text="基础信息">
           <Row gutter={16}>
             <Col span={12}>
               <Form.Input field="name" label="规则名称" rules={[{ required: true, message: '请输入规则名称' }]} />
             </Col>
             <Col span={12}>
-              <FormStatusRadioGroup />
+              {ruleModal.isEdit ? (
+                <Typography.Text type="tertiary">启停请在列表中操作</Typography.Text>
+              ) : (
+                <FormStatusRadioGroup />
+              )}
             </Col>
           </Row>
           <Row gutter={16}>
             <Col span={12}>
               <Form.Select
                 field="sourceSiteId"
+                disabled={ruleModal.isEdit}
                 label="来源站点"
                 optionList={siteOptions}
                 style={{ width: '100%' }}
@@ -534,6 +547,7 @@ export default function DistributionPage() {
             <Col span={12}>
               <Form.Select
                 field="sourceChannelId"
+                disabled={ruleModal.isEdit}
                 label="来源栏目"
                 showClear
                 style={{ width: '100%' }}
@@ -546,6 +560,7 @@ export default function DistributionPage() {
             <Col span={12}>
               <Form.Select
                 field="targetSiteId"
+                disabled={ruleModal.isEdit}
                 label="目标站点"
                 optionList={siteOptions}
                 style={{ width: '100%' }}
@@ -555,6 +570,7 @@ export default function DistributionPage() {
             <Col span={12}>
               <Form.Select
                 field="targetChannelId"
+                disabled={ruleModal.isEdit}
                 label="目标栏目"
                 style={{ width: '100%' }}
                 optionList={targetChannels.map((channel) => ({ value: channel.id, label: channel.name }))}
@@ -570,6 +586,7 @@ export default function DistributionPage() {
             <Col span={12}>
               <Form.Select
                 field="mode"
+                disabled={ruleModal.isEdit}
                 label="同步模式"
                 style={{ width: '100%' }}
                 optionList={CMS_DISTRIBUTION_MODES.map((mode) => ({

@@ -99,6 +99,7 @@ export const CMS_PERMISSIONS = definePermissions({
   'cms:subscription:export': { label: '导出订阅明细', menu: 'CmsSubscriptions' },
   'cms:distribution:list': { label: '查询', menu: 'CmsDistribution' },
   'cms:distribution:create': { label: '新增分发规则', menu: 'CmsDistribution' },
+  'cms:distribution:status': { label: '启停分发规则', menu: 'CmsDistribution' },
   'cms:distribution:update': { label: '编辑分发规则', menu: 'CmsDistribution' },
   'cms:distribution:delete': { label: '删除分发规则', menu: 'CmsDistribution' },
   'cms:distribution:run': { label: '执行内容分发', menu: 'CmsDistribution' },

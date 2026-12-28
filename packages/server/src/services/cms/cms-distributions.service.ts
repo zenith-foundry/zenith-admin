@@ -8,6 +8,7 @@ export {
   createCmsDistributionRule,
   getCmsDistributionRule,
   listCmsDistributionRules,
+  setCmsDistributionRuleStatus,
   updateCmsDistributionRule,
 } from './cms-distributions-rules.service';
 export {

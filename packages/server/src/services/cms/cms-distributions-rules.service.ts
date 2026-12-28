@@ -1,7 +1,7 @@
 import { requireRow } from '../../lib/db-assert';
 import type { QueryOutputOf } from '@zenith/shared/core';
 import { buildListResult } from '../../lib/list-query';
-import { desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import { HTTPException } from 'hono/http-exception';
 import { createCmsDistributionRuleSchema, cmsDistributionContract } from '@zenith/shared/cms';
 import type {
@@ -9,9 +9,11 @@ import type {
   CmsDistributionMode,
   CreateCmsDistributionRuleInput,
   UpdateCmsDistributionRuleInput,
+  SetCmsDistributionRuleStatusInput,
 } from '@zenith/shared/cms';
-import { db } from '../../db';
-import { cmsContents, cmsDistributionRules, type CmsDistributionRuleRow } from '../../db/schema';
+import { db, withDbExecutor } from '../../db';
+import { isDeepStrictEqual } from 'node:util';
+import { cmsDistributionRules, type CmsDistributionRuleRow } from '../../db/schema';
 import { formatNullableDateTime, formatTimestamps } from '../../lib/datetime';
 import { pageOffset } from '../../lib/pagination';
 import { buildWhere, keywordCondition } from '../../lib/where-helpers';
@@ -175,52 +177,79 @@ export async function createCmsDistributionRule(input: CreateCmsDistributionRule
   return getCmsDistributionRule(row.id);
 }
 
-export async function updateCmsDistributionRule(id: number, input: UpdateCmsDistributionRuleInput) {
-  const current = await ensureRuleAccessible(id);
-  const materialized = await db.$count(cmsContents, eq(cmsContents.distributionRuleId, id));
-  if (
-    materialized > 0 &&
-    ((input.mode !== undefined && input.mode !== current.mode) ||
-      input.sourceSiteId !== undefined ||
-      input.sourceChannelId !== undefined ||
-      input.targetSiteId !== undefined ||
-      input.targetChannelId !== undefined)
-  ) {
-    throw new HTTPException(409, { message: '规则已有物化内容，不能修改来源/目标或模式；请新建规则' });
-  }
-  const merged = {
-    name: input.name ?? current.name,
-    sourceSiteId: input.sourceSiteId ?? current.sourceSiteId,
-    sourceChannelId: input.sourceChannelId === undefined ? current.sourceChannelId : input.sourceChannelId,
-    targetSiteId: input.targetSiteId ?? current.targetSiteId,
-    targetChannelId: input.targetChannelId ?? current.targetChannelId,
-    mode: input.mode ?? current.mode,
-    conflictStrategy: input.conflictStrategy ?? current.conflictStrategy,
-    filters: normalizedFilters(input.filters ?? current.filters),
-    scheduleCron: input.scheduleCron === undefined ? current.scheduleCron : input.scheduleCron,
-    status: input.status ?? current.status,
-    remark: input.remark === undefined ? current.remark : input.remark,
-  };
-  const parsed = createCmsDistributionRuleSchema.safeParse(merged);
-  if (!parsed.success) throw new HTTPException(400, { message: parsed.error.issues[0]?.message ?? '分发规则无效' });
-  await validateRuleScope({
-    sourceSiteId: merged.sourceSiteId,
-    sourceChannelId: merged.sourceChannelId,
-    targetSiteId: merged.targetSiteId,
-    targetChannelId: merged.targetChannelId,
-    mode: merged.mode,
-    scheduleCron: merged.scheduleCron,
-    filters: merged.filters,
-  });
-  const [updated] = await db
-    .update(cmsDistributionRules)
-    .set({
-      ...merged,
-      nextRunAt: merged.status === 'enabled' && merged.mode === 'scheduled' ? nextSchedule(merged.scheduleCron) : null,
-      revision: sql`${cmsDistributionRules.revision} + 1`,
-    })
-    .where(eq(cmsDistributionRules.id, id))
-    .returning();
-  requireRow(updated, '分发规则不存在');
-  return getCmsDistributionRule(id);
+export function updateCmsDistributionRule(id: number, input: UpdateCmsDistributionRuleInput) {
+  return changeDistributionRule(id, input.expectedRevision, { kind: 'policy', input });
+}
+
+export function setCmsDistributionRuleStatus(id: number, input: SetCmsDistributionRuleStatusInput) {
+  return changeDistributionRule(id, input.expectedRevision, { kind: 'status', status: input.status });
+}
+
+type RuleChange =
+  | { kind: 'policy'; input: UpdateCmsDistributionRuleInput }
+  | { kind: 'status'; status: SetCmsDistributionRuleStatusInput['status'] };
+
+async function changeDistributionRule(id: number, expectedRevision: number, change: RuleChange) {
+  return db.transaction((tx) =>
+    withDbExecutor(tx, async () => {
+      const [locked] = await tx
+        .select()
+        .from(cmsDistributionRules)
+        .where(eq(cmsDistributionRules.id, id))
+        .for('update')
+        .limit(1);
+      const rule = requireRow(locked, '分发规则不存在');
+      await ensureRuleAccessible(id);
+      if (rule.revision !== expectedRevision)
+        throw new HTTPException(409, { message: '分发规则已被其他操作更新，请刷新后重试' });
+      const current = {
+        name: rule.name,
+        conflictStrategy: rule.conflictStrategy,
+        filters: normalizedFilters(rule.filters),
+        scheduleCron: rule.scheduleCron,
+        remark: rule.remark,
+        status: rule.status,
+      };
+      const values =
+        change.kind === 'status'
+          ? { ...current, status: change.status }
+          : {
+              ...current,
+              name: change.input.name ?? current.name,
+              conflictStrategy: change.input.conflictStrategy ?? current.conflictStrategy,
+              filters:
+                change.input.filters === undefined
+                  ? current.filters
+                  : normalizedFilters({ ...current.filters, ...change.input.filters }),
+              scheduleCron: change.input.scheduleCron === undefined ? current.scheduleCron : change.input.scheduleCron,
+              remark: change.input.remark === undefined ? current.remark : change.input.remark,
+            };
+      const { sourceSiteId, sourceChannelId, targetSiteId, targetChannelId, mode } = rule;
+      const config = createCmsDistributionRuleSchema.safeParse({
+        sourceSiteId,
+        sourceChannelId,
+        targetSiteId,
+        targetChannelId,
+        mode,
+        ...values,
+      });
+      if (!config.success) throw new HTTPException(400, { message: config.error.issues[0]?.message ?? '分发规则无效' });
+      if (values.status === 'enabled') await validateRuleScope(config.data);
+      const schedule = mode === 'scheduled' ? nextSchedule(values.scheduleCron) : null;
+      if (isDeepStrictEqual(values, current)) return getCmsDistributionRule(id);
+      const nextRunAt =
+        values.status === 'disabled'
+          ? null
+          : values.scheduleCron === current.scheduleCron && current.status === 'enabled'
+            ? rule.nextRunAt
+            : schedule;
+      const [changed] = await tx
+        .update(cmsDistributionRules)
+        .set({ ...values, nextRunAt, revision: expectedRevision + 1 })
+        .where(and(eq(cmsDistributionRules.id, id), eq(cmsDistributionRules.revision, expectedRevision)))
+        .returning({ id: cmsDistributionRules.id });
+      requireRow(changed, '分发规则已变化，请刷新后重试', 409);
+      return getCmsDistributionRule(id);
+    }),
+  );
 }

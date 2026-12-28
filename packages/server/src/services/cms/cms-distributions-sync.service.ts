@@ -13,6 +13,7 @@ import { requireRow } from '../../lib/db-assert';
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm';
 import { HTTPException } from 'hono/http-exception';
 import type { AsyncTask, AsyncTaskItem } from '@zenith/shared/tasks';
+import type { DbTransaction } from '../../db/types';
 import { db } from '../../db';
 import {
   asyncTasks,
@@ -202,12 +203,14 @@ async function sourceWatermark(rule: CmsDistributionRuleRow): Promise<string> {
 export async function submitCmsDistributionRun(
   ruleId: number,
   trigger: 'manual' | 'scheduled' | 'mapping-update' = 'manual',
-  options?: { system?: boolean; watermark?: string },
+  options?: { system?: boolean; watermark?: string; expectedRevision?: number },
 ) {
   if (!options?.system && !(await hasPermission('cms:distribution:run'))) {
     throw new HTTPException(403, { message: '缺少 cms:distribution:run 权限' });
   }
   const rule = options?.system ? await ensureCmsDistributionRuleExists(ruleId) : await ensureRuleAccessible(ruleId);
+  if (options?.expectedRevision != null && options.expectedRevision !== rule.revision)
+    throw new TaskCancelledError('规则已变更，调度已过期', { ruleId, stale: true });
   if (rule.status !== 'enabled') throw new HTTPException(409, { message: '分发规则已停用' });
   const watermark = options?.watermark ?? (await sourceWatermark(rule));
   const actor = currentUserOrNull() ?? SYSTEM_USER;
@@ -297,6 +300,8 @@ async function createMaterializedContent(
   // complete site-local snapshot so render-time reads never cross sites.
   const mappingSourceId = rule.mode === 'mapping' ? (source.mappingSourceId ?? source.id) : null;
   const [created] = await db.transaction(async (tx) => {
+    await lockCmsSiteForMutation(tx, rule.targetSiteId);
+    await assertDistributionRuleFence(rule.id, rule.revision, tx);
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('cms-distribution-item'), ${source.id})`);
     const [existing] = await tx
       .select({ id: cmsContents.id })
@@ -404,6 +409,7 @@ async function synchronizeExisting(
   const expected = await requireCmsWorkingCopy(db, target.id);
   return db.transaction(async (tx) => {
     await lockCmsSiteForMutation(tx, rule.targetSiteId);
+    await assertDistributionRuleFence(rule.id, rule.revision, tx);
     const [locked] = await tx
       .select()
       .from(cmsContents)
@@ -617,6 +623,7 @@ async function mappingTargetsForCheck(rule: CmsDistributionRuleRow, afterTargetI
 async function detachStaleMapping(rule: CmsDistributionRuleRow, target: CmsContentRow, _source: CmsContentRow | null) {
   const mutation = await db.transaction(async (tx) => {
     const site = await lockCmsSiteForMutation(tx, target.siteId);
+    await assertDistributionRuleFence(rule.id, rule.revision, tx);
     const [locked] = await tx
       .select()
       .from(cmsContents)
@@ -660,8 +667,13 @@ async function detachStaleMapping(rule: CmsDistributionRuleRow, target: CmsConte
   return mutation.updated;
 }
 
-async function assertDistributionRuleFence(ruleId: number, expectedRevision: number): Promise<void> {
-  const [current] = await db
+/** 批次预查仅用于提前退出。写入必须在同一事务内持有规则共享锁直至提交。 */
+export async function assertDistributionRuleFence(
+  ruleId: number,
+  expectedRevision: number,
+  tx?: DbTransaction,
+): Promise<void> {
+  const query = (tx ?? db)
     .select({
       revision: cmsDistributionRules.revision,
       status: cmsDistributionRules.status,
@@ -669,8 +681,9 @@ async function assertDistributionRuleFence(ruleId: number, expectedRevision: num
     .from(cmsDistributionRules)
     .where(eq(cmsDistributionRules.id, ruleId))
     .limit(1);
+  const [current] = await (tx ? query.for('share') : query);
   if (!current || current.revision !== expectedRevision || current.status !== 'enabled') {
-    throw new TaskCancelledError('分发规则已删除、变更或停用，任务已在批次边界取消', {
+    throw new TaskCancelledError('分发规则已删除、变更或停用，任务已取消', {
       stale: true,
       ruleId,
       expectedRevision,
@@ -778,6 +791,18 @@ export function registerCmsDistributionTaskHandler(): void {
               itemStatus = 'skipped';
             }
           } catch (error) {
+            if (error instanceof TaskCancelledError) {
+              await ctx.reportItems([
+                {
+                  key: 'source:' + source.id,
+                  label: source.title,
+                  status: 'skipped',
+                  message: error.message,
+                  data: { ruleId, expectedRevision, sourceContentId: source.id, outcome: 'skipped' },
+                },
+              ]);
+              throw error;
+            }
             outcome = 'failed';
             failed += 1;
             itemStatus = 'failed';
@@ -846,6 +871,18 @@ export function registerCmsDistributionTaskHandler(): void {
                 skipped += 1;
               }
             } catch (error) {
+              if (error instanceof TaskCancelledError) {
+                await ctx.reportItems([
+                  {
+                    key: 'mapping-check:' + target.id,
+                    label: target.title,
+                    status: 'skipped',
+                    message: error.message,
+                    data: { ruleId, expectedRevision, targetContentId: target.id, outcome: 'skipped' },
+                  },
+                ]);
+                throw error;
+              }
               outcome = 'failed';
               status = 'failed';
               failed += 1;
@@ -916,6 +953,7 @@ export async function submitCmsMappingDistributionSideEffects(sourceContentId: n
     await runWithCurrentUser(SYSTEM_USER, () =>
       submitCmsDistributionRun(rule.id, 'mapping-update', {
         system: true,
+        expectedRevision: rule.revision,
         watermark: `${source.id}-v${source.version}`,
       }),
     );

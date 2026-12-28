@@ -4,6 +4,7 @@ import { enumValueOf, type QueryOutputOf } from '@zenith/shared/core';
 import { and, asc, desc, eq, inArray, isNotNull, lte, sql, type SQL } from 'drizzle-orm';
 import { CMS_DISTRIBUTION_TASK_STATUSES, cmsDistributionContract } from '@zenith/shared/cms';
 import { db } from '../../db';
+import { TaskCancelledError } from '../../lib/task-center';
 import { asyncTaskItems, asyncTasks, cmsDistributionRules, cmsSites } from '../../db/schema';
 import { formatDateTime } from '../../lib/datetime';
 import { buildWhere, dateRangeConditions, withPagination } from '../../lib/where-helpers';
@@ -251,10 +252,12 @@ export async function dispatchDueCmsDistributionRules(): Promise<string> {
       await runWithCurrentUser(SYSTEM_USER, () =>
         submitCmsDistributionRun(claimed.rule.id, 'scheduled', {
           system: true,
+          expectedRevision: claimed.rule.revision,
           watermark: claimed.slot,
         }),
       );
     } catch (error) {
+      if (error instanceof TaskCancelledError) continue;
       await db
         .update(cmsDistributionRules)
         .set({ nextRunAt: now })

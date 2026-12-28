@@ -22,6 +22,14 @@ export const cmsDistributionKeys = {
 export const useCmsDistributionRuleList = resource.useList;
 export const useCmsDistributionRule = resource.useDetail;
 export const useSaveCmsDistributionRule = resource.useSave;
+export function useSetCmsDistributionRuleStatus() {
+  return useApiMutation(cmsDistributionContract.setStatus, {
+    invalidate: (qc, _row, { params }) => {
+      void qc.invalidateQueries({ queryKey: cmsDistributionKeys.lists });
+      void qc.invalidateQueries({ queryKey: cmsDistributionKeys.detail(params.id) });
+    },
+  });
+}
 export const useDeleteCmsDistributionRules = resource.useDelete;
 
 /**

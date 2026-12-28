@@ -334,6 +334,7 @@
   "PUT /api/cms/deployment-retention/deployments/:id/pin",
   "PUT /api/cms/deployment-retention/sites/:id",
   "PUT /api/cms/distributions/:id",
+  "PUT /api/cms/distributions/:id/status",
   "PUT /api/cms/editorial/:id/notes/:noteId",
   "PUT /api/cms/error-prone-words/:id",
   "PUT /api/cms/forms/:id",

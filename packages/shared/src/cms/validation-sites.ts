@@ -118,7 +118,7 @@ export const cmsDistributionFiltersSchema = z
     path: ['publishedTo'],
   });
 
-const cmsDistributionRuleBaseSchema = z.object({
+const cmsDistributionRuleBaseSchema = z.strictObject({
   name: z.string().trim().min(1, '规则名称不能为空').max(100),
   sourceSiteId: z.number().int().positive(),
   sourceChannelId: z.number().int().positive().nullable().default(null),
@@ -139,7 +139,7 @@ const cmsDistributionRuleBaseSchema = z.object({
 });
 
 function validateCmsDistributionRuleShape(
-  value: Partial<z.infer<typeof cmsDistributionRuleBaseSchema>>,
+  value: z.infer<typeof cmsDistributionRuleBaseSchema>,
   ctx: z.RefinementCtx,
 ): void {
   if (value.sourceSiteId === value.targetSiteId) {
@@ -157,9 +157,27 @@ export const createCmsDistributionRuleSchema = cmsDistributionRuleBaseSchema.sup
   validateCmsDistributionRuleShape,
 );
 
-export const updateCmsDistributionRuleSchema = partialForUpdate(cmsDistributionRuleBaseSchema).superRefine(
-  validateCmsDistributionRuleShape,
-);
+// 站点、栏目和模式构成不可变的分发关系。编辑和启停不接收路由信息。
+const distributionRevision = z.int().positive();
+export const updateCmsDistributionRuleSchema = partialForUpdate(
+  cmsDistributionRuleBaseSchema.pick({
+    name: true,
+    conflictStrategy: true,
+    filters: true,
+    scheduleCron: true,
+    remark: true,
+  }),
+  { strict: true },
+)
+  .extend({ expectedRevision: distributionRevision })
+  .refine((value) => Object.keys(value).some((field) => field !== 'expectedRevision'), {
+    message: '请提供需要修改的策略字段',
+  });
+
+export const setCmsDistributionRuleStatusSchema = z.strictObject({
+  expectedRevision: distributionRevision,
+  status: entityStatusSchema,
+});
 
 export const submitCmsSiteGroupPublishSchema = z.object({
   rootSiteId: z.number().int().positive(),
@@ -174,7 +192,8 @@ export type MoveCmsSiteInput = z.input<typeof moveCmsSiteSchema>;
 
 export type CreateCmsDistributionRuleInput = z.input<typeof createCmsDistributionRuleSchema>;
 
-export type UpdateCmsDistributionRuleInput = z.input<typeof updateCmsDistributionRuleSchema>;
+export type UpdateCmsDistributionRuleInput = z.output<typeof updateCmsDistributionRuleSchema>;
+export type SetCmsDistributionRuleStatusInput = z.output<typeof setCmsDistributionRuleStatusSchema>;
 
 export type SubmitCmsSiteGroupPublishInput = z.input<typeof submitCmsSiteGroupPublishSchema>;
 
