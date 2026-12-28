@@ -90,6 +90,7 @@ Zenith Admin 作为标准身份提供方（IdP）向外部系统提供单点登�
 
 ### SSO 行为
 
+- 公开协议入口限制：POST 请求体 ≤ 320 KiB；`SAMLRequest` base64 编码 ≤ 96 KiB，解码/解压后的 XML ≤ 64 KiB（Redirect 绑定解压设置输出上限）；`saml_idp` 限流规则按 IP 60 次/分钟限制 `/sso` 与 `/slo`。
 - 解析并校验 AuthnRequest：`ID`、`IssueInstant`（±15 分钟）、`Issuer` 必须命中已启用 SP 的 `entityId`、`Destination` 必须匹配 `/api/saml/idp/sso`、`AssertionConsumerServiceURL` 必须在 SP 的 `acsUrls` 列表中。
 - 浏览器登录完成后自动提交 HTTP-POST 表单到 SP ACS URL，携带 `SAMLResponse` 与 `RelayState`。
 - 签名 Assertion 使用当前 active RSA 密钥与 X.509 证书，签名算法 RSA-SHA256，支持 NameID 与属性：

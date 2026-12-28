@@ -1,10 +1,11 @@
 import { OpenAPIHono, createRoute, defineOpenAPIRoute, z } from '@hono/zod-openapi';
 import type { Context } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
-import { samlIdpContract } from '@zenith/shared/open-platform';
+import { SAML_REQUEST_MAX_BODY_BYTES, samlIdpContract } from '@zenith/shared/open-platform';
 import { defineContractRoute } from '../../lib/contract-route';
 import { lazyService } from '../../lib/lazy-service';
-import { validationHook, okBody, commonErrorResponses } from '../../lib/openapi-schemas';
+import { validationHook, okBody, errBody, commonErrorResponses } from '../../lib/openapi-schemas';
 import { mountCrud } from '../_crud';
 
 const {
@@ -22,6 +23,13 @@ const {
 } = lazyService(() => import('../../services/open-platform/saml-idp.service'));
 
 const router = new OpenAPIHono({ defaultHook: validationHook });
+
+const samlBodyLimit = bodyLimit({
+  maxSize: SAML_REQUEST_MAX_BODY_BYTES,
+  onError: (c) => c.json(errBody('SAML 请求体超过大小限制', 413), 413),
+});
+router.use('/sso', samlBodyLimit);
+router.use('/slo', samlBodyLimit);
 
 const importMetadataRoute = defineContractRoute(samlIdpContract.importMetadata, {
   handler: async (c) => c.json(okBody(await importSamlServiceProviderMetadata(c.req.valid('json')), '导入成功'), 200),

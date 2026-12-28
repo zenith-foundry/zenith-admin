@@ -2,7 +2,6 @@
  * SAML 2.0 IdP 服务：SP 管理、IdP Metadata、SSO 请求处理、断言签名与 SLO。
  */
 import crypto from 'node:crypto';
-import { inflateRawSync, inflateSync } from 'node:zlib';
 import { and, desc, eq } from 'drizzle-orm';
 import { DOMParser, type Element, type Node } from '@xmldom/xmldom';
 import { SignedXml } from 'xml-crypto';
@@ -11,6 +10,7 @@ import type { QueryOutputOf } from '@zenith/shared/core';
 import { escapeHtml, isHttpUrl } from '@zenith/shared/core';
 import {
   SAML_DEFAULT_ATTRIBUTE_MAPPING,
+  SAML_REQUEST_MAX_XML_BYTES,
   samlIdpContract,
   samlServiceProviderSchema,
   type CreateSamlServiceProviderInput,
@@ -34,6 +34,7 @@ import { exactTenantCondition, getCreateTenantId, tenantCondition } from '../../
 import { buildWhere, keywordCondition, withPagination } from '../../lib/where-helpers';
 import { buildOidcClaims } from './oidc-claims.service';
 import { getActiveSigningMaterial } from './oidc-signing-key.service';
+import { decodeSamlRequest } from './saml-request-codec';
 
 const mapSamlServiceProvider = entityMapper(samlServiceProviderSchema);
 const TICKET_TTL_SECONDS = 300;
@@ -81,6 +82,9 @@ function iso(date: Date): string {
 function parseXmlRoot(xml: string): Element {
   const source = xml.trim();
   if (!source) throw new HTTPException(400, { message: 'SAML 请求为空' });
+  if (Buffer.byteLength(source, 'utf8') > SAML_REQUEST_MAX_XML_BYTES) {
+    throw new HTTPException(400, { message: 'SAML 请求 XML 超过大小限制' });
+  }
   if (/<!DOCTYPE/i.test(source)) throw new HTTPException(400, { message: '不支持包含 DOCTYPE 的 SAML 请求' });
   let parseError = '';
   let doc: ReturnType<DOMParser['parseFromString']>;
@@ -127,26 +131,6 @@ function findElements(root: Element, localName: string): Element[] {
 
 function textOf(element: Element | null): string {
   return element?.textContent?.trim() ?? '';
-}
-
-function decodeSamlRequest(raw: string, redirectBinding: boolean): string {
-  let buf: Buffer;
-  try {
-    buf = Buffer.from(raw, 'base64');
-  } catch {
-    throw new HTTPException(400, { message: 'SAMLRequest 不是合法的 Base64' });
-  }
-  if (buf.length === 0) throw new HTTPException(400, { message: 'SAMLRequest 为空' });
-  if (!redirectBinding) return buf.toString('utf8');
-  try {
-    return inflateRawSync(buf).toString('utf8');
-  } catch {
-    try {
-      return inflateSync(buf).toString('utf8');
-    } catch {
-      return buf.toString('utf8');
-    }
-  }
 }
 
 function parseIssueInstant(value: string): Date {

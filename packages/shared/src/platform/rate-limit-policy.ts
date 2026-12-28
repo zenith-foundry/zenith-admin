@@ -101,6 +101,17 @@ export const DEFAULT_RATE_LIMIT_RULES: Record<string, BuiltinRateLimitPolicy> = 
     blockedMessage: '访问过于频繁，请稍后再试',
     pathPatterns: ['/api/report/public/*'],
   },
+  saml_idp: {
+    ...RULE_BASE,
+    name: 'saml_idp',
+    description: 'SAML IdP 协议入口 SSO / SLO 限流',
+    windowMs: 60 * 1000,
+    limit: 60,
+    keyType: 'ip',
+    enabled: true,
+    blockedMessage: 'SAML 请求过于频繁，请稍后重试',
+    pathPatterns: ['/api/saml/idp/sso', '/api/saml/idp/slo'],
+  },
   workflow_public_callback: {
     ...RULE_BASE,
     name: 'workflow_public_callback',

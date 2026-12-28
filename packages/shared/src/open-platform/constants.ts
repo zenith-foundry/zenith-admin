@@ -96,6 +96,11 @@ export const SAML_DEFAULT_ATTRIBUTE_MAPPING: Record<string, string> = {
   tenant: 'tenant',
 };
 
+/** SAML IdP 公开协议入口的大小上限：请求体、base64 编码长度与解压后 XML 字节数 */
+export const SAML_REQUEST_MAX_BODY_BYTES = 320 * 1024;
+export const SAML_REQUEST_MAX_ENCODED_LENGTH = 96 * 1024;
+export const SAML_REQUEST_MAX_XML_BYTES = 64 * 1024;
+
 export const OAUTH2_SCOPE_OPTIONS: Array<{ value: OAuth2Scope; label: string }> = createLabelOptions(
   OAUTH2_SCOPES,
   OAUTH2_SCOPE_LABELS,
