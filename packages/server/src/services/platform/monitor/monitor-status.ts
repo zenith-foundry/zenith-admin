@@ -294,56 +294,56 @@ export function registerMonitorExtCollector(): void {
   let primed = false;
   metricsSampler.registerExtCollector(() =>
     withSystemDbScope('monitor:ext-collector', async () => {
-    const [connRows, redisInfoRaw] = await Promise.all([
-      db
-        .execute(sql`SELECT count(*)::int AS c FROM pg_stat_activity WHERE datname = current_database()`)
-        .catch(() => null),
-      redis.info().catch(() => null),
-    ]);
-    const dbConnections = connRows
-      ? Number((connRows as unknown as Array<{ c: number | string }>)[0]?.c ?? 0)
-      : undefined;
-    let redisMemBytes: number | undefined;
-    let redisHitRate: number | undefined;
-    let redisCpuPercent: number | undefined;
-    let redisOpsPerSec: number | undefined;
-    let redisNetRxBps: number | undefined;
-    let redisNetTxBps: number | undefined;
-    if (redisInfoRaw) {
-      const info = parseRedisInfo(redisInfoRaw);
-      const now = Date.now();
-      redisMemBytes = Number(info.used_memory ?? 0);
-      redisOpsPerSec = Number(info.instantaneous_ops_per_sec ?? 0);
-      redisNetRxBps = Number(info.instantaneous_input_kbps ?? 0) * 1024;
-      redisNetTxBps = Number(info.instantaneous_output_kbps ?? 0) * 1024;
-      const hits = Number(info.keyspace_hits ?? 0);
-      const misses = Number(info.keyspace_misses ?? 0);
-      const cpu = Number(info.used_cpu_sys ?? 0) + Number(info.used_cpu_user ?? 0);
-      if (primed) {
-        const dh = Math.max(0, hits - lastHits);
-        const dm = Math.max(0, misses - lastMisses);
-        redisHitRate = dh + dm > 0 ? Math.round((dh / (dh + dm)) * 1000) / 10 : 100;
-        if (lastCpuAt > 0 && now > lastCpuAt) {
-          const deltaCpu = Math.max(0, cpu - lastCpu);
-          redisCpuPercent = Math.round((deltaCpu / ((now - lastCpuAt) / 1000)) * 1000) / 10;
+      const [connRows, redisInfoRaw] = await Promise.all([
+        db
+          .execute(sql`SELECT count(*)::int AS c FROM pg_stat_activity WHERE datname = current_database()`)
+          .catch(() => null),
+        redis.info().catch(() => null),
+      ]);
+      const dbConnections = connRows
+        ? Number((connRows as unknown as Array<{ c: number | string }>)[0]?.c ?? 0)
+        : undefined;
+      let redisMemBytes: number | undefined;
+      let redisHitRate: number | undefined;
+      let redisCpuPercent: number | undefined;
+      let redisOpsPerSec: number | undefined;
+      let redisNetRxBps: number | undefined;
+      let redisNetTxBps: number | undefined;
+      if (redisInfoRaw) {
+        const info = parseRedisInfo(redisInfoRaw);
+        const now = Date.now();
+        redisMemBytes = Number(info.used_memory ?? 0);
+        redisOpsPerSec = Number(info.instantaneous_ops_per_sec ?? 0);
+        redisNetRxBps = Number(info.instantaneous_input_kbps ?? 0) * 1024;
+        redisNetTxBps = Number(info.instantaneous_output_kbps ?? 0) * 1024;
+        const hits = Number(info.keyspace_hits ?? 0);
+        const misses = Number(info.keyspace_misses ?? 0);
+        const cpu = Number(info.used_cpu_sys ?? 0) + Number(info.used_cpu_user ?? 0);
+        if (primed) {
+          const dh = Math.max(0, hits - lastHits);
+          const dm = Math.max(0, misses - lastMisses);
+          redisHitRate = dh + dm > 0 ? Math.round((dh / (dh + dm)) * 1000) / 10 : 100;
+          if (lastCpuAt > 0 && now > lastCpuAt) {
+            const deltaCpu = Math.max(0, cpu - lastCpu);
+            redisCpuPercent = Math.round((deltaCpu / ((now - lastCpuAt) / 1000)) * 1000) / 10;
+          }
         }
+        lastHits = hits;
+        lastMisses = misses;
+        lastCpu = cpu;
+        lastCpuAt = now;
+        primed = true;
       }
-      lastHits = hits;
-      lastMisses = misses;
-      lastCpu = cpu;
-      lastCpuAt = now;
-      primed = true;
-    }
-    if (dbConnections === undefined && redisInfoRaw === null) return null;
-    return {
-      dbConnections,
-      redisMemBytes,
-      redisHitRate,
-      redisCpuPercent,
-      redisOpsPerSec,
-      redisNetRxBps,
-      redisNetTxBps,
-    };
+      if (dbConnections === undefined && redisInfoRaw === null) return null;
+      return {
+        dbConnections,
+        redisMemBytes,
+        redisHitRate,
+        redisCpuPercent,
+        redisOpsPerSec,
+        redisNetRxBps,
+        redisNetTxBps,
+      };
     }),
   );
 }

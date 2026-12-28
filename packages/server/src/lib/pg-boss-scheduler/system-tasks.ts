@@ -383,7 +383,9 @@ export async function executeSystemTask(
   fn: () => Promise<unknown>,
   options: ExecuteSystemTaskOptions = {},
 ): Promise<string> {
-  return withSystemDbScope(`system-task:${task.name}`, () => executeSystemTaskWithScope(task, triggerType, fn, options));
+  return withSystemDbScope(`system-task:${task.name}`, () =>
+    executeSystemTaskWithScope(task, triggerType, fn, options),
+  );
 }
 
 async function executeSystemTaskWithScope(
