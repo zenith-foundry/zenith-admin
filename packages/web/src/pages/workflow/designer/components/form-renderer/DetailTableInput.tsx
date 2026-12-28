@@ -1,11 +1,13 @@
 /**
  * 明细 / 子表控件：可增删复制行、按子字段类型录入、行内公式重算、剪贴板批量粘贴、底部合计，提交数组。
  */
+import { memo, useMemo } from 'react';
 import { Button, DatePicker, Input, InputNumber, Select, Toast, Typography, withField } from '@douyinfe/semi-ui';
 import { Plus, Trash2, Copy, ClipboardPaste } from 'lucide-react';
 import type { WorkflowFormField } from '@zenith/shared/workflow';
-import { computeWorkflowDerivedValues, isWorkflowFieldVisible as isFieldVisible } from '@zenith/shared/workflow';
+import { createWorkflowDerivedValueComputer, isWorkflowFieldVisible as isFieldVisible } from '@zenith/shared/workflow';
 import { toDateFnsToken, dateFormatHasTime, dateFormatHasDay } from '../../form-types';
+import { useEventCallback } from '@/hooks/useEventCallback';
 import { readClipboardText } from '@/utils/clipboard';
 
 type DetailRow = Record<string, unknown>;
@@ -85,28 +87,100 @@ function DetailCell({
   }
 }
 
-function DetailTableInput({ value, onChange, columns, disabled }: Readonly<DetailTableInputProps>) {
-  const rows = Array.isArray(value) ? value : [];
-  const summaryCols = columns.filter((c) => (c.type === 'number' || c.type === 'amount') && c.detailSummary);
+interface DetailTableRowProps {
+  row: DetailRow;
+  index: number;
+  columns: WorkflowFormField[];
+  disabled?: boolean;
+  onCellChange: (index: number, key: string, value: unknown) => void;
+  onCopy: (index: number) => void;
+  onRemove: (index: number) => void;
+}
 
+const DetailTableRow = memo(function DetailTableRow({
+  row,
+  index,
+  columns,
+  disabled,
+  onCellChange,
+  onCopy,
+  onRemove,
+}: Readonly<DetailTableRowProps>) {
+  return (
+    <tr style={{ borderTop: '1px solid var(--semi-color-border)' }}>
+      <td style={{ padding: '6px 10px', color: 'var(--semi-color-text-2)', fontSize: 12 }}>{index + 1}</td>
+      {columns.map((col) => (
+        <td key={col.key} style={{ padding: '6px 8px' }}>
+          {isFieldVisible(col, row) ? (
+            <DetailCell
+              col={col}
+              cellValue={row[col.key]}
+              disabled={disabled}
+              onCellChange={(v) => onCellChange(index, col.key, v)}
+            />
+          ) : (
+            <span style={{ color: 'var(--semi-color-text-3)' }}>—</span>
+          )}
+        </td>
+      ))}
+      {!disabled && (
+        <td style={{ padding: '6px 4px', textAlign: 'center', whiteSpace: 'nowrap' }}>
+          <Button
+            theme="borderless"
+            size="small"
+            icon={<Copy size={13} />}
+            onClick={() => onCopy(index)}
+            aria-label="复制明细行"
+            title="复制该行"
+          />
+          <Button
+            type="danger"
+            theme="borderless"
+            size="small"
+            icon={<Trash2 size={13} />}
+            onClick={() => onRemove(index)}
+            aria-label="删除明细行"
+          />
+        </td>
+      )}
+    </tr>
+  );
+});
+
+const EMPTY_ROWS: DetailRow[] = [];
+
+function DetailTableInput({ value, onChange, columns, disabled }: Readonly<DetailTableInputProps>) {
+  const rows = Array.isArray(value) ? value : EMPTY_ROWS;
+  const totals = useMemo(
+    () =>
+      new Map(
+        columns
+          .filter((col) => (col.type === 'number' || col.type === 'amount') && col.detailSummary)
+          .map(({ key }) => [key, rows.reduce((sum, row) => sum + (Number(row[key]) || 0), 0)]),
+      ),
+    [columns, rows],
+  );
   const setRows = (next: DetailRow[]) => onChange?.(next);
-  // 行内公式列重算（引用同行其它列 {列key}）
-  const applyRowFormulas = (row: DetailRow): DetailRow => {
-    const normalized = computeWorkflowDerivedValues(
-      [{ key: 'rows', type: 'detail', label: '明细', children: columns }],
-      { rows: [row] },
-    );
-    return (normalized.rows as DetailRow[])[0];
-  };
-  const addRow = () => setRows([...rows, applyRowFormulas({})]);
-  const removeRow = (idx: number) => setRows(rows.filter((_, i) => i !== idx));
-  const copyRow = (idx: number) => {
+  // 编辑时按列定义编译一次，同一明细表的单格输入和批量粘贴复用计算器。
+  const applyRowFormulas = useMemo(() => {
+    let compute: ReturnType<typeof createWorkflowDerivedValueComputer> | undefined;
+    return (editedRows: DetailRow[]) => {
+      compute ??= createWorkflowDerivedValueComputer([
+        { key: 'rows', type: 'detail', label: '明细', children: columns },
+      ]);
+      return compute({ rows: editedRows }).rows as DetailRow[];
+    };
+  }, [columns]);
+  const addRow = () => setRows([...rows, ...applyRowFormulas([{}])]);
+  const removeRow = useEventCallback((idx: number) => setRows(rows.filter((_, i) => i !== idx)));
+  const copyRow = useEventCallback((idx: number) => {
     const next = [...rows];
     next.splice(idx + 1, 0, structuredClone(rows[idx]));
     setRows(next);
-  };
-  const setCell = (idx: number, key: string, cellVal: unknown) =>
-    setRows(rows.map((r, i) => (i === idx ? applyRowFormulas({ ...r, [key]: cellVal }) : r)));
+  });
+  const setCell = useEventCallback((idx: number, key: string, cellVal: unknown) =>
+    setRows(rows.map((row, index) => (index === idx ? applyRowFormulas([{ ...row, [key]: cellVal }])[0] : row))),
+  );
 
   // 剪贴板单元格 → 按列类型强转（数字/金额转 Number；select 按显示名或值匹配选项）
   const coerceCell = (col: WorkflowFormField, raw: string): unknown => {
@@ -124,8 +198,7 @@ function DetailTableInput({ value, onChange, columns, disabled }: Readonly<Detai
   };
 
   // 从剪贴板粘贴（Excel/表格文本）：行按换行、单元格按制表符拆分，按列顺序追加
-  const pasteRows = async () => {
-    const text = await readClipboardText();
+  const applyPaste = useEventCallback((text: string | null) => {
     if (text === null) {
       Toast.error('无法读取剪贴板：需 HTTPS 访问并允许剪贴板权限');
       return;
@@ -153,11 +226,10 @@ function DetailTableInput({ value, onChange, columns, disabled }: Readonly<Detai
       Toast.info('未解析到有效数据（按列顺序、制表符分隔）');
       return;
     }
-    setRows([...rows, ...parsed.map(applyRowFormulas)]);
+    setRows([...rows, ...applyRowFormulas(parsed)]);
     Toast.success(`已粘贴 ${parsed.length} 行明细`);
-  };
-
-  const sumOf = (key: string) => rows.reduce((acc, r) => acc + (Number(r[key]) || 0), 0);
+  });
+  const pasteRows = async () => applyPaste(await readClipboardText());
 
   if (columns.length === 0) {
     return <Typography.Text type="tertiary">请在设计器中为明细配置子列</Typography.Text>;
@@ -212,51 +284,24 @@ function DetailTableInput({ value, onChange, columns, disabled }: Readonly<Detai
             </tr>
           ) : (
             rows.map((row, idx) => (
-              <tr key={`detail-row-${idx}`} style={{ borderTop: '1px solid var(--semi-color-border)' }}>
-                <td style={{ padding: '6px 10px', color: 'var(--semi-color-text-2)', fontSize: 12 }}>{idx + 1}</td>
-                {columns.map((col) => (
-                  <td key={col.key} style={{ padding: '6px 8px' }}>
-                    {isFieldVisible(col, row) ? (
-                      <DetailCell
-                        col={col}
-                        cellValue={row[col.key]}
-                        disabled={disabled}
-                        onCellChange={(v) => setCell(idx, col.key, v)}
-                      />
-                    ) : (
-                      <span style={{ color: 'var(--semi-color-text-3)' }}>—</span>
-                    )}
-                  </td>
-                ))}
-                {!disabled && (
-                  <td style={{ padding: '6px 4px', textAlign: 'center', whiteSpace: 'nowrap' }}>
-                    <Button
-                      theme="borderless"
-                      size="small"
-                      icon={<Copy size={13} />}
-                      onClick={() => copyRow(idx)}
-                      aria-label="复制明细行"
-                      title="复制该行"
-                    />
-                    <Button
-                      type="danger"
-                      theme="borderless"
-                      size="small"
-                      icon={<Trash2 size={13} />}
-                      onClick={() => removeRow(idx)}
-                      aria-label="删除明细行"
-                    />
-                  </td>
-                )}
-              </tr>
+              <DetailTableRow
+                key={`detail-row-${idx}`}
+                row={row}
+                index={idx}
+                columns={columns}
+                disabled={disabled}
+                onCellChange={setCell}
+                onCopy={copyRow}
+                onRemove={removeRow}
+              />
             ))
           )}
-          {summaryCols.length > 0 && rows.length > 0 && (
+          {totals.size > 0 && rows.length > 0 && (
             <tr style={{ borderTop: '1px solid var(--semi-color-border)', background: 'var(--semi-color-fill-0)' }}>
               <td style={{ padding: '8px 10px', fontSize: 12, color: 'var(--semi-color-text-2)' }}>合计</td>
               {columns.map((col) => (
                 <td key={col.key} style={{ padding: '8px 10px', fontWeight: 600 }}>
-                  {summaryCols.some((s) => s.key === col.key) ? sumOf(col.key) : ''}
+                  {totals.get(col.key) ?? ''}
                 </td>
               ))}
               {!disabled && <td />}
