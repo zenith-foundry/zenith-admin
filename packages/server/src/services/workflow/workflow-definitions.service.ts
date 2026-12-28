@@ -1,9 +1,5 @@
 import { pinWorkflowNumbering } from './workflow-numbering.service';
-import {
-  findInvalidWorkflowFormulas,
-  workflowDefinitionContract,
-  workflowFormSchemaSchema,
-} from '@zenith/shared/workflow';
+import { workflowDefinitionContract } from '@zenith/shared/workflow';
 import type { QueryOutputOf } from '@zenith/shared/core';
 import { getWorkflowDefinitionBusinessAdapter } from '../../lib/workflow-business';
 import {
@@ -688,19 +684,6 @@ async function resolveImportedCategoryId(
   return created.id;
 }
 
-function parseImportedFormSchema(schema: unknown): Record<string, unknown> | null {
-  if (schema == null) return null;
-  const parsed = workflowFormSchemaSchema.safeParse(schema);
-  if (!parsed.success) {
-    throw new HTTPException(400, { message: `导入的表单结构无效：${parsed.error.issues[0]?.message ?? '格式错误'}` });
-  }
-  const [issue] = findInvalidWorkflowFormulas(parsed.data.fields);
-  if (issue) {
-    throw new HTTPException(400, { message: `字段「${issue.fieldLabel}」的公式格式无效` });
-  }
-  return parsed.data as unknown as Record<string, unknown>;
-}
-
 /** G5 从导出 JSON 导入为新草稿（分类名同名复用，缺失时自动创建） */
 export async function importDefinition(data: {
   name: string;
@@ -717,7 +700,6 @@ export async function importDefinition(data: {
   const formType = data.formType ?? 'designer';
   // 导入使用当前 canonical graph 契约
   const importedFlow = data.flowData ? await normalizeFlowDataForWrite(data.flowData) : null;
-  const importedFormSchema = formType === 'designer' && data.form ? parseImportedFormSchema(data.form.schema) : null;
   const newId = await db.transaction(async (tx) => {
     const categoryId = data.categoryName ? await resolveImportedCategoryId(tx, data.categoryName, user) : null;
     let newFormId: number | null = null;
@@ -728,7 +710,7 @@ export async function importDefinition(data: {
           name: data.form.name || '导入表单',
           code: null,
           description: data.form.description ?? null,
-          schema: importedFormSchema,
+          schema: (data.form.schema ?? null) as Record<string, unknown> | null,
           status: 'enabled',
           tenantId,
         })

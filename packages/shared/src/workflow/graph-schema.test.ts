@@ -3,12 +3,12 @@ import { workflowFlowDataSchema } from './graph-schema';
 import {
   createWorkflowDefinitionSchema,
   updateWorkflowDefinitionSchema,
-  importWorkflowDefinitionSchema,
   createWorkflowTemplateSchema,
   updateWorkflowTemplateSchema,
   simulateWorkflowSchema,
   workflowHealthCheckSchema,
 } from './validation';
+import { importWorkflowDefinitionSchema } from './import-validation';
 const graph = {
   nodes: [{ id: 'start', position: { x: 0, y: 0 }, data: { key: 'start', type: 'start', label: '开始' } }],
   edges: [],
@@ -36,5 +36,29 @@ describe('canonical workflow graph contract', () => {
         edges: [{ id: 'e', source: 'start', target: 'start', branchProps: {} }],
       }).success,
     ).toBe(false);
+  });
+
+  it('rejects imported forms containing unsafe formulas', () => {
+    const imported = importWorkflowDefinitionSchema.safeParse({
+      name: '导入流程',
+      flowData: graph,
+      form: {
+        name: '导入表单',
+        schema: {
+          fields: [
+            {
+              key: 'poc',
+              type: 'formula',
+              label: 'PoC',
+              formula: 'SUM["constructor"]("return 1")()',
+            },
+          ],
+        },
+      },
+    });
+    expect(imported.success).toBe(false);
+    if (!imported.success) {
+      expect(imported.error.issues.some((issue) => issue.path.join('.') === 'form.schema')).toBe(true);
+    }
   });
 });

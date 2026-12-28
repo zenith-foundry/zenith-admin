@@ -777,25 +777,6 @@ export const batchUrgeWorkflowInstanceSchema = z.object({
   message: z.string().max(256).optional(),
 });
 
-// ── 流程定义导入（自包含 JSON）──
-export const importWorkflowDefinitionSchema = z.object({
-  name: z.string().min(1, '流程名称不能为空').max(128),
-  description: z.string().max(512).nullable().optional(),
-  categoryName: z.string().max(64).nullable().optional(),
-  flowData: workflowFlowDataSchema.nullable(),
-  formType: workflowFormTypeSchema.optional(),
-  customForm: workflowCustomFormConfigSchema.nullable().optional(),
-  form: z
-    .object({
-      name: z.string().max(128),
-      description: z.string().max(512).nullable().optional(),
-      schema: z.unknown(),
-    })
-    .nullable()
-    .optional(),
-  schemaVersion: z.number().int().positive().optional(),
-});
-
 // ── 流程评论 ──
 export const createWorkflowCommentSchema = z.object({
   content: z.string().min(1, '评论内容不能为空').max(2000),
@@ -955,8 +936,6 @@ export type BatchRejectWorkflowTaskInput = z.infer<typeof batchRejectWorkflowTas
 export type BatchWithdrawWorkflowInstanceInput = z.infer<typeof batchWithdrawWorkflowInstanceSchema>;
 
 export type BatchUrgeWorkflowInstanceInput = z.infer<typeof batchUrgeWorkflowInstanceSchema>;
-
-export type ImportWorkflowDefinitionInput = z.infer<typeof importWorkflowDefinitionSchema>;
 
 export type CreateWorkflowCommentInput = z.infer<typeof createWorkflowCommentSchema>;
 

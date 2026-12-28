@@ -24,7 +24,6 @@ import {
 } from '../constants';
 import {
   createWorkflowDefinitionSchema,
-  importWorkflowDefinitionSchema,
   previewWorkflowSchema,
   simulateWorkflowSchema,
   updateWorkflowDefinitionSchema,
@@ -32,6 +31,7 @@ import {
   workflowFormSettingsSchema,
   workflowHealthCheckSchema,
 } from '../validation';
+import { importWorkflowDefinitionSchema } from '../import-validation';
 import { workflowCustomFormSchema, workflowFlowDataSchema, workflowFormSchemaShape } from './flow-data';
 
 // ─── 实体 ────────────────────────────────────────────────────────────────────
