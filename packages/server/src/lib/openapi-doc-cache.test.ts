@@ -19,4 +19,23 @@ describe('OpenAPI cache ownership', () => {
     const domain = createOpenApiDocCache();
     expect(domain.get()).toBeNull();
   });
+  it('waits for in-flight warmup instead of generating synchronously on the request thread', async () => {
+    const cache = createOpenApiDocCache();
+    let resolve!: (doc: { json: string; gzip: Uint8Array } | null) => void;
+    cache.setPending(new Promise((r) => (resolve = r)));
+    const pendingWait = cache.waitForReady(1000);
+    resolve({ json: '{"ready":true}', gzip: new Uint8Array([1]) });
+    expect((await pendingWait)?.json).toBe('{"ready":true}');
+  });
+  it('returns null when no warmup was registered or it times out', async () => {
+    const cache = createOpenApiDocCache();
+    expect(await cache.waitForReady(10)).toBeNull();
+    let never!: (doc: null) => void;
+    cache.setPending(new Promise((r) => (never = r)));
+    try {
+      expect(await cache.waitForReady(10)).toBeNull();
+    } finally {
+      never(null);
+    }
+  });
 });

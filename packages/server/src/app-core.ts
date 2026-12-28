@@ -376,18 +376,21 @@ export function createAppWithDomains(
     // 全局默认安全方案，公开接口通过 security: [] 单独覆盖
     security: [{ BearerAuth: [] }],
   };
-  // 文档生成是 ~10s 的同步 CPU 工作（产物 ~4.5MB），禁止每请求重建（会卡死事件循环）。
+  // 文档生成是 ~10s 的同步 CPU 工作（产物 ~4.5MB），禁止在请求线程按需重建（会卡死事件循环）。
   // 生成一次后进程内缓存（含 gzip 预压缩字节）；预热由 bootstrap/openapi-warmup.ts
-  // 在 worker 线程完成，预热完成前的首个请求走懒生成兜底。
+  // 在 worker 线程完成，预热期间的请求异步等待在途 Promise，不会同步阻塞事件循环。
   const buildOpenApiDocJson = () => JSON.stringify(app.getOpenAPI31Document(openApiDocConfig));
   // 文档端点：非生产（开发/测试）恒开；生产默认关闭（OPENAPI_PUBLIC=true 显式开启），避免全量契约裸奔
   const openApiExposed = config.openApiPublic;
-  app.get('/api/openapi.json', (c) => {
+  app.get('/api/openapi.json', async (c) => {
     if (!openApiExposed) return c.json(errBody('接口不存在', 404), 404);
     let doc = docCache.get();
     if (!doc) {
-      docCache.set(buildOpenApiDocJson());
-      doc = docCache.get() as NonNullable<typeof doc>;
+      doc = await docCache.waitForReady();
+      if (!doc) {
+        c.header('Retry-After', '2');
+        return c.json(errBody('OpenAPI 文档尚未就绪，请稍后重试', 503), 503);
+      }
     }
     // 直接吐预压缩字节，跳过压缩中间件对 4.5MB 的每请求 gzip
     if (c.req.header('accept-encoding')?.includes('gzip')) {

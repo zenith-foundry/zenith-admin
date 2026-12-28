@@ -2,14 +2,19 @@
  * OpenAPI 文档预热编排：应用就绪后启动 worker 线程生成文档并回填进程内缓存。
  *
  * - worker 加载应用并生成文档，避免与启动阶段争用 CPU
- * - worker 失败（如运行时不支持 TS worker）只降级为「首个文档请求走懒生成」，
- *   不影响服务可用性
+ * - 预热期间请求 /api/openapi.json 会异步等待在途 Promise，绝不回退到请求线程同步生成
+ * - worker 失败（如运行时不支持 TS worker）时记录告警，文档请求返回 503 + Retry-After
  * - worker 已 unref：优雅停机不会被预热拖住
  */
 import { Worker } from 'node:worker_threads';
 import { config } from '../config';
 import logger from '../lib/logger';
-import { setCachedOpenApiDoc, getCachedOpenApiDoc } from '../lib/openapi-doc-cache';
+import {
+  productionOpenApiDocCache,
+  setCachedOpenApiDoc,
+  getCachedOpenApiDoc,
+  type CachedOpenApiDoc,
+} from '../lib/openapi-doc-cache';
 
 export function warmupOpenApiDoc(): void {
   // 文档端点公开且尚未生成时才启动线程。
@@ -22,18 +27,32 @@ export function warmupOpenApiDoc(): void {
   try {
     worker = new Worker(workerUrl);
   } catch (err) {
-    logger.warn('[openapi] 预热 worker 启动失败，首个文档请求将走懒生成', err);
+    logger.warn('[openapi] 预热 worker 启动失败，文档请求暂返回 503', err);
     return;
   }
-  worker.once('message', ({ json, gzip }: { json: string; gzip: Uint8Array }) => {
-    // 懒生成可能已抢先完成，避免用旧结果覆盖（内容一致，纯防御）
-    if (!getCachedOpenApiDoc()) setCachedOpenApiDoc(json, gzip);
-    logger.info(
-      `[openapi] 文档预热完成（${Date.now() - startedAt}ms, 原文 ${Math.round(json.length / 1024)}kB / gzip ${Math.round(gzip.byteLength / 1024)}kB）`,
-    );
+  const pending = new Promise<CachedOpenApiDoc | null>((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      resolve(getCachedOpenApiDoc());
+    };
+    worker.once('message', ({ json, gzip }: { json: string; gzip: Uint8Array }) => {
+      if (!getCachedOpenApiDoc()) setCachedOpenApiDoc(json, gzip);
+      logger.info(
+        `[openapi] 文档预热完成（${Date.now() - startedAt}ms, 原文 ${Math.round(json.length / 1024)}kB / gzip ${Math.round(gzip.byteLength / 1024)}kB）`,
+      );
+      finish();
+    });
+    worker.once('error', (err) => {
+      logger.warn('[openapi] 预热 worker 执行失败，文档请求暂返回 503', err);
+      finish();
+    });
+    worker.once('exit', (code) => {
+      if (!settled && code !== 0) logger.warn(`[openapi] 预热 worker 异常退出（code=${code}），文档请求暂返回 503`);
+      finish();
+    });
   });
-  worker.once('error', (err) => {
-    logger.warn('[openapi] 预热 worker 执行失败，首个文档请求将走懒生成', err);
-  });
+  productionOpenApiDocCache.setPending(pending);
   worker.unref();
 }

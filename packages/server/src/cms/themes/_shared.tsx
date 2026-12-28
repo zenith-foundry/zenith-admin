@@ -26,17 +26,7 @@ import type {
 import { serializeJsonForScript } from '../../lib/json-script';
 import { config } from '../../config';
 
-/** 暗色初始化脚本（head 内先行执行防闪烁）+ 切换按钮事件委托 */
-export const THEME_TOGGLE_SCRIPT = `(function(){try{
-var t=localStorage.getItem('cms_theme');if(t==='dark'||t==='light'){document.documentElement.setAttribute('data-theme',t);}
-var mode=document.querySelector('meta[name="cms-theme-mode"]');
-document.addEventListener('click',function(e){
-var b=e.target&&e.target.closest?e.target.closest('.theme-toggle'):null;if(!b)return;
-var h=document.documentElement;var cur=h.getAttribute('data-theme');
-var dark=cur==='dark'||(!cur&&(mode&&mode.content==='dark'||window.matchMedia('(prefers-color-scheme: dark)').matches));
-var next=dark?'light':'dark';
-h.setAttribute('data-theme',next);localStorage.setItem('cms_theme',next);});
-}catch(e){}})();`;
+import { THEME_TOGGLE_SCRIPT } from './theme-script';
 
 export interface SeoHeadProps {
   ctx: CmsBaseContext;

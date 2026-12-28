@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { Hono } from 'hono';
-import { buildHtmlCsp, collectInlineScriptHashes, htmlSecurityHeadersMiddleware } from './html-security-headers';
+import {
+  buildHtmlCsp,
+  collectInlineScriptHashes,
+  htmlSecurityHeadersFromHashes,
+  htmlSecurityHeadersMiddleware,
+  inlineScriptHash,
+} from './html-security-headers';
 import { createHash } from 'node:crypto';
 
 const sha = (s: string) => `'sha256-${createHash('sha256').update(s, 'utf8').digest('base64')}'`;
@@ -29,6 +35,16 @@ describe('html-security-headers（M7）', () => {
     expect(csp).toContain("base-uri 'self'");
   });
 
+  it('按预计算哈希生成完整安全头，CSP 与按正文扫描一致', () => {
+    const script = 'init()';
+    const html = `<script>${script}</script>`;
+    const headers = htmlSecurityHeadersFromHashes([inlineScriptHash(script)]);
+    expect(headers['Content-Security-Policy']).toBe(buildHtmlCsp(html));
+    expect(headers['X-Frame-Options']).toBe('SAMEORIGIN');
+    expect(headers['X-Content-Type-Options']).toBe('nosniff');
+    expect(headers['Referrer-Policy']).toBe('strict-origin-when-cross-origin');
+  });
+
   it('中间件只给 text/html 响应补 CSP 与帧保护头，JSON 不受影响', async () => {
     const app = new Hono();
     app.use('*', htmlSecurityHeadersMiddleware);
@@ -48,5 +64,11 @@ describe('html-security-headers（M7）', () => {
 
     const custom = await app.request('/custom');
     expect(custom.headers.get('content-security-policy')).toBe("default-src 'none'");
+    expect(await custom.text()).toBe('<p>x</p>');
+
+    // 相同正文再次请求命中正文哈希缓存，仍返回一致的 CSP 与完整响应体
+    const pageAgain = await app.request('/page');
+    expect(pageAgain.headers.get('content-security-policy')).toBe(page.headers.get('content-security-policy'));
+    expect(await pageAgain.text()).toContain('hi');
   });
 });

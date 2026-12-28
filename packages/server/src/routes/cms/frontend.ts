@@ -30,6 +30,8 @@ import { withCmsTelemetryEnvironment } from '../../services/cms/cms-telemetry-co
 import { optionalMemberSessionMiddleware } from '../../middleware/optional-member-session';
 
 import { getClientIp } from '../../lib/request-helpers';
+import { htmlSecurityHeadersFromHashes, inlineScriptHash } from '../../lib/html-security-headers';
+import { THEME_TOGGLE_SCRIPT } from '../../cms/themes/theme-script';
 import { assertCmsPublishFence, withCmsStaticWriteFence } from '../../services/cms/cms-site-publish-lock.service';
 import { lazyService } from '../../lib/lazy-service';
 
@@ -62,6 +64,12 @@ const PAGE_CACHE_TTL_BY_KIND: Record<string, number> = {
 const PAGE_CACHE_TTL_DEFAULT_SECONDS = 60;
 
 const HTML_HEADERS = { 'Content-Type': 'text/html; charset=utf-8' } as const;
+/**
+ * CMS 主题 HTML 的可执行内联脚本只有 THEME_TOGGLE_SCRIPT（正文/部件 HTML 均已净化或服务端渲染）；
+ * 在路由层直接写入预计算 CSP，全局 HTML 安全头中间件检测到已有 CSP 后无需读取/扫描整页正文。
+ * 若未来主题新增可执行内联脚本，需同步把其哈希加入这里（或改回按正文计算）。
+ */
+const CMS_HTML_SECURITY_HEADERS = htmlSecurityHeadersFromHashes([inlineScriptHash(THEME_TOGGLE_SCRIPT)]);
 
 /**
  * 进程内 single-flight（② Phase 2）：发布使 epoch 变化后同一路径的并发请求会同时回源渲染，
@@ -93,6 +101,7 @@ function htmlResponse(
   const headers = {
     ...(etag ? { ETag: etag } : {}),
     'Cache-Control': cacheSeconds > 0 ? `public, max-age=${cacheSeconds}` : 'no-cache',
+    ...CMS_HTML_SECURITY_HEADERS,
     ...extraHeaders,
   };
   if (etag && c.req.header('if-none-match') === etag) {
@@ -153,7 +162,7 @@ async function resolveTarget(host: string | undefined, pathname: string): Promis
 
 function respond(c: Context, result: RenderResult) {
   if (result.status === 302) return c.redirect(result.location, 302);
-  return c.newResponse(result.html, result.status, { ...HTML_HEADERS });
+  return c.newResponse(result.html, result.status, { ...HTML_HEADERS, ...CMS_HTML_SECURITY_HEADERS });
 }
 
 /**

@@ -365,21 +365,31 @@ async function applyPathRules(c: Context, next: () => Promise<void>, identitySta
 export const pathBoundRateLimit: MiddlewareHandler = (c, next) => applyPathRules(c, next, false);
 installIdentityRateLimiter((c, next) => applyPathRules(c, next, true));
 
+// 规则对象在刷新/失效时整体重建，spec 哈希只需对同一规则对象计算一次；
+// 热路径的每次限流校验不再重复 JSON.stringify + sha256。
+const ruleSpecCache = new WeakMap<RuleConfig, string>();
+function counterSpec(rule: RuleConfig): string {
+  let spec = ruleSpecCache.get(rule);
+  if (!spec) {
+    spec = createHash('sha256')
+      .update(
+        JSON.stringify([
+          rule.algorithm,
+          rule.windowMs,
+          rule.keyType,
+          rule.methods ?? [],
+          rule.extraWindows ?? [],
+          rule.pathPatterns,
+        ]),
+      )
+      .digest('hex')
+      .slice(0, 12);
+    ruleSpecCache.set(rule, spec);
+  }
+  return spec;
+}
 function counterBase(rule: RuleConfig, identity: string): string {
-  const spec = createHash('sha256')
-    .update(
-      JSON.stringify([
-        rule.algorithm,
-        rule.windowMs,
-        rule.keyType,
-        rule.methods ?? [],
-        rule.extraWindows ?? [],
-        rule.pathPatterns,
-      ]),
-    )
-    .digest('hex')
-    .slice(0, 12);
-  return RL_PREFIX + rule.name + '|' + identity + '|' + spec;
+  return RL_PREFIX + rule.name + '|' + identity + '|' + counterSpec(rule);
 }
 let loadedAt = 0;
 let reload: Promise<void> | undefined;
@@ -397,6 +407,7 @@ export function refreshRateLimitRules(): Promise<void> {
         allowlist: row.allowlist ?? [],
         pathPatterns: row.pathPatterns ?? [],
       });
+    for (const rule of next.values()) counterSpec(rule);
     ruleCache.clear();
     for (const [key, rule] of next) ruleCache.set(key, rule);
     ruleList = [...next.values()];

@@ -20,7 +20,10 @@ export interface DomainContractApp {
 export async function buildDomainContractApp(name: ServerDomainName): Promise<DomainContractApp> {
   const domain = await loadRouteDomain(name);
   const { createAppWithDomains } = await import('../app-core');
-  const { app } = createAppWithDomains([domain]);
+  const { createOpenApiDocCache } = await import('../lib/openapi-doc-cache');
+  const docCache = createOpenApiDocCache();
+  const { app, buildOpenApiDocJson } = createAppWithDomains([domain], docCache);
+  docCache.set(buildOpenApiDocJson());
   const response = await app.request('/api/openapi.json');
   if (response.status !== 200) {
     throw new Error(`无法取得 ${name} 领域 OpenAPI 文档，状态码 ${response.status}`);

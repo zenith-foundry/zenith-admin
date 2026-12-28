@@ -32,6 +32,11 @@ function isExecutableScript(attrs: string): boolean {
   return EXECUTABLE_SCRIPT_TYPES.has(match[1].toLowerCase());
 }
 
+/** 计算单个可执行内联脚本的 CSP 哈希（'sha256-…' 形式） */
+export function inlineScriptHash(body: string): string {
+  return `'sha256-${createHash('sha256').update(body, 'utf8').digest('base64')}'`;
+}
+
 /** 收集 HTML 中所有无 src 且可执行的内联脚本哈希（'sha256-…' 形式，去重） */
 export function collectInlineScriptHashes(html: string): string[] {
   const hashes = new Set<string>();
@@ -41,7 +46,7 @@ export function collectInlineScriptHashes(html: string): string[] {
     if (!isExecutableScript(attrs)) continue;
     const body = match[2] ?? '';
     if (!body) continue;
-    hashes.add(`'sha256-${createHash('sha256').update(body, 'utf8').digest('base64')}'`);
+    hashes.add(inlineScriptHash(body));
   }
   return [...hashes];
 }
@@ -51,9 +56,9 @@ export interface HtmlCspOptions {
   frameAncestors?: string;
 }
 
-/** 按 HTML 内容生成 CSP：内联脚本哈希放行，样式允许内联（主题大量使用 style 属性），媒体 / 图片允许外链 */
-export function buildHtmlCsp(html: string, options: HtmlCspOptions = {}): string {
-  const scriptSources = ["'self'", ...collectInlineScriptHashes(html), TURNSTILE_ORIGIN];
+/** 按已知内联脚本哈希生成 CSP：供模板/静态渲染层预计算，避免请求时扫描整页 HTML */
+export function buildHtmlCspFromHashes(hashes: readonly string[], options: HtmlCspOptions = {}): string {
+  const scriptSources = ["'self'", ...new Set(hashes), TURNSTILE_ORIGIN];
   return [
     "default-src 'self'",
     `script-src ${scriptSources.join(' ')}`,
@@ -71,14 +76,52 @@ export function buildHtmlCsp(html: string, options: HtmlCspOptions = {}): string
   ].join('; ');
 }
 
+/** 按 HTML 内容生成 CSP：内联脚本哈希放行，样式允许内联（主题大量使用 style 属性），媒体 / 图片允许外链 */
+export function buildHtmlCsp(html: string, options: HtmlCspOptions = {}): string {
+  return buildHtmlCspFromHashes(collectInlineScriptHashes(html), options);
+}
+
+const STATIC_HTML_SECURITY_HEADERS = {
+  'X-Frame-Options': 'SAMEORIGIN',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+} as const;
+
+/** 按已知内联脚本哈希生成完整安全响应头（模板侧可预计算并直接写入响应） */
+export function htmlSecurityHeadersFromHashes(
+  hashes: readonly string[],
+  options: HtmlCspOptions = {},
+): Record<string, string> {
+  return {
+    'Content-Security-Policy': buildHtmlCspFromHashes(hashes, options),
+    ...STATIC_HTML_SECURITY_HEADERS,
+  };
+}
+
 /** 直出 HTML 响应应附带的安全头 */
 export function htmlSecurityHeaders(html: string, options: HtmlCspOptions = {}): Record<string, string> {
-  return {
-    'Content-Security-Policy': buildHtmlCsp(html, options),
-    'X-Frame-Options': 'SAMEORIGIN',
-    'X-Content-Type-Options': 'nosniff',
-    'Referrer-Policy': 'strict-origin-when-cross-origin',
-  };
+  return htmlSecurityHeadersFromHashes(collectInlineScriptHashes(html), options);
+}
+
+// 非模板直出（短链提示页 / 退订页 / 表单提示页等）按正文哈希缓存 CSP：
+// 重复内容直接命中，避免每次请求重复正则扫描与脚本 sha256。
+const CSP_CACHE_LIMIT = 64;
+const cspByHtmlHash = new Map<string, string>();
+function cachedCspForHtml(html: string): string {
+  const key = createHash('sha256').update(html, 'utf8').digest('base64');
+  const cached = cspByHtmlHash.get(key);
+  if (cached !== undefined) {
+    cspByHtmlHash.delete(key);
+    cspByHtmlHash.set(key, cached);
+    return cached;
+  }
+  const csp = buildHtmlCsp(html);
+  if (cspByHtmlHash.size >= CSP_CACHE_LIMIT) {
+    const oldest = cspByHtmlHash.keys().next().value;
+    if (oldest !== undefined) cspByHtmlHash.delete(oldest);
+  }
+  cspByHtmlHash.set(key, csp);
+  return csp;
 }
 
 /** 载入第三方 UI（CDN 脚本）的文档页，不适用哈希白名单 CSP */
@@ -102,6 +145,7 @@ export const htmlSecurityHeadersMiddleware = createMiddleware(async (c, next) =>
   const headers = new Headers(res.headers);
   // 正文重建后由运行时重新计算长度；已被上游压缩的响应不会到这里（本中间件位于 compress 内侧）
   headers.delete('content-length');
-  for (const [key, value] of Object.entries(htmlSecurityHeaders(html))) headers.set(key, value);
+  headers.set('Content-Security-Policy', cachedCspForHtml(html));
+  for (const [key, value] of Object.entries(STATIC_HTML_SECURITY_HEADERS)) headers.set(key, value);
   c.res = new Response(html, { status: res.status, statusText: res.statusText, headers });
 });

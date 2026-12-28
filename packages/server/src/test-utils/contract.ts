@@ -145,7 +145,9 @@ export async function buildContractApp(): Promise<{
   accessFacts: Map<string, RouteAccessFacts>;
 }> {
   const { createApp } = await import('../app');
-  const { app } = createApp();
+  const { app, buildOpenApiDocJson } = createApp();
+  const { getCachedOpenApiDoc, setCachedOpenApiDoc } = await import('../lib/openapi-doc-cache');
+  if (!getCachedOpenApiDoc()) setCachedOpenApiDoc(buildOpenApiDocJson());
   const res = await app.request('/api/openapi.json');
   if (res.status !== 200) {
     throw new Error(`无法取得 OpenAPI 文档，状态码 ${res.status}`);
