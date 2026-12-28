@@ -53,6 +53,11 @@ export const memberRegisterSchema = z
     /** 邀请码（选填，注册成功后绑定邀请关系并奖励邀请人）*/
     inviteCode: z.string().min(4).max(16).optional(),
   })
+  .superRefine((d, ctx) => {
+    if (d.phone && !d.smsCode) {
+      ctx.addIssue({ code: 'custom', path: ['smsCode'], message: '手机号注册必须填写短信验证码' });
+    }
+  })
   .refine((d) => !!(d.username || d.phone || d.email), { message: '请至少提供用户名、手机号或邮箱' });
 
 /** 会员登录：password（账号+密码）或 sms（手机号+验证码）*/

@@ -10,7 +10,7 @@ import { parseRangeHeader, rangeContentHeaders, rangeNotSatisfiable, supportsRan
 import { formatDateTime } from '../../lib/datetime';
 import { lazyService } from '../../lib/lazy-service';
 import type { BusinessFileType } from '../../services/files/business-files.service';
-const { listBusinessFiles, removeBusinessFile } = lazyService(
+const { listBusinessFiles, listVisibleBusinessFiles, removeBusinessFile } = lazyService(
   () => import('../../services/files/business-files.service'),
 );
 const { requireVisibleManagedBusinessFile } = lazyService(
@@ -64,7 +64,7 @@ function assertBusinessType(value: string): BusinessFileType {
 const listRoute = defineContractRoute(businessFileContract.list, {
   handler: async (c) => {
     const { businessType, businessId } = c.req.valid('param');
-    return c.json(okBody(await listBusinessFiles(assertBusinessType(businessType), businessId)), 200);
+    return c.json(okBody(await listVisibleBusinessFiles(assertBusinessType(businessType), businessId)), 200);
   },
 });
 

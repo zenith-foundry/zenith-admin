@@ -1,4 +1,4 @@
-import { eq, and, inArray, asc } from 'drizzle-orm';
+import { eq, and, inArray, asc, type SQL } from 'drizzle-orm';
 import { HTTPException } from 'hono/http-exception';
 import { db } from '../../db';
 import { businessFiles, managedFiles } from '../../db/schema';
@@ -7,7 +7,9 @@ import { formatDateTime } from '../../lib/datetime';
 import { buildManagedFileProxyUrl, buildPublicFileUrl } from '../../lib/file-storage';
 import { tenantCondition, getCreateTenantId } from '../../lib/tenant';
 import { currentUser } from '../../lib/context';
+import { buildWhere } from '../../lib/where-helpers';
 import { getStorageConfigMap } from './files.service';
+import { visibleBusinessFileCondition } from './business-file-access.service';
 
 // ─── 业务逻辑 ─────────────────────────────────────────────────────────────────
 
@@ -18,19 +20,12 @@ export type BusinessFileType = BusinessFileRow['businessType'];
 /**
  * 查询某个业务记录的所有附件
  */
-export async function listBusinessFiles(businessType: BusinessFileType, businessId: number) {
-  const user = currentUser();
+async function queryBusinessFiles(where: SQL | undefined) {
   const rows = await db
     .select()
     .from(businessFiles)
     .leftJoin(managedFiles, eq(businessFiles.fileId, managedFiles.id))
-    .where(
-      and(
-        eq(businessFiles.businessType, businessType),
-        eq(businessFiles.businessId, businessId),
-        tenantCondition(businessFiles, user),
-      ),
-    )
+    .where(where)
     .orderBy(asc(businessFiles.sortOrder), asc(businessFiles.id));
 
   const validRows = rows.filter(
@@ -59,6 +54,33 @@ export async function listBusinessFiles(businessType: BusinessFileType, business
       createdAt: formatDateTime(r.business_files.createdAt),
     };
   });
+}
+
+/**
+ * 查询某个业务记录的所有附件（供已校验业务记录可见性的内部调用方使用）。
+ */
+export async function listBusinessFiles(businessType: BusinessFileType, businessId: number) {
+  const user = currentUser();
+  return queryBusinessFiles(
+    buildWhere(
+      eq(businessFiles.businessType, businessType),
+      eq(businessFiles.businessId, businessId),
+      tenantCondition(businessFiles, user),
+    ),
+  );
+}
+
+/**
+ * 按当前用户的业务对象可见性查询附件列表；HTTP 直接访问入口必须使用此函数。
+ */
+export async function listVisibleBusinessFiles(businessType: BusinessFileType, businessId: number) {
+  return queryBusinessFiles(
+    buildWhere(
+      eq(businessFiles.businessType, businessType),
+      eq(businessFiles.businessId, businessId),
+      await visibleBusinessFileCondition(),
+    ),
+  );
 }
 
 /**

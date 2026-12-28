@@ -267,12 +267,13 @@ export async function registerMember(input: MemberRegisterServiceInput): Promise
   await ensureNotBlacklisted([phone, input.ip], '注册', input);
 
   // 手机号注册：校验短信验证码
-  if (phone && smsCode) {
+  if (phone) {
+    if (!smsCode) throw new HTTPException(400, { message: '手机号注册必须填写短信验证码' });
     const ok = await verifyMemberSmsCode(phone, 'register', smsCode);
     if (!ok) throw new HTTPException(400, { message: '验证码错误或已过期' });
   }
   // 必须有密码，或通过（手机号 + 验证码）方式
-  if (!password && !(phone && smsCode)) {
+  if (!password && !phone) {
     throw new HTTPException(400, { message: '请设置密码，或使用手机验证码注册' });
   }
 

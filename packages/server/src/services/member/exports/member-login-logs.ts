@@ -2,6 +2,8 @@ import { desc, eq, sql } from 'drizzle-orm';
 import { db } from '../../../db/index';
 import { memberLoginLogs, members } from '../../../db/schema';
 import { buildLoginLogWhere } from '../admin-members.service';
+import { memberAdminVisibilityForUser } from '../member-admin-scope';
+import { buildWhere } from '../../../lib/where-helpers';
 import { batchIterable } from '../../../lib/excel-export';
 import { defineExport } from '../../../lib/export-center/registry';
 import { RETENTION_7_DAYS } from '../../../lib/export-center/presets';
@@ -34,16 +36,23 @@ export const memberLoginLogsExportDefinition = defineExport<Query & Record<strin
   execution: { mode: 'auto' },
   retention: RETENTION_7_DAYS,
   columns,
-  countRows: async (query) => {
+  countRows: async (query, user) => {
+    const where = buildWhere(
+      buildLoginLogWhere(query),
+      await memberAdminVisibilityForUser(user, db, ['member:loginlog:list']),
+    );
     const rows = await db
       .select({ v: sql<number>`count(*)::int` })
       .from(memberLoginLogs)
       .leftJoin(members, eq(members.id, memberLoginLogs.memberId))
-      .where(buildLoginLogWhere(query));
+      .where(where);
     return rows[0]?.v ?? 0;
   },
-  streamRows: async (query) => {
-    const where = buildLoginLogWhere(query);
+  streamRows: async (query, user) => {
+    const where = buildWhere(
+      buildLoginLogWhere(query),
+      await memberAdminVisibilityForUser(user, db, ['member:loginlog:list']),
+    );
     return batchIterable(async (limit, offset) => {
       const rows = await db
         .select({

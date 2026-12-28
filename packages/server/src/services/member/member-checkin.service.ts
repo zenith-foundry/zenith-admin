@@ -29,6 +29,7 @@ import { publishAnalyticsFactWithin } from '../analytics/analytics-server-events
 import { ANALYTICS_EVENT_NAMES } from '@zenith/shared/analytics';
 import { memberReferenceCondition } from './member-query-helpers';
 import { exactTenantCondition } from '../../lib/tenant';
+import { memberScopedIdCondition } from './member-admin-scope';
 
 type MemberCheckinFields = Pick<
   MemberCheckinRow,
@@ -58,16 +59,20 @@ function mapMemberCheckin(row: MemberCheckinFields, memberNickname?: string | nu
   };
 }
 
-export function buildCheckinWhere(params: {
-  memberId?: number;
-  memberKeyword?: string;
-  dateStart?: string;
-  dateEnd?: string;
-}): SQL | undefined {
+export function buildCheckinWhere(
+  params: {
+    memberId?: number;
+    memberKeyword?: string;
+    dateStart?: string;
+    dateEnd?: string;
+  },
+  scopeCondition?: SQL,
+): SQL | undefined {
   return buildWhere(
     memberReferenceCondition(memberCheckins.memberId, params),
     params.dateStart ? gte(memberCheckins.checkinDate, params.dateStart) : undefined,
     params.dateEnd ? lte(memberCheckins.checkinDate, params.dateEnd) : undefined,
+    scopeCondition,
   );
 }
 
@@ -101,7 +106,7 @@ export function selectCheckinRows(
 export async function listMemberCheckins(
   params: QueryOutputOf<typeof memberCheckinContract.list> & { memberId?: number },
 ) {
-  const where = buildCheckinWhere(params);
+  const where = buildCheckinWhere(params, await memberScopedIdCondition(memberCheckins.memberId));
   return buildListResult({
     page: params.page,
     pageSize: params.pageSize,
@@ -129,7 +134,13 @@ export async function getCheckinCalendar(month: string) {
       makeupCount: sql<number>`coalesce(sum(case when ${memberCheckins.isMakeup} then 1 else 0 end), 0)::int`,
     })
     .from(memberCheckins)
-    .where(and(gte(memberCheckins.checkinDate, start), lt(memberCheckins.checkinDate, end)))
+    .where(
+      buildWhere(
+        gte(memberCheckins.checkinDate, start),
+        lt(memberCheckins.checkinDate, end),
+        await memberScopedIdCondition(memberCheckins.memberId),
+      ),
+    )
     .groupBy(memberCheckins.checkinDate)
     .orderBy(memberCheckins.checkinDate);
   return rows.map((r) => ({ date: r.date, count: r.count, makeupCount: r.makeupCount }));

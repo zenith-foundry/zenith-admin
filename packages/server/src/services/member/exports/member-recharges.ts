@@ -2,6 +2,7 @@ import { desc, sql } from 'drizzle-orm';
 import { db } from '../../../db/index';
 import { paymentOrders, members } from '../../../db/schema';
 import { buildRechargeWhere, type MemberRechargeFilter } from '../member-recharge.service';
+import { memberAdminVisibilityForUser } from '../member-admin-scope';
 import { batchIterable } from '../../../lib/excel-export';
 import { defineExport } from '../../../lib/export-center/registry';
 import { RETENTION_7_DAYS } from '../../../lib/export-center/presets';
@@ -41,17 +42,19 @@ export const memberRechargesExportDefinition = defineExport<Query & Record<strin
   execution: { mode: 'auto' },
   retention: RETENTION_7_DAYS,
   columns,
-  countRows: async (query) => {
+  countRows: async (query, user) => {
     const joinOn = sql`${members.id}::text = ${paymentOrders.bizId}`;
+    const scope = await memberAdminVisibilityForUser(user, db, ['member:recharge:list']);
     const rows = await db
       .select({ v: sql<number>`count(*)::int` })
       .from(paymentOrders)
       .leftJoin(members, joinOn)
-      .where(buildRechargeWhere(query));
+      .where(buildRechargeWhere(query, scope));
     return rows[0]?.v ?? 0;
   },
-  streamRows: async (query) => {
-    const where = buildRechargeWhere(query);
+  streamRows: async (query, user) => {
+    const scope = await memberAdminVisibilityForUser(user, db, ['member:recharge:list']);
+    const where = buildRechargeWhere(query, scope);
     const joinOn = sql`${members.id}::text = ${paymentOrders.bizId}`;
     return batchIterable(async (limit, offset) => {
       const rows = await db

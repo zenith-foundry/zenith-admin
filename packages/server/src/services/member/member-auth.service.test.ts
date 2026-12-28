@@ -524,6 +524,15 @@ describe('registerMember', () => {
     expect(smsMock).toHaveBeenCalledWith('13900139000', 'register', '000000');
   });
 
+  it('手机号注册缺少验证码 -> 400 且不创建账号', async () => {
+    await expect(registerMember({ ...base, phone: '13900139000', password: PASSWORD })).rejects.toMatchObject({
+      status: 400,
+      message: '手机号注册必须填写短信验证码',
+    });
+    expect(smsMock).not.toHaveBeenCalled();
+    expect(dbMock.transaction).not.toHaveBeenCalled();
+  });
+
   it('用户名已被注册 → 400', async () => {
     dbMock.select.mockReturnValueOnce(createChain([{ id: 99 }]));
     await expect(registerMember({ ...base, username: 'alice', password: PASSWORD })).rejects.toMatchObject({

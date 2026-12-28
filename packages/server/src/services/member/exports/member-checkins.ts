@@ -1,6 +1,8 @@
 import { db } from '../../../db/index';
 import { memberCheckins } from '../../../db/schema';
 import { buildCheckinWhere, selectCheckinRows } from '../member-checkin.service';
+import { memberScopedIdConditionForUser } from '../member-admin-scope';
+import { buildWhere } from '../../../lib/where-helpers';
 import { batchIterable } from '../../../lib/excel-export';
 import { defineExport } from '../../../lib/export-center/registry';
 import { RETENTION_7_DAYS } from '../../../lib/export-center/presets';
@@ -31,10 +33,19 @@ export const memberCheckinsExportDefinition = defineExport<Query & Record<string
   execution: { mode: 'auto' },
   retention: RETENTION_7_DAYS,
   columns,
-  countRows: async (query) => db.$count(memberCheckins, buildCheckinWhere(query)),
-  streamRows: async (query) => {
+  countRows: async (query, user) => {
+    const where = buildWhere(
+      buildCheckinWhere(query),
+      await memberScopedIdConditionForUser(memberCheckins.memberId, user, ['member:checkin:log:list']),
+    );
+    return db.$count(memberCheckins, where);
+  },
+  streamRows: async (query, user) => {
     // 列集、关联与排序与管理端列表同源（selectCheckinRows），导出与页面看到的是同一份数据
-    const where = buildCheckinWhere(query);
+    const where = buildWhere(
+      buildCheckinWhere(query),
+      await memberScopedIdConditionForUser(memberCheckins.memberId, user, ['member:checkin:log:list']),
+    );
     return batchIterable((limit, offset) => selectCheckinRows(where).limit(limit).offset(offset));
   },
 });

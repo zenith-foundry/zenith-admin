@@ -59,7 +59,8 @@ const batchTagsRoute = defineContractRoute(memberContract.batchTags, {
     const { ids, tagIds } = c.req.valid('json');
     const before = await getMembersBeforeAudit(ids);
     if (before.length > 0) setAuditBeforeData(c, before);
-    const count = await batchAddMemberTags(ids, tagIds);
+    const visibleIds = before.map((item) => item.id);
+    const count = visibleIds.length > 0 ? await batchAddMemberTags(visibleIds, tagIds) : 0;
     const after = await getMembersBeforeAudit(ids);
     if (after.length > 0) setAuditAfterData(c, after);
     return c.json(okBody(null, `已为 ${count} 名会员追加标签`), 200);

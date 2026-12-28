@@ -2,6 +2,8 @@ import { desc, eq } from 'drizzle-orm';
 import { db } from '../../../db/index';
 import { memberPointTransactions, members } from '../../../db/schema';
 import { buildPointTxWhere } from '../member-points.service';
+import { memberScopedIdConditionForUser } from '../member-admin-scope';
+import { buildWhere } from '../../../lib/where-helpers';
 import { batchIterable } from '../../../lib/excel-export';
 import { defineExport } from '../../../lib/export-center/registry';
 import { RETENTION_7_DAYS } from '../../../lib/export-center/presets';
@@ -36,9 +38,18 @@ export const memberPointTxExportDefinition = defineExport<Query & Record<string,
   execution: { mode: 'auto' },
   retention: RETENTION_7_DAYS,
   columns,
-  countRows: async (query) => db.$count(memberPointTransactions, buildPointTxWhere(query)),
-  streamRows: async (query) => {
-    const where = buildPointTxWhere(query);
+  countRows: async (query, user) => {
+    const where = buildWhere(
+      buildPointTxWhere(query),
+      await memberScopedIdConditionForUser(memberPointTransactions.memberId, user, ['member:point:list']),
+    );
+    return db.$count(memberPointTransactions, where);
+  },
+  streamRows: async (query, user) => {
+    const where = buildWhere(
+      buildPointTxWhere(query),
+      await memberScopedIdConditionForUser(memberPointTransactions.memberId, user, ['member:point:list']),
+    );
     return batchIterable(async (limit, offset) => {
       const rows = await db
         .select({

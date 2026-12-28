@@ -13,6 +13,7 @@ import { buildListResult } from '../../lib/list-query';
 import { requireRow } from '../../lib/db-assert';
 import { loadSettingsEntry } from '../../lib/settings';
 import { lockMemberForActivityWithin } from './member-activity';
+import { assertOptionalAdminMemberVisible, optionalMemberScopedIdCondition } from './member-admin-scope';
 import { memberReferenceCondition, mapLedgerTransaction } from './member-query-helpers';
 import { publishAnalyticsFactWithin } from '../analytics/analytics-server-events.service';
 import { memberSelfContract } from '@zenith/shared/member';
@@ -46,6 +47,7 @@ export async function ensurePointAccount(memberId: number): Promise<MemberPointA
 }
 
 export async function getPointAccount(memberId: number) {
+  await assertOptionalAdminMemberVisible(memberId);
   const now = new Date();
   const [row] = await db
     .select({
@@ -82,6 +84,7 @@ export async function getPointAccount(memberId: number) {
 }
 
 export async function getPointAccountBeforeAudit(memberId: number) {
+  await assertOptionalAdminMemberVisible(memberId);
   const [acc] = await db.select().from(memberPointAccounts).where(eq(memberPointAccounts.memberId, memberId)).limit(1);
   return mapPointAccount(requireRow(acc, '积分账户不存在'));
 }
@@ -342,6 +345,7 @@ export async function adjustPoints(
   remark?: string,
   requestId: string = randomUUID(),
 ) {
+  await assertOptionalAdminMemberVisible(memberId);
   const bizId = `${operatorId}:${requestId}`;
   const acc = await changePoints({
     memberId,
@@ -378,7 +382,8 @@ export function buildPointTxWhere(q: {
 }
 
 export async function listPointTransactions(q: ListPointTxQuery) {
-  const where = buildPointTxWhere(q);
+  const scopedMemberIds = await optionalMemberScopedIdCondition(memberPointTransactions.memberId);
+  const where = buildWhere(buildPointTxWhere(q), scopedMemberIds);
 
   return buildListResult({
     page: q.page,

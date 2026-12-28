@@ -22,7 +22,8 @@ import {
   mpFans,
 } from '../../db/schema';
 import type { MemberRow } from '../../db/schema';
-import { mapMember, ensureMemberExists } from './member-auth.service';
+import { mapMember } from './member-auth.service';
+import { memberAdminVisibility, requireAdminMemberVisible } from './member-admin-scope';
 import { forceLogoutAllByMember } from '../../lib/member-session-manager';
 import { buildWhere, dateRangeConditions, keywordCondition, withPagination } from '../../lib/where-helpers';
 import { pageOffset } from '../../lib/pagination';
@@ -81,7 +82,7 @@ const memberRelationSelect = {
 } as const;
 
 export async function listMembers(q: QueryOutputOf<typeof memberContract.list>) {
-  const where = buildMemberWhere(q);
+  const where = buildWhere(buildMemberWhere(q), await memberAdminVisibility());
   const direction = q.sortOrder === 'asc' ? asc : desc;
   // 积分/余额不在 members 表上（在账户子表），按子表余额子查询排序；无账户记录按 0 与映射口径一致（子查询为 null 时排最后，实际均有账户行）
   const orderBy = [
@@ -118,7 +119,7 @@ export async function listMembers(q: QueryOutputOf<typeof memberContract.list>) 
 
 // ─── 轻量搜索下拉（积分/钱包调整、发券选择会员）───────────────────────────────
 export async function getMemberOptions(keyword?: string) {
-  const where = buildMemberWhere({ keyword });
+  const where = buildWhere(buildMemberWhere({ keyword }), await memberAdminVisibility());
   const rows = await db.query.members.findMany({
     where,
     columns: { id: true, nickname: true, phone: true, username: true },
@@ -137,7 +138,7 @@ export async function getMemberOptions(keyword?: string) {
 
 export async function getMemberDetail(id: number) {
   const row = await db.query.members.findFirst({
-    where: and(eq(members.id, id), isNull(members.deletedAt)),
+    where: buildWhere(eq(members.id, id), isNull(members.deletedAt), await memberAdminVisibility()),
     with: memberRelationSelect,
   });
   const member = requireRow(row, '会员不存在');
@@ -160,7 +161,7 @@ export async function getMembersBeforeAudit(ids: number[]) {
   const validIds = ids.filter((id): id is number => typeof id === 'number' && Number.isInteger(id));
   if (validIds.length === 0) return [];
   const rows = await db.query.members.findMany({
-    where: and(inArray(members.id, validIds), isNull(members.deletedAt)),
+    where: buildWhere(inArray(members.id, validIds), isNull(members.deletedAt), await memberAdminVisibility()),
     with: {
       level: { columns: { name: true } },
       pointAccount: { columns: { balance: true } },
@@ -269,7 +270,7 @@ async function raiseGrowthToLevelThreshold(ids: number[], levelId: number): Prom
 }
 
 export async function updateMember(id: number, input: AdminUpdateMemberInput) {
-  const current = await ensureMemberExists(id);
+  const current = await requireAdminMemberVisible(id);
   // 禁止把最后一个登录凭证清空（与创建时「至少一个凭证」同一条规则）
   const nextPhone = input.phone !== undefined ? input.phone : current.phone;
   const nextEmail = input.email !== undefined ? input.email : current.email;
@@ -300,18 +301,19 @@ export async function updateMember(id: number, input: AdminUpdateMemberInput) {
 }
 
 export async function setMemberStatus(id: number, status: MemberStatus) {
-  await ensureMemberExists(id);
+  await requireAdminMemberVisible(id);
   await db.update(members).set({ status }).where(eq(members.id, id));
   if (status !== 'active') await forceLogoutAllByMember(id);
   return getMemberDetail(id);
 }
 
 export async function deleteMember(id: number) {
+  await requireAdminMemberVisible(id);
   await closeMemberAccountFromAdmin(id);
 }
 
 export async function resetMemberPasswordByAdmin(id: number, newPassword: string) {
-  await ensureMemberExists(id);
+  await requireAdminMemberVisible(id);
   const hashed = await hashPassword(newPassword);
   await db.update(members).set({ password: hashed }).where(eq(members.id, id));
   await forceLogoutAllByMember(id);
@@ -323,7 +325,7 @@ export async function batchSetMemberStatus(ids: number[], status: MemberStatus):
   const updated = await db
     .update(members)
     .set({ status })
-    .where(and(inArray(members.id, ids), isNull(members.deletedAt)))
+    .where(buildWhere(inArray(members.id, ids), isNull(members.deletedAt), await memberAdminVisibility()))
     .returning({ id: members.id });
   if (status !== 'active') {
     await Promise.all(updated.map((r) => forceLogoutAllByMember(r.id)));
@@ -336,7 +338,7 @@ export async function batchSetMemberLevel(ids: number[], levelId: number | null)
   const updated = await db
     .update(members)
     .set({ levelId })
-    .where(and(inArray(members.id, ids), isNull(members.deletedAt)))
+    .where(buildWhere(inArray(members.id, ids), isNull(members.deletedAt), await memberAdminVisibility()))
     .returning({ id: members.id });
   if (typeof levelId === 'number' && updated.length > 0) {
     await raiseGrowthToLevelThreshold(
@@ -488,7 +490,7 @@ export function buildLoginLogWhere(q: MemberLoginLogFilter): SQL | undefined {
 }
 
 export async function listMemberLoginLogs(q: MemberLoginLogQuery) {
-  const where = buildLoginLogWhere(q);
+  const where = buildWhere(buildLoginLogWhere(q), await memberAdminVisibility());
   return buildListResult({
     page: q.page,
     pageSize: q.pageSize,

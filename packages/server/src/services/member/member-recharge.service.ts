@@ -12,6 +12,7 @@ import { buildListResult } from '../../lib/list-query';
 import { formatDateTime, formatNullableDateTime } from '../../lib/datetime';
 import { currentUserOrNull } from '../../lib/context';
 import { tenantCondition } from '../../lib/tenant';
+import { memberAdminVisibility } from './member-admin-scope';
 import { WALLET_RECHARGE_BIZ_TYPE } from './member-wallet.service';
 import type { PaymentChannel, PaymentOrderStatus } from '@zenith/shared/payment';
 
@@ -61,7 +62,7 @@ function mapRecharge(r: RechargeRow) {
   };
 }
 
-export function buildRechargeWhere(q: MemberRechargeFilter): SQL | undefined {
+export function buildRechargeWhere(q: MemberRechargeFilter, memberScope?: SQL): SQL | undefined {
   const adminUser = currentUserOrNull();
   // Keep both sides of the join in the active tenant scope. Filtering only
   // payment_orders would still expose a mismatched member name if legacy
@@ -70,6 +71,7 @@ export function buildRechargeWhere(q: MemberRechargeFilter): SQL | undefined {
     eq(paymentOrders.bizType, WALLET_RECHARGE_BIZ_TYPE),
     adminUser ? tenantCondition(paymentOrders, adminUser) : undefined,
     adminUser ? tenantCondition(members, adminUser) : undefined,
+    memberScope,
     keywordCondition(q.keyword, [paymentOrders.orderNo, paymentOrders.outTradeNo, members.nickname, members.phone]),
     q.status ? eq(paymentOrders.status, q.status) : undefined,
     q.channel ? eq(paymentOrders.channel, q.channel) : undefined,
@@ -78,7 +80,7 @@ export function buildRechargeWhere(q: MemberRechargeFilter): SQL | undefined {
 }
 
 export async function listMemberRecharges(q: MemberRechargeQuery) {
-  const where = buildRechargeWhere(q);
+  const where = buildRechargeWhere(q, await memberAdminVisibility());
   const joinOn = sql`${members.id}::text = ${paymentOrders.bizId}`;
   const direction = q.sortOrder === 'asc' ? asc : desc;
   const orderBy = [

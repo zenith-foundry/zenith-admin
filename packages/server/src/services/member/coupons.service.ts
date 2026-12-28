@@ -36,6 +36,7 @@ import { entityMapper, pickEntity } from '../../lib/entity-map';
 import { changePointsWithin } from './member-points.service';
 import { lockMemberForActivityWithin } from './member-activity';
 import { inheritedTenantCondition } from '../../lib/tenant';
+import { assertOptionalAdminMemberVisible, memberScopedIdCondition } from './member-admin-scope';
 
 // ─── 数据映射 ─────────────────────────────────────────────────────────────────
 export const mapCoupon = entityMapper(couponSchema);
@@ -105,7 +106,7 @@ function couponCreateToRow(input: CreateCouponInput): typeof coupons.$inferInser
 
 export async function getMemberCouponBeforeAudit(id: number) {
   const row = await db.query.memberCoupons.findFirst({
-    where: eq(memberCoupons.id, id),
+    where: buildWhere(eq(memberCoupons.id, id), await memberScopedIdCondition(memberCoupons.memberId)),
     with: { coupon: true, member: { columns: { nickname: true } } },
   });
   const memberCoupon = requireRow(row, '领券记录不存在');
@@ -303,6 +304,7 @@ async function findCouponSourceWithin(tx: DbTransaction, memberId: number, sourc
 
 /** 后台：发券给指定会员 */
 export async function issueCoupon(couponId: number, memberId: number) {
+  await assertOptionalAdminMemberVisible(memberId);
   return db.transaction(async (tx) => {
     const [coupon] = await tx.select().from(coupons).where(eq(coupons.id, couponId)).limit(1);
     const couponRow = requireRow(coupon, '优惠券不存在');
@@ -550,21 +552,25 @@ export async function getExchangeableCoupons() {
 export type ListMemberCouponsQuery = QueryOutputOf<typeof couponContract.records> & { memberId?: number };
 
 /** 后台：领券记录分页 */
-export function buildMemberCouponWhere(q: {
-  memberId?: number;
-  memberKeyword?: string;
-  couponId?: number;
-  status?: MemberCouponRow['status'];
-}): SQL | undefined {
+export function buildMemberCouponWhere(
+  q: {
+    memberId?: number;
+    memberKeyword?: string;
+    couponId?: number;
+    status?: MemberCouponRow['status'];
+  },
+  scopeCondition?: SQL,
+): SQL | undefined {
   return buildWhere(
     memberReferenceCondition(memberCoupons.memberId, q),
     q.couponId ? eq(memberCoupons.couponId, q.couponId) : undefined,
     q.status ? eq(memberCoupons.status, q.status) : undefined,
+    scopeCondition,
   );
 }
 
 export async function listMemberCoupons(q: ListMemberCouponsQuery) {
-  const where = buildMemberCouponWhere(q);
+  const where = buildMemberCouponWhere(q, await memberScopedIdCondition(memberCoupons.memberId));
 
   return buildListResult({
     page: q.page,

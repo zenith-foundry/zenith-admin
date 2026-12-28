@@ -14,8 +14,7 @@ import { memberWallets, memberWalletTransactions, members, paymentOrders, paymen
 import type { MemberWalletRow, MemberWalletTransactionRow } from '../../db/schema';
 import type { DbTransaction } from '../../db/types';
 import { currentMemberId, currentMemberOrNull } from '../../lib/member-context';
-import { currentUserOrNull } from '../../lib/context';
-import { exactTenantCondition, tenantCondition } from '../../lib/tenant';
+import { exactTenantCondition } from '../../lib/tenant';
 import { withOptimisticRetry, OptimisticLockError } from '../../lib/optimistic';
 import { pageOffset } from '../../lib/pagination';
 import { buildWhere } from '../../lib/where-helpers';
@@ -25,6 +24,7 @@ import { config } from '../../config';
 import { createPayment } from '../payment/payment.service';
 import { memberReferenceCondition, mapLedgerTransaction } from './member-query-helpers';
 import { lockMemberForActivityWithin } from './member-activity';
+import { optionalMemberAdminVisibility } from './member-admin-scope';
 import type { MemberWalletRechargeInput, WalletTxType } from '@zenith/shared/member';
 
 /** 钱包充值的支付业务类型标识 */
@@ -47,16 +47,15 @@ export const mapWalletTransaction = (row: MemberWalletTransactionRow, memberName
 /** Admin wallet APIs must resolve the member through the active tenant scope.
  * Member-facing calls run without an admin user and intentionally remain
  * scoped by the member token instead. */
-function adminMemberScope(): SQL | undefined {
-  const user = currentUserOrNull();
-  return user ? tenantCondition(members, user) : undefined;
+async function adminMemberScope(): Promise<SQL | undefined> {
+  return optionalMemberAdminVisibility();
 }
 
 async function ensureWalletMember(memberId: number): Promise<void> {
   const [member] = await db
     .select({ id: members.id })
     .from(members)
-    .where(and(eq(members.id, memberId), isNull(members.deletedAt), adminMemberScope()))
+    .where(buildWhere(eq(members.id, memberId), isNull(members.deletedAt), await adminMemberScope()))
     .limit(1);
   requireRow(member, '会员不存在');
 }
@@ -64,11 +63,12 @@ async function ensureWalletMember(memberId: number): Promise<void> {
 // ─── 账户 ─────────────────────────────────────────────────────────────────────
 export async function ensureWallet(memberId: number): Promise<MemberWalletRow> {
   await ensureWalletMember(memberId);
+  const scope = await adminMemberScope();
   const [w] = await db
     .select({ wallet: memberWallets })
     .from(memberWallets)
     .innerJoin(members, eq(members.id, memberWallets.memberId))
-    .where(and(eq(memberWallets.memberId, memberId), isNull(members.deletedAt), adminMemberScope()))
+    .where(buildWhere(eq(memberWallets.memberId, memberId), isNull(members.deletedAt), scope))
     .limit(1);
   if (w) return w.wallet;
   // 兜底按需创建；并发首建时 onConflictDoNothing 容忍撞唯一索引，回读胜者行
@@ -78,7 +78,7 @@ export async function ensureWallet(memberId: number): Promise<MemberWalletRow> {
     .select({ wallet: memberWallets })
     .from(memberWallets)
     .innerJoin(members, eq(members.id, memberWallets.memberId))
-    .where(and(eq(memberWallets.memberId, memberId), isNull(members.deletedAt), adminMemberScope()))
+    .where(buildWhere(eq(memberWallets.memberId, memberId), isNull(members.deletedAt), scope))
     .limit(1);
   if (!existing) throw new HTTPException(500, { message: '钱包创建后无法读取' });
   return existing.wallet;
@@ -94,7 +94,7 @@ export async function getWalletBeforeAudit(memberId: number) {
     .select({ wallet: memberWallets })
     .from(memberWallets)
     .innerJoin(members, eq(members.id, memberWallets.memberId))
-    .where(and(eq(memberWallets.memberId, memberId), isNull(members.deletedAt), adminMemberScope()))
+    .where(buildWhere(eq(memberWallets.memberId, memberId), isNull(members.deletedAt), await adminMemberScope()))
     .limit(1);
   return mapWallet(requireRow(wallet, '钱包不存在').wallet);
 }
@@ -510,13 +510,14 @@ export function buildWalletTxWhere(q: {
 }
 
 export async function listWalletTransactions(q: ListWalletTxQuery) {
-  const scopedMemberIds = adminMemberScope()
+  const scope = await adminMemberScope();
+  const scopedMemberIds = scope
     ? inArray(
         memberWalletTransactions.memberId,
         db
           .select({ id: members.id })
           .from(members)
-          .where(and(isNull(members.deletedAt), adminMemberScope())),
+          .where(buildWhere(isNull(members.deletedAt), scope)),
       )
     : undefined;
   const where = buildWhere(buildWalletTxWhere(q), scopedMemberIds);

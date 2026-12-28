@@ -2,6 +2,8 @@ import { desc, eq } from 'drizzle-orm';
 import { db } from '../../../db/index';
 import { coupons, memberCoupons, members } from '../../../db/schema';
 import { buildMemberCouponWhere } from '../coupons.service';
+import { memberScopedIdConditionForUser } from '../member-admin-scope';
+import { buildWhere } from '../../../lib/where-helpers';
 import { batchIterable } from '../../../lib/excel-export';
 import { defineExport } from '../../../lib/export-center/registry';
 import { RETENTION_7_DAYS } from '../../../lib/export-center/presets';
@@ -37,9 +39,18 @@ export const memberCouponRecordsExportDefinition = defineExport<
   execution: { mode: 'auto' },
   retention: RETENTION_7_DAYS,
   columns,
-  countRows: async (query) => db.$count(memberCoupons, buildMemberCouponWhere(query)),
-  streamRows: async (query) => {
-    const where = buildMemberCouponWhere(query);
+  countRows: async (query, user) => {
+    const where = buildWhere(
+      buildMemberCouponWhere(query),
+      await memberScopedIdConditionForUser(memberCoupons.memberId, user, ['member:coupon:list']),
+    );
+    return db.$count(memberCoupons, where);
+  },
+  streamRows: async (query, user) => {
+    const where = buildWhere(
+      buildMemberCouponWhere(query),
+      await memberScopedIdConditionForUser(memberCoupons.memberId, user, ['member:coupon:list']),
+    );
     return batchIterable(async (limit, offset) => {
       const rows = await db
         .select({

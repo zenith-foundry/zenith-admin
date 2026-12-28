@@ -2,6 +2,8 @@ import { desc } from 'drizzle-orm';
 import { db } from '../../../db/index';
 import { members } from '../../../db/schema';
 import { buildMemberWhere } from '../admin-members.service';
+import { memberAdminVisibilityForUser } from '../member-admin-scope';
+import { buildWhere } from '../../../lib/where-helpers';
 import { MEMBER_STATUS_LABELS } from '@zenith/shared/member';
 import type { MemberStatus } from '@zenith/shared/member';
 import { defineExport } from '../../../lib/export-center/registry';
@@ -43,10 +45,14 @@ export const membersExportDefinition = defineExport<
   execution: { mode: 'sync', syncModeOverridesAsyncPolicies: true },
   retention: RETENTION_7_DAYS,
   columns,
-  countRows: async (query) => db.$count(members, buildMemberWhere(query)),
-  streamRows: async (query) => {
+  countRows: async (query, user) => {
+    const scope = await memberAdminVisibilityForUser(user, db, ['member:member:list']);
+    return db.$count(members, buildWhere(buildMemberWhere(query), scope));
+  },
+  streamRows: async (query, user) => {
+    const scope = await memberAdminVisibilityForUser(user, db, ['member:member:list']);
     const rows = await db.query.members.findMany({
-      where: buildMemberWhere(query),
+      where: buildWhere(buildMemberWhere(query), scope),
       with: {
         level: { columns: { name: true } },
         pointAccount: { columns: { balance: true } },
