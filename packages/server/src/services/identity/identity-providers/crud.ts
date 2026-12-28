@@ -11,6 +11,7 @@ import { exactTenantCondition, isTenantExpired, resolveManagedTenantId, tenantSc
 import { buildWhere, keywordCondition } from '../../../lib/where-helpers';
 import { assertDefaultRolesGrantable } from '../role-grant';
 import { maskSecret, normalizeMapping, SECRET_MASK, type ProviderRow } from './shared';
+import { validateIdentityProviderNetworkTargets } from './outbound-policy';
 import type { QueryOutputOf } from '@zenith/shared/core';
 import type {
   CreateTenantIdentityProviderInput,
@@ -194,6 +195,7 @@ export async function createIdentityProvider(data: CreateTenantIdentityProviderI
   const tenantId = resolveManagedTenantId(data.tenantId, PROVIDER_TENANT_SCOPE_MESSAGE);
   await ensureTenantUsable(tenantId);
   await assertDefaultRolesGrantable(data.defaultRoleIds ?? [], tenantId);
+  await validateIdentityProviderNetworkTargets(data, data.type);
   const values = buildProviderValues({ ...data, tenantId });
   try {
     const [created] = await db
@@ -216,6 +218,7 @@ export async function updateIdentityProvider(id: number, data: UpdateTenantIdent
       : resolveManagedTenantId(data.tenantId, PROVIDER_TENANT_SCOPE_MESSAGE);
   await ensureTenantUsable(tenantId);
   await assertDefaultRolesGrantable(data.defaultRoleIds ?? existing.defaultRoleIds, tenantId);
+  await validateIdentityProviderNetworkTargets(data, data.type ?? existing.type);
   if (data.code) {
     const [dup] = await db
       .select({ id: tenantIdentityProviders.id })

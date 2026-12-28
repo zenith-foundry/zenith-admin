@@ -6,6 +6,12 @@ import { config } from '../../../config';
 import type { tenantIdentityProviders } from '../../../db/schema';
 import { httpGet, httpPost, HttpClientError } from '../../../lib/http-client';
 import { isHttpUrl, trimTrailingSlash } from '@zenith/shared/core';
+import { identityProviderOutboundAllowlist } from './outbound-policy';
+
+const ssrfOptions = () => ({
+  ssrfProtection: true as const,
+  ssrfAllowlist: identityProviderOutboundAllowlist(),
+});
 
 type ProviderRow = typeof tenantIdentityProviders.$inferSelect;
 
@@ -105,6 +111,7 @@ export async function fetchOidcDiscovery(
     headers: { accept: 'application/json' },
     timeout: 10_000,
     retries: 1,
+    ...ssrfOptions(),
   });
   if (!resp.ok) {
     throw new HTTPException(400, { message: `OIDC Discovery 获取失败（HTTP ${resp.status}）` });
@@ -213,6 +220,7 @@ export async function exchangeOidcCode(
     headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
     timeout: 10_000,
     retries: 1,
+    ...ssrfOptions(),
   });
   const data = await resp.json<OidcTokenResponse>();
   if (!resp.ok || data.error) {
@@ -231,6 +239,7 @@ export async function loadOidcProfile(provider: ProviderRow, token: OidcTokenRes
       headers: { Authorization: `Bearer ${token.access_token}`, accept: 'application/json' },
       timeout: 10_000,
       retries: 1,
+      ...ssrfOptions(),
     });
     if (resp.ok) return resp.json<Record<string, unknown>>();
   }
@@ -244,6 +253,7 @@ export async function fetchOidcJwks(jwksUri: string, options: { force?: boolean 
     headers: { accept: 'application/json' },
     timeout: 10_000,
     retries: 1,
+    ...ssrfOptions(),
   });
   if (!resp.ok) {
     throw new HTTPException(400, { message: `OIDC JWKS 获取失败（HTTP ${resp.status}）` });

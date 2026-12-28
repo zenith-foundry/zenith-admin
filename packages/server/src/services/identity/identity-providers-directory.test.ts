@@ -18,6 +18,14 @@ vi.mock('ldapts', () => ({
   InvalidCredentialsError: class extends Error {},
 }));
 
+vi.mock('../../lib/outbound-url', () => ({
+  assertSafeOutboundHost: vi.fn(async () => undefined),
+  assertSafeOutboundUrl: vi.fn(async () => new URL('https://idp.example.com')),
+  createSafeOutboundLookup: vi.fn(
+    () => (_hostname: string, _options: unknown, callback: Function) => callback(null, '127.0.0.1', 4),
+  ),
+}));
+
 import { isLdapsUrl, prepareDirectoryClient } from './identity-providers/directory';
 
 function directoryProvider(overrides: Partial<TenantIdentityProviderRow> = {}): TenantIdentityProviderRow {
@@ -69,5 +77,12 @@ describe('LDAP 连接 TLS 行为', () => {
     );
     expect(mocks.clientCtor.mock.calls[0]?.[0]).toHaveProperty('tlsOptions', { rejectUnauthorized: false });
     expect(mocks.startTLS).not.toHaveBeenCalled();
+  });
+
+  it('连接工厂固定注入安全 lookup（DNS 校验在连接时生效）', async () => {
+    await prepareDirectoryClient(directoryProvider({ ldapUrl: 'ldap://ldap.example.com:389' }));
+    const options = mocks.clientCtor.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(options).toHaveProperty('createConnection');
+    expect(options).toHaveProperty('createSecureConnection');
   });
 });

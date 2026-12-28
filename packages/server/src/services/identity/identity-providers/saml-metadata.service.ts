@@ -9,6 +9,7 @@ import { requireRow } from '../../../lib/db-assert';
 import { httpGet } from '../../../lib/http-client';
 import { tenantScope } from '../../../lib/tenant';
 import { getIdentityProvider, getManageableProvider } from './crud';
+import { identityProviderOutboundAllowlist } from './outbound-policy';
 import { buildSamlSpMetadata, parseSamlIdpMetadata } from './saml-metadata';
 
 const MAX_METADATA_LENGTH = 200_000;
@@ -42,6 +43,8 @@ export async function importIdentityProviderSamlMetadata(id: number, input: Impo
         headers: { accept: 'application/samlmetadata+xml, application/xml, text/xml, */*' },
         timeout: 10_000,
         retries: 1,
+        ssrfProtection: true,
+        ssrfAllowlist: identityProviderOutboundAllowlist(),
       });
     } catch (err) {
       throw new HTTPException(400, { message: `SAML Metadata 获取失败：${getMetadataError(err, '网络错误')}` });

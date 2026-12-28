@@ -50,6 +50,7 @@ x-server-env: &server-env
   OPENAPI_PUBLIC: ${OPENAPI_PUBLIC:-false}
   MASTRA_ALLOWED_ORIGINS: ${MASTRA_ALLOWED_ORIGINS:-}
   ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+  IDENTITY_PROVIDER_OUTBOUND_ALLOWLIST: ${IDENTITY_PROVIDER_OUTBOUND_ALLOWLIST:-}
   # ── Host Agent（可选；docker compose --profile host-agent up -d）────────
   # 启用时同时设置 OPS_RUNTIME=agent / HOST_AGENT_URL=http://host-agent:3302 / HOST_AGENT_TOKEN
   OPS_RUNTIME: ${OPS_RUNTIME:-}

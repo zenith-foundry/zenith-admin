@@ -188,6 +188,8 @@ const envSchema = z
     ALLOWED_ORIGINS: z.string().default(''),
     TRUSTED_PROXY_CIDRS: z.string().default(''),
     REPORT_OUTBOUND_PRIVATE_ALLOWLIST: z.string().default(''),
+    /** 企业身份源（OIDC / SAML / LDAP / AD）出站请求允许访问的私网/本机主机；默认禁止内网地址 */
+    IDENTITY_PROVIDER_OUTBOUND_ALLOWLIST: z.string().default(''),
     /** 系统级 AI 出站请求（LLM/embeddings 网关）SSRF 内网允许清单；默认禁止私网/回环，需连接内网网关时显式配置 */
     AI_OUTBOUND_PRIVATE_ALLOWLIST: z.string().default(''),
     /** AI 流式回复的空闲超时（毫秒）：连续无 token 超过该时长即中止本次生成 */
@@ -613,6 +615,9 @@ export const config = {
     .map((s) => s.trim())
     .filter(Boolean),
   trustedProxyCidrs: env.TRUSTED_PROXY_CIDRS.split(',')
+    .map((s) => s.trim())
+    .filter(Boolean),
+  identityProviderOutboundAllowlist: env.IDENTITY_PROVIDER_OUTBOUND_ALLOWLIST.split(',')
     .map((s) => s.trim())
     .filter(Boolean),
   ai: {

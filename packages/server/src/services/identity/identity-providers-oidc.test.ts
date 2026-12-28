@@ -135,6 +135,10 @@ describe('verifyOidcIdToken', () => {
     expect(first?.sub).toBe('sub-1');
     expect(second?.nonce).toBe('nonce-1');
     expect(httpGet).toHaveBeenCalledTimes(1);
+    expect(httpGet).toHaveBeenCalledWith(
+      JWKS_URI,
+      expect.objectContaining({ ssrfProtection: true, ssrfAllowlist: expect.any(Array) }),
+    );
   });
 
   it('nonce 不匹配拒绝', async () => {

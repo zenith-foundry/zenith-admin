@@ -14,6 +14,11 @@ import type { IdentityProviderSyncResult, IdentityProviderType, LdapDirectoryUse
 import { eq } from 'drizzle-orm';
 import { HTTPException } from 'hono/http-exception';
 import type { Client, Entry } from 'ldapts';
+import {
+  assertIdentityProviderLdapTarget,
+  createLdapSafeConnections,
+  identityProviderOutboundAllowlist,
+} from './outbound-policy';
 
 export function isDirectoryProviderType(type: IdentityProviderType): type is 'ldap' | 'ad' {
   return type === 'ldap' || type === 'ad';
@@ -35,7 +40,9 @@ export function isLdapsUrl(url: string): boolean {
 
 async function createDirectoryClient(provider: typeof tenantIdentityProviders.$inferSelect): Promise<Client> {
   ensureDirectoryProvider(provider);
-  const url = provider.ldapUrl!.trim();
+  const target = await assertIdentityProviderLdapTarget(provider.ldapUrl!);
+  const connections = createLdapSafeConnections(identityProviderOutboundAllowlist());
+  const url = target.url;
   // ldapts 9 只要 tlsOptions 含任何非 undefined 值就会对 ldap:// 也直接做隐式 TLS；
   // 因此仅 ldaps:// 传 tlsOptions，ldap:// 明文连接，StartTLS 由 startTLS() 显式升级。
   const ldapts = await import('ldapts');
@@ -43,6 +50,8 @@ async function createDirectoryClient(provider: typeof tenantIdentityProviders.$i
     url,
     timeout: provider.ldapTimeoutMs,
     connectTimeout: provider.ldapTimeoutMs,
+    createConnection: connections.createConnection,
+    createSecureConnection: connections.createSecureConnection,
     ...(isLdapsUrl(url) ? { tlsOptions: { rejectUnauthorized: !provider.ldapSkipTlsVerify } } : {}),
   });
 }
