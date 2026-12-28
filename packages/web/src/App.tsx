@@ -4,7 +4,9 @@ import { useAuth } from '@/hooks/useAuth';
 import { PageErrorBoundary } from '@/components/PageErrorBoundary';
 import FullPageRetry from '@/components/FullPageRetry';
 import { useGlobalErrorHandler } from '@/hooks/useGlobalErrorHandler';
+import { TOKEN_KEY } from '@zenith/shared/core';
 import { scheduleTrackerInit, trackerIdentify, trackerPrepareLogout, trackerResetIdentity } from '@/lib/tracker-boot';
+import { getAccessToken } from '@/utils/auth-session';
 import ElectronTitleBar from '@/components/ElectronTitleBar';
 import { ThemeProvider } from '@/providers/ThemeProvider';
 import { useQueryClient } from '@tanstack/react-query';
@@ -48,7 +50,7 @@ export default function App() {
   const [maintenanceLogin, setMaintenanceLogin] = useState(false);
 
   useEffect(() => {
-    scheduleTrackerInit();
+    scheduleTrackerInit({ tokenProvider: () => getAccessToken(TOKEN_KEY) });
   }, []);
   useEffect(() => {
     if (user?.id) trackerIdentify(user.id, user.username);

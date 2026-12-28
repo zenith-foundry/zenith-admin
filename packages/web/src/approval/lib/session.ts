@@ -1,13 +1,23 @@
 import { ACCOUNT_SWITCH_BROADCAST_KEY, REFRESH_TOKEN_KEY, TOKEN_KEY } from '@zenith/shared/core';
 import type { AuthTokens } from '@zenith/shared/identity';
 import { scopedStorageKey } from '@/utils/storage';
+import {
+  clearAccessToken,
+  clearStoredRefreshToken,
+  getAccessToken,
+  hasSessionHint,
+  isElectronAuthTransport,
+  setAccessToken,
+  setStoredRefreshToken,
+} from '@/utils/auth-session';
 import { approvalQueryClient } from './query-client';
 
 const listeners = new Set<() => void>();
 let generation = 0;
+const SESSION_HINT_KEY = `zenith_session_hint:${TOKEN_KEY}`;
 
 /** JWT claims only partition local state; /me remains the authenticated identity authority. */
-export function approvalSessionIdentity(token = localStorage.getItem(TOKEN_KEY)): string {
+export function approvalSessionIdentity(token: string | null = getAccessToken(TOKEN_KEY)): string {
   if (!token) return 'anonymous';
   try {
     const encoded = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
@@ -27,10 +37,10 @@ export interface ApprovalAuthSnapshot {
   scope: string;
 }
 
-/** 路由守卫读取的同步会话快照；与 localStorage / session scope 始终保持一致。 */
+/** 路由守卫读取的同步会话快照，与内存会话 / Cookie 启动标记保持一致。 */
 export function getApprovalAuthSnapshot(): ApprovalAuthSnapshot {
   return {
-    authenticated: Boolean(localStorage.getItem(TOKEN_KEY)),
+    authenticated: Boolean(getAccessToken(TOKEN_KEY)) || hasSessionHint(TOKEN_KEY),
     scope: approvalSessionScope(),
   };
 }
@@ -43,8 +53,10 @@ function reset() {
 }
 
 export function activateApprovalSession(token: AuthTokens): void {
-  localStorage.setItem(TOKEN_KEY, token.accessToken);
-  localStorage.setItem(REFRESH_TOKEN_KEY, token.refreshToken);
+  setAccessToken(TOKEN_KEY, token.accessToken);
+  if (isElectronAuthTransport() && token.refreshToken) {
+    setStoredRefreshToken(REFRESH_TOKEN_KEY, token.refreshToken);
+  }
   reset();
 }
 
@@ -53,20 +65,18 @@ export function clearApprovalSession(): void {
     const name = localStorage.key(i);
     if (name?.startsWith('approval-recovery:')) localStorage.removeItem(name);
   }
-  localStorage.removeItem(TOKEN_KEY);
-  localStorage.removeItem(REFRESH_TOKEN_KEY);
+  clearAccessToken(TOKEN_KEY);
+  if (isElectronAuthTransport()) clearStoredRefreshToken(REFRESH_TOKEN_KEY);
   reset();
 }
 
 export function subscribeApprovalSession(listener: () => void) {
   listeners.add(listener);
-  let identity = approvalSessionIdentity();
   const onStorage = (event: StorageEvent) => {
     if (
       event.key === scopedStorageKey(ACCOUNT_SWITCH_BROADCAST_KEY) ||
-      (event.key === scopedStorageKey(TOKEN_KEY) && approvalSessionIdentity() !== identity)
+      event.key === scopedStorageKey(SESSION_HINT_KEY)
     ) {
-      identity = approvalSessionIdentity();
       reset();
     }
   };

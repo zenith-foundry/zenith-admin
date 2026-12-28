@@ -74,7 +74,10 @@ export type CaptchaVerifyResult = z.infer<typeof captchaVerifyResultSchema>;
 export const authTokensSchema = z
   .object({
     accessToken: z.string().meta({ example: '******' }),
-    refreshToken: z.string().meta({ example: '******' }),
+    refreshToken: z.string().optional().meta({
+      description: '浏览器会话通过 HttpOnly Cookie 下发，仅在非浏览器凭证传输模式下出现在响应体',
+      example: '******',
+    }),
   })
   .meta({ id: 'AuthTokens' });
 
@@ -177,7 +180,8 @@ export const refreshTokenResultSchema = z
     accessToken: z.string(),
     refreshToken: z
       .string()
-      .meta({ description: '续签同时轮换 refresh token：客户端必须以新值替换本地保存的 refresh token' }),
+      .optional()
+      .meta({ description: '续签同时轮换 refresh token；浏览器模式仅通过 Set-Cookie 下发，不在响应体返回' }),
   })
   .meta({ id: 'RefreshTokenResult' });
 
@@ -199,7 +203,7 @@ export type UserProfile = z.infer<typeof userProfileSchema>;
 export const switchTenantResultSchema = z
   .object({
     accessToken: z.string(),
-    refreshToken: z.string(),
+    refreshToken: z.string().optional(),
     viewingTenantId: z.int().nullable(),
   })
   .meta({ id: 'SwitchTenantResult' });

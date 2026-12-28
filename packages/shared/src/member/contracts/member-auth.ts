@@ -18,7 +18,10 @@ import { memberSchema } from './members';
 export const memberTokenSchema = z
   .object({
     accessToken: z.string().meta({ example: '******' }),
-    refreshToken: z.string().meta({ example: '******' }),
+    refreshToken: z
+      .string()
+      .optional()
+      .meta({ description: '浏览器会话通过 HttpOnly Cookie 下发，仅在非浏览器凭证传输模式下出现在响应体' }),
   })
   .meta({ id: 'MemberToken' });
 
@@ -45,7 +48,8 @@ export const memberRefreshResultSchema = z
     accessToken: z.string(),
     refreshToken: z
       .string()
-      .meta({ description: '续签同时轮换 refresh token：客户端必须以新值替换本地保存的 refresh token' }),
+      .optional()
+      .meta({ description: '续签同时轮换 refresh token；浏览器模式仅通过 Set-Cookie 下发，不在响应体返回' }),
   })
   .meta({ id: 'MemberRefreshResult' });
 

@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { RadioGroup, Radio, Space, Toast, Typography } from '@douyinfe/semi-ui';
 import { onlineSessionSortFields, sessionContract, type OnlineSession } from '@zenith/shared/identity';
 import { TOKEN_KEY } from '@zenith/shared/core';
+import { getAccessToken } from '@/utils/auth-session';
 import type { ColumnProps } from '@douyinfe/semi-ui/lib/es/table';
 import { usePermission } from '@/hooks/usePermission';
 import ConfigurableTable from '@/components/ConfigurableTable';
@@ -32,7 +33,7 @@ export default function OnlineSessionsPage() {
   // 从本地 JWT 解码当前会话 tokenId（jti），无需额外请求
   const currentTokenId = useMemo<string | null>(() => {
     try {
-      const token = localStorage.getItem(TOKEN_KEY);
+      const token = getAccessToken(TOKEN_KEY);
       if (!token) return null;
       const payload = JSON.parse(atob(token.split('.')[1]));
       return typeof payload.jti === 'string' ? payload.jti : null;

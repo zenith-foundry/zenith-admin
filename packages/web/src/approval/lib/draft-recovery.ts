@@ -1,11 +1,10 @@
-import { TOKEN_KEY } from '@zenith/shared/core';
 import type { WorkflowFormField } from '@zenith/shared/workflow';
 import { approvalSessionIdentity } from './session';
 
 const prefix = 'approval-recovery:';
 const ttl = 24 * 60 * 60 * 1000;
 function key(definitionId: number) {
-  return `${prefix}${approvalSessionIdentity(localStorage.getItem(TOKEN_KEY))}:${definitionId}`;
+  return `${prefix}${approvalSessionIdentity()}:${definitionId}`;
 }
 export function safeRecoveryValues(
   fields: readonly WorkflowFormField[],

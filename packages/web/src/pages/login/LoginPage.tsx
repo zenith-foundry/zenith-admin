@@ -609,7 +609,10 @@ export default function LoginPage({ onLogin, onVerifyMfa, onRegister }: Readonly
             redirectTo,
           },
         },
-        { silent: true },
+        {
+          silent: true,
+          ...(addAccountMode ? { headers: { 'x-zenith-account-add': '1' } } : {}),
+        },
       );
       // 企业 SSO 与密码登录共用 MFA 策略与会话并发判定：命中挑战 / 冲突时切到同一套验证表单 / 确认弹层
       if (isMfaChallenge(loginResult) || isSessionConflict(loginResult)) {

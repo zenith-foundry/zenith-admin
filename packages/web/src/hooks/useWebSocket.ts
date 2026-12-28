@@ -2,6 +2,7 @@ import { useEffect, useRef, useCallback, useState } from 'react';
 import { TOKEN_KEY } from '@zenith/shared/core';
 import { wsAuthProtocols, type WsMessage } from '@zenith/shared/platform';
 import { config } from '@/config';
+import { getAccessToken } from '@/utils/auth-session';
 
 type MessageHandler = (message: WsMessage) => void;
 type StatusListener = (connected: boolean) => void;
@@ -55,7 +56,7 @@ function scheduleReconnect() {
 
 /** access token 不进 URL（会落代理 / 访问日志），改经 Sec-WebSocket-Protocol 子协议传递 */
 function buildWebSocketTarget(): { url: string; protocols: string[] } | null {
-  const token = localStorage.getItem(TOKEN_KEY);
+  const token = getAccessToken(TOKEN_KEY);
   if (!token) return null;
 
   let wsBase = config.wsBaseUrl;
@@ -81,7 +82,7 @@ const REPLAY_PAGE_SIZE = 200;
 /** 从 JWT 载荷取 userId（不校验签名，仅用于 localStorage 分键） */
 function tokenUserId(): string | null {
   try {
-    const payload = localStorage.getItem(TOKEN_KEY)?.split('.')[1];
+    const payload = getAccessToken(TOKEN_KEY)?.split('.')[1];
     if (!payload) return null;
     const b64 = payload.replace(/-/g, '+').replace(/_/g, '/');
     const bytes = Uint8Array.from(atob(b64.padEnd(b64.length + ((4 - (b64.length % 4)) % 4), '=')), (ch) =>

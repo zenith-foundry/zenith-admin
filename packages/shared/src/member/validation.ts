@@ -80,7 +80,7 @@ export const memberSmsCodeSchema = z.object({
   scene: z.enum(MEMBER_SMS_SCENES).default('login'),
 });
 
-export const memberRefreshTokenSchema = z.object({ refreshToken: z.string().min(1) });
+export const memberRefreshTokenSchema = z.object({ refreshToken: z.string().min(1).optional() });
 
 export const memberUpdateProfileSchema = z.object({
   nickname: z.string().min(1).max(32).optional(),

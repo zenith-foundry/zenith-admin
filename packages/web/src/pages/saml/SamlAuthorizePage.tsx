@@ -3,6 +3,7 @@ import { getRouteApi, useNavigate } from '@tanstack/react-router';
 import { Card, Spin, Typography } from '@douyinfe/semi-ui';
 import { ShieldCheck } from 'lucide-react';
 import { TOKEN_KEY } from '@zenith/shared/core';
+import { getAccessToken, hasSessionHint } from '@/utils/auth-session';
 import { samlIdpContract } from '@zenith/shared/open-platform';
 import { api } from '@/lib/contract-query';
 
@@ -32,7 +33,7 @@ export default function SamlAuthorizePage() {
       setError('缺少 SAML 授权票据');
       return;
     }
-    const token = localStorage.getItem(TOKEN_KEY);
+    const token = getAccessToken(TOKEN_KEY) ?? (hasSessionHint(TOKEN_KEY) ? 'pending' : null);
     if (!token) {
       const redirect = `${globalThis.location.pathname}${globalThis.location.search}`;
       void navigate({ to: '/login', search: { redirect }, replace: true });

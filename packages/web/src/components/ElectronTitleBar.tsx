@@ -14,6 +14,12 @@ declare global {
       updater?: {
         check: () => void;
       };
+      secureStore?: {
+        get: (key: string) => string | null;
+        set: (key: string, value: string) => void;
+        remove: (key: string) => void;
+        clearPrefix?: (prefix: string) => void;
+      };
       isElectron: boolean;
     };
   }

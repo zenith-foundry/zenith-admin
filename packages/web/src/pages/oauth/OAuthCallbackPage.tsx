@@ -3,6 +3,7 @@ import { getRouteApi, useNavigate } from '@tanstack/react-router';
 import { Spin, Toast } from '@douyinfe/semi-ui';
 import { TOKEN_KEY, REFRESH_TOKEN_KEY } from '@zenith/shared/core';
 import { oauthContract } from '@zenith/shared/identity';
+import { storeAccessTokenFromLogin } from '@/utils/auth-session';
 import { api } from '@/lib/contract-query';
 import { ApiError } from '@/lib/query';
 import { markPostLoginHome } from '@/lib/post-login';
@@ -70,8 +71,7 @@ export default function OAuthCallbackPage() {
           return;
         }
         if (!('token' in data)) return;
-        localStorage.setItem(TOKEN_KEY, data.token.accessToken);
-        localStorage.setItem(REFRESH_TOKEN_KEY, data.token.refreshToken);
+        storeAccessTokenFromLogin(TOKEN_KEY, REFRESH_TOKEN_KEY, data.token);
         Toast.success('登录成功');
         const target = resolveSafeInternalPath(pending.redirectTo);
         if (target === '/') markPostLoginHome();

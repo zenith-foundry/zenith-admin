@@ -1,5 +1,13 @@
 import { createContext, useContext, useState, useEffect, useCallback, useMemo, type ReactNode } from 'react';
 import { MEMBER_TOKEN_KEY, MEMBER_REFRESH_TOKEN_KEY } from '@zenith/shared/core';
+import {
+  clearAccessToken,
+  clearStoredRefreshToken,
+  getAccessToken,
+  hasSessionHint,
+  isElectronAuthTransport,
+  storeAccessTokenFromLogin,
+} from '@/utils/auth-session';
 import type { ApiResponse, BodyOf } from '@zenith/shared/core';
 import {
   memberAuthContract,
@@ -54,8 +62,8 @@ export function MemberAuthProvider({ children }: Readonly<{ children: ReactNode 
   }, []);
 
   const fetchMember = useCallback(async () => {
-    const token = localStorage.getItem(MEMBER_TOKEN_KEY);
-    if (!token) {
+    const token = getAccessToken(MEMBER_TOKEN_KEY);
+    if (!token && !hasSessionHint(MEMBER_TOKEN_KEY)) {
       updateState({ member: null, loading: false });
       return;
     }
@@ -64,11 +72,11 @@ export function MemberAuthProvider({ children }: Readonly<{ children: ReactNode 
       if (res.code === 0) {
         updateState({ member: res.data, loading: false });
       } else if (res.code === -1 || res.code === 429 || res.code >= 500) {
-        // 网络错误（如后端未就绪），不清除 token，只重置 loading
+        // 网络错误（如后端未就绪），不清除会话，只重置 loading
         updateState({ ...memberAuthSnapshot, loading: false });
       } else {
-        localStorage.removeItem(MEMBER_TOKEN_KEY);
-        localStorage.removeItem(MEMBER_REFRESH_TOKEN_KEY);
+        clearAccessToken(MEMBER_TOKEN_KEY);
+        if (isElectronAuthTransport()) clearStoredRefreshToken(MEMBER_REFRESH_TOKEN_KEY);
         updateState({ member: null, loading: false });
       }
     } catch {
@@ -78,6 +86,7 @@ export function MemberAuthProvider({ children }: Readonly<{ children: ReactNode 
 
   useEffect(() => {
     const clearSession = () => {
+      clearAccessToken(MEMBER_TOKEN_KEY);
       memberQueryClient.clear();
       updateState({ member: null, loading: false });
     };
@@ -89,8 +98,7 @@ export function MemberAuthProvider({ children }: Readonly<{ children: ReactNode 
   /** 登录 / 注册成功后的统一落地：持久化双 token 并切换为已登录态 */
   const applyLoginResult = useCallback(
     (result: MemberLoginResult) => {
-      localStorage.setItem(MEMBER_TOKEN_KEY, result.token.accessToken);
-      localStorage.setItem(MEMBER_REFRESH_TOKEN_KEY, result.token.refreshToken);
+      storeAccessTokenFromLogin(MEMBER_TOKEN_KEY, MEMBER_REFRESH_TOKEN_KEY, result.token);
       updateState({ member: result.member, loading: false });
     },
     [updateState],
@@ -133,14 +141,18 @@ export function MemberAuthProvider({ children }: Readonly<{ children: ReactNode 
   );
 
   const logout = useCallback(() => {
-    // 请求构造会在本行同步读取当前 token，随后再清理本地身份。
-    apiRaw(memberAuthContract.logout, { client: memberRequest, silent: true, skipAuth: true }).catch(() => {});
     // 退出前用当前会员 token 尽力发送旧身份事件，避免残留队列被下一个账号接管
     trackerPrepareLogout();
-    localStorage.removeItem(MEMBER_TOKEN_KEY);
-    localStorage.removeItem(MEMBER_REFRESH_TOKEN_KEY);
     memberQueryClient.clear();
     updateState({ member: null, loading: false });
+    // 先用当前 access token / 会员 refresh Cookie 完成服务端注销并清除 HttpOnly Cookie，
+    // 请求结束后再清理内存令牌；access token 过期时 HttpClient 会先自动续签再重试注销。
+    void apiRaw(memberAuthContract.logout, { client: memberRequest, silent: true })
+      .catch(() => {})
+      .finally(() => {
+        clearAccessToken(MEMBER_TOKEN_KEY);
+        if (isElectronAuthTransport()) clearStoredRefreshToken(MEMBER_REFRESH_TOKEN_KEY);
+      });
   }, [updateState]);
 
   const updateMember = useCallback(

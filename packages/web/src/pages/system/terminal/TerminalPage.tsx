@@ -25,6 +25,7 @@ import { useSideTabsTransition } from '@/layouts/admin/useSideTabsTransition';
 import { terminalFileContract, type TerminalShellInfo } from '@zenith/shared/ops';
 import { api } from '@/lib/contract-query';
 import { TOKEN_KEY } from '@zenith/shared/core';
+import { getAccessToken } from '@/utils/auth-session';
 import { getShellIcon } from '@/utils/fileIcons';
 import { TabBar } from '@/components/tabs/TabBar';
 import { TabContextMenu, type TabContextMenuState } from '@/components/tabs/TabContextMenu';
@@ -79,7 +80,7 @@ interface PersistedLayout {
 /** 按当前登录用户隔离布局存储，避免共享浏览器时跨用户串台 */
 function layoutStorageKey(): string {
   try {
-    const token = localStorage.getItem(TOKEN_KEY);
+    const token = getAccessToken(TOKEN_KEY);
     if (token) {
       const payload = JSON.parse(atob(token.split('.')[1])) as { userId?: number };
       if (payload?.userId) return `${LAYOUT_STORAGE_KEY}:${payload.userId}`;

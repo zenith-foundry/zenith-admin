@@ -5,6 +5,7 @@ import type { ColumnProps } from '@douyinfe/semi-ui/lib/es/table';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { TOKEN_KEY } from '@zenith/shared/core';
+import { getAccessToken } from '@/utils/auth-session';
 import { wsAuthProtocols } from '@zenith/shared/platform';
 import '@xterm/xterm/css/xterm.css';
 import { config } from '@/config';
@@ -88,10 +89,7 @@ function MonitorTerminal({ sessionId, takeover }: { readonly sessionId: string; 
     ro.observe(container);
 
     // access token 经 Sec-WebSocket-Protocol 子协议传递，不进 URL
-    const ws = new WebSocket(
-      buildMonitorWsUrl(sessionId, takeover),
-      wsAuthProtocols(localStorage.getItem(TOKEN_KEY) ?? ''),
-    );
+    const ws = new WebSocket(buildMonitorWsUrl(sessionId, takeover), wsAuthProtocols(getAccessToken(TOKEN_KEY) ?? ''));
     ws.onmessage = (evt) => {
       try {
         const m = JSON.parse(evt.data as string) as { type: string; data?: string };

@@ -69,10 +69,14 @@ JSON handler 使用 `c.json(okBody(...), 200)` 或 `c.json(errBody(...), status)
 
 管理端使用 Access Token + Refresh Token：
 
-| Token | 前端存储 Key | 说明 |
+| Token | 客户端持有方式 | 说明 |
 | --- | --- | --- |
-| Access Token | `zenith_token` | 通过 `Authorization` 请求头传递 |
-| Refresh Token | `zenith_refresh_token` | 提交给 `/api/auth/refresh`，成功时更新返回的两枚令牌 |
+| Access Token | 渲染进程内存（`TOKEN_KEY` 分区）/ Electron safeStorage 仅保存 refresh token | 通过 `Authorization` 请求头传递，不写入 localStorage |
+| Refresh Token（浏览器） | HttpOnly Cookie `zenith_rt`（Path `/api/auth`，`SameSite=Lax`，HTTPS 下 `Secure`） | 登录类响应体不再返回 refresh token；`/api/auth/refresh` 读取 Cookie 轮换并覆盖 Cookie，响应体只返回 access token |
+| Refresh Token（Electron / 脚本） | 请求体显式传输（`X-Zenith-Auth-Transport: body`） | Electron 由主进程 `safeStorage` 加密保管；刷新请求体提交 `refreshToken`，响应保留轮换后的 refresh token |
+| 停靠账号（浏览器） | HttpOnly Cookie `zenith_rt_parked_<userId>`（Path `/api/auth`） | 添加账号 / 切换账号 / 注销停靠账号由服务端按 Cookie 槽位处理，前端只提交 `userId` |
+
+会员端使用独立 Cookie `zenith_member_rt`（Path `/api/member/auth`）；登录响应同样在浏览器中剔除 refresh token，刷新成功后只返回 access token。模拟登录令牌不签发 refresh token、不可续签；进入模拟时操作者活跃 Cookie 转入停靠槽位，结束时用停靠槽位恢复操作者会话。
 
 需要认证的请求携带：
 
@@ -82,7 +86,7 @@ Authorization: Bearer <accessToken>
 
 管理端 `authMiddleware` 同时支持以 `zat_` 开头的 API Token。管理员 token 与会员 token 严格隔离：`authMiddleware` 拒绝 `type: 'member'` 的 token，会员接口由 `memberAuthMiddleware` 校验 `type: 'member'`。
 
-表中的存储键是 Web 的逻辑键，浏览器端按部署标识添加命名空间。认证中间件在 Hono 上下文注入身份，Service 用 `currentUser()`、`currentUserOrNull()` 或独立的会员工具读取。 [请求上下文](./request-context.md) [浏览器存储隔离](../guide/browser-storage-isolation.md)
+认证中间件在 Hono 上下文注入身份，Service 用 `currentUser()`、`currentUserOrNull()` 或独立的会员工具读取。 [请求上下文](./request-context.md) [浏览器存储隔离](../guide/browser-storage-isolation.md)
 
 ```ts
 import { currentUser } from '../lib/context';

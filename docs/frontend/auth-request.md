@@ -10,14 +10,20 @@
 - `useAuth()` 暴露：`user`、`permissions`、`status`、`loading`、`refreshing`、`error`、`parkedAccounts`、`canAddAccount`、`login`、`verifyMfaLogin`、`register`、`logout`、`refresh`、`updateUser`、`switchAccount`、`removeAccount`、`logoutAllAccounts`
 - **状态机**：`anonymous`（本地无 access token）→ `checking`（有 access token，正在确认会话）→ `authenticated`；会话查询失败但不是 401 时进入 `unavailable`，凭证保留，`App.tsx` 渲染 `FullPageRetry`
 
-后台登录态使用 `@zenith/shared/core` 中的本地存储 key：
+登录凭证的存储边界由 `packages/web/src/utils/auth-session.ts` 统一管理：
+
+- **Access Token** 只保存在渲染进程内存（按 `TOKEN_KEY` / `MEMBER_TOKEN_KEY` 分区），刷新页面后通过下次请求自动续签恢复，不写入 `localStorage` / `sessionStorage`；
+- **Refresh Token** 在浏览器中只由服务端写入 HttpOnly Cookie：管理端 `zenith_rt`（Path `/api/auth`）、会员端 `zenith_member_rt`（Path `/api/member/auth`），`SameSite=Lax`，HTTPS 下附加 `Secure`，响应体不再返回 refresh token；
+- **Electron** 生产环境加载 `file://`，无法依赖浏览器 Cookie，refresh token 由 preload 暴露的 `window.electronAPI.secureStore` 交给主进程 `safeStorage` 加密落盘；请求通过 `X-Zenith-Auth-Transport: body` 显式使用请求体传输 refresh token；
+- 浏览器 `localStorage` 仅保存非敏感会话提示 `zenith_session_hint:<tokenKey> = '1'`，用于刷新后判断是否需要尝试续签；启动时清理旧版本遗留的 `zenith_token`、`zenith_refresh_token`、`zenith_member_token`、`zenith_member_refresh_token`。
+
+后台登录态使用的本地存储 key：
 
 | 常量 | Key | 说明 |
 | --- | --- | --- |
-| `TOKEN_KEY` | `zenith_token` | 当前活跃账号的 Access Token |
-| `REFRESH_TOKEN_KEY` | `zenith_refresh_token` | 当前活跃账号的 Refresh Token |
-| `ACCOUNTS_STORE_KEY` | `zenith_accounts` | 停靠账号列表，只保存资料快照与 refreshToken |
+| `ACCOUNTS_STORE_KEY` | `zenith_accounts` | 停靠账号列表，仅保存资料快照（不再保存 refreshToken） |
 | `ACCOUNT_SWITCH_BROADCAST_KEY` | `zenith_account_switch` | 跨标签页账号切换广播 |
+| `IMPERSONATION_STORE_KEY` | `zenith_impersonation` | 模拟登录标记 |
 | `PREFERENCES_KEY` | `zenith_preferences` | 当前账号的偏好缓存 |
 | `TABS_STORAGE_KEY` | `zenith_tabs` | 当前账号的多标签页缓存 |
 
@@ -31,29 +37,16 @@
 
 ### 停靠账号模型
 
-`packages/web/src/lib/account-store.ts` 是停靠账号仓库的唯一读写方。`StoredAccount` 字段为：
-
-```ts
-interface StoredAccount {
-  userId: number;
-  username: string;
-  nickname: string;
-  avatar?: string;
-  tenantName?: string | null;
-  refreshToken: string;
-  lastUsedAt: number;
-}
-```
-
-停靠账号不保存 access token。切换账号时使用目标账号的 `refreshToken` 调用 `POST /api/auth/refresh` 换发新的 access token；目标会话过期时移除该停靠账号，并引导到 `/login?add_account=1&username=...` 重新登录。
+`packages/web/src/lib/account-store.ts` 是停靠账号资料仓库的唯一读写方。`StoredAccount` 只保存展示资料（`userId`、`username`、`nickname`、`avatar`、`tenantName`、`lastUsedAt`），旧版本遗留的 `refreshToken` 字段在读取时自动剔除并写回。浏览器中停靠账号的 refresh token 只保存在服务端下发的 HttpOnly 停靠 Cookie `zenith_rt_parked_<userId>`（Path `/api/auth`），Electron 中保存在主进程 `safeStorage` 的停靠槽位。
 
 ### 添加与切换流程
 
-- 点击「添加其他账号」跳转 `/login?add_account=1`；该模式保留当前登录态，登录、MFA 验证或注册成功后把原账号停靠，写入新账号凭证并整页重载
-- 切换停靠账号时先快照当前账号的用户资料与 refreshToken，再把目标账号从停靠区取出，写入目标 refreshToken 与换发得到的 access token
+- 点击「添加其他账号」跳转 `/login?add_account=1`；该模式保留当前登录态，登录请求携带 `x-zenith-account-add: 1`，服务端在签发新会话前把原活跃 Cookie 停靠到原账号槽位，登录、MFA 验证或注册成功后前端停靠原账号资料并整页重载
+- 浏览器切换停靠账号时向 `POST /api/auth/refresh` 提交 `{ userId }`：服务端从停靠 Cookie 读取目标令牌完成轮换，同时把当前活跃 Cookie 停靠到当前账号槽位，响应只返回 access token；目标会话失效时移除该停靠账号并引导到 `/login?add_account=1&username=...` 重新登录
+- Electron 切换停靠账号时使用主进程安全存储中的目标 refresh token 以 body 传输刷新，并在成功后把原活跃令牌移入停靠槽位
 - 切换、添加成功后调用 `broadcastSwitchAndReload()`：写入 `zenith_account_switch` 广播其他标签页，本标签页跳到应用首页并重载；其他标签页监听到广播后整页重载，避免旧内存态发新账号请求
-- `ACCOUNTS_STORE_KEY` 变化时同步账号切换器列表；`TOKEN_KEY` 变化时同步登录/退出状态
-- 退出当前账号时若存在停靠账号，自动切到最近使用的账号；退出停靠账号或退出全部账号时使用 `POST /api/auth/logout-by-refresh` 按 refreshToken 注销服务端会话
+- `ACCOUNTS_STORE_KEY` 变化时同步账号切换器列表；会话提示键变化时同步登录/退出状态
+- 退出当前账号时若存在停靠账号，自动切到最近使用的账号；注销当前账号、停靠账号或退出全部账号时使用 `POST /api/auth/logout-by-refresh`（浏览器按活跃/停靠 Cookie，Electron 显式传 refreshToken 与可选 userId）注销服务端会话并清理 Cookie
 
 账号切换会清理账号级本地状态：偏好缓存、标签页缓存与锁屏凭证；查询缓存也会清空身份相关内容，仅保留 `auth-public` 公开配置查询。
 
@@ -61,17 +54,18 @@ interface StoredAccount {
 
 三个入口各自实例化 `packages/web/src/utils/http-client.ts` 的 `HttpClient`。会员使用独立凭证。移动审批在同一部署内复用管理员凭证，维护自己的查询缓存与登录入口。
 
-| 实例 | 文件 | token key | 401 刷新接口 | 凭证失效后 |
+| 实例 | 文件 | 内存 access token 键 | 401 刷新接口 | 凭证失效后 |
 | --- | --- | --- | --- | --- |
-| `request`（后台 admin） | `utils/request.ts` | `zenith_token` / `zenith_refresh_token` | `POST /api/auth/refresh` | 派发 `auth:invalidated`，由 `AuthProvider` 切回匿名态 |
-| `memberRequest`（会员前台） | `member/utils/member-request.ts` | `zenith_member_token` / `zenith_member_refresh_token` | `POST /api/member/auth/refresh` | 跳转 `/member.html#/login` |
-| `approvalRequest`（移动审批轻页） | `approval/lib/approval-request.ts` | `zenith_token` / `zenith_refresh_token` | `POST /api/auth/refresh` | 清除两枚共享凭证与审批缓存，跳转 `/approval.html#/login` |
+| `request`（后台 admin） | `utils/request.ts` | `TOKEN_KEY`（`zenith_token`） | `POST /api/auth/refresh`（Cookie） | 派发 `auth:invalidated`，由 `AuthProvider` 切回匿名态 |
+| `memberRequest`（会员前台） | `member/utils/member-request.ts` | `MEMBER_TOKEN_KEY`（`zenith_member_token`） | `POST /api/member/auth/refresh`（Cookie） | 跳转 `/member.html#/login` |
+| `approvalRequest`（移动审批轻页） | `approval/lib/approval-request.ts` | `TOKEN_KEY`（共享后台内存令牌） | `POST /api/auth/refresh`（Cookie） | 清除共享凭证与审批缓存，跳转 `/approval.html#/login` |
+| `publicRequest`（匿名公开） | `utils/request.ts` | 无 | `refreshMode: 'none'` | 不刷新、不跳转 |
 
 `HttpClient` 统一实现：
 
-- 自动附加 `Authorization`；非 `FormData` 请求自动设置 `Content-Type: application/json`
-- Access Token 过期时用 Refresh Token 换取新 access token 并重试原请求；并发请求共享同一个刷新 Promise
-- 刷新凭证确认失效或重试请求仍为 401 时清除配置的凭证，并执行宿主回调或跳转。有明确吊销原因时可写入 `zenith_auth_invalidated_reason`，供登录页展示
+- 自动附加 `Authorization`（读取内存 access token）；非 `FormData` 请求自动设置 `Content-Type: application/json`；需要认证的请求携带 `credentials: 'include'` 以发送 HttpOnly Cookie
+- Access Token 过期时换取新 access token 并重试原请求；并发请求共享同一个刷新 Promise，浏览器跨标签页再用 Web Locks 串行，避免一次性 refresh token 并发竞争
+- 刷新凭证确认失效或重试请求仍为 401 时清除内存 access token 与 Electron 安全存储令牌，并执行宿主回调或跳转。有明确吊销原因时可写入 `zenith_auth_invalidated_reason`，供登录页展示
 - 刷新遇到 429、5xx 或网络等临时错误时保留凭证，由入口提示重试
 - `silent` 由调用方接管错误提示；`skipAuth` 让 401 直接返回响应体，不触发刷新与退出
 - 429 读取 `Retry-After` 并返回 `retryAfterSeconds`
@@ -113,13 +107,15 @@ interface StoredAccount {
 
 ### 401 刷新流程
 
-请求返回 401 且未设置 `skipAuth` 时，请求封装读取 refresh token 并调用对应刷新接口：
+请求返回 401 且未设置 `skipAuth` 时，请求封装调用对应刷新接口：
 
-```json
-{ "refreshToken": "<refresh-token>" }
-```
+- **浏览器**：请求体为 `{}` 并携带 `credentials: 'include'`，服务端从 HttpOnly Cookie 读取 refresh token、轮换后通过 `Set-Cookie` 覆盖 Cookie，响应体只返回新的 `accessToken`；
+- **Electron / 非浏览器客户端**：请求头 `X-Zenith-Auth-Transport: body`，请求体提交 `{ "refreshToken": "<refresh-token>" }`，服务端返回轮换后的 access token 与 refresh token，其中 refresh token 由 Electron 主进程 `safeStorage` 保存；
+- 刷新成功后只更新内存 access token（Electron 同时更新安全存储），再重试原请求；停靠账号切回时同样以服务端轮换结果为准。会员端/审批端使用同一套机制，分别绑定自己的刷新路径与会话边界。
 
-刷新成功后更新 access token，并用响应中轮换后的 `refreshToken` 覆盖本地保存的 refresh token（旧值已被服务端吊销），然后重试原请求；停靠账号切回时同样以换发结果中的新 refresh token 入库。
+### Electron 安全存储
+
+`packages/electron/src/preload.ts` 暴露 `window.electronAPI.secureStore`（`get` / `set` / `remove` / `clearPrefix`），经同步 IPC 调用主进程；主进程用 `safeStorage.encryptString` 加密后写入 `userData/auth-secure-store.json`，系统加密不可用时拒绝落盘（仅保留当前内存会话）。渲染进程不把 refresh token 写入 `localStorage`。
 
 ### 响应读取
 

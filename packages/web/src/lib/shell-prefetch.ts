@@ -1,6 +1,7 @@
 import { lazy, type ComponentType } from 'react';
 import type { QueryClient } from '@tanstack/react-query';
 import { TOKEN_KEY } from '@zenith/shared/core';
+import { getAccessToken, hasSessionHint } from '@/utils/auth-session';
 import { menuRoutePattern, type Menu } from '@zenith/shared/identity';
 import { matchPath } from '@/lib/route-match';
 import { settingsProjectionContract as settingsContract } from '@zenith/shared/settings/projections';
@@ -138,7 +139,7 @@ function prefetchShellResources(
  * 凭证已失效时这些请求会与 /me 一样收到 401，由请求层统一处理，预取本身不额外提示。
  */
 export function prefetchAdminShell(queryClient: QueryClient): void {
-  if (typeof localStorage === 'undefined' || !localStorage.getItem(TOKEN_KEY)) return;
+  if (typeof localStorage === 'undefined' || (!getAccessToken(TOKEN_KEY) && !hasSessionHint(TOKEN_KEY))) return;
   const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   const path =
     import.meta.env.VITE_ELECTRON === 'true'
@@ -158,6 +159,6 @@ export function prefetchLoggedInShell(
   queryClient: QueryClient,
   session: Promise<SessionPermissions | undefined>,
 ): void {
-  if (typeof localStorage === 'undefined' || !localStorage.getItem(TOKEN_KEY)) return;
+  if (typeof localStorage === 'undefined' || (!getAccessToken(TOKEN_KEY) && !hasSessionHint(TOKEN_KEY))) return;
   prefetchShellResources(queryClient, '/', session);
 }

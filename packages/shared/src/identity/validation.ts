@@ -574,7 +574,9 @@ export type ResolveDirectorySyncConflictInput = z.infer<typeof resolveDirectoryS
 
 // ─── 认证 / 会话 Schema ───────────────────────────────────────────────────────
 export const refreshTokenSchema = z.object({
-  refreshToken: z.string().min(1),
+  refreshToken: z.string().min(1).optional(),
+  /** 浏览器 Cookie 会话切换到停靠账号时指定目标账号，无需向 JS 暴露 refreshToken */
+  userId: z.number().int().positive().optional(),
 });
 
 export const mfaVerifySchema = z.object({

@@ -11,6 +11,7 @@ import { getRouteApi, useNavigate } from '@tanstack/react-router';
 import { Spin, Card, Avatar, Tag, Button, Space, Typography, Divider, Toast } from '@douyinfe/semi-ui';
 import { ShieldCheck, X } from 'lucide-react';
 import { TOKEN_KEY } from '@zenith/shared/core';
+import { getAccessToken, hasSessionHint } from '@/utils/auth-session';
 import { isSafeOAuthRedirectUri } from '@zenith/shared/identity';
 import { oauth2AuthContract } from '@zenith/shared/open-platform';
 import type { OAuth2AuthorizeInfo } from '@zenith/shared/open-platform';
@@ -134,7 +135,7 @@ export default function OAuth2AuthorizePage() {
 
   useEffect(() => {
     autoTriggeredRef.current = false;
-    const token = localStorage.getItem(TOKEN_KEY);
+    const token = getAccessToken(TOKEN_KEY) ?? (hasSessionHint(TOKEN_KEY) ? 'pending' : null);
     const prompts = parsePromptList(prompt);
 
     if (!clientId || !redirectUri) {

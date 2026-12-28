@@ -4,13 +4,13 @@
  * - unmount → detach：DOM 移回隐藏根，连接保持。
  * - 明确关闭面板 → markForDestruction：在 detach 时销毁。
  */
-
 import { Terminal, type ITerminalOptions } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { SearchAddon } from '@xterm/addon-search';
 import { WebglAddon } from '@xterm/addon-webgl';
 import { TOKEN_KEY } from '@zenith/shared/core';
+import { getAccessToken } from '@/utils/auth-session';
 import { terminalRecordingContract } from '@zenith/shared/ops';
 import { wsAuthProtocols } from '@zenith/shared/platform';
 import { config } from '@/config';
@@ -161,7 +161,7 @@ function buildWsUrl(shell: string, cwd?: string, serverSessionId?: string): stri
 
 /** access token 经 Sec-WebSocket-Protocol 子协议传递，不进 URL */
 function openTerminalSocket(url: string): WebSocket {
-  return new WebSocket(url, wsAuthProtocols(localStorage.getItem(TOKEN_KEY) ?? ''));
+  return new WebSocket(url, wsAuthProtocols(getAccessToken(TOKEN_KEY) ?? ''));
 }
 
 function parseOsc7Cwd(data: string): string | null {

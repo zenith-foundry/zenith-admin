@@ -39,7 +39,6 @@ export const approvalRequest = new ApprovalRequest({
   refreshTokenKey: REFRESH_TOKEN_KEY,
   refreshPath: authContract.refresh.fullPath,
   loginUrl: approvalLoginUrl,
-  logoutClearKeys: [TOKEN_KEY, REFRESH_TOKEN_KEY],
   clientKind: 'mobile',
   commandClientKey: 'approval',
 });

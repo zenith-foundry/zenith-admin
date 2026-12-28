@@ -2,6 +2,15 @@ import type { ApiResponse } from '@zenith/shared/core';
 import { SESSION_CLIENT_HEADER, type SessionClientKind, type SessionRevokeReason } from '@zenith/shared/identity';
 import { showRequestErrorToast, showRequestWarningToast } from './request-toast';
 import { abortSubmit } from '@/lib/abort-submit';
+import {
+  clearAccessToken,
+  clearStoredRefreshToken,
+  getAccessToken,
+  getStoredRefreshToken,
+  isElectronAuthTransport,
+  setAccessToken,
+  setStoredRefreshToken,
+} from './auth-session';
 
 /** ApiResponse 扩展：限流时携带 retryAfterSeconds */
 export type ApiResponseWithMeta<T> = ApiResponse<T> & { retryAfterSeconds?: number };
@@ -77,8 +86,17 @@ type RefreshOutcome = { kind: 'refreshed' | 'transient' } | { kind: 'invalid'; d
 interface RequestSession {
   scope: string | undefined;
   accessToken: string | null;
-  refreshToken: string | null;
   refreshing?: Promise<RefreshOutcome>;
+}
+
+async function withRefreshLock<T>(tokenKey: string, fn: () => Promise<T>): Promise<T> {
+  const locks = (
+    globalThis.navigator as Navigator & {
+      locks?: { request: (name: string, callback: () => Promise<T>) => Promise<T> };
+    }
+  )?.locks;
+  if (!locks) return fn();
+  return locks.request(`zenith-auth-refresh:${tokenKey}`, fn);
 }
 
 type SendRequest = (url: string, options: RequestInit) => Promise<Response>;
@@ -87,18 +105,18 @@ export interface HttpClientConfig {
   /** Entry-owned identity generation; protects late responses and credential refreshes after account changes. */
   sessionScope?: () => string;
   baseUrl: string;
-  /** localStorage 中 accessToken 的 key */
+  /** 会话令牌的内存键（沿用旧 key 名称区分 admin / member） */
   tokenKey: string;
-  /** localStorage 中 refreshToken 的 key */
+  /** Electron 主进程安全存储的命名空间键 */
   refreshTokenKey: string;
   /** token 刷新接口路径（取自认证契约） */
   refreshPath: string;
+  /** refresh token 传输模式：浏览器 cookie（默认）、Electron body、禁用（公开客户端） */
+  refreshMode?: 'cookie' | 'body' | 'none';
   /** 认证失效时的登录页跳转地址 */
   loginUrl: () => string;
   /** 认证失效后的宿主回调；提供时由宿主切换登录状态，否则执行整页跳转 */
   onUnauthorized?: () => void;
-  /** 退出登录时清除的 localStorage key（默认 [tokenKey, refreshTokenKey]） */
-  logoutClearKeys?: string[];
   /** skipAuth 模式下 401 响应体解析失败时的兜底错误消息 */
   unauthorizedFallbackMessage?: string;
   /** 是否处理 503 维护模式（派发 maintenance:enabled 事件，仅 admin 端启用） */
@@ -121,10 +139,10 @@ export class HttpClient {
   protected readonly baseUrl: string;
   private readonly tokenKey: string;
   private readonly refreshTokenKey: string;
+  private readonly refreshMode: 'cookie' | 'body' | 'none';
   private readonly refreshPath: string;
   private readonly loginUrl: () => string;
   private readonly onUnauthorized?: () => void;
-  private readonly logoutClearKeys: string[];
   private readonly unauthorizedFallbackMessage: string;
   private readonly handleMaintenance: boolean;
   private readonly clientKind?: SessionClientKind | (() => SessionClientKind);
@@ -136,10 +154,10 @@ export class HttpClient {
     this.baseUrl = config.baseUrl;
     this.tokenKey = config.tokenKey;
     this.refreshTokenKey = config.refreshTokenKey;
+    this.refreshMode = config.refreshMode ?? (isElectronAuthTransport() ? 'body' : 'cookie');
     this.refreshPath = config.refreshPath;
     this.loginUrl = config.loginUrl;
     this.onUnauthorized = config.onUnauthorized;
-    this.logoutClearKeys = config.logoutClearKeys ?? [config.tokenKey, config.refreshTokenKey];
     this.unauthorizedFallbackMessage = config.unauthorizedFallbackMessage ?? '未授权';
     this.handleMaintenance = config.handleMaintenance ?? false;
     this.clientKind = config.clientKind;
@@ -159,29 +177,26 @@ export class HttpClient {
     for (const [name, value] of Object.entries(this.authHeaders())) headers.set(name, value);
     const client = typeof this.clientKind === 'function' ? this.clientKind() : this.clientKind;
     if (client) headers.set(SESSION_CLIENT_HEADER, client);
+    if (this.refreshMode !== 'none' && isElectronAuthTransport()) {
+      headers.set('X-Zenith-Auth-Transport', 'body');
+    }
     return headers;
   }
 
   /** 当前登录态的鉴权头；每次调用重新读取 token，供第三方上传组件等无法经 request 层的场景使用 */
   authHeaders(): Record<string, string> {
-    const token = localStorage.getItem(this.tokenKey);
+    const token = getAccessToken(this.tokenKey);
     return token ? { Authorization: `Bearer ${token}` } : {};
   }
 
   private currentSession(): RequestSession {
     const scope = this.sessionScope?.();
-    const accessToken = localStorage.getItem(this.tokenKey);
-    const refreshToken = localStorage.getItem(this.refreshTokenKey);
+    const accessToken = getAccessToken(this.tokenKey);
     const current = this.session;
-    if (
-      current &&
-      current.scope === scope &&
-      current.accessToken === accessToken &&
-      current.refreshToken === refreshToken
-    ) {
+    if (current && current.scope === scope && current.accessToken === accessToken) {
       return current;
     }
-    return (this.session = { scope, accessToken, refreshToken });
+    return (this.session = { scope, accessToken });
   }
 
   private assertCurrentSession(session: RequestSession, signal?: AbortSignal | null): void {
@@ -203,28 +218,43 @@ export class HttpClient {
     }
   }
 
-  private async refreshSession(session: RequestSession, refreshToken: string): Promise<RefreshOutcome> {
+  private async refreshSession(session: RequestSession): Promise<RefreshOutcome> {
+    if (this.refreshMode === 'none') return { kind: 'invalid' };
+    const body: Record<string, unknown> = {};
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    const client = typeof this.clientKind === 'function' ? this.clientKind() : this.clientKind;
+    if (client) headers[SESSION_CLIENT_HEADER] = client;
+    if (this.refreshMode === 'body') {
+      const refreshToken = getStoredRefreshToken(this.refreshTokenKey);
+      if (!refreshToken) return { kind: 'invalid' };
+      body.refreshToken = refreshToken;
+      headers['X-Zenith-Auth-Transport'] = 'body';
+    }
     try {
-      const client = typeof this.clientKind === 'function' ? this.clientKind() : this.clientKind;
-      const res = await fetch(`${this.baseUrl}${this.refreshPath}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(client ? { [SESSION_CLIENT_HEADER]: client } : {}) },
-        body: JSON.stringify({ refreshToken }),
-      });
+      const sendRefresh = () =>
+        fetch(`${this.baseUrl}${this.refreshPath}`, {
+          method: 'POST',
+          credentials: this.refreshMode === 'cookie' ? 'include' : 'omit',
+          headers,
+          body: JSON.stringify(body),
+        });
+      // 多标签页共享 Cookie，串行刷新避免一次性 refresh token 并发竞争。
+      const res = await withRefreshLock(this.tokenKey, sendRefresh);
       if (res.status === 401 || res.status === 403) {
         return { kind: 'invalid', detail: await this.readInvalidation(res) };
       }
+      // 浏览器没有活跃 refresh Cookie（如模拟态 / 已退出）时服务端返回 400 缺少 refreshToken，视为会话失效
+      if (res.status === 400 && this.refreshMode === 'cookie') return { kind: 'invalid', detail: null };
       if (!res.ok) return { kind: 'transient' };
       const data = await res.json();
       this.assertCurrentSession(session);
       if (data.code === 0 && typeof data.data?.accessToken === 'string' && data.data.accessToken) {
-        localStorage.setItem(this.tokenKey, data.data.accessToken);
-        if (typeof data.data.refreshToken === 'string' && data.data.refreshToken) {
-          localStorage.setItem(this.refreshTokenKey, data.data.refreshToken);
+        setAccessToken(this.tokenKey, data.data.accessToken);
+        if (this.refreshMode === 'body' && typeof data.data.refreshToken === 'string' && data.data.refreshToken) {
+          setStoredRefreshToken(this.refreshTokenKey, data.data.refreshToken);
         }
         // 本次刷新仍属于原会话，同一批在途请求可以使用轮换后的凭证重试。
         session.accessToken = data.data.accessToken;
-        session.refreshToken = localStorage.getItem(this.refreshTokenKey);
         return { kind: 'refreshed' };
       }
       return { kind: data.code === 401 || data.code === 403 ? 'invalid' : 'transient' };
@@ -235,8 +265,9 @@ export class HttpClient {
   }
 
   private async tryRefreshToken(session: RequestSession): Promise<RefreshOutcome> {
-    if (!session.refreshToken) return { kind: 'invalid' };
-    session.refreshing ??= this.refreshSession(session, session.refreshToken).finally(() => {
+    if (this.refreshMode === 'none') return { kind: 'invalid' };
+    if (this.refreshMode === 'body' && !getStoredRefreshToken(this.refreshTokenKey)) return { kind: 'invalid' };
+    session.refreshing ??= this.refreshSession(session).finally(() => {
       session.refreshing = undefined;
     });
     return session.refreshing;
@@ -248,10 +279,9 @@ export class HttpClient {
    * 避免用户误以为系统故障；服务端回传了吊销原因（被挤下线 / 改密）时按原文案 + 机读原因写入，并带上失效账号供预填。
    */
   protected clearAuthAndRedirect(detail?: AuthInvalidatedReason | null): void {
-    const username = usernameFromAccessToken(localStorage.getItem(this.tokenKey));
-    for (const key of this.logoutClearKeys) {
-      localStorage.removeItem(key);
-    }
+    const username = usernameFromAccessToken(getAccessToken(this.tokenKey));
+    clearAccessToken(this.tokenKey);
+    if (isElectronAuthTransport()) clearStoredRefreshToken(this.refreshTokenKey);
     const resolved = detail ?? { message: GENERIC_INVALIDATED_MESSAGE };
     writeAuthInvalidatedReason({ ...resolved, username });
     if (this.onUnauthorized) {
@@ -316,7 +346,9 @@ export class HttpClient {
     options: RequestInit & Pick<HttpRequestOptions, 'silent'> = {},
   ): Promise<Response | null> {
     const session = this.currentSession();
-    const { silent, ...fetchOptions } = options;
+    const { silent, ...restOptions } = options;
+    const fetchOptions: RequestInit =
+      this.refreshMode === 'none' ? restOptions : { credentials: 'include', ...restOptions };
     let res: Response | 'invalid' | 'transient';
     try {
       res = await this.sendWithAuth(url, fetchOptions, session);
@@ -346,7 +378,9 @@ export class HttpClient {
     send?: SendRequest,
   ): Promise<ApiResponseWithMeta<T>> {
     const session = this.currentSession();
-    const { silent, skipAuth, ...fetchOptions } = options;
+    const { silent, skipAuth, ...restOptions } = options;
+    const fetchOptions: RequestInit & HttpRequestOptions =
+      this.refreshMode === 'none' ? restOptions : { credentials: 'include', ...restOptions };
     const assertCurrent = () => this.assertCurrentSession(session, fetchOptions.signal);
     let res: Response | 'invalid' | 'transient';
     try {

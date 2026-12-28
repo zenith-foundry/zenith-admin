@@ -12,6 +12,18 @@ import { defineContractRoute } from '../../lib/contract-route';
 import { validationHook, okBody } from '../../lib/openapi-schemas';
 
 import { getClientInfo } from '../../lib/request-helpers';
+import {
+  clearAuthRefreshCookie,
+  clearParkedRefreshCookie,
+  deliverAuthResult,
+  deliverLoginResult,
+  getAuthRefreshToken,
+  getParkedRefreshToken,
+  refreshTokenUserId,
+  setAuthRefreshCookie,
+  setParkedRefreshCookie,
+} from '../../lib/auth-cookie';
+import { HTTPException } from 'hono/http-exception';
 
 import { signatureRoutes } from './signatures';
 import { lazyService } from '../../lib/lazy-service';
@@ -90,7 +102,7 @@ const loginRoute = defineContractRoute(authContract.login, {
     const result = await login({ ...c.req.valid('json'), ...getClientInfo(c) });
     // 失败防护命中时返回的是验证码挑战（不是一次成功登录，也不要求重输密码）
     if ('captchaRequired' in result) return c.json(okBody(result, result.message), 200);
-    return c.json(okBody(result, '登录成功'), 200);
+    return c.json(okBody(await deliverLoginResult(c, 'admin', result), '登录成功'), 200);
   },
 });
 
@@ -99,15 +111,56 @@ const registerRoute = defineContractRoute(authContract.register, {
   handler: async (c) => {
     const { ip, ua } = getClientInfo(c);
     const result = await register({ ...c.req.valid('json'), ip, ua });
-    return c.json(okBody(result, '注册成功'), 200);
+    return c.json(okBody(await deliverLoginResult(c, 'admin', result), '注册成功'), 200);
   },
 });
 
 const refreshRoute = defineContractRoute(authContract.refresh, {
   middleware: [] as const,
   handler: async (c) => {
-    const { refreshToken } = c.req.valid('json');
-    return c.json(okBody(await refreshAccessToken(refreshToken, getClientInfo(c))), 200);
+    const body = c.req.valid('json');
+    const clientInfo = getClientInfo(c);
+
+    // 停靠账号切换：目标 refresh token 只存在于对应账号的 HttpOnly Cookie，
+    // 同时把当前活跃账号转入停靠 Cookie，全程不向 JS 返回 refresh token。
+    if (!body.refreshToken && body.userId) {
+      const parked = getParkedRefreshToken(c, body.userId);
+      if (!parked) throw new HTTPException(401, { message: '该账号登录状态已失效，请重新登录' });
+      if ((await refreshTokenUserId(parked)) !== body.userId) {
+        clearParkedRefreshCookie(c, body.userId);
+        throw new HTTPException(401, { message: '该账号登录状态已失效，请重新登录' });
+      }
+      const current = getAuthRefreshToken(c, 'admin');
+      let result: Awaited<ReturnType<typeof refreshAccessToken>>;
+      try {
+        result = await refreshAccessToken(parked, clientInfo);
+      } catch (error) {
+        if (error instanceof HTTPException && (error.status === 401 || error.status === 403)) {
+          clearParkedRefreshCookie(c, body.userId);
+        }
+        throw error;
+      }
+      if (current) {
+        const currentUserId = await refreshTokenUserId(current);
+        if (currentUserId && currentUserId !== body.userId) setParkedRefreshCookie(c, currentUserId, current);
+      }
+      clearParkedRefreshCookie(c, body.userId);
+      setAuthRefreshCookie(c, 'admin', result.refreshToken);
+      return c.json(okBody({ accessToken: result.accessToken }, '切换成功'), 200);
+    }
+
+    const refreshToken = body.refreshToken ?? getAuthRefreshToken(c, 'admin');
+    if (!refreshToken) throw new HTTPException(400, { message: '缺少 refreshToken' });
+    try {
+      const result = await refreshAccessToken(refreshToken, clientInfo);
+      // 显式 body 传输（Electron 等）保留轮换后的 refresh token；浏览器 Cookie 模式不返回给 JS
+      if (body.refreshToken) return c.json(okBody(result), 200);
+      setAuthRefreshCookie(c, 'admin', result.refreshToken);
+      return c.json(okBody({ accessToken: result.accessToken }), 200);
+    } catch (error) {
+      if (!body.refreshToken) clearAuthRefreshCookie(c, 'admin');
+      throw error;
+    }
   },
 });
 
@@ -116,7 +169,7 @@ const mfaVerifyRoute = defineContractRoute(authContract.mfaVerify, {
   handler: async (c) => {
     const { challengeId, code, rememberDevice } = c.req.valid('json');
     const result = await verifyMfaLogin(challengeId, code, rememberDevice);
-    return c.json(okBody(result, '登录成功'), 200);
+    return c.json(okBody(await deliverLoginResult(c, 'admin', result), '登录成功'), 200);
   },
 });
 
@@ -132,7 +185,8 @@ const resolveSessionConflictRoute = defineContractRoute(authContract.resolveSess
   middleware: [authRateLimit] as const,
   handler: async (c) => {
     const result = await resolveSessionConflict(c.req.valid('json').ticket);
-    return c.json(okBody(result, 'mfaRequired' in result ? '请完成多因素认证' : '登录成功'), 200);
+    const delivered = await deliverLoginResult(c, 'admin', result);
+    return c.json(okBody(delivered, 'mfaRequired' in delivered ? '请完成多因素认证' : '登录成功'), 200);
   },
 });
 
@@ -140,6 +194,7 @@ const logoutRoute = defineContractRoute(authContract.logout, {
   handler: async (c) => {
     const { ip, ua } = getClientInfo(c);
     await logoutSession({ ip, ua });
+    clearAuthRefreshCookie(c, 'admin');
     return c.json(okBody(null, '已退出登录'), 200);
   },
 });
@@ -148,7 +203,18 @@ const logoutByRefreshRoute = defineContractRoute(authContract.logoutByRefresh, {
   middleware: [authRateLimit] as const,
   handler: async (c) => {
     const { ip, ua } = getClientInfo(c);
-    await logoutByRefreshToken(c.req.valid('json').refreshToken, { ip, ua });
+    const body = c.req.valid('json');
+    // 停靠账号注销：浏览器从停靠 Cookie 取令牌，Electron 通过请求体显式传入停靠令牌并附带 userId
+    if (body.userId) {
+      const parked = body.refreshToken ?? getParkedRefreshToken(c, body.userId);
+      clearParkedRefreshCookie(c, body.userId);
+      if (parked) await logoutByRefreshToken(parked, { ip, ua });
+      return c.json(okBody(null, '已退出登录'), 200);
+    }
+    const refreshToken = body.refreshToken ?? getAuthRefreshToken(c, 'admin');
+    clearAuthRefreshCookie(c, 'admin');
+    if (!refreshToken) throw new HTTPException(400, { message: '缺少 refreshToken' });
+    await logoutByRefreshToken(refreshToken, { ip, ua });
     return c.json(okBody(null, '已退出登录'), 200);
   },
 });
@@ -200,7 +266,7 @@ const switchTenantRoute = defineContractRoute(authContract.switchTenant, {
     const { tenantId } = c.req.valid('json');
     const { ip, ua } = getClientInfo(c);
     const { message, ...data } = await switchTenantView(tenantId, ip, ua);
-    return c.json(okBody(data, message), 200);
+    return c.json(okBody(deliverAuthResult(c, 'admin', data), message), 200);
   },
 });
 

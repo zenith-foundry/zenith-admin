@@ -3,6 +3,7 @@ import { oauthContract } from '@zenith/shared/identity';
 import { defineContractRoute } from '../../lib/contract-route';
 import { validationHook, okBody } from '../../lib/openapi-schemas';
 import { getClientInfo } from '../../lib/request-helpers';
+import { deliverLoginResult } from '../../lib/auth-cookie';
 import {
   listOAuthAccounts,
   listEnabledOAuthProviders,
@@ -40,7 +41,7 @@ const callbackRoute = defineContractRoute(oauthContract.callback, {
     const { provider } = c.req.valid('param');
     const body = c.req.valid('json');
     const result = await handleOAuthCallback(provider, body, getClientInfo(c));
-    return c.json(okBody(result.data, result.message), 200);
+    return c.json(okBody(await deliverLoginResult(c, 'admin', result.data), result.message), 200);
   },
 });
 

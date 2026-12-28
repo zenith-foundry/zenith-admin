@@ -27,7 +27,7 @@ import { addBreadcrumb } from './breadcrumbs';
 import { configureErrorReporting, configureErrorReporterRuntime, reportError } from './error-reporter';
 import { analyticsRequestHeaders } from './http';
 import { applyReplayConfig, configureReplayRuntime, notifyReplayTrigger, stopReplay } from './replay';
-import { analyticsStorageKey } from './runtime-config';
+import { analyticsStorageKey, resolveAnalyticsToken } from './runtime-config';
 import type { AnalyticsRuntimeBaseConfig } from './runtime-config';
 
 const FLUSH_INTERVAL_MS = 15_000;
@@ -136,9 +136,10 @@ export function configureTracker(next: Partial<TrackerRuntimeConfig>): void {
     (next.tokenKey !== undefined && next.tokenKey !== runtime.tokenKey);
   runtime = { ...runtime, ...next };
   if (shouldClearExperiments) tracker.clearExperimentCache();
-  configureErrorReporterRuntime({
+  const shared = {
     apiBase: runtime.apiBase,
     tokenKey: runtime.tokenKey,
+    tokenProvider: runtime.tokenProvider,
     source: runtime.source,
     appId: runtime.appId,
     deploymentId: runtime.deploymentId,
@@ -146,18 +147,9 @@ export function configureTracker(next: Partial<TrackerRuntimeConfig>): void {
     sdkVersion: runtime.sdkVersion,
     consentProvider: runtime.consentProvider,
     siteKey: runtime.siteKey,
-  });
-  configureReplayRuntime({
-    apiBase: runtime.apiBase,
-    tokenKey: runtime.tokenKey,
-    source: runtime.source,
-    appId: runtime.appId,
-    deploymentId: runtime.deploymentId,
-    environment: runtime.environment,
-    sdkVersion: runtime.sdkVersion,
-    consentProvider: runtime.consentProvider,
-    siteKey: runtime.siteKey,
-  });
+  };
+  configureErrorReporterRuntime(shared);
+  configureReplayRuntime(shared);
 }
 
 function analyticsHeaders(token: string | null, includeJson = true): Record<string, string> {
@@ -293,7 +285,7 @@ class Tracker {
   }
 
   prepareLogout(): void {
-    const token = localStorage.getItem(runtime.tokenKey);
+    const token = resolveAnalyticsToken(runtime);
     this.flush(token, false);
     this.flushQueueSnapshot(token);
     this.discardPendingIdentityData();
@@ -346,7 +338,7 @@ class Tracker {
       /* ignore */
     }
     try {
-      const token = localStorage.getItem(runtime.tokenKey);
+      const token = resolveAnalyticsToken(runtime);
       const anonymousId = token ? null : this.getAnonymousId();
       const query = anonymousId ? `?distinctId=${encodeURIComponent(anonymousId)}` : '';
       const res = await fetch(`${runtime.apiBase}/analytics/experiments/assignments${query}`, {
@@ -512,7 +504,7 @@ class Tracker {
   private async loadConfig(): Promise<void> {
     const requestId = ++this.configRequestId;
     try {
-      const token = localStorage.getItem(runtime.tokenKey);
+      const token = resolveAnalyticsToken(runtime);
       const res = await fetch(`${runtime.apiBase}/analytics/config`, {
         headers: analyticsHeaders(token, false),
       });
@@ -637,7 +629,7 @@ class Tracker {
     if (!this.canDeliver() || this.buffer.length === 0) return;
     const events = this.buffer.splice(0);
     const generation = this.identityGeneration;
-    const token = tokenOverride === undefined ? localStorage.getItem(runtime.tokenKey) : tokenOverride;
+    const token = tokenOverride === undefined ? resolveAnalyticsToken(runtime) : tokenOverride;
     if (Date.now() < this.retryAt && requeueOnFailure) {
       this.enqueue(events);
       return;
@@ -651,7 +643,7 @@ class Tracker {
     if (!this.canDeliver() || this.buffer.length === 0) return;
     const events = this.buffer.splice(0);
     const generation = this.identityGeneration;
-    const token = localStorage.getItem(runtime.tokenKey);
+    const token = resolveAnalyticsToken(runtime);
     // 分片规避 sendBeacon / keepalive 的 64KB body 上限
     for (let i = 0; i < events.length; i += UNLOAD_CHUNK_SIZE) {
       const chunk = events.slice(i, i + UNLOAD_CHUNK_SIZE);
@@ -723,7 +715,7 @@ class Tracker {
   private flushQueue(tokenOverride?: string | null, requeueOnFailure = true): void {
     if (this.queueFlushInFlight || !this.canDeliver() || Date.now() < this.retryAt) return;
     this.queueFlushInFlight = true;
-    const token = tokenOverride === undefined ? localStorage.getItem(runtime.tokenKey) : tokenOverride;
+    const token = tokenOverride === undefined ? resolveAnalyticsToken(runtime) : tokenOverride;
     const generation = this.identityGeneration;
     void this.drainQueue(token, requeueOnFailure, generation).finally(() => {
       this.queueFlushInFlight = false;

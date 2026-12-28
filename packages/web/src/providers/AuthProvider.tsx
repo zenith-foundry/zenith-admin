@@ -11,6 +11,19 @@ import {
   TOKEN_KEY,
 } from '@zenith/shared/core';
 import { authContract, impersonationContract, type LoginResponse } from '@zenith/shared/identity';
+import {
+  clearAccessToken,
+  clearAllStoredRefreshTokens,
+  clearStoredRefreshToken,
+  getAccessToken,
+  getStoredRefreshToken,
+  hasSessionHint,
+  isElectronAuthTransport,
+  parkStoredActiveRefreshToken,
+  setAccessToken,
+  storeAccessTokenFromLogin,
+  storeRotatedSessionToken,
+} from '@/utils/auth-session';
 import { apiRaw } from '@/lib/contract-query';
 import { AuthContext, type AuthContextValue, type AuthStatus } from '@/hooks/useAuth';
 import { PermissionContext } from '@/hooks/usePermission';
@@ -50,6 +63,8 @@ import { prefetchLoggedInShell } from '@/lib/shell-prefetch';
 import { parseDateTimeParam } from '@/utils/date';
 
 const AUTH_PUBLIC_QUERY_ROOT = 'auth-public';
+const SESSION_HINT_KEY = `zenith_session_hint:${TOKEN_KEY}`;
+const ADD_ACCOUNT_HEADER = 'x-zenith-account-add';
 
 /** 清除跟随账号的本地状态（偏好缓存、多标签页、锁屏凭证），账号切换与退出共用 */
 function clearAccountScopedData(): void {
@@ -59,15 +74,16 @@ function clearAccountScopedData(): void {
 }
 
 function clearStoredUserData(): void {
-  localStorage.removeItem(TOKEN_KEY);
-  localStorage.removeItem(REFRESH_TOKEN_KEY);
+  clearAccessToken(TOKEN_KEY);
+  if (isElectronAuthTransport()) clearStoredRefreshToken(REFRESH_TOKEN_KEY);
   clearImpersonationMarker();
   clearAccountScopedData();
 }
 
 export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
   const queryClient = useQueryClient();
-  const initialCredentials = Boolean(localStorage.getItem(TOKEN_KEY));
+  const initialCredentials =
+    hasSessionHint(TOKEN_KEY) || (isElectronAuthTransport() && Boolean(getStoredRefreshToken(REFRESH_TOKEN_KEY)));
   const [hasCredentials, setHasCredentials] = useState(initialCredentials);
   const hasCredentialsRef = useRef(initialCredentials);
   const previousCredentialsRef = useRef(initialCredentials);
@@ -145,8 +161,7 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
       hasCredentialsRef.current = true;
       await clearIdentityCache();
       clearImpersonationMarker();
-      localStorage.setItem(TOKEN_KEY, token.accessToken);
-      localStorage.setItem(REFRESH_TOKEN_KEY, token.refreshToken);
+      storeAccessTokenFromLogin(TOKEN_KEY, REFRESH_TOKEN_KEY, token);
       // 先完成 /me 再打开 hasCredentials：否则 App 会因会话查询未就绪进入 checking，
       // 卸载整个 Router 与登录页，随后重新挂载登录页造成「刷新一下又回到登录页」的闪动。
       try {
@@ -164,10 +179,14 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
   const [parkedAccounts, setParkedAccounts] = useState<StoredAccount[]>(() => listParkedAccounts());
   const syncParkedAccounts = useCallback(() => setParkedAccounts(listParkedAccounts()), []);
 
-  /** 把当前活跃账号快照为可停靠账号（凭证取槽位最新值，资料取 /me 缓存） */
+  /** 把当前活跃账号快照为可停靠账号（长期凭证由 Cookie / 主进程安全存储持有，这里只保存展示资料） */
   const snapshotCurrentAccount = useCallback((): StoredAccount | null => {
-    const refreshToken = localStorage.getItem(REFRESH_TOKEN_KEY);
-    if (!refreshToken) return null;
+    const electron = isElectronAuthTransport();
+    if (electron) {
+      if (!getStoredRefreshToken(REFRESH_TOKEN_KEY)) return null;
+    } else if (!getAccessToken(TOKEN_KEY) && !hasSessionHint(TOKEN_KEY)) {
+      return null;
+    }
     const cached = queryClient.getQueryData<AuthSession>(authKeys.me);
     const u = cached?.user;
     if (!u) return null;
@@ -177,7 +196,6 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
       nickname: u.nickname,
       avatar: u.avatar ?? undefined,
       tenantName: u.tenantName ?? null,
-      refreshToken,
       lastUsedAt: Date.now(),
     };
   }, [queryClient]);
@@ -186,11 +204,14 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
   const activateAddedAccount = useCallback(
     (data: LoginResponse) => {
       const current = snapshotCurrentAccount();
-      if (current && current.userId !== data.user.id) parkAccount(current);
+      if (current && current.userId !== data.user.id) {
+        parkStoredActiveRefreshToken(REFRESH_TOKEN_KEY, current.userId);
+        parkAccount(current);
+      }
       removeParkedAccount(data.user.id);
+      clearStoredRefreshToken(REFRESH_TOKEN_KEY, data.user.id);
       clearImpersonationMarker();
-      localStorage.setItem(TOKEN_KEY, data.token.accessToken);
-      localStorage.setItem(REFRESH_TOKEN_KEY, data.token.refreshToken);
+      storeAccessTokenFromLogin(TOKEN_KEY, REFRESH_TOKEN_KEY, data.token);
       clearAccountScopedData();
       broadcastSwitchAndReload();
     },
@@ -203,7 +224,8 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
   );
 
   /**
-   * 回到操作者身份：用停靠的操作者 refreshToken 换发会话并整页重载；
+   * 回到操作者身份：用停靠的操作者 refresh 凭证换发会话并整页重载；
+   * 浏览器凭证只存在于停靠 HttpOnly Cookie，Electron 使用主进程 safeStorage。
    * 凭证已失效则回登录页（登录页保留操作者快捷入口）。目标身份的 access token 一并丢弃。
    */
   const restoreOperator = useCallback(
@@ -214,16 +236,23 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
         transitionToAnonymous();
         return;
       }
+      const electron = isElectronAuthTransport();
+      const storedParked = electron ? getStoredRefreshToken(REFRESH_TOKEN_KEY, operator.userId) : null;
+      if (electron && !storedParked) {
+        removeParkedAccount(operator.userId);
+        transitionToAnonymous();
+        return;
+      }
       // 不提前清 TOKEN_KEY：其他标签页会把「token 被移除」当成退出登录而闪回登录页；成功后直接覆盖并广播重载
       const res = await apiRaw(
         authContract.refresh,
-        { body: { refreshToken: operator.refreshToken } },
+        { body: electron ? { refreshToken: storedParked! } : { userId: operator.userId } },
         { silent: true, skipAuth: true },
       );
       if (res.code === 0 && res.data?.accessToken) {
         takeParkedAccount(operator.userId);
-        localStorage.setItem(TOKEN_KEY, res.data.accessToken);
-        localStorage.setItem(REFRESH_TOKEN_KEY, res.data.refreshToken ?? operator.refreshToken);
+        clearStoredRefreshToken(REFRESH_TOKEN_KEY, operator.userId);
+        storeRotatedSessionToken(TOKEN_KEY, REFRESH_TOKEN_KEY, res.data);
         clearAccountScopedData();
         // 模拟令牌失效触发的 401 已写入「登录状态已失效」提示；成功回切后不该在下次登录页出现
         try {
@@ -235,7 +264,10 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
         return;
       }
       // 网络异常：不误删可能仍有效的操作者会话
-      if (res.code !== -1) removeParkedAccount(operator.userId);
+      if (res.code !== -1) {
+        removeParkedAccount(operator.userId);
+        clearStoredRefreshToken(REFRESH_TOKEN_KEY, operator.userId);
+      }
       transitionToAnonymous();
     },
     [transitionToAnonymous],
@@ -248,6 +280,7 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
         // 没有可回切的操作者凭证（理论上不会发生）：拒绝进入模拟态，避免结束后无处可去
         throw new Error('当前登录态缺少可回切的凭证，请重新登录后再试');
       }
+      parkStoredActiveRefreshToken(REFRESH_TOKEN_KEY, operator.userId);
       parkAccount(operator);
       clearAccountScopedData();
       writeImpersonationMarker({
@@ -260,9 +293,8 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
         readOnly: result.impersonation.readOnly,
         expiresAt: result.impersonation.expiresAt,
       });
-      // 模拟态只持有目标身份的 access token：无 refresh token → 不可续签、不会被停靠
-      localStorage.setItem(TOKEN_KEY, result.accessToken);
-      localStorage.removeItem(REFRESH_TOKEN_KEY);
+      // 模拟态只持有目标身份的短时 access token：无 refresh 凭证 → 不可续签、不会被停靠
+      setAccessToken(TOKEN_KEY, result.accessToken);
       broadcastSwitchAndReload();
     },
     [snapshotCurrentAccount],
@@ -285,16 +317,32 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
     async (userId) => {
       const target = getParkedAccount(userId);
       if (!target) return { ok: false, message: '该账号不在已登录列表中' };
-      // 用停靠的 refreshToken 换发新令牌：既拿到凭证也校验了会话有效性（服务端会轮换 refreshToken，旧值随即失效）
-      const res = await apiRaw(
-        authContract.refresh,
-        { body: { refreshToken: target.refreshToken } },
-        { silent: true, skipAuth: true },
-      );
+      const electron = isElectronAuthTransport();
+      const current = snapshotCurrentAccount();
+      let body: { userId?: number; refreshToken?: string };
+      if (electron) {
+        const stored = getStoredRefreshToken(REFRESH_TOKEN_KEY, userId);
+        if (!stored) {
+          removeParkedAccount(userId);
+          syncParkedAccounts();
+          return {
+            ok: false,
+            expired: true,
+            username: target.username,
+            message: '该账号登录状态已失效，请重新登录',
+          };
+        }
+        body = { refreshToken: stored };
+      } else {
+        body = { userId };
+      }
+      // 浏览器由服务端读取停靠 Cookie 并轮换，同时把当前活跃账号停靠；Electron 显式提交安全存储中的停靠令牌
+      const res = await apiRaw(authContract.refresh, { body }, { silent: true, skipAuth: true });
       if (res.code !== 0 || !res.data?.accessToken) {
         if (res.code === -1) return { ok: false, message: res.message || '网络异常，切换失败，请稍后重试' };
         // 会话已失效（过期 / 被管理员下线）：移除死账号并引导重新登录
         removeParkedAccount(userId);
+        if (electron) clearStoredRefreshToken(REFRESH_TOKEN_KEY, userId);
         syncParkedAccounts();
         return {
           ok: false,
@@ -303,11 +351,13 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
           message: res.message || '该账号登录状态已失效，请重新登录',
         };
       }
-      const current = snapshotCurrentAccount();
       takeParkedAccount(userId);
-      if (current && current.userId !== userId) parkAccount(current);
-      localStorage.setItem(TOKEN_KEY, res.data.accessToken);
-      localStorage.setItem(REFRESH_TOKEN_KEY, res.data.refreshToken ?? target.refreshToken);
+      if (current && current.userId !== userId) {
+        parkStoredActiveRefreshToken(REFRESH_TOKEN_KEY, current.userId);
+        parkAccount(current);
+      }
+      clearStoredRefreshToken(REFRESH_TOKEN_KEY, userId);
+      storeRotatedSessionToken(TOKEN_KEY, REFRESH_TOKEN_KEY, res.data);
       clearAccountScopedData();
       broadcastSwitchAndReload();
       return { ok: true };
@@ -317,21 +367,29 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
 
   /** 退出当前账号后自动切到最近使用的停靠账号；全部失效则回登录页 */
   const switchToNextParked = useCallback(async () => {
+    const electron = isElectronAuthTransport();
     for (;;) {
       const next = listParkedAccounts()[0];
       if (!next) {
         transitionToAnonymous();
         return;
       }
-      const res = await apiRaw(
-        authContract.refresh,
-        { body: { refreshToken: next.refreshToken } },
-        { silent: true, skipAuth: true },
-      );
+      let body: { userId?: number; refreshToken?: string };
+      if (electron) {
+        const stored = getStoredRefreshToken(REFRESH_TOKEN_KEY, next.userId);
+        if (!stored) {
+          removeParkedAccount(next.userId);
+          continue;
+        }
+        body = { refreshToken: stored };
+      } else {
+        body = { userId: next.userId };
+      }
+      const res = await apiRaw(authContract.refresh, { body }, { silent: true, skipAuth: true });
       if (res.code === 0 && res.data?.accessToken) {
         takeParkedAccount(next.userId);
-        localStorage.setItem(TOKEN_KEY, res.data.accessToken);
-        localStorage.setItem(REFRESH_TOKEN_KEY, res.data.refreshToken ?? next.refreshToken);
+        clearStoredRefreshToken(REFRESH_TOKEN_KEY, next.userId);
+        storeRotatedSessionToken(TOKEN_KEY, REFRESH_TOKEN_KEY, res.data);
         clearAccountScopedData();
         broadcastSwitchAndReload();
         return;
@@ -342,6 +400,7 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
         return;
       }
       removeParkedAccount(next.userId);
+      clearStoredRefreshToken(REFRESH_TOKEN_KEY, next.userId);
     }
   }, [transitionToAnonymous]);
 
@@ -349,12 +408,12 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
     async (userId) => {
       const target = getParkedAccount(userId);
       if (!target) return;
-      // 服务端按 refreshToken 注销对应会话；网络失败也照常移除本地条目
-      await apiRaw(
-        authContract.logoutByRefresh,
-        { body: { refreshToken: target.refreshToken } },
-        { silent: true, skipAuth: true },
-      ).catch(() => {});
+      const electron = isElectronAuthTransport();
+      const stored = electron ? getStoredRefreshToken(REFRESH_TOKEN_KEY, userId) : null;
+      const body = electron ? { ...(stored ? { refreshToken: stored } : {}), userId } : { userId };
+      // 服务端按停靠 Cookie / 显式令牌注销对应会话；网络失败也照常移除本地条目
+      await apiRaw(authContract.logoutByRefresh, { body }, { silent: true, skipAuth: true }).catch(() => {});
+      clearStoredRefreshToken(REFRESH_TOKEN_KEY, userId);
       removeParkedAccount(userId);
       syncParkedAccounts();
     },
@@ -363,18 +422,39 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
 
   const logoutAllAccounts = useCallback<AuthContextValue['logoutAllAccounts']>(async () => {
     const parked = listParkedAccounts();
-    await Promise.allSettled(
-      parked.map((a) =>
-        apiRaw(
-          authContract.logoutByRefresh,
-          { body: { refreshToken: a.refreshToken } },
-          { silent: true, skipAuth: true },
-        ),
-      ),
-    );
+    const electron = isElectronAuthTransport();
+    const calls: Promise<unknown>[] = [];
+    if (electron) {
+      const active = getStoredRefreshToken(REFRESH_TOKEN_KEY);
+      if (active) {
+        calls.push(
+          apiRaw(authContract.logoutByRefresh, { body: { refreshToken: active } }, { silent: true, skipAuth: true }),
+        );
+      }
+      for (const account of parked) {
+        const token = getStoredRefreshToken(REFRESH_TOKEN_KEY, account.userId);
+        if (token) {
+          calls.push(
+            apiRaw(
+              authContract.logoutByRefresh,
+              { body: { refreshToken: token, userId: account.userId } },
+              { silent: true, skipAuth: true },
+            ),
+          );
+        }
+      }
+    } else {
+      calls.push(apiRaw(authContract.logoutByRefresh, { body: {} }, { silent: true, skipAuth: true }));
+      for (const account of parked) {
+        calls.push(
+          apiRaw(authContract.logoutByRefresh, { body: { userId: account.userId } }, { silent: true, skipAuth: true }),
+        );
+      }
+    }
+    await Promise.allSettled(calls);
+    if (electron) clearAllStoredRefreshTokens(REFRESH_TOKEN_KEY);
     clearParkedAccounts();
     syncParkedAccounts();
-    apiRaw(authContract.logout, { silent: true, skipAuth: true }).catch(() => {});
     transitionToAnonymous();
   }, [syncParkedAccounts, transitionToAnonymous]);
 
@@ -448,7 +528,7 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
         setImpersonationMarker(readImpersonationMarker());
         return;
       }
-      if (event.key !== scopedStorageKey(TOKEN_KEY)) return;
+      if (event.key !== scopedStorageKey(SESSION_HINT_KEY)) return;
       if (!event.newValue) {
         transitionToAnonymous();
         return;
@@ -456,7 +536,10 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
       if (!hasCredentialsRef.current) {
         hasCredentialsRef.current = true;
         void clearIdentityCache().then(() => {
-          if (!localStorage.getItem(TOKEN_KEY)) {
+          const hasPersistedSession =
+            hasSessionHint(TOKEN_KEY) ||
+            (isElectronAuthTransport() && Boolean(getStoredRefreshToken(REFRESH_TOKEN_KEY)));
+          if (!hasPersistedSession) {
             transitionToAnonymous();
             return;
           }
@@ -491,7 +574,10 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
             os: await getPreciseOs(),
           },
         },
-        { silent: true },
+        {
+          silent: true,
+          ...(options?.addAccount ? { headers: { [ADD_ACCOUNT_HEADER]: '1' } } : {}),
+        },
       );
       if (res.code === 0 && isLoginResponse(res.data)) {
         if (options?.addAccount) activateAddedAccount(res.data);
@@ -507,7 +593,10 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
       const res = await apiRaw(
         authContract.mfaVerify,
         { body: { challengeId, code, rememberDevice } },
-        { silent: true },
+        {
+          silent: true,
+          ...(options?.addAccount ? { headers: { [ADD_ACCOUNT_HEADER]: '1' } } : {}),
+        },
       );
       if (res.code === 0) {
         if (options?.addAccount) activateAddedAccount(res.data);
@@ -520,7 +609,14 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
 
   const resolveSessionConflict = useCallback<AuthContextValue['resolveSessionConflict']>(
     async (ticket, options) => {
-      const res = await apiRaw(authContract.resolveSessionConflict, { body: { ticket } }, { silent: true });
+      const res = await apiRaw(
+        authContract.resolveSessionConflict,
+        { body: { ticket } },
+        {
+          silent: true,
+          ...(options?.addAccount ? { headers: { [ADD_ACCOUNT_HEADER]: '1' } } : {}),
+        },
+      );
       if (res.code === 0 && isLoginResponse(res.data)) {
         if (options?.addAccount) activateAddedAccount(res.data);
         else await activateSession(res.data.token);
@@ -532,7 +628,14 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
 
   const register = useCallback<AuthContextValue['register']>(
     async (data, options) => {
-      const res = await apiRaw(authContract.register, { body: data }, { silent: true });
+      const res = await apiRaw(
+        authContract.register,
+        { body: data },
+        {
+          silent: true,
+          ...(options?.addAccount ? { headers: { [ADD_ACCOUNT_HEADER]: '1' } } : {}),
+        },
+      );
       if (res.code === 0) {
         if (options?.addAccount) activateAddedAccount(res.data);
         else await activateSession(res.data.token);
@@ -556,13 +659,36 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
       void endImpersonation();
       return;
     }
-    apiRaw(authContract.logout, { silent: true, skipAuth: true }).catch(() => {});
-    // 还有停靠账号时对齐 GitHub：退出当前账号后自动回落到最近使用的账号
-    if (listParkedAccounts().length > 0) {
-      void switchToNextParked();
-      return;
-    }
-    transitionToAnonymous();
+    const electron = isElectronAuthTransport();
+    const finalize = async () => {
+      try {
+        if (electron) {
+          const stored = getStoredRefreshToken(REFRESH_TOKEN_KEY);
+          if (stored) {
+            await apiRaw(
+              authContract.logoutByRefresh,
+              { body: { refreshToken: stored } },
+              { silent: true, skipAuth: true },
+            );
+          } else {
+            await apiRaw(authContract.logout, { silent: true, skipAuth: true });
+          }
+          clearStoredRefreshToken(REFRESH_TOKEN_KEY);
+        } else {
+          // 浏览器只依赖 HttpOnly Cookie：按活跃 Cookie 注销并清除，不要求 access token 仍有效
+          await apiRaw(authContract.logoutByRefresh, { body: {} }, { silent: true, skipAuth: true });
+        }
+      } catch {
+        /* 网络失败也清理本地状态 */
+      }
+      // 还有停靠账号时对齐 GitHub：退出当前账号后自动回落到最近使用的账号
+      if (listParkedAccounts().length > 0) {
+        await switchToNextParked();
+        return;
+      }
+      transitionToAnonymous();
+    };
+    void finalize();
   }, [endImpersonation, switchToNextParked, transitionToAnonymous]);
 
   const refresh = useCallback(async () => {

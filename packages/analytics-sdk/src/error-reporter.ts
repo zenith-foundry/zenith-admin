@@ -8,7 +8,7 @@ import { redactAnalyticsText, stripAnalyticsUrl } from '@zenith/shared/analytics
 import { getBreadcrumbs } from './breadcrumbs';
 import { analyticsRequestHeaders } from './http';
 import { getActiveReplayId, notifyReplayTrigger } from './replay';
-import { analyticsStorageKey } from './runtime-config';
+import { analyticsStorageKey, resolveAnalyticsToken } from './runtime-config';
 import type { AnalyticsRuntimeBaseConfig } from './runtime-config';
 
 const SESSION_KEY = 'zenith_tracker_sid';
@@ -95,7 +95,7 @@ function isReportingEnabled(): boolean {
 export function reportError(errorType: FrontendErrorType, message: string, options?: ReportErrorOptions): void {
   try {
     if (!isReportingEnabled()) return;
-    const token = localStorage.getItem(runtime.tokenKey);
+    const token = resolveAnalyticsToken(runtime);
     const key = `${errorType}:${message}`.slice(0, 200);
     const now = Date.now();
     const last = recent.get(key);

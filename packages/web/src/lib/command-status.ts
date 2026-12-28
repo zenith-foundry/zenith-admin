@@ -1,4 +1,5 @@
 import { MEMBER_TOKEN_KEY, TOKEN_KEY, type AnyOperation } from '@zenith/shared/core';
+import { getAccessToken } from '@/utils/auth-session';
 import { isCommandAccepted, type CommandAccepted } from '@zenith/shared/platform';
 
 export type CommandClientKey = 'admin' | 'member' | 'approval' | 'public';
@@ -262,7 +263,7 @@ export function commandAccountKey(clientKey: CommandClientKey): string {
   if (!storage) return 'anonymous';
   try {
     const tokenKey = clientKey === 'member' ? MEMBER_TOKEN_KEY : TOKEN_KEY;
-    const subject = subjectFromToken(storage.getItem(tokenKey));
+    const subject = subjectFromToken(getAccessToken(tokenKey));
     return subject ? `${clientKey}:${subject}` : `${clientKey}:anonymous`;
   } catch {
     return `${clientKey}:anonymous`;

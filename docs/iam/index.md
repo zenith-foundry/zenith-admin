@@ -112,7 +112,7 @@
 - Refresh Token：JWT，默认有效期 30 天，`type = refresh`，用于刷新 access token 和账号切换。
 - 在线会话：由 `session-manager` 记录 tokenId、用户、租户、IP、归属地、浏览器、OS、登录与活跃时间。
 
-`/api/auth/refresh` 一次性消费 Redis 中的 refresh 授权，重新校验用户状态、租户状态与租户到期时间后**轮换**签发新 `jti` 的 access token 与 refresh token（旧 `jti` 立即吊销，在线会话迁移到新 `jti`）。登出、强制下线、修改 / 重置密码都会撤销 refresh 授权，未过期的 refresh token 随之失效；客户端须用响应中的新 refresh token 覆盖本地保存。
+`/api/auth/refresh` 一次性消费 Redis 中的 refresh 授权，重新校验用户状态、租户状态与租户到期时间后**轮换**签发新 `jti` 的 access token 与 refresh token（旧 `jti` 立即吊销，在线会话迁移到新 `jti`）。登出、强制下线、修改 / 重置密码都会撤销 refresh 授权，未过期的 refresh token 随之失效。浏览器客户端的 refresh token 只保存在 HttpOnly Cookie（管理端 `zenith_rt`，会员端 `zenith_member_rt`），刷新由服务端通过 `Set-Cookie` 轮换，响应体只返回 access token；Electron / 脚本通过 `X-Zenith-Auth-Transport: body` 在请求体携带并接收轮换后的 refresh token（Electron 由主进程 `safeStorage` 保管）。
 
 ### 登录图形验证码
 
@@ -165,12 +165,12 @@
 
 前端账号切换器实现位于 `packages\web\src\lib\account-store.ts` 与 `AuthProvider.tsx`：
 
-- 活跃账号凭证仍存放在 `TOKEN_KEY` / `REFRESH_TOKEN_KEY`。
-- 停靠账号只保存资料快照与 refresh token，不保存 access token。
+- 活跃账号的 access token 只保存在内存，refresh token 在浏览器中由 HttpOnly Cookie `zenith_rt` 持有；Electron 由主进程 `safeStorage` 持有。
+- 停靠账号的 `localStorage` 只保存资料快照，不保存 access token 或 refresh token；浏览器停靠凭证在服务端下发的 HttpOnly Cookie `zenith_rt_parked_<userId>` 中，Electron 在主进程安全存储的停靠槽位中。
 - 最多同时保留 `MAX_STORED_ACCOUNTS` 个账号，活跃账号占 1 个席位；停靠区按最近使用淘汰。
-- 登录页支持 `?add_account=1` 添加账号模式：保留当前登录，成功后停靠原账号并切到新账号。
-- 切换账号时通过 `/api/auth/refresh` 换发 access token 与新的 refresh token（旧 refresh token 随即失效），随后清理账号级本地状态并整页重载；跨标签页通过 `ACCOUNT_SWITCH_BROADCAST_KEY` 广播刷新。
-- 退出当前账号会优先切到最近使用的停靠账号；注销停靠账号或退出全部账号会调用免登录接口 `POST /api/auth/logout-by-refresh` 注销对应 refresh token 会话。
+- 登录页支持 `?add_account=1` 添加账号模式：登录请求携带 `x-zenith-account-add: 1`，服务端把原活跃 Cookie 停靠到原账号槽位后签发新会话；前端停靠原账号资料并整页重载。
+- 浏览器切换账号时向 `/api/auth/refresh` 提交 `{ userId }`：服务端读取目标停靠 Cookie 轮换令牌，同时把当前活跃 Cookie 停靠到当前账号槽位，响应只返回 access token；随后清理账号级本地状态并整页重载，跨标签页通过 `ACCOUNT_SWITCH_BROADCAST_KEY` 广播刷新。
+- 退出当前账号会优先切到最近使用的停靠账号；注销当前账号、停靠账号或退出全部账号会调用免登录接口 `POST /api/auth/logout-by-refresh`（浏览器按活跃/停靠 Cookie，Electron 显式提交 refreshToken 与可选 userId）注销对应会话并清除 Cookie。
 
 ### 模拟登录
 
@@ -179,7 +179,7 @@
 - `POST /api/impersonation/start`：校验策略开关、操作者本人密码（返回 400 而非 401，避免前端误判登录态失效）、目标在操作者租户可见范围内且非自己 / 非平台超管 / 可登录；写入 `impersonation_sessions` 后以**目标用户**的 `userId / roles / tenantId` 签发短时 access token（时长 ≤ `impersonation.maxMinutes`，上限 120 分钟），令牌带 `impersonation = { id, byUserId, byUsername, readOnly }` 声明，**不签发 refresh token、不可续签**；同时注册在线会话（带 `impersonatorId`）、写 `impersonate` 登录日志、按策略向目标用户 `notify('identity.impersonation.started')`。
 - 鉴权中间件对带模拟声明的令牌额外校验：操作者账号仍可用、记录未结束且 `tokenId` 匹配（Redis 黑名单丢失也不会复活）；`impersonationWriteDenial` 在 `authMiddleware` 层拒绝写请求——只读模式拒绝全部写（结束模拟与退出除外），可操作模式仍禁止改密 / 资料 / MFA / 可信设备 / API Token / 租户视角 / 嵌套模拟，并拒绝覆盖被模拟用户的偏好与收藏菜单。
 - 审计：`guard` 写操作日志时记录 `impersonatorId / impersonatorName`，操作日志列表可按 `impersonated` 筛选；`POST /api/impersonation/end`（模拟会话自身）、`POST /api/impersonation/records/{id}/end`（`system:impersonation:forceEnd`，吊销 jti 并推送 `session:force-logout`）分别写 `manual` / `forced` 结束原因，到期记录在列表读取时补写 `expired`；`GET /api/impersonation/records`（`system:impersonation:list`）按租户可见范围列出。
-- 前端：进入模拟时把操作者快照停靠到账号切换器（复用其 refresh token），本地只保留目标 access token 与 `IMPERSONATION_STORE_KEY` 标记，因此模拟身份不会被停靠、也无法再切换 / 添加账号；顶部常驻横幅显示目标 / 模式 / 倒计时 / 操作人并提供「结束模拟」，水印强制为「模拟登录 操作者 → 目标」。结束、倒计时归零、令牌 401、被强制结束（WS 踢出）四条路径都收口到「用停靠的操作者 refresh token 换发会话并整页重载」，操作者凭证失效时才回登录页。
+- 前端：进入模拟时服务端把操作者活跃 Cookie 停靠到操作者槽位（Electron 把令牌移入主进程安全存储的停靠槽位），前端停靠操作者资料；模拟态只持有目标 access token（内存）与 `IMPERSONATION_STORE_KEY` 标记，因此模拟身份不会被停靠、也无法再切换 / 添加账号；顶部常驻横幅显示目标 / 模式 / 倒计时 / 操作人并提供「结束模拟」，水印强制为「模拟登录 操作者 → 目标」。结束、倒计时归零、令牌 401、被强制结束（WS 踢出）四条路径都收口到「用停靠槽位的操作者 refresh 凭证换发会话并整页重载」，操作者凭证失效时才回登录页。
 
 ### 安全策略
 

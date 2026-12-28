@@ -6,6 +6,13 @@ import { defineContractRoute } from '../../lib/contract-route';
 import { ErrorResponse, jsonContent, okBody, validationHook } from '../../lib/openapi-schemas';
 
 import { getClientInfo } from '../../lib/request-helpers';
+import {
+  clearAuthRefreshCookie,
+  deliverAuthResult,
+  getAuthRefreshToken,
+  setAuthRefreshCookie,
+} from '../../lib/auth-cookie';
+import { HTTPException } from 'hono/http-exception';
 import { lazyService } from '../../lib/lazy-service';
 const {
   registerMember,
@@ -43,7 +50,7 @@ const registerRoute = defineContractRoute(memberAuthContract.register, {
   handler: async (c) => {
     const { ip, ua } = getClientInfo(c);
     const result = await registerMember({ ...c.req.valid('json'), ip, ua, source: 'web' });
-    return c.json(okBody(result, '注册成功'), 200);
+    return c.json(okBody(deliverAuthResult(c, 'member', result), '注册成功'), 200);
   },
 });
 
@@ -54,13 +61,26 @@ const loginRoute = defineContractRoute(memberAuthContract.login, {
     const result = await loginMember({ ...c.req.valid('json'), ip, ua });
     // 失败防护命中时返回的是验证码挑战（不是一次成功登录，也不要求重输密码）
     if ('captchaRequired' in result) return c.json(okBody(result, result.message), 200);
-    return c.json(okBody(result, '登录成功'), 200);
+    return c.json(okBody(deliverAuthResult(c, 'member', result), '登录成功'), 200);
   },
 });
 
 const refreshRoute = defineContractRoute(memberAuthContract.refresh, {
   middleware: [] as const,
-  handler: async (c) => c.json(okBody(await refreshMemberToken(c.req.valid('json').refreshToken)), 200),
+  handler: async (c) => {
+    const body = c.req.valid('json');
+    const refreshToken = body.refreshToken ?? getAuthRefreshToken(c, 'member');
+    if (!refreshToken) throw new HTTPException(400, { message: '缺少 refreshToken' });
+    try {
+      const result = await refreshMemberToken(refreshToken);
+      if (body.refreshToken) return c.json(okBody(result), 200);
+      setAuthRefreshCookie(c, 'member', result.refreshToken);
+      return c.json(okBody({ accessToken: result.accessToken }), 200);
+    } catch (error) {
+      if (!body.refreshToken) clearAuthRefreshCookie(c, 'member');
+      throw error;
+    }
+  },
 });
 
 const resetPasswordRoute = defineContractRoute(memberAuthContract.resetPassword, {
@@ -75,6 +95,7 @@ const logoutRoute = defineContractRoute(memberAuthContract.logout, {
   middleware: member,
   handler: async (c) => {
     await logoutMember();
+    clearAuthRefreshCookie(c, 'member');
     return c.json(okBody(null, '已退出登录'), 200);
   },
 });

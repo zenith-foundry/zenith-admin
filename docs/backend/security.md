@@ -42,9 +42,11 @@ JWT 签名有效不等于主体仍然有效：认证中间件（`middleware/auth
 | `GET` | `/api/auth/captcha` | 获取当前配置的登录图形验证码（算术题或滑块，受 `captchaRateLimit` 限流，禁用缓存） |
 | `POST` | `/api/auth/captcha/verify` | 滑块松手预校验：消费挑战并签发绑定 `captchaId` 的一次性登录凭证；失败返回新挑战（受 `captchaRateLimit` 限流，禁用缓存） |
 | `POST` | `/api/auth/login` | 用户名或手机号 + 密码登录，可携带验证码、租户编码、设备信息、设备 ID、可信设备标记 |
-| `POST` | `/api/auth/refresh` | 一次性消费 refresh 授权并**轮换**：返回新 `jti` 的 access token 与 refresh token，旧 `jti` 立即吊销；被盗的 refresh token 最多只能用一次 |
-| `POST` | `/api/auth/logout` | 吊销当前 `jti`（access token 拉黑、refresh 授权删除、会话移除） |
-| `POST` | `/api/auth/logout-by-refresh` | 按 refresh token 注销对应会话，用于多账号切换器移除停靠账号 |
+| `POST` | `/api/auth/refresh` | 一次性消费 refresh 授权并**轮换**：浏览器从 HttpOnly Cookie `zenith_rt` 读取并经 `Set-Cookie` 写回新 refresh token，响应体只返回新 `jti` 的 access token；`X-Zenith-Auth-Transport: body` 客户端从请求体读取并返回两枚令牌；旧 `jti` 立即吊销，被盗的 refresh token 最多只能用一次 |
+| `POST` | `/api/auth/logout` | 吊销当前 `jti`（access token 拉黑、refresh 授权删除、会话移除），并清除活跃 Cookie |
+| `POST` | `/api/auth/logout-by-refresh` | 按 refresh token 或停靠账号 `userId`（读取 `zenith_rt_parked_<userId>` Cookie）注销对应会话，用于多账号切换器移除停靠账号或退出登录 |
+
+浏览器登录类响应（密码 / MFA / OAuth / 企业 SSO / 切换租户 / 会员登录）只通过 `Set-Cookie` 下发 refresh token，响应体不包含 refresh token；Cookie 设置为 `HttpOnly`、`SameSite=Lax`，请求协议为 HTTPS 时附加 `Secure`。显式使用 `X-Zenith-Auth-Transport: body` 的客户端（Electron）保留响应体中的 refresh token，不写入浏览器 Cookie。前端 Access Token 只保存在内存，`localStorage` 不再保存任何长期凭证；Electron 由主进程 `safeStorage` 加密保存 refresh token。
 | `GET` | `/api/auth/me` | 查询当前登录人 |
 
 刷新令牌会校验用户状态、租户状态和租户到期时间。登录失败防护使用 Redis key：`login_attempt:t:{租户|platform}:{用户名}|{来源 IP}`（失败计数）、`login_sources:t:{租户|platform}:{用户名}`（窗口内失败来源 IP）、`login_failures:t:{租户|platform}:{用户名}`（窗口内账号失败总量）、`login_challenge:t:{租户|platform}:{用户名}`（需验证码的来源）、`login_burst:t:{租户|platform}:{用户名}:{原因}`（本窗口已告警标记）。用户名仅在租户内唯一，因此管理员侧必须带租户段；会员为全局账号体系，使用 `member:login_*` 同构键。以上均叠加 `REDIS_KEY_PREFIX`。

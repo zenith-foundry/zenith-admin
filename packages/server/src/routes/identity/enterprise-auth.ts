@@ -4,6 +4,7 @@ import { defineContractRoute } from '../../lib/contract-route';
 import { okBody, validationHook, commonErrorResponses } from '../../lib/openapi-schemas';
 
 import { getClientInfo } from '../../lib/request-helpers';
+import { deliverLoginResult } from '../../lib/auth-cookie';
 import { lazyService } from '../../lib/lazy-service';
 const {
   discoverEnterpriseIdentityProviders,
@@ -35,7 +36,12 @@ const callbackRoute = defineContractRoute(enterpriseAuthContract.callback, {
   middleware: [] as const,
   handler: async (c) => {
     const { code, state, deviceId } = c.req.valid('json');
-    return c.json(okBody(await handleEnterpriseOidcCallback(code, state, undefined, deviceId)), 200);
+    return c.json(
+      okBody(
+        await deliverLoginResult(c, 'admin', await handleEnterpriseOidcCallback(code, state, undefined, deviceId)),
+      ),
+      200,
+    );
   },
 });
 
@@ -44,7 +50,10 @@ const ldapLoginRoute = defineContractRoute(enterpriseAuthContract.ldapLogin, {
   handler: async (c) => {
     const body = c.req.valid('json');
     const { ip, ua } = getClientInfo(c);
-    return c.json(okBody(await handleEnterpriseLdapLogin({ ...body, ip, ua })), 200);
+    return c.json(
+      okBody(await deliverLoginResult(c, 'admin', await handleEnterpriseLdapLogin({ ...body, ip, ua }))),
+      200,
+    );
   },
 });
 
@@ -73,7 +82,11 @@ const samlAcsRoute = defineOpenAPIRoute({
 
 const samlExchangeRoute = defineContractRoute(enterpriseAuthContract.samlExchange, {
   middleware: [] as const,
-  handler: async (c) => c.json(okBody(await exchangeEnterpriseSamlTicket(c.req.valid('json').ticket)), 200),
+  handler: async (c) =>
+    c.json(
+      okBody(await deliverLoginResult(c, 'admin', await exchangeEnterpriseSamlTicket(c.req.valid('json').ticket))),
+      200,
+    ),
 });
 
 router.openapiRoutes([

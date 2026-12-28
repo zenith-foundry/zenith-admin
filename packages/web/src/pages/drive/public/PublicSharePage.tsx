@@ -16,6 +16,7 @@ import {
 import type { ColumnProps } from '@douyinfe/semi-ui/lib/es/table';
 import { CheckCircle2, Download, FolderInput, HardDrive, Inbox, Lock, UploadCloud } from 'lucide-react';
 import { TOKEN_KEY, formatBytes } from '@zenith/shared/core';
+import { getAccessToken, hasSessionHint } from '@/utils/auth-session';
 import {
   describeShareCapabilities,
   type DrivePublicNode,
@@ -241,7 +242,7 @@ export default function PublicSharePage() {
   const [folderId, setFolderId] = useState<number | undefined>(undefined);
   const [crumbs, setCrumbs] = useState<Array<{ id: number; name: string }>>([]);
   const [saving, setSaving] = useState<DrivePublicNode[] | null>(null);
-  const isLoggedIn = !!localStorage.getItem(TOKEN_KEY);
+  const isLoggedIn = !!getAccessToken(TOKEN_KEY) || hasSessionHint(TOKEN_KEY);
 
   const metaQuery = useDrivePublicShare(token || undefined, session);
   useEffect(() => {

@@ -12,6 +12,7 @@ import { createEntityRelationEventHandler } from '@/lib/entity-relation-cache';
 import { Notification } from '@douyinfe/semi-ui';
 import type { AdminNavigate } from './navigation';
 import { TOKEN_KEY } from '@zenith/shared/core';
+import { getAccessToken } from '@/utils/auth-session';
 import type { InAppMessage } from '@zenith/shared/messaging';
 import type { WsMessage } from '@zenith/shared/platform';
 import { subscribeWsStatus, useWebSocket } from '@/hooks/useWebSocket';
@@ -174,7 +175,7 @@ export function useLayoutWs({
         writeAuthInvalidatedReason({
           message: msg.payload.reason,
           reason: msg.payload.code ?? 'force-logout',
-          username: usernameFromAccessToken(localStorage.getItem(TOKEN_KEY)),
+          username: usernameFromAccessToken(getAccessToken(TOKEN_KEY)),
         });
         // Auto-logout after a brief delay so the user can see the notification
         setTimeout(() => {

@@ -6,7 +6,7 @@
 
 `@zenith/analytics-sdk` 承载框架无关的 tracker、error-reporter 与 breadcrumbs 核心逻辑；`packages/web/src/utils/tracker.ts`、`error-reporter.ts`、`breadcrumbs.ts` 保留 Web 运行时默认值注入与 re-export，业务侧统一从 `@/utils/tracker`、`@/utils/error-reporter`、`@/utils/breadcrumbs` 导入。
 
-SDK 不直接读取 Vite 环境变量。Web 适配层在初始化时注入 `apiBase`（默认 `VITE_API_BASE_URL || '/api'`）、`sdkVersion`（`VITE_APP_VERSION || '0.0.0'`）、`environment` 与构建级 `deploymentId`（来自 `VITE_DEPLOYMENT_ID`）；会员端通过 `configureTracker()` 覆盖 `tokenKey/source/appId/rootSelector/consentProvider` 等运行时参数。SDK 的 localStorage/sessionStorage key 均按 `zenith:{deploymentId}:analytics:{key}:{appId}` 隔离，`appId` 继续表示 admin/member 入口，不替代 deployment ID。
+SDK 不直接读取 Vite 环境变量。Web 适配层在初始化时注入 `apiBase`（默认 `VITE_API_BASE_URL || '/api'`）、`sdkVersion`（`VITE_APP_VERSION || '0.0.0'`）、`environment` 与构建级 `deploymentId`（来自 `VITE_DEPLOYMENT_ID`）；会员端通过 `configureTracker()` 覆盖 `tokenKey/source/appId/rootSelector/consentProvider` 等运行时参数。认证令牌不再落盘，Web 入口同时注入 `tokenProvider: () => getAccessToken(tokenKey)`，SDK 优先从内存读取当前 access token，未提供 provider 时才回退读取 `localStorage[tokenKey]` 兼容旧集成。SDK 的 localStorage/sessionStorage key 均按 `zenith:{deploymentId}:analytics:{key}:{appId}` 隔离，`appId` 继续表示 admin/member 入口，不替代 deployment ID。
 
 ## 自动采集（零代码）
 

@@ -16,7 +16,7 @@ import { TOKEN_KEY, randomUUID } from '@zenith/shared/core';
 import type { AnalyticsPublicConfig, ReplayTrigger, ReplayTriggerType } from '@zenith/shared/analytics';
 import { redactAnalyticsText, stripAnalyticsUrl } from '@zenith/shared/analytics';
 import { analyticsRequestHeaders } from './http';
-import { analyticsStorageKey } from './runtime-config';
+import { analyticsStorageKey, resolveAnalyticsToken } from './runtime-config';
 import type { AnalyticsRuntimeBaseConfig } from './runtime-config';
 
 // ─── 运行时参数（tracker.configureTracker 单向同步）──────────────────────────
@@ -464,7 +464,7 @@ async function uploadSegment(
     const form = new FormData();
     form.append('meta', JSON.stringify(meta));
     form.append('data', blob, 'segment.json.gz');
-    const token = localStorage.getItem(runtime.tokenKey);
+    const token = resolveAnalyticsToken(runtime);
     const headers = analyticsRequestHeaders({ token, siteKey: runtime.siteKey, includeJson: false });
     await fetch(`${runtime.apiBase}/session-replays/segments`, {
       method: 'POST',

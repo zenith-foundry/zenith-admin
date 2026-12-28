@@ -4,10 +4,10 @@ import { ACCOUNT_SWITCH_BROADCAST_KEY, ACCOUNTS_STORE_KEY, MAX_STORED_ACCOUNTS }
  * 账号切换器的停靠账号仓库（localStorage，本模块是唯一读写方）。
  *
  * 设计约定：
- * - 活跃账号的凭证始终只存在 TOKEN_KEY / REFRESH_TOKEN_KEY 槽位（全站直接读取处零改动）；
- * - 本仓库只保存「非活跃」账号：资料快照 + refreshToken（不落盘 accessToken，
- *   切回时经令牌刷新接口换发，天然校验会话有效性并缩小 XSS 暴露面）；
- * - refresh token 服务端不轮换，停靠期间保持有效，过期则引导重新登录。
+ * - 浏览器活跃会话的 refresh token 只存在 HttpOnly Cookie，停靠账号 token 只存在服务端下发的
+ *   HttpOnly 停靠 Cookie；localStorage 仅保存头像/昵称等非敏感展示信息。
+ * - Electron 客户端使用主进程 safeStorage 保存 refresh token，不经 localStorage。
+ * - 旧版本遗留的 refreshToken 字段在读取时自动剔除并写回，避免继续残留长期凭证。
  */
 export interface StoredAccount {
   userId: number;
@@ -15,22 +15,31 @@ export interface StoredAccount {
   nickname: string;
   avatar?: string;
   tenantName?: string | null;
-  refreshToken: string;
-  /** 最近一次作为活跃账号的时间（epoch ms），用于排序与容量淘汰 */
+  /** @deprecated 旧版本字段，仅用于兼容读取，不再写入 */
+  refreshToken?: string;
+  /** 最近一次作为活跃账号的时间（epoch ms），用于排序与淘汰 */
   lastUsedAt: number;
 }
 
-function isStoredAccount(value: unknown): value is StoredAccount {
-  if (typeof value !== 'object' || value === null) return false;
+function toStoredAccount(value: unknown): StoredAccount | null {
+  if (typeof value !== 'object' || value === null) return null;
   const v = value as Record<string, unknown>;
-  return (
-    typeof v.userId === 'number' &&
-    typeof v.username === 'string' &&
-    typeof v.nickname === 'string' &&
-    typeof v.refreshToken === 'string' &&
-    v.refreshToken.length > 0 &&
-    typeof v.lastUsedAt === 'number'
-  );
+  if (
+    typeof v.userId !== 'number' ||
+    typeof v.username !== 'string' ||
+    typeof v.nickname !== 'string' ||
+    typeof v.lastUsedAt !== 'number'
+  ) {
+    return null;
+  }
+  return {
+    userId: v.userId,
+    username: v.username,
+    nickname: v.nickname,
+    ...(typeof v.avatar === 'string' ? { avatar: v.avatar } : {}),
+    ...(typeof v.tenantName === 'string' || v.tenantName === null ? { tenantName: v.tenantName } : {}),
+    lastUsedAt: v.lastUsedAt,
+  };
 }
 
 function readAll(): StoredAccount[] {
@@ -39,7 +48,10 @@ function readAll(): StoredAccount[] {
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(isStoredAccount);
+    const hadLegacyToken = parsed.some((item) => typeof item === 'object' && item !== null && 'refreshToken' in item);
+    const accounts = parsed.map(toStoredAccount).filter((item): item is StoredAccount => item !== null);
+    if (hadLegacyToken) writeAll(accounts);
+    return accounts;
   } catch {
     return [];
   }
@@ -58,12 +70,12 @@ export function listParkedAccounts(): StoredAccount[] {
   return readAll().sort((a, b) => b.lastUsedAt - a.lastUsedAt);
 }
 
-/** 查看指定停靠账号（不移除） */
+/** 查看指定停靠账号，不存在返回 null */
 export function getParkedAccount(userId: number): StoredAccount | null {
   return readAll().find((a) => a.userId === userId) ?? null;
 }
 
-/** 停靠一个账号：按 userId 去重，超出容量时淘汰最久未用的（活跃账号占 1 席） */
+/** 停靠一个账号（按 userId 去重，超出容量时淘汰最久未用的） */
 export function parkAccount(account: StoredAccount): void {
   const rest = readAll().filter((a) => a.userId !== account.userId);
   const next = [account, ...rest].sort((a, b) => b.lastUsedAt - a.lastUsedAt);
@@ -84,24 +96,21 @@ export function removeParkedAccount(userId: number): void {
   if (next.length !== all.length) writeAll(next);
 }
 
-/** 清空停靠区（退出全部账号） */
+/** 清空全部停靠账号 */
 export function clearParkedAccounts(): void {
   localStorage.removeItem(ACCOUNTS_STORE_KEY);
 }
 
 /**
- * 账号切换成功后：广播其他标签页 → 本页整页重载为新账号。
- * 整页重载一次性重置查询缓存、WebSocket、SSE、埋点身份、终端会话等全部内存态，
- * 避免「旧账号界面发新账号请求」的数据串号。
+ * 账号切换成功后，广播给其他标签页（它们会整页重载，从 HttpOnly Cookie 重新取当前账号）。
  */
 export function broadcastSwitchAndReload(): void {
   try {
     localStorage.setItem(ACCOUNT_SWITCH_BROADCAST_KEY, String(Date.now()));
   } catch {
-    /* 广播失败不阻塞本页重载 */
+    /* 广播失败不阻断流程 */
   }
   if (import.meta.env.VITE_ELECTRON === 'true') {
-    // Electron 走 HashRouter（file:// 协议），assign('/') 会脱离应用
     globalThis.location.hash = '#/';
     globalThis.location.reload();
   } else {
@@ -109,7 +118,7 @@ export function broadcastSwitchAndReload(): void {
   }
 }
 
-/** 其他标签页切换了账号：本页整页重载为新账号，避免旧界面发新账号请求 */
+/** 其他标签页切换账号后，本页重载以同步新的内存 access token。 */
 export function reloadForExternalAccountSwitch(): void {
   globalThis.location.reload();
 }

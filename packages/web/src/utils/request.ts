@@ -1,4 +1,5 @@
 import { TOKEN_KEY, REFRESH_TOKEN_KEY } from '@zenith/shared/core';
+import { isElectronAuthTransport } from './auth-session';
 import { authContract } from '@zenith/shared/identity';
 import { config } from '@/config';
 import { HttpClient, type ApiResponseWithMeta, type HttpRequestOptions } from './http-client';
@@ -20,6 +21,7 @@ function uploadWithProgress(
     const { signal } = options;
     signal?.throwIfAborted();
     const xhr = new XMLHttpRequest();
+    if (options.credentials === 'include') xhr.withCredentials = true;
     xhr.open('POST', url);
     new Headers(options.headers).forEach((value, name) => xhr.setRequestHeader(name, value));
     xhr.upload.addEventListener('progress', (event) => {
@@ -109,7 +111,7 @@ export const request = new Request({
   unauthorizedFallbackMessage: '密码错误',
   handleMaintenance: true,
   // 同一份后台产物既跑浏览器也被 Electron 承载：按预加载桥接判定终端类型，供会话展示与按终端并发限制
-  clientKind: () => (globalThis.window?.electronAPI?.isElectron ? 'desktop' : 'web'),
+  clientKind: () => (isElectronAuthTransport() ? 'desktop' : 'web'),
 });
 
 /** 匿名公开客户端：不携带任何管理员 / 会员凭证，用于公开命令状态恢复。 */
@@ -118,6 +120,7 @@ export const publicRequest = new Request({
   tokenKey: '__zenith_public_token__',
   refreshTokenKey: '__zenith_public_refresh_token__',
   refreshPath: authContract.refresh.fullPath,
+  refreshMode: 'none',
   loginUrl: () => `${import.meta.env.BASE_URL.replace(/\/$/, '') || ''}/login`,
   unauthorizedFallbackMessage: '未授权',
   handleMaintenance: false,

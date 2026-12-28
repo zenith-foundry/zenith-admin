@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { REFRESH_TOKEN_KEY, TOKEN_KEY } from '@zenith/shared/core';
 import { authContract } from '@zenith/shared/identity';
+import { isElectronAuthTransport, setAccessToken, setStoredRefreshToken } from '@/utils/auth-session';
 import { useApiQuery } from '@/lib/contract-query';
 import { useSwitchTenant } from '@/hooks/queries/tenants';
 
@@ -22,8 +23,10 @@ export function useTenantSwitch(isPlatformAdmin: boolean | undefined, initialVie
 
   const handleSwitchTenant = async (tenantId: number | null) => {
     const data = await switchMutation.mutateAsync({ body: { tenantId } });
-    localStorage.setItem(TOKEN_KEY, data.accessToken);
-    localStorage.setItem(REFRESH_TOKEN_KEY, data.refreshToken);
+    setAccessToken(TOKEN_KEY, data.accessToken);
+    if (isElectronAuthTransport() && data.refreshToken) {
+      setStoredRefreshToken(REFRESH_TOKEN_KEY, data.refreshToken);
+    }
     setViewingTenantId(tenantId);
     globalThis.location.reload();
   };

@@ -1,4 +1,6 @@
-import { app, BrowserWindow, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, safeStorage, shell } from 'electron';
+
+import fs from 'node:fs';
 import path from 'node:path';
 import { initUpdater, resolveWebIndexPath } from './updater';
 
@@ -108,9 +110,123 @@ ipcMain.on('window:maximize', () => {
 });
 ipcMain.on('window:close', () => mainWindow?.close());
 
+let secureStoreLoaded = false;
+const secureStore = new Map<string, string>();
+
+function secureStoreFile(): string {
+  return path.join(app.getPath('userData'), 'auth-secure-store.json');
+}
+
+function loadSecureStore(): void {
+  if (secureStoreLoaded) return;
+  secureStoreLoaded = true;
+  try {
+    const raw = fs.readFileSync(secureStoreFile(), 'utf8');
+    const parsed = JSON.parse(raw) as unknown;
+    if (typeof parsed === 'object' && parsed !== null) {
+      for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+        if (typeof value === 'string') secureStore.set(key, value);
+      }
+    }
+  } catch {
+    /* first launch or unreadable file starts empty */
+  }
+}
+
+function persistSecureStore(): void {
+  try {
+    const file = secureStoreFile();
+    if (secureStore.size === 0) {
+      fs.rmSync(file, { force: true });
+      return;
+    }
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const snapshot: Record<string, string> = {};
+    for (const [key, value] of secureStore) snapshot[key] = value;
+    fs.writeFileSync(file, JSON.stringify(snapshot), { encoding: 'utf8', mode: 0o600 });
+  } catch (error) {
+    console.warn('[secure-store] write failed:', error instanceof Error ? error.message : error);
+  }
+}
+
+function encryptionAvailable(): boolean {
+  try {
+    return safeStorage.isEncryptionAvailable();
+  } catch {
+    return false;
+  }
+}
+
+function readSecureItem(key: string): string | null {
+  if (typeof key !== 'string' || !key || !encryptionAvailable()) return null;
+  loadSecureStore();
+  const encoded = secureStore.get(key);
+  if (!encoded) return null;
+  try {
+    return safeStorage.decryptString(Buffer.from(encoded, 'base64'));
+  } catch {
+    secureStore.delete(key);
+    persistSecureStore();
+    return null;
+  }
+}
+
+function writeSecureItem(key: string, value: string): void {
+  if (typeof key !== 'string' || !key || typeof value !== 'string') return;
+  if (!encryptionAvailable()) {
+    console.warn('[secure-store] encryption unavailable; token is not persisted');
+    return;
+  }
+  loadSecureStore();
+  try {
+    secureStore.set(key, safeStorage.encryptString(value).toString('base64'));
+    persistSecureStore();
+  } catch (error) {
+    console.warn('[secure-store] encrypt failed:', error instanceof Error ? error.message : error);
+  }
+}
+
+function removeSecureItem(key: string): void {
+  if (typeof key !== 'string' || !key) return;
+  loadSecureStore();
+  if (secureStore.delete(key)) persistSecureStore();
+}
+
+function clearSecureItems(prefix: string): void {
+  if (typeof prefix !== 'string') return;
+  loadSecureStore();
+  let changed = false;
+  for (const key of [...secureStore.keys()]) {
+    if (key.startsWith(prefix)) {
+      secureStore.delete(key);
+      changed = true;
+    }
+  }
+  if (changed) persistSecureStore();
+}
+
+function registerSecureStoreIpc(): void {
+  ipcMain.on('secure-store:get', (event, key: unknown) => {
+    event.returnValue = typeof key === 'string' ? readSecureItem(key) : null;
+  });
+  ipcMain.on('secure-store:set', (event, key: unknown, value: unknown) => {
+    if (typeof key === 'string' && typeof value === 'string') writeSecureItem(key, value);
+    event.returnValue = true;
+  });
+  ipcMain.on('secure-store:remove', (event, key: unknown) => {
+    if (typeof key === 'string') removeSecureItem(key);
+    event.returnValue = true;
+  });
+  ipcMain.on('secure-store:clear-prefix', (event, prefix: unknown) => {
+    if (typeof prefix === 'string') clearSecureItems(prefix);
+    event.returnValue = true;
+  });
+}
+
 // ─── 应用生命周期 ──────────────────────────────────────────────────────────
 
 app.whenReady().then(() => {
+  registerSecureStoreIpc();
   createWindow();
   initUpdater(() => mainWindow);
 

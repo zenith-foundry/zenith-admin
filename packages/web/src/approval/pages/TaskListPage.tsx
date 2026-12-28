@@ -14,8 +14,10 @@ import {
 } from '@douyinfe/semi-ui';
 import { BarChart2, Bell, CheckCheck, ListChecks, LogOut, Plus, UserRoundCog } from 'lucide-react';
 import { idQuery, keywordQuery, queryBool, queryEnum, type SignatureInput } from '@zenith/shared/core';
+import { REFRESH_TOKEN_KEY } from '@zenith/shared/core';
 import { authContract } from '@zenith/shared/identity';
-import { api } from '@/lib/contract-query';
+import { apiRaw } from '@/lib/contract-query';
+import { getStoredRefreshToken, isElectronAuthTransport } from '@/utils/auth-session';
 import { clearApprovalSession } from '../lib/session';
 import { canViewApprovalStatistics } from '../lib/statistics';
 import { ApiError } from '@/lib/query';
@@ -230,7 +232,15 @@ function TaskListContent() {
 
   const logout = async () => {
     try {
-      await api(authContract.logout, { client: approvalRequest, silent: true, skipAuth: true });
+      const electron = isElectronAuthTransport();
+      const stored = electron ? getStoredRefreshToken(REFRESH_TOKEN_KEY) : null;
+      await apiRaw(
+        authContract.logoutByRefresh,
+        { body: electron ? (stored ? { refreshToken: stored } : {}) : {} },
+        { client: approvalRequest, silent: true, skipAuth: true },
+      );
+    } catch {
+      /* 网络失败也清理本地会话 */
     } finally {
       clearApprovalSession();
       void navigate({ to: '/login', replace: true }).catch(() => {});

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TOKEN_KEY } from '@zenith/shared/core';
+import { getAccessToken, hasSessionHint } from '@/utils/auth-session';
 import { approvalQueryClient } from './query-client';
 import {
   activateApprovalSession,
@@ -15,10 +16,14 @@ describe('approval identity isolation', () => {
     approvalQueryClient.setQueryData(['contract', 'messages'], { owner: 1 });
     activateApprovalSession({ accessToken: 'new-token', refreshToken: 'new-refresh' });
     expect(approvalQueryClient.getQueryCache().getAll()).toHaveLength(0);
+    expect(getAccessToken(TOKEN_KEY)).toBe('new-token');
+    expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
     approvalQueryClient.setQueryData(['contract', 'messages'], { owner: 2 });
     clearApprovalSession();
     expect(approvalQueryClient.getQueryCache().getAll()).toHaveLength(0);
     expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
+    expect(getAccessToken(TOKEN_KEY)).toBeNull();
+    expect(hasSessionHint(TOKEN_KEY)).toBe(false);
   });
   it('does not treat token rotation as a new identity', () => {
     const token = (jti: string) => `x.${btoa(JSON.stringify({ userId: 1, tenantId: 2, jti }))}.x`;

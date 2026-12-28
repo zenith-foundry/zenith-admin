@@ -24,5 +24,17 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.send('updater:check');
     },
   },
+  secureStore: {
+    get: (key: string): string | null => ipcRenderer.sendSync('secure-store:get', key) as string | null,
+    set: (key: string, value: string): void => {
+      ipcRenderer.sendSync('secure-store:set', key, value);
+    },
+    remove: (key: string): void => {
+      ipcRenderer.sendSync('secure-store:remove', key);
+    },
+    clearPrefix: (prefix: string): void => {
+      ipcRenderer.sendSync('secure-store:clear-prefix', prefix);
+    },
+  },
   isElectron: true,
 });

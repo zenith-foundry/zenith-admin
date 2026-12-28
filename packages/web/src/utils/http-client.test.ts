@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpClient, takeAuthInvalidatedReason } from './http-client';
+import { clearAccessToken, getAccessToken, setAccessToken } from './auth-session';
 
 vi.mock('./request-toast', () => ({ showRequestErrorToast: vi.fn(), showRequestWarningToast: vi.fn() }));
 
@@ -51,8 +52,19 @@ function sentOptions(index = 0): RequestInit {
   return options!;
 }
 
+function storedValues(): string[] {
+  const values: string[] = [];
+  for (let i = 0; i < localStorage.length; i += 1) {
+    const key = localStorage.key(i);
+    if (key) values.push(localStorage.getItem(key) ?? '');
+  }
+  return values;
+}
+
 beforeEach(() => {
   localStorage.clear();
+  clearAccessToken('access-token');
+  clearAccessToken('member-token');
   fetchMock.mockReset().mockImplementation(async () => Response.json({ code: 0, message: 'ok', data: null }));
   vi.stubGlobal('fetch', fetchMock);
 });
@@ -66,10 +78,9 @@ class TestHttpClient extends HttpClient {
 }
 
 describe('HttpClient unauthorized handling', () => {
-  it('clears credentials and delegates navigation to the host callback', () => {
+  it('clears in-memory credentials and delegates navigation to the host callback', () => {
     const onUnauthorized = vi.fn();
-    localStorage.setItem('access-token', 'access');
-    localStorage.setItem('refresh-token', 'refresh');
+    setAccessToken('access-token', 'access');
     const client = new TestHttpClient({
       baseUrl: '',
       tokenKey: 'access-token',
@@ -81,12 +92,14 @@ describe('HttpClient unauthorized handling', () => {
 
     client.invalidateAuthentication();
 
+    expect(getAccessToken('access-token')).toBeNull();
     expect(localStorage.getItem('access-token')).toBeNull();
     expect(localStorage.getItem('refresh-token')).toBeNull();
+    expect(storedValues()).not.toContain('access');
     expect(onUnauthorized).toHaveBeenCalledOnce();
   });
 
-  it('can refresh a later login after a 401 without a refresh token', async () => {
+  it('refreshes through an HttpOnly cookie and retries after a later login', async () => {
     const onUnauthorized = vi.fn();
     const client = new HttpClient({
       baseUrl: '',
@@ -96,18 +109,32 @@ describe('HttpClient unauthorized handling', () => {
       loginUrl: () => '/login',
       onUnauthorized,
     });
-    fetchMock.mockResolvedValueOnce(new Response(null, { status: 401 }));
+    fetchMock
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(Response.json({ code: 400, message: '缺少 refreshToken' }, { status: 400 }));
     await expect(client.fetchRaw('/resource')).resolves.toBeNull();
+    expect(onUnauthorized).toHaveBeenCalledOnce();
 
-    localStorage.setItem('access-token', 'second-login');
-    localStorage.setItem('refresh-token', 'second-refresh');
+    setAccessToken('access-token', 'second-login');
     fetchMock
       .mockResolvedValueOnce(new Response(null, { status: 401 }))
       .mockResolvedValueOnce(Response.json({ code: 0, data: { accessToken: 'renewed' } }));
     expect((await client.fetchRaw('/resource'))?.ok).toBe(true);
-    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/resource', '/resource', '/refresh', '/resource']);
-    expect(localStorage.getItem('access-token')).toBe('renewed');
-    expect(onUnauthorized).toHaveBeenCalledOnce();
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      '/resource',
+      '/refresh',
+      '/resource',
+      '/refresh',
+      '/resource',
+    ]);
+    expect(getAccessToken('access-token')).toBe('renewed');
+    expect(localStorage.getItem('access-token')).toBeNull();
+    expect(localStorage.getItem('refresh-token')).toBeNull();
+    expect(storedValues()).not.toContain('renewed');
+    for (const index of [1, 3]) {
+      expect(sentOptions(index).credentials).toBe('include');
+      expect(sentOptions(index).body).toBe('{}');
+    }
   });
 
   it.each(['request', 'fetchRaw'] as const)('keeps new credentials when %s parses a late retry 401', async (method) => {
@@ -128,8 +155,7 @@ describe('HttpClient unauthorized handling', () => {
         return super.readInvalidation(response);
       }
     }
-    localStorage.setItem('access-token', 'first-login');
-    localStorage.setItem('refresh-token', 'first-refresh');
+    setAccessToken('access-token', 'first-login');
     const onUnauthorized = vi.fn();
     const client = new Late401Client({
       baseUrl: '',
@@ -145,20 +171,17 @@ describe('HttpClient unauthorized handling', () => {
       .mockResolvedValueOnce(new Response(null, { status: 401, headers: { 'X-Test-Late': '1' } }));
     const result = client[method]('/resource');
     await reading;
-    localStorage.setItem('access-token', 'second-login');
-    localStorage.setItem('refresh-token', 'second-refresh');
+    setAccessToken('access-token', 'second-login');
     finishReading(null);
 
     await expect(result).rejects.toMatchObject({ name: 'AbortError' });
-    expect(localStorage.getItem('access-token')).toBe('second-login');
-    expect(localStorage.getItem('refresh-token')).toBe('second-refresh');
+    expect(getAccessToken('access-token')).toBe('second-login');
     expect(onUnauthorized).not.toHaveBeenCalled();
   });
 
   it('reuses the rotated token when a concurrent request receives a delayed first 401', async () => {
     const client = createClient();
-    localStorage.setItem('access-token', 'old-token');
-    localStorage.setItem('refresh-token', 'old-refresh');
+    setAccessToken('access-token', 'old-token');
     let rejectOldAccess!: (response: Response) => void;
     const delayed401 = new Promise<Response>((resolve) => {
       rejectOldAccess = resolve;
@@ -166,9 +189,7 @@ describe('HttpClient unauthorized handling', () => {
     fetchMock
       .mockReturnValueOnce(delayed401)
       .mockResolvedValueOnce(new Response(null, { status: 401 }))
-      .mockResolvedValueOnce(
-        Response.json({ code: 0, data: { accessToken: 'new-token', refreshToken: 'new-refresh' } }),
-      );
+      .mockResolvedValueOnce(Response.json({ code: 0, data: { accessToken: 'new-token' } }));
 
     const delayed = client.fetchRaw('/delayed');
     await expect(client.get('/fast')).resolves.toMatchObject({ code: 0 });
@@ -202,7 +223,7 @@ describe('HttpClient retry metadata', () => {
 
 describe.each(['request', 'fetchRaw'] as const)('HttpClient.%s headers', (method) => {
   it.each(headerForms)('accepts $name headers without mutating the input', async ({ create }) => {
-    localStorage.setItem('access-token', 'current-token');
+    setAccessToken('access-token', 'current-token');
     const headers = create({ 'Idempotency-Key': 'intent-0001', 'X-Trace': 'trace-1' });
     const original = Array.from(new Headers(headers));
 
@@ -214,6 +235,7 @@ describe.each(['request', 'fetchRaw'] as const)('HttpClient.%s headers', (method
       'idempotency-key': 'intent-0001',
       'x-trace': 'trace-1',
     });
+    expect(sentOptions().credentials).toBe('include');
     expect(Array.from(new Headers(headers))).toEqual(original);
   });
 
@@ -227,8 +249,8 @@ describe.each(['request', 'fetchRaw'] as const)('HttpClient.%s headers', (method
   });
 
   it('uses only the configured account token, regardless of caller header casing', async () => {
-    localStorage.setItem('access-token', 'admin-token');
-    localStorage.setItem('member-token', 'member-token');
+    setAccessToken('access-token', 'admin-token');
+    setAccessToken('member-token', 'member-token');
     await createClient('member-token')[method]('/resource', {
       headers: { Authorization: 'Bearer snapshot-1', authorization: 'Bearer snapshot-2' },
     });
@@ -241,13 +263,10 @@ describe.each(['request', 'fetchRaw'] as const)('HttpClient.%s headers', (method
   });
 
   it('rebuilds authentication after refresh while preserving business headers and body', async () => {
-    localStorage.setItem('access-token', 'old-token');
-    localStorage.setItem('refresh-token', 'old-refresh');
+    setAccessToken('access-token', 'old-token');
     fetchMock
       .mockResolvedValueOnce(new Response(null, { status: 401 }))
-      .mockResolvedValueOnce(
-        Response.json({ code: 0, data: { accessToken: 'new-token', refreshToken: 'new-refresh' } }),
-      );
+      .mockResolvedValueOnce(Response.json({ code: 0, data: { accessToken: 'new-token' } }));
     const headers = new Headers({ authorization: 'Bearer caller-snapshot', 'Idempotency-Key': 'intent-0001' });
     const body = JSON.stringify({ amount: 100 });
 
@@ -284,13 +303,10 @@ describe.each(['request', 'fetchRaw'] as const)('HttpClient.%s headers', (method
   );
 
   it('sends the configured client kind on every request, including the refresh call', async () => {
-    localStorage.setItem('access-token', 'old-token');
-    localStorage.setItem('refresh-token', 'old-refresh');
+    setAccessToken('access-token', 'old-token');
     fetchMock
       .mockResolvedValueOnce(new Response(null, { status: 401 }))
-      .mockResolvedValueOnce(
-        Response.json({ code: 0, data: { accessToken: 'new-token', refreshToken: 'new-refresh' } }),
-      );
+      .mockResolvedValueOnce(Response.json({ code: 0, data: { accessToken: 'new-token' } }));
     const client = new HttpClient({
       baseUrl: '',
       tokenKey: 'access-token',
@@ -310,11 +326,7 @@ describe.each(['request', 'fetchRaw'] as const)('HttpClient.%s headers', (method
   });
 
   it('keeps the first 401 revocation reason and the kicked username for the login page when refresh is rejected', async () => {
-    localStorage.setItem(
-      'access-token',
-      `h.${btoa(JSON.stringify({ username: 'alice', jti: 'j1' })).replace(/=+$/, '')}.s`,
-    );
-    localStorage.setItem('refresh-token', 'old-refresh');
+    setAccessToken('access-token', `h.${btoa(JSON.stringify({ username: 'alice', jti: 'j1' })).replace(/=+$/, '')}.s`);
     fetchMock
       .mockResolvedValueOnce(
         Response.json(
