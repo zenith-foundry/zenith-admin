@@ -288,7 +288,7 @@ MFA 当前落库类型包括 `totp`、`passkey`、`recovery_code`，接口实现
 通讯录同步支持 `ldap`、`dingtalk`、`wechat_work`、`feishu`、`scim` 五类源：
 
 - 拉取型：`ldap`、`dingtalk`、`wechat_work`、`feishu`，支持手动、定时、预览差异与连接测试。
-- 回调型：`dingtalk`、`wechat_work`、`feishu`，公开回调路径为 `/api/directory-sync/callbacks/{key}`，通过源配置中的 token/AES key 校验。
+- 回调型：`dingtalk`、`wechat_work`、`feishu`，公开回调路径为 `/api/directory-sync/callbacks/{key}`。回调使用源配置的 Verification Token 校验，飞书源必须配置 `callbackToken`；钉钉、企业微信使用 Token + AES Key；飞书配置 `callbackAesKey` 时仅接受加密事件。缺失校验凭据或校验失败的回调返回 403，不触发同步。
 - 推送型：`scim`，路径为 `/api/directory-sync/scim/{key}/v2/...`，实现 `ServiceProviderConfig` 与 `Users` 的查询、创建、更新、Patch、删除。
 
 LDAP/AD 同步以同步源记录的租户匹配身份源。连接测试、预览、手动同步和定时同步加载同租户且启用的身份源。
