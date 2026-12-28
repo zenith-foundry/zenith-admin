@@ -3,7 +3,7 @@
  * 将采样器（metricsSampler）、WebSocket 管理器的即时指标以 Gauge/Counter 形式
  * 注册到 @hono/prometheus 使用的同一个 Registry，由已有的 `GET /metrics`
  * 端点统一输出（text exposition 格式），可直接接入 Prometheus / Grafana。
- * 所有指标通过 @prometheus-io/client 的 collect() 钩子在抓取时惰性求值，零常驻开销。
+ * 系统状态指标通过 collect() 钩子在抓取时取值，回放分片在处理时记录分布。
  */
 import { Counter, Gauge, type Registry } from 'prom-client';
 import { config } from '../config';
@@ -13,6 +13,7 @@ import { getWsFanoutCounters } from './ws-fanout';
 import { getWsSnapshot } from './ws-manager';
 import { apiAccessLogStats } from './api-access-log';
 import { getFileUploadCounters } from './file-upload-metrics';
+import { registerReplaySegmentMetrics } from './analytics-replay-metrics';
 import type { WorkflowJobRuntimeStatus } from '@zenith/shared/workflow';
 import {
   getCommandMetricsSnapshot,
@@ -47,6 +48,7 @@ function commandRuntimeMetrics(): Promise<CommandRuntimeStatus> {
 export function registerZenithMetrics(registry: Registry): void {
   // 进程角色作为全局标签：api / worker 拆分部署后同一指标名来自不同角色，抓取端按 process_role 区分
   registry.setDefaultLabels({ process_role: config.roles.label });
+  registerReplaySegmentMetrics(registry);
   const gauge = (name: string, help: string, fn: () => number | null | undefined) => {
     new Gauge({
       name,

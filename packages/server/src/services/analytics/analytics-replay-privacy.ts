@@ -3,6 +3,7 @@ import { promisify } from 'node:util';
 import { HTTPException } from 'hono/http-exception';
 import { isPlainObject } from '@zenith/shared/core';
 import { redactAnalyticsText, stripAnalyticsUrl } from '@zenith/shared/analytics';
+import { observeReplaySegmentSanitizeDuration, observeReplaySegmentSize } from '../../lib/analytics-replay-metrics';
 
 export const REPLAY_SEGMENT_MAX_BYTES = 2 * 1024 * 1024;
 const MAX_DECODED_BYTES = 8 * 1024 * 1024;
@@ -13,11 +14,9 @@ function mask(value: string) {
   return value.replace(/\S/g, '*');
 }
 
-export async function scrubReplaySegment(data: Buffer, maskAllText: boolean): Promise<Buffer> {
+function sanitizeReplayJson(decoded: Buffer, maskAllText: boolean): Buffer {
   let events: unknown;
   try {
-    const decoded =
-      data[0] === 0x1f && data[1] === 0x8b ? await unzip(data, { maxOutputLength: MAX_DECODED_BYTES }) : data;
     events = JSON.parse(decoded.toString('utf8'));
   } catch {
     throw new HTTPException(400, { message: '无法读取回放分片' });
@@ -54,7 +53,28 @@ export async function scrubReplaySegment(data: Buffer, maskAllText: boolean): Pr
       }
     }
   }
-  const result = await zip(Buffer.from(JSON.stringify(events)));
+  return Buffer.from(JSON.stringify(events));
+}
+
+export async function scrubReplaySegment(data: Buffer, maskAllText: boolean): Promise<Buffer> {
+  observeReplaySegmentSize('received', data.byteLength);
+  let decoded: Buffer;
+  try {
+    decoded = data[0] === 0x1f && data[1] === 0x8b ? await unzip(data, { maxOutputLength: MAX_DECODED_BYTES }) : data;
+  } catch {
+    throw new HTTPException(400, { message: '无法读取回放分片' });
+  }
+  observeReplaySegmentSize('decoded', decoded.byteLength);
+
+  const started = performance.now();
+  let sanitized: Buffer;
+  try {
+    sanitized = sanitizeReplayJson(decoded, maskAllText);
+  } finally {
+    observeReplaySegmentSanitizeDuration((performance.now() - started) / 1000);
+  }
+
+  const result = await zip(sanitized);
   if (result.length > REPLAY_SEGMENT_MAX_BYTES) throw new HTTPException(400, { message: '分片超出大小上限' });
   return result;
 }

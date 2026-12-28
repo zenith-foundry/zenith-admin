@@ -97,6 +97,11 @@ SDK rrweb 录制（checkoutEveryNms=30s，懒加载）
 - 会话起止与分片时间戳均为客户端时钟（与 rrweb 事件时间戳同源，播放器偏移计算一致）；`lastActivityAt` 为服务端时钟（僵尸收尾判定不信任客户端）。
 - 错误计数双路径回填：错误上报实时 +1；首分片到达时按 `error_events.replay_id` 重算（覆盖「错误先到、回放分片后到」的时序）。
 
+### 分片处理指标
+
+- `zenith_analytics_replay_segment_bytes` 记录进入脱敏环节的分片大小，`stage=received` 为收到的字节数，`stage=decoded` 为解压后的字节数。
+- `zenith_analytics_replay_segment_sanitize_duration_seconds` 记录主线程上 JSON 解析、脱敏和序列化的耗时。评估录制高峰时，可结合分片处理速率、`zenith_event_loop_lag_p99_ms` 和普通 API 的 P95 查看。
+
 ## SDK API
 
 | API | 说明 |
