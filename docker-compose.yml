@@ -43,6 +43,8 @@ x-server-env: &server-env
   REDIS_URL: ${REDIS_URL:-redis://:${REDIS_PASSWORD}@redis:6379/0}
   # ── CORS / Security ───────────────────────────────────────────────────
   CORS_ORIGIN: ${CORS_ORIGIN:-*}
+  # 仅信任由 Nginx 容器固定地址转发的客户端 IP；web 服务地址由本文件 networks.default 固定
+  TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:-172.30.0.10/32}
   # 连接预算（② Phase 0）：与 postgres 服务的 max_connections=400 对齐；单进程总量由 db-budget 启动校验
   # 文档推荐的 2 api + 3 worker 规模：2×58 + 3×62 = 302，另需为 superuser 保留连接与迁移/运维留余量
   PG_MAX_CONNECTIONS: ${PG_MAX_CONNECTIONS:-400}
@@ -247,6 +249,9 @@ services:
         condition: service_healthy
     ports:
       - '${WEB_PORT:-80}:80'
+    networks:
+      default:
+        ipv4_address: 172.30.0.10
 
   # 可观测性：按需启用 OTLP Collector（docker compose --profile observability up -d）
   # 接收 Server OTLP/HTTP 与 Nginx 转发的浏览器 /otel 上报；生产将 docker/otel/collector.yaml
@@ -263,6 +268,13 @@ services:
       - '${OTEL_COLLECTOR_BIND:-127.0.0.1}:${OTEL_COLLECTOR_PORT:-4318}:4318'
       - '${OTEL_COLLECTOR_BIND:-127.0.0.1}:${OTEL_COLLECTOR_GRPC_PORT:-4317}:4317'
       - '${OTEL_COLLECTOR_BIND:-127.0.0.1}:${OTEL_COLLECTOR_HEALTH_PORT:-13133}:13133'
+
+networks:
+  default:
+    ipam:
+      config:
+        # 固定网段以配合 TRUSTED_PROXY_CIDRS 的静态 Nginx 地址
+        - subnet: 172.30.0.0/24
 
 volumes:
   postgres_data:

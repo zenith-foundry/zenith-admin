@@ -22,7 +22,7 @@ pnpm run secret:generate --docker
 | `OTEL_ENABLED` | `false`，设为 `true` 后 Server 与 Worker 向 Compose Collector 导出三类信号 |
 | `PDF_FONT` | 镜像构建参数，`subset` 为默认 CJK 字体子集，`full` 为全量。 [PDF 字体](./deployment.md#_7-pdf-字体-子集-全量) |
 
-根 `.env` 为 Compose 插值提供值。需要 `PUBLIC_BASE_URL`、`FRONTEND_BASE_URL`、`TRUSTED_PROXY_CIDRS` 或其他 Server 参数时，用 Compose 覆盖文件将所需变量传入对应服务的 `environment`。同源 CMS 和会员前台还需在 Server 服务中使用与前端构建一致的 `VITE_DEPLOYMENT_ID`。 [服务端配置](./deployment.md#安装与配置) OpenTelemetry 的 `OTEL_*` 变量说明见 [OpenTelemetry 观测](../ops/opentelemetry.md)。
+根 `.env` 为 Compose 插值提供值。默认 Compose 使用固定网络 `172.30.0.0/24`、Nginx 地址 `172.30.0.10`，并通过 `TRUSTED_PROXY_CIDRS=172.30.0.10/32` 让 API 信任 Nginx 转发的客户端 IP；如改动 `web` 静态地址或前面还有负载均衡/Ingress，需要同步调整该变量，并在 Nginx 配置 `real_ip` 还原上游客户端地址。需要 `PUBLIC_BASE_URL`、`FRONTEND_BASE_URL` 或其他 Server 参数时，用 Compose 覆盖文件将所需变量传入对应服务的 `environment`。同源 CMS 和会员前台还需在 Server 服务中使用与前端构建一致的 `VITE_DEPLOYMENT_ID`。 [服务端配置](./deployment.md#安装与配置) OpenTelemetry 的 `OTEL_*` 变量说明见 [OpenTelemetry 观测](../ops/opentelemetry.md)。
 
 ## 配置 Web 镜像构建
 
