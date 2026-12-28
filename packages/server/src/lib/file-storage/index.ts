@@ -5,6 +5,13 @@ export {
   requestOssBucketCors,
   resolveObjectAcl,
 } from './clients';
+export {
+  isPathWithinRoot,
+  parseStoragePathSegments,
+  resolveLocalDirectoryPath,
+  resolveLocalObjectPath,
+  resolveLocalUploadPath,
+} from './local-path';
 export { getBucketAccessInfo, setBucketAccessInfo, type FileBucketAccessInfo } from './bucket-acl';
 export {
   applyObjectAcl,

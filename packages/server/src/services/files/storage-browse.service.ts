@@ -30,6 +30,7 @@ import {
   extractBucketName,
   headStoredObject,
   listStorageObjects,
+  parseStoragePathSegments,
   resolveObjectAcl,
   resolvePublicAccess,
   resolveStorageObjectDirectUrl,
@@ -146,18 +147,15 @@ function inferMimeType(fileName: string, headMimeType?: string | null): string |
 function resolveBrowsePath(config: FileStorageConfigRow, inputPath?: string) {
   const basePath = normalizePart(config.basePath);
   const currentPath = normalizePart(inputPath);
-  if (currentPath.split('/').some((segment) => segment === '..' || segment === '.')) {
-    throw new HTTPException(400, { message: '浏览路径不合法' });
-  }
+  parseStoragePathSegments(basePath, { allowEmpty: true, label: '存储基础路径' });
+  parseStoragePathSegments(currentPath, { allowEmpty: true, label: '浏览路径' });
   const prefix = currentPath ? `${basePath ? `${basePath}/` : ''}${currentPath}/` : basePath ? `${basePath}/` : '';
   return { basePath, currentPath, prefix };
 }
 
 function assertKeyInScope(config: FileStorageConfigRow, key: string): string {
   const normalized = key.replace(/^\/+/, '');
-  if (!normalized || normalized.split('/').some((segment) => segment === '..' || segment === '.')) {
-    throw new HTTPException(400, { message: '对象 Key 不合法' });
-  }
+  parseStoragePathSegments(normalized, { label: '对象 Key' });
   const basePath = normalizePart(config.basePath);
   if (basePath && normalized !== basePath && !normalized.startsWith(`${basePath}/`)) {
     throw new HTTPException(403, { message: '对象不在当前存储配置的浏览范围内' });

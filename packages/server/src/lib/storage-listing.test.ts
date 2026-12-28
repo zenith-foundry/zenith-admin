@@ -42,4 +42,16 @@ describe('listStorageObjects（local）', () => {
     expect(page.prefixes).toEqual([]);
     expect(page.objects.map((item) => item.key)).toEqual(['uploads/folder-a/nested.txt']);
   });
+
+  it('拒绝反斜杠与父目录穿越前缀', async () => {
+    await expect(listStorageObjects(localConfig(), { prefix: '..\\', limit: 10 })).rejects.toMatchObject({
+      status: 400,
+    });
+    await expect(listStorageObjects(localConfig(), { prefix: '../', limit: 10 })).rejects.toMatchObject({
+      status: 400,
+    });
+    await expect(listStorageObjects(localConfig(), { prefix: 'uploads/..\\..\\', limit: 10 })).rejects.toMatchObject({
+      status: 400,
+    });
+  });
 });

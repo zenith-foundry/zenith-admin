@@ -1,6 +1,5 @@
 import { createRequire } from 'node:module';
 import { promises as fs } from 'node:fs';
-import path from 'node:path';
 import type { FileStorageConfigRow } from '../../db/schema';
 import { trimTrailingSlash } from '@zenith/shared/core';
 import { HTTPException } from 'hono/http-exception';
@@ -18,12 +17,12 @@ import {
   loadS3,
   loadS3Presigner,
   makeAzureBlockId,
-  resolveLocalRoot,
   sftpOperation,
   type BosStreamClient,
   type ObsClientType,
 } from './clients';
 import { createKodoDirectPartTarget } from './multipart';
+import { resolveLocalObjectPath } from './local-path';
 
 const require = createRequire(import.meta.url);
 
@@ -384,7 +383,7 @@ export async function headStoredObject(config: FileStorageConfigRow, objectKey: 
       };
     }
     case 'local': {
-      const filePath = path.join(resolveLocalRoot(config), ...objectKey.split('/'));
+      const filePath = await resolveLocalObjectPath(config, objectKey);
       const stat = await fs.stat(filePath).catch((error: NodeJS.ErrnoException) => {
         if (error.code === 'ENOENT') throw new HTTPException(404, { message: '对象不存在' });
         throw error;

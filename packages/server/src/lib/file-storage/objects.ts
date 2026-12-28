@@ -4,6 +4,7 @@ import { PassThrough, Readable } from 'node:stream';
 import path from 'node:path';
 import type { FileStorageConfigRow, ManagedFileRow } from '../../db/schema';
 import { HTTPException } from 'hono/http-exception';
+import { resolveLocalDirectoryPath, resolveLocalObjectPath } from './local-path';
 import { httpGet } from '../http-client';
 import logger from '../logger';
 import {
@@ -17,7 +18,6 @@ import {
   createS3Client,
   loadQiniu,
   loadS3,
-  resolveLocalRoot,
   resolveObjectAcl,
   sftpOperation,
   type BosStreamClient,
@@ -52,7 +52,7 @@ export async function readStoredFile(file: StoredObjectSource, config: FileStora
   const fileName = file.originalName;
 
   if (effectiveConfig.provider === 'local') {
-    const filePath = path.join(resolveLocalRoot(effectiveConfig), ...file.objectKey.split('/'));
+    const filePath = await resolveLocalObjectPath(effectiveConfig, file.objectKey);
     let handle;
     try {
       handle = await fs.open(filePath, 'r');
@@ -185,7 +185,7 @@ export async function deleteObjectByConfig(
 ) {
   const effectiveConfig = withFileBucket({ bucketName, provider: config.provider }, config);
   if (effectiveConfig.provider === 'local') {
-    const filePath = path.join(resolveLocalRoot(effectiveConfig), ...objectKey.split('/'));
+    const filePath = await resolveLocalObjectPath(effectiveConfig, objectKey);
     try {
       await fs.unlink(filePath);
     } catch (error: unknown) {
@@ -318,8 +318,7 @@ function dateOrNull(value: string | Date | null | undefined): Date | null {
 }
 
 async function listLocalObjects(config: FileStorageConfigRow, input: StorageListInput): Promise<StorageListPage> {
-  const root = resolveLocalRoot(config);
-  const directory = path.join(root, ...input.prefix.split('/').filter(Boolean));
+  const directory = await resolveLocalDirectoryPath(config, input.prefix);
   const entries = await fs.readdir(directory, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
     if (error.code === 'ENOENT') throw new HTTPException(404, { message: '目录不存在' });
     throw error;

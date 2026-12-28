@@ -16,7 +16,6 @@ import {
   createS3Client,
   loadQiniu,
   loadS3,
-  resolveLocalRoot,
   resolveObjectAcl,
   setKodoContentDisposition,
   sftpOperation,
@@ -26,6 +25,7 @@ import {
 } from './clients';
 import { deleteObjectByConfig } from './objects';
 import { extractBucketName } from './access-url';
+import { resolveLocalUploadPath } from './local-path';
 
 /** 将 Web API ReadableStream 转换为 Node.js Readable，绕过 DOM/Node 类型不兼容问题 */
 function toNodeReadable(stream: ReadableStream<Uint8Array>): Readable {
@@ -76,8 +76,7 @@ async function doUploadObjectByConfig(config: FileStorageConfigRow, input: Uploa
   const disposition = uploadContentDisposition(input);
 
   if (config.provider === 'local') {
-    const rootPath = resolveLocalRoot(config);
-    const targetPath = path.join(rootPath, ...objectKey.split('/'));
+    const targetPath = await resolveLocalUploadPath(config, objectKey);
     await fs.mkdir(path.dirname(targetPath), { recursive: true });
     await pipeline(stream, createWriteStream(targetPath));
   } else if (config.provider === 'oss') {
