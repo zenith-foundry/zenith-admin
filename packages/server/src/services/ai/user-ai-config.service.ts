@@ -6,6 +6,7 @@ import { userAiConfigs } from '../../db/schema';
 import { currentUser } from '../../lib/context';
 import { formatTimestamps } from '../../lib/datetime';
 import { sealApiKey, unsealApiKey } from './ai-providers.service';
+import { assertUserAiBaseUrlSafe } from '../../lib/ai/outbound';
 import type { SaveUserAiConfigInput } from '@zenith/shared/ai';
 import { maskSecret, SECRET_PLACEHOLDER } from '@zenith/shared/core';
 
@@ -48,6 +49,7 @@ export async function getUserAiConfigs() {
 export async function createUserAiConfig(input: SaveUserAiConfigInput) {
   const user = currentUser();
   assertDefaultInModels(input.models, input.defaultModel);
+  await assertUserAiBaseUrlSafe(input.baseUrl);
   const [row] = await db
     .insert(userAiConfigs)
     .values({
@@ -81,6 +83,7 @@ export async function updateUserAiConfig(id: number, input: SaveUserAiConfigInpu
   const nextModels = input.models ?? existing.models ?? [];
   const nextDefault = input.defaultModel !== undefined ? input.defaultModel : existing.defaultModel;
   assertDefaultInModels(nextModels, nextDefault);
+  if (input.baseUrl !== undefined) await assertUserAiBaseUrlSafe(input.baseUrl);
 
   const apiKey =
     input.apiKey && input.apiKey !== SECRET_PLACEHOLDER && !input.apiKey.includes('...')

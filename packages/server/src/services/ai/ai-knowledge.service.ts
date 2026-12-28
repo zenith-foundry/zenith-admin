@@ -10,7 +10,8 @@ import { getSettings } from '../../lib/settings';
 import { getMastraVector, resolveEmbedderConfig } from '../../lib/mastra';
 import { toMastraModel } from '../../lib/ai/mastra-models';
 import { httpRequest } from '../../lib/http-client';
-import { AI_SSRF_OPTIONS } from '../../lib/ai/outbound';
+import { runWithAiOutboundPolicy } from '../../lib/ai/safe-fetch';
+import { config } from '../../config';
 import { HTTPException } from 'hono/http-exception';
 import logger from '../../lib/logger';
 import type {
@@ -178,7 +179,9 @@ async function embedTexts(texts: string[]): Promise<number[][] | null> {
     const out: number[][] = [];
     const BATCH = 32;
     for (let i = 0; i < texts.length; i += BATCH) {
-      const { embeddings } = await model.doEmbed({ values: texts.slice(i, i + BATCH) });
+      const { embeddings } = await runWithAiOutboundPolicy(config.ai.outboundPrivateAllowlist, () =>
+        model.doEmbed({ values: texts.slice(i, i + BATCH) }),
+      );
       out.push(...embeddings);
     }
     return out.length === texts.length ? out : null;
@@ -305,7 +308,8 @@ export async function importKbUrl(kbId: number, input: ImportAiKbUrlInput) {
   await ensureKbOwner(kbId);
   let res;
   try {
-    res = await httpRequest(input.url, { method: 'GET', timeout: 20_000, ...AI_SSRF_OPTIONS });
+    // 用户输入的外部 URL 不允许使用 AI 服务商的内网白名单，始终禁止私网/回环/保留地址
+    res = await httpRequest(input.url, { method: 'GET', timeout: 20_000, ssrfProtection: true });
   } catch (err) {
     throw new HTTPException(400, { message: `网页抓取失败：${err instanceof Error ? err.message : '连接错误'}` });
   }

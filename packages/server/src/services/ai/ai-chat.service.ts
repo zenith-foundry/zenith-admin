@@ -1,9 +1,11 @@
 import { HTTPException } from 'hono/http-exception';
+import { config } from '../../config';
 import { currentUser } from '../../lib/context';
 import { getRawDefaultProviderConfig, getRawProviderConfig } from './ai-providers.service';
 import { getRawUserAiConfigById } from './user-ai-config.service';
 import { buildPreferencePrompt } from './ai-user-settings.service';
 import { streamAgentChat, chatOnce } from '../../lib/ai/mastra-chat';
+import { assertUserAiBaseUrlSafe } from '../../lib/ai/outbound';
 import { getMastraTools } from '../../lib/ai/tools';
 import { acquireProviderSlot } from '../../lib/ai/reliability';
 import { updateConversationTitle } from './ai-conversations.service';
@@ -111,6 +113,7 @@ async function resolveStreamConfigForUser(userConfigId: number, modelOverride?: 
   if (userCfg.providerId === 'custom' && !userCfg.baseUrl) {
     throw new HTTPException(400, { message: '自定义服务商必须填写 API 地址' });
   }
+  await assertUserAiBaseUrlSafe(userCfg.baseUrl);
   // 与系统配置同款约束与映射(applyModelOverride + buildModelChain 单一路径);用户配置无降级链
   const model = applyModelOverride({ defaultModel: userCfg.defaultModel, models: userCfg.models }, modelOverride);
   return {
@@ -220,6 +223,7 @@ export async function* streamAiChat(
 
   try {
     let isFirst = true;
+    const outboundAllowlist = configSource === 'user' && configId ? [] : config.ai.outboundPrivateAllowlist;
     for await (const chunk of streamAgentChat({
       chain: resolved.chain,
       messages,
@@ -228,6 +232,7 @@ export async function* streamAiChat(
       memory: options?.memory,
       context: options?.context,
       signal: options?.signal,
+      outboundAllowlist,
     })) {
       if (chunk.type === 'delta' && isFirst) {
         isFirst = false;

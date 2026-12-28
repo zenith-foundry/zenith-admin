@@ -7,8 +7,8 @@ import { currentUser } from '../../lib/context';
 import { formatTimestamps } from '../../lib/datetime';
 import { rethrowPgUniqueViolation } from '../../lib/db-errors';
 import { encryptField, decryptField } from '../../lib/encryption';
-import { AI_SSRF_OPTIONS } from '../../lib/ai/outbound';
 import { chatOnce } from '../../lib/ai/mastra-chat';
+import { config } from '../../config';
 import { loadMastraLlmModule } from '../../lib/ai/mastra-models';
 import { AI_COMMON_PROVIDERS, AI_CUSTOM_PROVIDER_ID } from '@zenith/shared/ai';
 import { maskSecret, SECRET_PLACEHOLDER } from '@zenith/shared/core';
@@ -321,6 +321,7 @@ export async function testAiProviderConnection(
       messages: [{ role: 'user', content: 'Hi' }],
       modelSettings: { maxOutputTokens: 10 },
       timeoutMs: 15000,
+      outboundAllowlist: input.userConfigId ? [] : config.ai.outboundPrivateAllowlist,
     });
     return { success: true, message: '连接成功' };
   } catch (err) {
@@ -351,7 +352,8 @@ export async function fetchProviderModels(input: FetchAiModelsInput): Promise<st
     method: 'GET',
     headers: { Authorization: `Bearer ${apiKey}` },
     timeout: 15000,
-    ...AI_SSRF_OPTIONS,
+    ssrfProtection: true,
+    ssrfAllowlist: input.userConfigId ? [] : config.ai.outboundPrivateAllowlist,
   });
   if (!res.ok) {
     const body = await res.text().catch(() => '');

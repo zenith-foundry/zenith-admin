@@ -1,6 +1,7 @@
 import { estimateTokens } from './tokens';
 import { estimateMessageTokens, type ChatMessage, type StreamChunk } from './stream-types';
 import { buildModelChain, type ModelChainEntry } from './mastra-models';
+import { runWithAiOutboundPolicy } from './safe-fetch';
 import type { AiModelSettings } from '@zenith/shared/ai';
 import { config } from '../../config';
 
@@ -37,6 +38,8 @@ export interface StreamAgentChatParams {
   /** 一次性上下文消息(知识库检索结果等):进入本轮请求但不写入记忆 */
   context?: ChatMessage[];
   signal?: AbortSignal;
+  /** AI 出站私网允许清单；用户自定义服务商固定传空数组（禁止内网/回环） */
+  outboundAllowlist?: readonly string[];
 }
 
 /** 一次性上下文 → AI SDK ModelMessage(保留 system 角色,与对话消息区分) */
@@ -92,6 +95,20 @@ function toErrorMessage(error: unknown): string {
  * - usage 缺失时按文本估算兜底
  */
 export async function* streamAgentChat(params: StreamAgentChatParams): AsyncGenerator<AgentChatChunk> {
+  const allowlist = params.outboundAllowlist ?? config.ai.outboundPrivateAllowlist;
+  const inner = streamAgentChatInner(params);
+  try {
+    while (true) {
+      const step = await runWithAiOutboundPolicy(allowlist, () => inner.next());
+      if (step.done) return;
+      yield step.value;
+    }
+  } finally {
+    await runWithAiOutboundPolicy(allowlist, () => inner.return(undefined as never));
+  }
+}
+
+async function* streamAgentChatInner(params: StreamAgentChatParams): AsyncGenerator<AgentChatChunk> {
   const abort = new AbortController();
   let idleTimedOut = false;
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -239,6 +256,8 @@ export interface ChatOnceParams {
   modelSettings?: AiModelSettings;
   /** 总超时(毫秒),默认 60s */
   timeoutMs?: number;
+  /** AI 出站私网允许清单 */
+  outboundAllowlist?: readonly string[];
 }
 
 export interface ChatOnceResult {
@@ -256,14 +275,17 @@ export async function chatOnce(params: ChatOnceParams): Promise<ChatOnceResult> 
   const requestContext = new RequestContext();
   requestContext.set(CHAT_MODEL_CHAIN_KEY, buildModelChain(params.chain));
   if (params.systemPrompt?.trim()) requestContext.set(CHAT_SYSTEM_PROMPT_KEY, params.systemPrompt);
-  const result = await agent.generate(toModelMessages(params.messages) as never, {
-    requestContext,
-    maxSteps: 1,
-    modelSettings: {
-      ...params.modelSettings,
-      timeout: { totalMs: params.timeoutMs ?? 60_000 },
-    },
-  });
+  const allowlist = params.outboundAllowlist ?? config.ai.outboundPrivateAllowlist;
+  const result = await runWithAiOutboundPolicy(allowlist, () =>
+    agent.generate(toModelMessages(params.messages) as never, {
+      requestContext,
+      maxSteps: 1,
+      modelSettings: {
+        ...params.modelSettings,
+        timeout: { totalMs: params.timeoutMs ?? 60_000 },
+      },
+    }),
+  );
   const usage = (result as { totalUsage?: { inputTokens?: number; outputTokens?: number } }).totalUsage;
   const content = (result as { text?: string }).text ?? '';
   return {

@@ -14,14 +14,14 @@ AI 能力涉及外部 API 调用与用户生成内容，系统内置多层安全
 
 ## 出站 SSRF 防护
 
-所有指向服务商 `baseUrl` 的出站请求（对话、连接测试、模型拉取、embedding、文生图）与 HTTP 工具执行、知识库 URL 抓取，默认拒绝解析到内网 / 保留地址的目标。
+所有指向服务商 `baseUrl` 的出站请求（对话、连接测试、模型拉取、embedding、文生图）与 HTTP 工具执行、知识库 URL 抓取，默认拒绝解析到内网 / 回环 / 保留地址的目标。
 
-本地部署模型（如 Ollama）等合法内网地址通过环境变量放行：
-
-```dotenv
-# 逗号分隔的主机名 / IP / CIDR，默认 127.0.0.1,localhost
-AI_OUTBOUND_PRIVATE_ALLOWLIST=127.0.0.1,localhost,ollama.internal
-```
+- 系统级服务商连接可信内网模型网关（如 Ollama）时，通过环境变量显式放行；该白名单默认空：
+  ```dotenv
+  # 逗号分隔的主机名 / IP / CIDR
+  AI_OUTBOUND_PRIVATE_ALLOWLIST=127.0.0.1,localhost,ollama.internal
+  ```
+- 个人 AI 配置（`user_ai_configs`）与知识库 URL 抓取不使用上述白名单，始终禁止私网/回环/保留地址；模型请求在传输层固定解析结果并禁止自动重定向。
 
 ## 敏感词过滤
 

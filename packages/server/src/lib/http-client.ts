@@ -91,7 +91,7 @@ function loadUndici(): typeof import('undici') {
 
 const ssrfDispatchers = new Map<string, Agent>();
 
-function getSsrfDispatcher(allowlist: string[]): Agent {
+export function getSafeOutboundDispatcher(allowlist: string[]): Agent {
   const key = [...allowlist].sort().join('\n');
   const existing = ssrfDispatchers.get(key);
   if (existing) return existing;
@@ -267,7 +267,7 @@ export async function httpRequest(url: string, opts: HttpRequestOptions = {}): P
   const dispatcher = proxy
     ? new (loadUndici().ProxyAgent)(proxy)
     : ssrfProtection
-      ? getSsrfDispatcher(ssrfAllowlist)
+      ? getSafeOutboundDispatcher(ssrfAllowlist)
       : undefined;
 
   let lastErr: unknown;

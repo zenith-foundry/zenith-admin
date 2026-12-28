@@ -49,7 +49,7 @@ AI 域的表结构、权限码与配置速查。业务表位于主 schema（`db/
 
 | 项 | 类型 | 说明 |
 | --- | --- | --- |
-| `AI_OUTBOUND_PRIVATE_ALLOWLIST` | 环境变量 | 出站 SSRF 内网放行清单 |
+| `AI_OUTBOUND_PRIVATE_ALLOWLIST` | 环境变量 | 系统级 AI 出站 SSRF 内网放行清单（默认空；个人配置不使用） |
 | `AI_STREAM_IDLE_TIMEOUT_MS` | 环境变量 | 上游流式空闲超时（默认 90 秒） |
 | `MASTRA_STUDIO_ALLOW_ANONYMOUS` | 环境变量 | Studio 开发免鉴权（生产强制失效） |
 | `FIELD_ENCRYPTION_KEY` | 环境变量 | API Key 加密密钥（64 位 hex，按数据库共享；开发模式缺省用内置开发密钥，其他环境必填） |

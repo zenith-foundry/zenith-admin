@@ -188,8 +188,8 @@ const envSchema = z
     ALLOWED_ORIGINS: z.string().default(''),
     TRUSTED_PROXY_CIDRS: z.string().default(''),
     REPORT_OUTBOUND_PRIVATE_ALLOWLIST: z.string().default(''),
-    /** AI 出站请求（LLM/embeddings 网关）SSRF 内网允许清单；默认放行本机以兼容 Ollama 等本地网关 */
-    AI_OUTBOUND_PRIVATE_ALLOWLIST: z.string().default('127.0.0.1,localhost'),
+    /** 系统级 AI 出站请求（LLM/embeddings 网关）SSRF 内网允许清单；默认禁止私网/回环，需连接内网网关时显式配置 */
+    AI_OUTBOUND_PRIVATE_ALLOWLIST: z.string().default(''),
     /** AI 流式回复的空闲超时（毫秒）：连续无 token 超过该时长即中止本次生成 */
     AI_STREAM_IDLE_TIMEOUT_MS: z.coerce.number().int().min(1_000).default(90_000),
     /** 开发环境放开 /api/mastra 鉴权(Studio 免贴 token);NODE_ENV=production 时强制忽略 */
