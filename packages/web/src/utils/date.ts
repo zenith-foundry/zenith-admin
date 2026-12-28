@@ -1,7 +1,4 @@
 import dayjs from 'dayjs';
-import customParseFormat from 'dayjs/plugin/customParseFormat';
-
-dayjs.extend(customParseFormat);
 
 export const DATE_TIME_FORMAT = 'YYYY-MM-DD HH:mm:ss';
 export const DATE_FORMAT = 'YYYY-MM-DD';
@@ -13,14 +10,10 @@ type DateInput = Date | string | number | null | undefined;
 type DefinedDateInput = Exclude<DateInput, null | undefined>;
 type DateRangeInput = readonly DateInput[] | null | undefined;
 
-function isLeapYear(year: number): boolean {
-  return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
-}
-
-function isValidDateParts(year: number, month: number, day: number): boolean {
+function isValidYmd(year: number, month: number, day: number): boolean {
   if (month < 1 || month > 12 || day < 1) return false;
-  const maxDay = month === 2 && isLeapYear(year) ? 29 : MONTH_DAYS[month - 1];
-  return day <= maxDay;
+  const leap = month === 2 && year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  return day <= (leap ? 29 : MONTH_DAYS[month - 1]);
 }
 
 /**
@@ -35,14 +28,14 @@ export function formatDateTime(date: DateInput): string {
     if (match) {
       const [, year, month, day, hour, minute, second] = match;
       if (
-        isValidDateParts(Number(year), Number(month), Number(day)) &&
+        isValidYmd(Number(year), Number(month), Number(day)) &&
         Number(hour) <= 23 &&
         Number(minute) <= 59 &&
         Number(second) <= 59
       ) {
         return date;
       }
-      return dayjs(date, DATE_TIME_FORMAT, true).format(DATE_TIME_FORMAT);
+      return 'Invalid Date';
     }
   }
   return dayjs(date).format(DATE_TIME_FORMAT);
@@ -59,7 +52,7 @@ export function formatDate(date: DateInput): string {
     const match = DATE_PARTS_PATTERN.exec(date);
     if (match) {
       const [, year, month, day] = match;
-      if (isValidDateParts(Number(year), Number(month), Number(day))) return date;
+      if (isValidYmd(Number(year), Number(month), Number(day))) return date;
     }
   }
   return dayjs(date).format(DATE_FORMAT);

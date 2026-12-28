@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Toast } from '@douyinfe/semi-ui';
 import type { PreferencePath } from '@zenith/shared/preferences';
 import { KeywordInput } from '@/components/search-filters';
@@ -6,6 +6,7 @@ import { usePreferences, type NavLayout, type UserPreferences } from '@/hooks/us
 import type { ThemeMode } from '@/hooks/useTheme';
 import { copyTextWithToast } from '@/utils/clipboard';
 import { downloadBlob } from '@/utils/download';
+import ImportPreferencesModal from './ImportPreferencesModal';
 import { preferenceSearchMatches } from './preference-search';
 import {
   PrefsActionsSection,
@@ -17,8 +18,6 @@ import {
   PrefsTableSection,
   PrefsTabsSection,
 } from './PreferencesSections';
-
-const ImportPreferencesModal = lazy(() => import('./ImportPreferencesModal'));
 
 export interface PreferencesSheetBodyProps {
   readonly visible: boolean;
@@ -121,11 +120,7 @@ function PreferencesSheetBody(props: PreferencesSheetBodyProps) {
           resetPreferences={props.resetPreferences}
         />
       ) : null}
-      {importVisible ? (
-        <Suspense fallback={null}>
-          <ImportPreferencesModal visible onClose={() => setImportVisible(false)} />
-        </Suspense>
-      ) : null}
+      {importVisible ? <ImportPreferencesModal visible onClose={() => setImportVisible(false)} /> : null}
     </>
   );
 }

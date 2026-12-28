@@ -1,7 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Select } from '@douyinfe/semi-ui';
 import type { CSSProperties } from 'react';
-import { useDebouncedValue } from '@tanstack/react-pacer';
 import { usePinyinReady } from '@/hooks/usePinyinReady';
 import { textMatches } from '@/utils/pinyin';
 import { useAllUsers } from '@/hooks/queries/users';
@@ -55,7 +54,11 @@ export function UserSelectBase({
   usePinyinReady();
   // 大列表下避免每个按键同步对全部用户做拼音匹配：远程模式下由本地防抖过滤驱动 optionList。
   const [searchText, setSearchText] = useState('');
-  const [debouncedSearch] = useDebouncedValue(searchText, { wait: 150 });
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(searchText), 150);
+    return () => clearTimeout(timer);
+  }, [searchText]);
   const selectedValues = useMemo(() => {
     const values = Array.isArray(value) ? value : value === undefined ? [] : [value];
     return new Set(values);
