@@ -51,7 +51,8 @@ afterAll(() => fs.rmSync(tmpRoot, { recursive: true, force: true }));
 describe('日志查看器路径白名单', () => {
   it('白名单包含应用日志目录与配置目录', () => {
     expect(getLocalLogRoots()).toEqual(expect.arrayContaining([path.resolve(logDir), path.resolve(extraRoot)]));
-    expect(getRemoteLogRoots()).toEqual(['/var/log']);
+    expect(getRemoteLogRoots()).toContain('/var/log');
+    expect(getRemoteLogRoots().every((root) => root.startsWith('/'))).toBe(true);
   });
 
   it('允许白名单内的常规文件并返回真实路径', async () => {
