@@ -46,7 +46,6 @@ const ShortcutsModal = lazy(() =>
   import('./admin/ShortcutsModal').then(({ ShortcutsModal }) => ({ default: ShortcutsModal })),
 );
 import TaskTray from '@/components/TaskTray';
-import { KeywordInput } from '@/components/search-filters';
 import { TabSwitcher } from './TabSwitcher';
 import { TabBarItem } from './admin/TabBarItem';
 import { useLockScreen } from '@/hooks/useLockScreen';
@@ -100,7 +99,7 @@ import { useLayoutOverlays } from './admin/useLayoutOverlays';
 import { useLockPasswordModal } from './admin/useLockPasswordModal';
 import { useTabInteractions } from './admin/useTabInteractions';
 const EntityRelationBackButton = lazy(() => import('@/components/entity-relations/EntityRelationBackButton'));
-import { ImportPreferencesModal, LockPasswordModal, MessageDetailModal } from './admin/LayoutModals';
+import { LockPasswordModal, MessageDetailModal } from './admin/LayoutModals';
 import './admin-styles/index.css';
 export interface AdminLayoutProps {
   readonly user: Omit<User, 'password'>;
@@ -221,22 +220,7 @@ export default function AdminLayout({ user, onLogout, menus: menuTree }: AdminLa
     preferences.tabEvictPolicy ?? 'fifo',
     preferences.openTabBehavior ?? 'append',
   );
-  const {
-    prefsVisible,
-    setPrefsVisible,
-    prefsSearch,
-    setPrefsSearch,
-    prefsBodyRef,
-    matchesPref,
-    prefSection,
-    handleCopyPreferences,
-    handleExportPreferences,
-    importPrefsVisible,
-    setImportPrefsVisible,
-    importPrefsText,
-    setImportPrefsText,
-    handleImportPreferences,
-  } = usePreferencesPanel();
+  const { prefsVisible, setPrefsVisible, prefsBodyRef } = usePreferencesPanel();
 
   // 默认首页候选：当前用户可见的菜单页面
   const homePathOptions = useMemo(
@@ -908,15 +892,6 @@ export default function AdminLayout({ user, onLogout, menus: menuTree }: AdminLa
     </div>
   );
 
-  const handleOpenImportPrefs = useCallback(() => {
-    setImportPrefsVisible(true);
-  }, [setImportPrefsVisible]);
-
-  const handleClosePrefs = useCallback(() => {
-    setPrefsVisible(false);
-    setPrefsSearch('');
-  }, [setPrefsVisible, setPrefsSearch]);
-
   const adminLayoutEl = (
     <div
       className={layoutClassName}
@@ -1088,21 +1063,13 @@ export default function AdminLayout({ user, onLogout, menus: menuTree }: AdminLa
             className="preferences-sidesheet"
             title="偏好设置"
             visible={prefsVisible}
-            onCancel={handleClosePrefs}
+            onCancel={() => setPrefsVisible(false)}
             width={380}
           >
             <div ref={prefsBodyRef} className="preferences-sidesheet__body">
-              <KeywordInput
-                placeholder="搜索设置项…"
-                value={prefsSearch}
-                onChange={(v) => setPrefsSearch(v)}
-                width="100%"
-              />
-
               <Suspense fallback={<PageLoading inline />}>
                 <PreferencesSheetBody
-                  prefSection={prefSection}
-                  matchesPref={matchesPref}
+                  visible={prefsVisible}
                   preferences={preferences}
                   setPreferences={setPreferences}
                   navLayout={navLayout}
@@ -1111,16 +1078,12 @@ export default function AdminLayout({ user, onLogout, menus: menuTree }: AdminLa
                   isDark={isDark}
                   themeColor={themeColor}
                   setThemeColor={setThemeColor}
-                  prefsSearch={prefsSearch}
                   quickChatEnabled={quickChatEnabled}
                   homePathOptions={homePathOptions}
                   autoLockMinutes={autoLockMinutes}
                   hasPassword={hasPassword}
                   clearLockPassword={clearLockPassword}
                   openLockPasswordModal={handleOpenLockPasswordModal}
-                  handleCopyPreferences={handleCopyPreferences}
-                  onOpenImport={handleOpenImportPrefs}
-                  onExportPreferences={handleExportPreferences}
                   resetPreferences={resetPreferences}
                 />
               </Suspense>
@@ -1133,15 +1096,6 @@ export default function AdminLayout({ user, onLogout, menus: menuTree }: AdminLa
               <ShortcutsModal shortcutsVisible={shortcutsVisible} setShortcutsVisible={setShortcutsVisible} />
             </Suspense>
           )}
-
-          {/* ─── 导入偏好 Modal ─── */}
-          <ImportPreferencesModal
-            importPrefsVisible={importPrefsVisible}
-            setImportPrefsVisible={setImportPrefsVisible}
-            importPrefsText={importPrefsText}
-            setImportPrefsText={setImportPrefsText}
-            handleImportPreferences={handleImportPreferences}
-          />
 
           {/* ─── 锁屏密码设置 Modal ─── */}
           <LockPasswordModal

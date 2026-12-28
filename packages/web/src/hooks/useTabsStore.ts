@@ -52,14 +52,10 @@ export function useTabsStore(
   evictPolicy: 'fifo' | 'lru' = 'fifo',
   insertPolicy: 'append' | 'insert-next' = 'append',
 ) {
-  const [tabs, setTabs] = useState<TabItem[]>(() => {
-    if (!keepTabs) return [HOME_TAB];
-    return readPersistedTabs()?.tabs ?? [HOME_TAB];
-  });
-  const [activeKey, setActiveKey] = useState<string>(() => {
-    if (!keepTabs) return '/';
-    return readPersistedTabs()?.activeKey ?? '/';
-  });
+  // 初始化时只解析一次持久化标签（避免 tabs / activeKey 两个初始化器重复读 localStorage + JSON.parse）
+  const [initialTabs] = useState(() => (keepTabs ? readPersistedTabs() : null));
+  const [tabs, setTabs] = useState<TabItem[]>(() => initialTabs?.tabs ?? [HOME_TAB]);
+  const [activeKey, setActiveKey] = useState<string>(() => initialTabs?.activeKey ?? '/');
 
   // 我们使用一个 ref 来在回调中获取最新的状态，以决定要返回的 nextActive
   const stateRef = useRef({ tabs, activeKey });

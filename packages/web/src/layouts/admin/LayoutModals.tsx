@@ -1,52 +1,9 @@
 import { PasswordInput } from '@/components/PasswordInput';
-import { TextArea, Toast, Typography } from '@douyinfe/semi-ui';
+import { Toast } from '@douyinfe/semi-ui';
 import { AppModal } from '@/components/AppModal';
 import type { InAppMessage } from '@zenith/shared/messaging';
 import type { UserPreferences } from '@/hooks/usePreferences';
 import DateTimeText from '@/components/DateTimeText';
-
-// 导入偏好 Modal
-export function ImportPreferencesModal({
-  importPrefsVisible,
-  setImportPrefsVisible,
-  importPrefsText,
-  setImportPrefsText,
-  handleImportPreferences,
-}: Readonly<{
-  importPrefsVisible: boolean;
-  setImportPrefsVisible: (visible: boolean) => void;
-  importPrefsText: string;
-  setImportPrefsText: (text: string) => void;
-  handleImportPreferences: () => void;
-}>) {
-  return (
-    <AppModal
-      title="导入偏好设置"
-      visible={importPrefsVisible}
-      onCancel={() => {
-        setImportPrefsVisible(false);
-        setImportPrefsText('');
-      }}
-      onOk={handleImportPreferences}
-      okText="导入"
-      cancelText="取消"
-      width={480}
-    >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <Typography.Text type="secondary" size="small">
-          粘贴通过「复制偏好」复制或「导出配置文件」下载的 JSON
-          配置。未知字段、非法值与系统管理项会被跳过，导入后立即生效并同步到服务器。
-        </Typography.Text>
-        <TextArea
-          rows={10}
-          value={importPrefsText}
-          onChange={(v) => setImportPrefsText(v)}
-          placeholder={'{\n  "overrides": {\n    "navLayout": "vertical",\n    "themeColor": "blue"\n  }\n}'}
-        />
-      </div>
-    </AppModal>
-  );
-}
 
 // 锁屏密码设置 Modal
 export function LockPasswordModal({
