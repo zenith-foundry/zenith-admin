@@ -26,6 +26,7 @@ import { isPgUniqueViolation, rethrowPgUniqueViolation } from '../../lib/db-erro
 import { currentUser, currentUserOrNull } from '../../lib/context';
 import { tenantCondition, getCreateTenantId } from '../../lib/tenant';
 import { invalidateShortLinkCache } from './short-link-redirect.service';
+import { hashPassword } from '../../lib/password';
 import { defineCrudService } from '../../lib/crud-service';
 import { entityMapper } from '../../lib/entity-map';
 
@@ -39,6 +40,7 @@ export const mapShortLink = entityMapper(shortLinkSchema, (row: ShortLinkRow) =>
   return {
     shortUrl: buildShortUrl(row.code),
     expired: expiresAt !== null && expiresAt.getTime() <= Date.now(),
+    hasPassword: Boolean(row.password),
     bizType: row.bizType as ShortLinkBizType,
   };
 });
@@ -137,8 +139,10 @@ export const shortLinkService = defineCrudService(shortLinkContract, {
     before: (data) => {
       if (data.targetUrl !== undefined) ensureSafeTargetUrl(data.targetUrl);
     },
-    toRow: (data) => {
+    toRow: async (data) => {
       const expiresAt = parseExpiresAt(data.expiresAt);
+      const passwordHash =
+        data.password === undefined ? undefined : data.password === null ? null : await hashPassword(data.password);
       return {
         ...(data.targetUrl !== undefined ? { targetUrl: data.targetUrl } : {}),
         ...(data.title !== undefined ? { title: data.title } : {}),
@@ -146,7 +150,7 @@ export const shortLinkService = defineCrudService(shortLinkContract, {
         ...(data.status !== undefined ? { status: data.status } : {}),
         ...(expiresAt !== undefined ? { expiresAt } : {}),
         ...(data.maxVisits !== undefined ? { maxVisits: data.maxVisits } : {}),
-        ...(data.password !== undefined ? { password: data.password } : {}),
+        ...(passwordHash !== undefined ? { password: passwordHash } : {}),
         ...(data.utmSource !== undefined ? { utmSource: data.utmSource } : {}),
         ...(data.utmMedium !== undefined ? { utmMedium: data.utmMedium } : {}),
         ...(data.utmCampaign !== undefined ? { utmCampaign: data.utmCampaign } : {}),
@@ -182,6 +186,7 @@ export async function createShortLink(data: CreateShortLinkInput) {
   ensureSafeTargetUrl(data.targetUrl);
   const expiresAt = parseExpiresAt(data.expiresAt) ?? null;
   const tenantId = getCreateTenantId(currentUser());
+  const passwordHash = data.password != null ? await hashPassword(data.password) : null;
 
   const baseValues = {
     targetUrl: data.targetUrl,
@@ -190,7 +195,7 @@ export async function createShortLink(data: CreateShortLinkInput) {
     status: data.status,
     expiresAt,
     maxVisits: data.maxVisits ?? null,
-    password: data.password ?? null,
+    password: passwordHash,
     utmSource: data.utmSource ?? null,
     utmMedium: data.utmMedium ?? null,
     utmCampaign: data.utmCampaign ?? null,

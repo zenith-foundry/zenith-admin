@@ -110,6 +110,7 @@ async function load(roles: { api: boolean; worker: boolean }): Promise<RunWorker
         label: roles.api ? 'all' : 'worker',
       },
       workerHealthPort: 3301,
+      metricsToken: 'test-metrics-token',
       redis: { keyPrefix: 'test:' },
       log: { level: 'info', dir: 'logs', maxFiles: 1, pretty: false },
       otel: { enabled: false, serviceName: 'test', serviceVersion: 'test' },
@@ -172,7 +173,10 @@ describe('createWorkerApp', () => {
       },
     });
 
-    const metrics = await app.request('/metrics');
+    expect((await app.request('/metrics')).status).toBe(401);
+    const metrics = await app.request('/metrics', {
+      headers: { authorization: 'Bearer test-metrics-token' },
+    });
     expect(metrics.status).toBe(200);
     const body = await metrics.text();
     expect(body).toContain('zenith_ws_fanout_published_total');

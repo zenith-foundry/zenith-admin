@@ -339,10 +339,9 @@ export function createAppWithDomains(
     return mastraApiProxy(c.req.raw);
   });
 
-  // /metrics 含进程/DB/Redis/WS 内部指标：设置 METRICS_TOKEN 后要求 Bearer Token；
-  // 生产未设置 Token 时启动即告警（应经内网/反代限制来源，而不是靠裸奔）
-  if (process.env.NODE_ENV === 'production' && !config.metricsToken) {
-    logger.warn('[metrics] 生产环境未设置 METRICS_TOKEN，/metrics 将无鉴权暴露；请设置 Token 或在反代层限制来源');
+  // /metrics 暴露进程/DB/Redis/WS 内部指标：始终要求 Authorization: Bearer <METRICS_TOKEN>，未配置时 fail-closed 拒绝访问
+  if (!config.metricsToken) {
+    logger.warn('[metrics] 未配置 METRICS_TOKEN，/metrics 已 fail-closed 拒绝访问');
   }
   app.get(
     '/metrics',

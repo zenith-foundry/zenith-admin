@@ -90,8 +90,7 @@ async function consumeOAuthState(
   expected: { provider: OAuthProviderType; intent: OAuthIntent; userId?: number },
 ): Promise<void> {
   const key = `${OAUTH_STATE_PREFIX}${state}`;
-  const raw = await redis.get(key);
-  if (raw) await redis.del(key);
+  const raw = await redis.getdel(key);
   const payload = raw ? (JSON.parse(raw) as OAuthStatePayload) : null;
   if (!payload) throw new HTTPException(400, { message: '第三方登录状态已过期或无效，请重新发起' });
   if (payload.provider !== expected.provider || payload.intent !== expected.intent) {

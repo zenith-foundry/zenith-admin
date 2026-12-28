@@ -49,6 +49,7 @@ interface ShortLinkFormValues extends Partial<Omit<CreateShortLinkInput, 'expire
 /** 表单值 → 提交载荷：空串统一转 null，DatePicker 值转 API 字符串 */
 function normalizePayload(values: ShortLinkFormValues, isEdit: boolean): Partial<CreateShortLinkInput> {
   const nullable = (v: string | null | undefined) => (v === '' || v === undefined ? null : v);
+  const password = nullable(values.password);
   return {
     targetUrl: values.targetUrl,
     ...(isEdit ? {} : { code: values.code || undefined }),
@@ -57,7 +58,7 @@ function normalizePayload(values: ShortLinkFormValues, isEdit: boolean): Partial
     status: values.status,
     expiresAt: values.expiresAt ? formatDateTimeForApi(values.expiresAt) : null,
     maxVisits: typeof values.maxVisits === 'number' ? values.maxVisits : null,
-    password: nullable(values.password),
+    ...(isEdit ? (password !== null ? { password } : {}) : { password }),
     utmSource: nullable(values.utmSource),
     utmMedium: nullable(values.utmMedium),
     utmCampaign: nullable(values.utmCampaign),
@@ -98,7 +99,7 @@ export default function ShortLinksPage() {
       status: r.status,
       expiresAt: r.expiresAt ?? undefined,
       maxVisits: r.maxVisits ?? undefined,
-      password: r.password ?? '',
+      password: '',
       utmSource: r.utmSource ?? '',
       utmMedium: r.utmMedium ?? '',
       utmCampaign: r.utmCampaign ?? '',
@@ -315,7 +316,11 @@ export default function ShortLinksPage() {
         </Row>
         <Row gutter={16}>
           <Col span={12}>
-            <FormPasswordInput field="password" label="访问密码" placeholder="留空无需密码，至少 4 位" />
+            <FormPasswordInput
+              field="password"
+              label="访问密码"
+              placeholder="设置访问密码，至少 4 位；编辑时留空保持不变"
+            />
           </Col>
         </Row>
         {/* UTM 低频选填：默认折叠压缩弹窗高度；编辑已填 UTM 的记录时自动展开。

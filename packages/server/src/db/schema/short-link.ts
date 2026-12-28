@@ -26,8 +26,8 @@ export const shortLinks = pgTable(
     expiresAt: timestamptz(),
     /** 访问次数上限，null = 不限 */
     maxVisits: integer(),
-    /** 访问密码（提取码语义，需在管理端可见可复制），null = 无需密码 */
-    password: varchar({ length: 32 }),
+    /** 访问密码哈希（bcrypt，不保存明文；null = 无需密码） */
+    password: varchar({ length: 255 }),
     utmSource: varchar({ length: 128 }),
     utmMedium: varchar({ length: 128 }),
     utmCampaign: varchar({ length: 128 }),

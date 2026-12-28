@@ -4,7 +4,7 @@
  * 跳转路径以 Redis 为一级缓存（TTL 兜底 + 写操作主动失效）；
  * 点击明细与计数在响应后异步写入，不阻塞跳转。
  */
-import { createHash } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
 import { ANALYTICS_EVENT_NAMES } from '@zenith/shared/analytics';
 import { db } from '../../db';
@@ -14,8 +14,9 @@ import { config } from '../../config';
 import logger from '../../lib/logger';
 import { parseClientEnv, lookupIpGeo } from '../../lib/analytics-helpers';
 import { trackServerEvent } from '../analytics/analytics-server-events.service';
+import { hashPassword, verifyPassword } from '../../lib/password';
 
-const CACHE_PREFIX = `${config.redis.keyPrefix}shortlink:code:`;
+const CACHE_PREFIX = `${config.redis.keyPrefix}shortlink:v2:code:`;
 const CACHE_TTL_SECONDS = 300;
 /** 负缓存标记：短码不存在也缓存，防止穷举打穿数据库 */
 const CACHE_NULL = '__null__';
@@ -29,7 +30,7 @@ export interface ResolvedShortLink {
   status: 'enabled' | 'disabled';
   expiresAtMs: number | null;
   maxVisits: number | null;
-  password: string | null;
+  passwordHash: string | null;
   bizType: string;
   bizRef: string | null;
   tenantId: number | null;
@@ -65,11 +66,36 @@ function toResolved(row: ShortLinkRow): ResolvedShortLink {
     status: row.status,
     expiresAtMs: row.expiresAt ? row.expiresAt.getTime() : null,
     maxVisits: row.maxVisits ?? null,
-    password: row.password ?? null,
+    passwordHash: row.password ?? null,
     bizType: row.bizType,
     bizRef: row.bizRef ?? null,
     tenantId: row.tenantId ?? null,
   };
+}
+
+const BCRYPT_HASH_RE = /^\$2[aby]\$/;
+
+export function isShortLinkPasswordHash(stored: string): boolean {
+  return BCRYPT_HASH_RE.test(stored);
+}
+
+/** 校验短链访问密码；兼容历史明文记录时采用恒定时间比较，新记录均为 bcrypt 哈希。 */
+export async function verifyShortLinkPassword(plain: string, stored: string): Promise<boolean> {
+  if (isShortLinkPasswordHash(stored)) return verifyPassword(plain, stored);
+  const provided = Buffer.from(plain);
+  const expected = Buffer.from(stored);
+  return provided.length === expected.length && timingSafeEqual(provided, expected);
+}
+
+/** 历史明文密码校验通过后懒升级为 bcrypt 哈希，并失效缓存。 */
+export async function upgradeLegacyShortLinkPassword(id: number, plain: string, code: string): Promise<void> {
+  try {
+    const hash = await hashPassword(plain);
+    await db.execute(sql`UPDATE short_links SET password = ${hash} WHERE id = ${id} AND password = ${plain}`);
+    await invalidateShortLinkCache(code);
+  } catch (err) {
+    logger.warn(`[short-link] 历史密码哈希升级失败 id=${id}: ${(err as Error).message}`);
+  }
 }
 
 export async function resolveShortLink(code: string): Promise<ResolvedShortLink | null> {

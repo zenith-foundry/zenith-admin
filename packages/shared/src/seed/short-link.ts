@@ -5,7 +5,9 @@ import { SEED_DATE } from './_base';
  * 短链数据：DB seed 使用。
  * shortUrl 按本地默认 PUBLIC_BASE_URL 拼装，DB seed 时忽略该派生字段。
  */
-export const SEED_SHORT_LINKS: ShortLink[] = [
+export type SeedShortLink = Omit<ShortLink, 'hasPassword'> & { password?: string | null };
+
+export const SEED_SHORT_LINKS: SeedShortLink[] = [
   {
     id: 1,
     code: 'welcome',

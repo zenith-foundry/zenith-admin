@@ -112,6 +112,17 @@ export const DEFAULT_RATE_LIMIT_RULES: Record<string, BuiltinRateLimitPolicy> = 
     blockedMessage: '版本检查或事件上报过于频繁，请稍后再试',
     pathPatterns: ['/api/public/app-releases/check', '/api/public/app-releases/events'],
   },
+  short_link_redirect: {
+    ...RULE_BASE,
+    name: 'short_link_redirect',
+    description: '短链跳转与访问密码尝试限流',
+    windowMs: 60 * 1000,
+    limit: 120,
+    keyType: 'ip_path',
+    enabled: true,
+    blockedMessage: '访问过于频繁，请稍后再试',
+    pathPatterns: ['/s/*'],
+  },
   saml_idp: {
     ...RULE_BASE,
     name: 'saml_idp',

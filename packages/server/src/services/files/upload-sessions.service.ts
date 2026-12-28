@@ -93,7 +93,7 @@ function chunkPath(uploadId: string, index: number) {
 async function ensureSession(uploadId: string) {
   const user = currentUser();
   const tc = tenantCondition(uploadSessions, user);
-  const where = buildWhere(eq(uploadSessions.uploadId, uploadId), tc);
+  const where = buildWhere(eq(uploadSessions.uploadId, uploadId), eq(uploadSessions.createdBy, user.userId), tc);
   return requireFirstRow(db.select().from(uploadSessions).where(where).limit(1), '上传会话不存在或已过期');
 }
 

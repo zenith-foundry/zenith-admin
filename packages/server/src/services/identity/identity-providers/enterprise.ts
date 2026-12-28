@@ -654,9 +654,8 @@ export async function handleEnterpriseLdapLogin(input: {
 }
 
 async function consumeEnterpriseAuthState(stateKey: string): Promise<EnterpriseAuthStatePayload> {
-  const raw = await redis.get(stateKey);
+  const raw = await redis.getdel(stateKey);
   if (!raw) throw new HTTPException(400, { message: '企业登录状态已过期，请重新发起登录' });
-  await redis.del(stateKey);
   const payload = JSON.parse(raw) as EnterpriseAuthStatePayload;
   if (payload.tenantId === undefined) throw new HTTPException(400, { message: '企业登录状态已过期，请重新发起登录' });
   return payload;
@@ -752,8 +751,7 @@ export async function handleEnterpriseSamlAcs(samlResponse: string, relayState: 
 export async function exchangeEnterpriseSamlTicket(ticket: string) {
   if (!ticket) throw new HTTPException(400, { message: 'SAML 登录票据不能为空' });
   const ticketKey = `${SAML_LOGIN_TICKET_PREFIX}${ticket}`;
-  const raw = await redis.get(ticketKey);
+  const raw = await redis.getdel(ticketKey);
   if (!raw) throw new HTTPException(400, { message: 'SAML 登录票据已过期，请重新登录' });
-  await redis.del(ticketKey);
   return JSON.parse(raw) as SamlLoginTicketPayload;
 }

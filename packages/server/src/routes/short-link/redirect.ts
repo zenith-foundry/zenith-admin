@@ -11,6 +11,9 @@ import {
   resolveShortLink,
   getLiveVisitCount,
   recordShortLinkClickSafe,
+  verifyShortLinkPassword,
+  isShortLinkPasswordHash,
+  upgradeLegacyShortLinkPassword,
 } from '../../services/short-link/short-link-redirect.service';
 
 const CODE_PATTERN = /^[0-9A-Za-z_-]{1,32}$/;
@@ -106,10 +109,15 @@ redirectRouter.get('/:code', async (c) => {
       return c.html(noticePage('链接已失效', '该短链接的访问次数已达上限。'), 410);
     }
   }
-  if (link.password) {
+  if (link.passwordHash) {
     const pwd = c.req.query('pwd');
     if (!pwd) return c.html(passwordPage(code, false), 200);
-    if (pwd !== link.password) return c.html(passwordPage(code, true), 200);
+    if (!(await verifyShortLinkPassword(pwd, link.passwordHash))) {
+      return c.html(passwordPage(code, true), 200);
+    }
+    if (!isShortLinkPasswordHash(link.passwordHash)) {
+      await upgradeLegacyShortLinkPassword(link.id, pwd, link.code);
+    }
   }
 
   const { ip, ua } = getClientInfo(c);

@@ -20,7 +20,7 @@ vi.mock('../../db', () => {
   return { db };
 });
 vi.mock('../../lib/redis', () => ({
-  default: { get: vi.fn(), set: vi.fn(), del: vi.fn() },
+  default: { get: vi.fn(), getdel: vi.fn(), set: vi.fn(), del: vi.fn() },
 }));
 vi.mock('../../config', () => ({ config: { redis: { keyPrefix: 'test:' } } }));
 vi.mock('../../lib/context', () => ({ currentUser: vi.fn() }));
@@ -77,7 +77,7 @@ const providerStub = {
 };
 
 function storedState(payload: Record<string, unknown>) {
-  redisMock.get.mockResolvedValueOnce(JSON.stringify({ createdAt: Date.now(), ...payload }));
+  redisMock.getdel.mockResolvedValueOnce(JSON.stringify({ createdAt: Date.now(), ...payload }));
 }
 
 async function expectHttpError(fn: () => Promise<unknown>, status: number) {
@@ -103,7 +103,7 @@ beforeEach(() => {
   providerStub.getAuthUrl.mockImplementation((state: string) => `https://idp.example/authorize?state=${state}`);
   vi.mocked(userHasPlatformSuperRole).mockResolvedValue(false);
   redisMock.set.mockResolvedValue('OK' as never);
-  redisMock.del.mockResolvedValue(1 as never);
+  redisMock.getdel.mockResolvedValue(null);
 });
 
 describe('generateAuthUrl / generateBindAuthUrl', () => {
@@ -134,7 +134,7 @@ describe('generateAuthUrl / generateBindAuthUrl', () => {
 
 describe('handleOAuthCallback（登录）', () => {
   it('state 不存在（过期 / 已消费）→ 400，不与提供方交换 code', async () => {
-    redisMock.get.mockResolvedValueOnce(null);
+    redisMock.getdel.mockResolvedValueOnce(null);
     await expectHttpError(() => handleOAuthCallback('github', { code: 'c', state: 's' }, client), 400);
     expect(providerStub.getToken).not.toHaveBeenCalled();
   });
@@ -142,7 +142,7 @@ describe('handleOAuthCallback（登录）', () => {
   it('state 属于其他提供方或绑定意图 → 400，且 state 已被删除（单次消费）', async () => {
     storedState({ provider: 'feishu', intent: 'login' });
     await expectHttpError(() => handleOAuthCallback('github', { code: 'c', state: 's' }, client), 400);
-    expect(redisMock.del).toHaveBeenCalledWith('test:oauth-state:s');
+    expect(redisMock.getdel).toHaveBeenCalledWith('test:oauth-state:s');
 
     storedState({ provider: 'github', intent: 'bind', userId: 1 });
     await expectHttpError(() => handleOAuthCallback('github', { code: 'c', state: 's2' }, client), 400);

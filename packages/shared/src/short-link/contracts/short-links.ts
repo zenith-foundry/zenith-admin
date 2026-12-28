@@ -41,7 +41,7 @@ export const shortLinkSchema = z
     expiresAt: z.string().nullable().meta({ description: 'YYYY-MM-DD HH:mm:ss；null = 永久有效' }),
     expired: z.boolean().meta({ description: '是否已过期（服务端按当前时间计算）' }),
     maxVisits: z.int().nullable(),
-    password: z.string().nullable(),
+    hasPassword: z.boolean().meta({ description: '是否设置了访问密码' }),
     utmSource: z.string().nullable(),
     utmMedium: z.string().nullable(),
     utmCampaign: z.string().nullable(),
