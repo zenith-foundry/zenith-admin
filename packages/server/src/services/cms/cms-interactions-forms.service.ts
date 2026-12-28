@@ -43,7 +43,13 @@ import { resolveCmsSlug } from './cms-slug';
 import { isCaptchaEnabled } from './cms-captcha.service';
 import { type CmsResolvedCaptchaProvider, verifyCmsCaptchaAdapter } from './cms-captcha-adapter.service';
 import { hashCmsVisitor, hashCmsIp } from './cms-visitor';
-import { ensureCmsInteractionExists, isOtherAnswer, repeatKeyFor } from './cms-interactions-shared';
+import {
+  countInteractionResponses,
+  hasInteractionResponses,
+  ensureCmsInteractionExists,
+  isOtherAnswer,
+  repeatKeyFor,
+} from './cms-interactions-shared';
 import { getCmsInteractionStatsInternal, toCmsInteractionPublicStats } from './cms-interactions-stats.service';
 import { canExposeCmsInteractionResults } from './cms-interactions-responses.service';
 import { pickEntity } from '../../lib/entity-map';
@@ -73,8 +79,13 @@ export function mapCmsInteractionQuestion(row: CmsInteractionQuestionRow) {
   };
 }
 
-export function mapCmsInteraction(row: CmsInteractionRow, questions?: CmsInteractionQuestionRow[]) {
+export function mapCmsInteraction(
+  row: CmsInteractionRow,
+  responseCount: number,
+  questions?: CmsInteractionQuestionRow[],
+) {
   return pickEntity(cmsInteractionSchema, row, {
+    responseCount,
     turnstileSecretConfigured: !!row.turnstileSecret,
     ...(questions
       ? { questions: [...questions].sort((a, b) => a.sort - b.sort || a.id - b.id).map(mapCmsInteractionQuestion) }
@@ -91,14 +102,16 @@ export async function listCmsInteractions(q: QueryOutputOf<typeof cmsInteraction
     q.kind ? eq(cmsInteractions.kind, q.kind) : undefined,
     q.status ? eq(cmsInteractions.status, q.status) : undefined,
   );
-  return listRows({
+  const page = await listRows({
     page: q.page,
     pageSize: q.pageSize,
     table: cmsInteractions,
     where,
     orderBy: [desc(cmsInteractions.id)],
-    map: (row) => mapCmsInteraction(row),
+    map: (row) => row,
   });
+  const counts = await countInteractionResponses(page.list.map((row) => row.id));
+  return { ...page, list: page.list.map((row) => mapCmsInteraction(row, counts.get(row.id) ?? 0)) };
 }
 
 export async function getCmsInteraction(id: number) {
@@ -109,7 +122,7 @@ export async function getCmsInteraction(id: number) {
     with: { questions: true },
   });
   const interaction = requireRow(row, '互动问卷不存在');
-  return mapCmsInteraction(interaction, interaction.questions);
+  return mapCmsInteraction(interaction, (await countInteractionResponses([id])).get(id) ?? 0, interaction.questions);
 }
 
 function assertInteractionDefinition(input: CreateCmsInteractionInput): void {
@@ -213,7 +226,7 @@ export async function updateCmsInteraction(id: number, input: UpdateCmsInteracti
     await acquireCmsSitePublishLock(tx, initial.siteId);
     const [current] = await tx.select().from(cmsInteractions).where(eq(cmsInteractions.id, id)).for('update').limit(1);
     requireRow(current, '互动问卷不存在');
-    if (current.status !== 'draft' || current.responseCount > 0) {
+    if (current.status !== 'draft' || (await hasInteractionResponses(tx, id))) {
       if (input.questions || (input.kind !== undefined && input.kind !== current.kind))
         throw new HTTPException(409, {
           message: '已发布或已有答卷的互动问卷不可替换题目；请用「复制」生成草稿副本后修改',
@@ -274,7 +287,7 @@ export async function setCmsInteractionStatus(id: number, status: 'draft' | 'pub
     await acquireCmsSitePublishLock(tx, current.siteId);
     const [locked] = await tx.select().from(cmsInteractions).where(eq(cmsInteractions.id, id)).for('update').limit(1);
     requireRow(locked, '互动问卷不存在');
-    if (status === 'draft' && (locked.status !== 'draft' || locked.responseCount > 0))
+    if (status === 'draft' && (locked.status !== 'draft' || (await hasInteractionResponses(tx, id))))
       throw new HTTPException(409, { message: '已发布的互动问卷不能退回草稿，请关闭或复制问卷' });
     return (await tx.update(cmsInteractions).set({ status }).where(eq(cmsInteractions.id, id)).returning())[0];
   });
@@ -283,7 +296,7 @@ export async function setCmsInteractionStatus(id: number, status: 'draft' | 'pub
     '互动问卷状态更新',
     `interaction:${row.id}:${row.updatedAt.getTime()}`,
   );
-  return mapCmsInteraction(row);
+  return mapCmsInteraction(row, (await countInteractionResponses([id])).get(id) ?? 0);
 }
 
 export async function deleteCmsInteraction(id: number): Promise<void> {
@@ -417,16 +430,14 @@ async function applyLiveInteractionGate(
   if (!generation || generation.candidate) return result;
   const [live] = await db.execute<{
     status: CmsInteractionRow['status'];
-    responseCount: number;
     turnstileSecret: string | null;
   }>(
-    sql`SELECT status,response_count AS "responseCount",turnstile_secret AS "turnstileSecret" FROM public.cms_interactions WHERE id=${row.id} AND site_id=${row.siteId}`,
+    sql`SELECT status,turnstile_secret AS "turnstileSecret" FROM public.cms_interactions WHERE id=${row.id} AND site_id=${row.siteId}`,
   );
   if (!live || live.status === 'draft') return null;
   return {
     ...result,
     status: live.status === 'closed' ? 'closed' : result.status,
-    responseCount: live.responseCount,
     turnstileSecret: live.turnstileSecret,
   };
 }
@@ -440,10 +451,10 @@ export async function getPublicCmsInteractionById(id: number, siteId: number) {
 }
 
 async function findPublicCmsInteraction(siteId: number, condition: SQL) {
-  return withCmsPublicGeneration(siteId, async () => {
-    const effective = await resolveEffectiveCmsSite(siteId).catch(() => null);
+  return withCmsPublicGeneration(siteId, async (reader) => {
+    const effective = await resolveEffectiveCmsSite(siteId, reader).catch(() => null);
     if (!effective || !effective.chain.every((site) => site.status === 'enabled')) return null;
-    const row = await db.query.cmsInteractions.findFirst({
+    const row = await reader.query.cmsInteractions.findFirst({
       where: and(
         condition,
         eq(cmsInteractions.siteId, siteId),
@@ -724,10 +735,7 @@ export async function submitCmsInteraction(
           value: answer.value,
         })),
       );
-      await tx
-        .update(cmsInteractions)
-        .set({ responseCount: sql`${cmsInteractions.responseCount} + 1` })
-        .where(eq(cmsInteractions.id, locked.id));
+
       await enqueueCmsTelemetryConversion(
         tx,
         locked.siteId,
@@ -753,7 +761,14 @@ export async function submitCmsInteraction(
     responseId,
     duplicate: false,
     message: finalInteraction.thankYouMessage,
-    results: canSee ? toCmsInteractionPublicStats(await getCmsInteractionStatsInternal(finalInteraction.id)) : null,
+    results: canSee
+      ? toCmsInteractionPublicStats(
+          await getCmsInteractionStatsInternal(
+            finalInteraction.id,
+            finalInteraction.questions ?? interaction.questions,
+          ),
+        )
+      : null,
   };
 }
 
@@ -811,7 +826,9 @@ export async function getCmsInteractionPublicState(
     captchaRequired: captcha.provider !== 'none',
     captcha,
     resultsVisible,
-    results: resultsVisible ? toCmsInteractionPublicStats(await getCmsInteractionStatsInternal(interaction.id)) : null,
+    results: resultsVisible
+      ? toCmsInteractionPublicStats(await getCmsInteractionStatsInternal(interaction.id, interaction.questions))
+      : null,
   };
 }
 import { enqueueCmsTelemetryConversion } from './cms-telemetry-business';

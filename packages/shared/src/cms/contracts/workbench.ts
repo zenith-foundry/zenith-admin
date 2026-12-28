@@ -28,6 +28,7 @@ export type CmsPreviewEditTarget = z.infer<typeof cmsPreviewEditTargetSchema>;
 export const cmsWorkbenchPreviewSchema = z
   .object({
     html: z.string(),
+    redirectTo: z.string().optional(),
     status: z.int(),
     path: z.string(),
     mode: z.enum(CMS_PREVIEW_MODES),

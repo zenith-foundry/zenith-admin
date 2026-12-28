@@ -3,7 +3,7 @@ import { HTTPException } from 'hono/http-exception';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { eq, sql } from 'drizzle-orm';
-import { db, withDbExecutor } from '../../db';
+import { db, withDbExecutor, publicationReadExecutor } from '../../db';
 import type { DbExecutor, DbTransaction } from '../../db/types';
 import { cmsDeploymentStorage, type CmsDeploymentSnapshot } from '../../db/schema';
 import { cmsDeployments } from '../../db/schema/cms-releases';
@@ -630,30 +630,34 @@ export async function withCmsGenerationTransaction<T>(
 }
 
 /** Capture the pointer and all public reads in one MVCC snapshot. No streaming response is held here. */
-export async function withCmsPublicGeneration<T>(siteId: number, fn: () => Promise<T>): Promise<T> {
-  if (cmsGenerationContext()) return fn();
-  return readCmsGenerationSnapshot(siteId, async (tx, generation, delivery) => {
-    if (!generation) return withDbExecutor(tx, () => withCmsDeliverySnapshot(delivery, fn));
-    const { id: generationId, chain } = generation;
-    await tx.execute(
-      sql`select set_config('search_path', ${cmsChainSearchPath(chain)}, true), set_config('statement_timeout', '15000', true)`,
-    );
-    return withDbExecutor(tx, () =>
-      withCmsGenerationContext(
-        {
-          siteId,
-          generationId,
-          candidate: false,
-          releaseId: delivery.releaseId ?? undefined,
-          visibilityEpoch: delivery.visibilityEpoch,
-          capturedVisibilityEpoch: delivery.capturedVisibilityEpoch ?? 0,
-          generationSchemas: chain.schemas,
-          ...(chain.contentOnly ? { contentOnly: true, configGenerationId: chain.configGenerationId } : {}),
-        },
-        fn,
-      ),
-    );
-  });
+export async function withCmsPublicGeneration<T>(siteId: number, fn: (tx: DbExecutor) => Promise<T>): Promise<T> {
+  if (cmsGenerationContext()) return fn(db);
+  return readCmsGenerationSnapshot(
+    siteId,
+    async (tx, generation, delivery) => {
+      if (!generation) return withDbExecutor(tx, () => withCmsDeliverySnapshot(delivery, () => fn(tx)));
+      const { id: generationId, chain } = generation;
+      await tx.execute(
+        sql`select set_config('search_path', ${cmsChainSearchPath(chain)}, true), set_config('statement_timeout', '15000', true)`,
+      );
+      return withDbExecutor(tx, () =>
+        withCmsGenerationContext(
+          {
+            siteId,
+            generationId,
+            candidate: false,
+            releaseId: delivery.releaseId ?? undefined,
+            visibilityEpoch: delivery.visibilityEpoch,
+            capturedVisibilityEpoch: delivery.capturedVisibilityEpoch ?? 0,
+            generationSchemas: chain.schemas,
+            ...(chain.contentOnly ? { contentOnly: true, configGenerationId: chain.configGenerationId } : {}),
+          },
+          () => fn(tx),
+        ),
+      );
+    },
+    publicationReadExecutor(),
+  );
 }
 
 /** Seal projections: content queries apply the live, fail-closed emergency withdrawal overlay. */

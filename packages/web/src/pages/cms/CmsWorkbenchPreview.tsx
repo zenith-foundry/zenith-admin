@@ -277,11 +277,12 @@ export default function CmsWorkbenchPreview({
               稿件 #{content.id} · v{content.version}
             </Tag>
           ))}
+          {result.redirectTo ? <Typography.Text>重定向至 {result.redirectTo}</Typography.Text> : null}
           {result.status !== 200 ? <Tag color="red">页面状态 {result.status}</Tag> : null}
         </Space>
       ) : null}
       {error ? <Banner type="danger" description={error} style={{ marginBottom: 12 }} /> : null}
-      {result ? (
+      {result && !result.redirectTo ? (
         <div style={{ position: 'relative' }}>
           <iframe
             ref={frame}

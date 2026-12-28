@@ -1,3 +1,4 @@
+import { resolveRedirect } from './cms-redirects.service';
 import { syncCmsCollectionState } from './cms-collection-state';
 import { inspectCmsReleaseReadiness } from './cms-release-readiness.service';
 import { cmsReleaseBlockingMessage } from '@zenith/shared/cms';
@@ -212,6 +213,9 @@ export async function previewCmsRelease(id: number, path: string) {
     throw new HTTPException(400, { message: '预览仅支持当前站点路径' });
   return withCmsGenerationTransaction(release.siteId, release.deploymentId, true, async () => {
     const site = await resolveEffectiveCmsSiteRow(release.siteId);
+    const redirect = await resolveRedirect(site.id, path);
+    if (redirect)
+      return { html: '', status: redirect.type, redirectTo: redirect.toUrl, path, generationId: release.deploymentId! };
     const rendered = await renderSitePath(site, '', path.replace(/^\/+/, ''));
     if (rendered.status === 302) throw new HTTPException(400, { message: '外链目标请直接打开，不能作为部署页面预览' });
     const theme = await ensureSiteThemeCssAsset(site);

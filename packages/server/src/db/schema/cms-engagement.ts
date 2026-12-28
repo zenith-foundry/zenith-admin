@@ -154,7 +154,6 @@ export const cmsInteractions = pgTable(
     thankYouMessage: varchar({ length: 500 }).notNull().default('感谢您的参与！'),
     startAt: timestamptz(),
     endAt: timestamptz(),
-    responseCount: integer().notNull().default(0),
     ...auditColumns(),
     ...timestampColumns(),
   },

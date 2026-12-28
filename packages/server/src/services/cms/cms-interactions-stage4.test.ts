@@ -95,7 +95,7 @@ describe('CMS Stage4 unified interactions', () => {
   it('serializes question replacement with submissions and keeps multiple forms reusable', async () => {
     const service = await readFile(new URL('./cms-interactions-forms.service.ts', import.meta.url), 'utf8');
     expect((service.match(/\.for\('update'\)/g) ?? []).length).toBeGreaterThanOrEqual(2);
-    expect(service).toContain('current.responseCount > 0');
+    expect(service).toContain('hasInteractionResponses(tx, id)');
     expect(service).toContain('validateInteractionAnswers(questions, input)');
     // 多次参与表单提交后复用（保留表单、刷新实时结果、清空答案）由 cms/islands/survey/survey.test.ts 以实际提交载荷断言
   });

@@ -57,6 +57,13 @@
       "when": 1798458676978,
       "tag": "0007_volatile_inertia",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798480734427,
+      "tag": "0008_cms_response_facts",
+      "breakpoints": true
     }
   ]
 }

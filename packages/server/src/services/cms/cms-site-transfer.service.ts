@@ -82,7 +82,7 @@ import {
 } from './cms-resource-refs.service';
 import { detectContentFlags } from './cms-contents-write.service';
 import { syncCmsPageWidgetRefs } from './cms-widgets.service';
-import { assertTrustedRedirectTarget, invalidateRedirectCache } from './cms-redirects.service';
+import { assertTrustedRedirectTarget } from './cms-redirects.service';
 import { invalidateLinkWordCache } from './cms-link-words.service';
 import { enqueueCmsPublishOutboxes, insertCmsSiteRefsRebuildOutbox } from './cms-publish-outbox.service';
 import { isThemeRegistered } from '../../cms/themes/registry';
@@ -1713,7 +1713,6 @@ export async function importCmsSite(payload: unknown, options: { blueprint?: boo
     };
   });
   invalidateSiteCache();
-  invalidateRedirectCache();
   invalidateLinkWordCache();
   // Enqueue only after the import transaction commits.  The task row and all
   // imported refs are therefore visible together to the worker.

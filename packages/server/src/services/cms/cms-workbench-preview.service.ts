@@ -1,3 +1,4 @@
+import { resolveRedirect } from './cms-redirects.service';
 import { createHash } from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
 import { HTTPException } from 'hono/http-exception';
@@ -75,6 +76,8 @@ async function renderPath(siteId: number, requestedPath: string) {
   }
   for (let hop = 0; hop < 5; hop++) {
     const url = new URL(path, 'https://cms-preview.invalid');
+    const redirect = await resolveRedirect(siteId, url.pathname);
+    if (redirect) return { html: '', status: redirect.type, redirectTo: redirect.toUrl, path, editTargets: [] };
     const result =
       url.pathname === '/search'
         ? await renderSearchPage(

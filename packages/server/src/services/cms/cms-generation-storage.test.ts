@@ -3,6 +3,7 @@ import { cmsDeployments } from '../../db/schema';
 import type { DbTransaction } from '../../db/types';
 const mocks = vi.hoisted(() => ({ transaction: vi.fn(), execute: vi.fn() }));
 vi.mock('../../db', () => ({
+  publicationReadExecutor: () => ({ transaction: mocks.transaction }),
   db: { transaction: mocks.transaction, execute: mocks.execute },
   withDbExecutor: (_tx: unknown, fn: () => unknown) => fn(),
 }));

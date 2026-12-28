@@ -165,7 +165,13 @@ export const cmsReleaseContract = defineContract(
       access: { permission: 'cms:publish:view' },
       params: idParam,
       query: z.object({ path: z.string().max(1000).default('/') }),
-      response: z.object({ html: z.string(), status: z.int(), path: z.string(), generationId: z.int() }),
+      response: z.object({
+        html: z.string(),
+        status: z.int(),
+        redirectTo: z.string().optional(),
+        path: z.string(),
+        generationId: z.int(),
+      }),
       summary: '预览固定候选部署中的页面',
     }),
     create: op.post('/', {

@@ -1,0 +1,1 @@
+ALTER TABLE "cms_interactions" DROP COLUMN "response_count";

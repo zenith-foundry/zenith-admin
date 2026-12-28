@@ -24,13 +24,14 @@ class DrizzleLogger implements Logger {
   }
 }
 
-const baseClient = createPgClient(config.databaseUrl, {
+const businessOptions = {
   max: config.database.maxConnections,
   idle_timeout: config.database.idleTimeoutSeconds,
   connect_timeout: config.database.connectTimeoutSeconds,
   connection: { application_name: businessPoolApplicationName },
   ssl: config.database.ssl,
-});
+};
+const baseClient = createPgClient(config.databaseUrl, businessOptions);
 
 // Drizzle 依赖 client.begin() 开启事务，事务上下文由 wrapExecutor 在 Drizzle 的
 // SET TRANSACTION 之后注入；原始 pgClient（控制台 / db-admin / LISTEN）使用
@@ -160,6 +161,20 @@ export { wrapExecutor as wrapExecutorForTest };
 const executorScope = new AsyncLocalStorage<DbTransaction>();
 const auditedDb = wrapExecutor(rawDb);
 
+// A command may already occupy the last writer connection. Public projections must
+// never wait for that pool or inherit a write transaction's search_path.
+const snapshotClient = createPgClient(config.databaseUrl, { ...businessOptions, max: 2 });
+const snapshotDb = wrapExecutor(
+  drizzle(instrumentPostgresClient(createScopedPgClient(snapshotClient), runWithTransactionDriver), {
+    schema,
+    casing: 'snake_case',
+  }),
+);
+
+export function publicationReadExecutor() {
+  return executorScope.getStore() ? snapshotDb : auditedDb;
+}
+
 /** Explicit transaction scope for CMS generation rendering. It never changes other requests. */
 export function withDbExecutor<T>(executor: DbTransaction, fn: () => Promise<T>): Promise<T> {
   return executorScope.run(executor, fn);
@@ -198,5 +213,9 @@ export const pgClient = rawPgClient;
 export const adminPgClient = instrumentPostgresClient(adminBaseClient);
 
 export async function closeDb(): Promise<void> {
-  await Promise.allSettled([baseClient.end({ timeout: 5 }), adminBaseClient.end({ timeout: 5 })]);
+  await Promise.allSettled([
+    baseClient.end({ timeout: 5 }),
+    snapshotClient.end({ timeout: 5 }),
+    adminBaseClient.end({ timeout: 5 }),
+  ]);
 }

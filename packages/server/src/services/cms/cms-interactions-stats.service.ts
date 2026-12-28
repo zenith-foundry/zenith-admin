@@ -19,7 +19,7 @@ import type {
   CmsInteractionTextAnswer,
   CmsInteractionTrendStats,
 } from '@zenith/shared/cms';
-import { db } from '../../db';
+import { db, readSnapshot, withDbExecutor } from '../../db';
 import {
   cmsInteractionAnswers,
   cmsInteractionQuestions,
@@ -32,7 +32,7 @@ import { pageOffset } from '../../lib/pagination';
 import { keywordCondition } from '../../lib/where-helpers';
 import { buildListResult } from '../../lib/list-query';
 import { assertSiteAccess } from './cms-sites.service';
-import { ensureCmsInteractionExists, isOtherAnswer } from './cms-interactions-shared';
+import { countInteractionResponses, ensureCmsInteractionExists, isOtherAnswer } from './cms-interactions-shared';
 import { localDate, localDayStart } from '../../lib/datetime-sql';
 
 /** 可做交叉分析的题型：需要离散且有限的选项集合 */
@@ -103,6 +103,7 @@ export function scaleStatsFromHistogram(buckets: Map<string, number>): {
 }
 
 interface StatsAggregates {
+  responseCount: number;
   /** questionId → (value → count) */
   histogram: Map<number, Map<string, number>>;
   /** questionId → 作答人数 */
@@ -115,7 +116,8 @@ interface StatsAggregates {
 
 /** 全部聚合在 SQL 侧完成，结果规模仅与题目/选项数相关，与答卷量无关 */
 async function loadStatsAggregates(id: number): Promise<StatsAggregates> {
-  const [histogramRows, answeredRows, numericRows, textRows] = await Promise.all([
+  const [counts, histogramRows, answeredRows, numericRows, textRows] = await Promise.all([
+    countInteractionResponses([id]),
     db.execute(sql`
       SELECT a.question_id AS question_id, v.val AS val, COUNT(*)::int AS cnt
       FROM ${cmsInteractionAnswers} a
@@ -174,6 +176,7 @@ async function loadStatsAggregates(id: number): Promise<StatsAggregates> {
     texts.set(row.question_id, list);
   }
   return {
+    responseCount: counts.get(id) ?? 0,
     histogram,
     answered: new Map(answeredRows.map((row) => [row.question_id, Number(row.answered)])),
     numericAverage: new Map(
@@ -185,17 +188,32 @@ async function loadStatsAggregates(id: number): Promise<StatsAggregates> {
   };
 }
 
-export async function getCmsInteractionStatsInternal(id: number): Promise<CmsInteractionStats> {
-  const interaction = await db.query.cmsInteractions.findFirst({
-    where: eq(cmsInteractions.id, id),
-    with: { questions: true },
-  });
-  const row = requireRow(interaction, '互动问卷不存在');
+export async function getCmsInteractionStatsInternal(
+  id: number,
+  definition?: CmsInteractionQuestionRow[],
+): Promise<CmsInteractionStats> {
+  return readSnapshot((tx) =>
+    withDbExecutor(tx, async () => {
+      const questions =
+        definition ??
+        requireRow(
+          await db.query.cmsInteractions.findFirst({
+            where: eq(cmsInteractions.id, id),
+            with: { questions: true },
+          }),
+          '互动问卷不存在',
+        ).questions;
+      return summarizeInteraction(id, questions);
+    }),
+  );
+}
+
+async function summarizeInteraction(id: number, questions: CmsInteractionQuestionRow[]): Promise<CmsInteractionStats> {
   const aggregates = await loadStatsAggregates(id);
   return {
     interactionId: id,
-    responseCount: row.responseCount,
-    questions: [...row.questions]
+    responseCount: aggregates.responseCount,
+    questions: [...questions]
       .sort((a, b) => a.sort - b.sort || a.id - b.id)
       .map((question) => {
         const buckets = aggregates.histogram.get(question.id) ?? new Map<string, number>();
