@@ -42,7 +42,8 @@ VITE_DEPLOYMENT_ID=bundle-check pnpm --filter @zenith/web run build
 | `entity-primitives`、`entity-discovery` | 共享实体元数据与按需打开的搜索、关联、时间线及关注界面 |
 | `vendor-member-icons`、`vendor-approval-icons` | 会员和移动审批静态闭包之外的图标 |
 | `vendor` 微 chunk 合并 | `entriesAwareMergeThreshold: 768` 合并小于 768B 的动态图标/辅助子组，减少请求数 |
-| `vendor-approval-query`、`vendor-approval-pacer`、`approval-file-preview`、`approval-ui` | 移动审批入口的查询、调度、文件面板与轻量展示组件 |
+| `vendor-approval-query`、`vendor-approval-pacer`、`vendor-approval-hotkeys` | 移动审批入口的查询、调度和快捷键库 |
+| `approval-file-preview`、`approval-ui`、`approval-workflow-runtime` | 移动审批入口的文件面板、轻量展示组件和工作流工具 |
 | `vendor-common`、`shared-common`、`app-shared` | 高复用第三方模块、Shared 契约与工具、Web 公共逻辑 |
 | `shared-shell`、`app-shell`、`vendor-rich-text`、`vendor-aux` | 管理后台壳层静态可达的 Shared 契约、Web 共享逻辑，以及按需使用的富文本/Markdown 与通用工具依赖，避免壳层被全局共享 chunk 拖入无关业务域 |
 | `vendor` 与页面 chunk | 其余第三方按消费入口分组，页面及其私有模块按路由加载 |

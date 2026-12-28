@@ -569,12 +569,17 @@ export default defineConfig(({ command, mode }) => {
                     },
                   ]
                 : []),
-              // Debounce/throttle hooks share one framework, rather than a tiny chunk per consuming page.
+              // 审批页共用的基础库按用途合并，避免设计表单独立加载后产生重复的小分包。
               ...(entry === 'approval'
                 ? [
                     {
                       name: 'vendor-approval-pacer',
                       test: /node_modules[\\/]@tanstack[\\/](?:react-pacer|pacer)[\\/]/,
+                      priority: 13,
+                    },
+                    {
+                      name: 'vendor-approval-hotkeys',
+                      test: /node_modules[\\/]@tanstack[\\/](?:react-hotkeys|hotkeys)[\\/]/,
                       priority: 13,
                     },
                   ]
@@ -600,7 +605,12 @@ export default defineConfig(({ command, mode }) => {
                 ? [
                     {
                       name: 'approval-ui',
-                      test: /[\\/]packages[\\/]web[\\/]src[\\/](?:components[\\/](?:UserAvatar|PageLoading|workflow[\\/]WorkflowPriorityTag)\.tsx$|hooks[\\/]usePinyinReady\.ts$)/,
+                      test: /[\\/]packages[\\/]web[\\/]src[\\/](?:components[\\/](?:UserAvatar|PageLoading|workflow[\\/](?:WorkflowPriorityTag|timeline-dot))\.tsx$|hooks[\\/]usePinyinReady\.ts$|utils[\\/](?:clipboard|pinyin)\.ts$)/,
+                      priority: 12,
+                    },
+                    {
+                      name: 'approval-workflow-runtime',
+                      test: /[\\/]packages[\\/]web[\\/]src[\\/](?:components[\\/]workflow[\\/]workflow-runtime|utils[\\/]workflow-snapshot|approval[\\/]lib[\\/](?:launch|recent))\.ts$/,
                       priority: 12,
                     },
                     {
