@@ -62,58 +62,61 @@ function TabIconTile({ title, iconName }: Readonly<{ title: string; iconName?: s
   );
 }
 
-export function TabSwitcher({
+interface TabSwitcherPanelProps {
+  readonly tabs: TabItem[];
+  readonly activeKey: string;
+  readonly onNavigate: (key: string) => void;
+  readonly onClose: (key: string) => void;
+  readonly onDismiss: () => void;
+  readonly resolveIcon?: (pathname: string) => string | undefined;
+  readonly recentlyClosed: readonly RecentlyClosedTab[];
+  readonly onReopen?: (key: string) => void;
+}
+
+/**
+ * 弹出层正文：只在面板打开时挂载。拼音词典订阅与匹配计算都收敛在这里，
+ * 避免管理后台壳层一启动就触发 pinyin-pro（~290KB）下载。
+ */
+function TabSwitcherPanel({
   tabs,
   activeKey,
   onNavigate,
   onClose,
+  onDismiss,
   resolveIcon,
-  recentlyClosed = [],
+  recentlyClosed,
   onReopen,
-  vertical = false,
-}: TabSwitcherProps) {
+}: TabSwitcherPanelProps) {
   useLucideIconVersion();
-  const [visible, setVisible] = useState(false);
   const [search, setSearch] = useState('');
   const [focusedIdx, setFocusedIdx] = useState(0);
   const [closedExpanded, setClosedExpanded] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const shortcutsEnabled = useOptionalPreferences()?.preferences.enableShortcuts ?? true;
   const appHotkeys = useAppHotkeys();
   const switcherHotkey = appHotkeys['tabs.switcher'];
   const switcherBinding = switcherHotkey.hotkey;
   const formatForDisplay = useFormatForDisplay();
-  const formatForAria = useFormatForAria();
   // 拼音词典就绪后重渲染，补上已输入关键字的拼音命中（与其他搜索同口径）
   usePinyinReady();
   // 相对时间（x 秒前）随展示流逝：面板打开期间每 15 秒重算一次
   const [, setClockTick] = useState(0);
   useEffect(() => {
-    if (!visible) return;
     const timer = setInterval(() => setClockTick((v) => v + 1), 15_000);
     return () => clearInterval(timer);
-  }, [visible]);
-
-  // 快捷键开合（Chrome 同款 Mod+Shift+A）：输入框内不劫持
-  useHotkey(switcherHotkey, () => setVisible((v) => !v), {
-    enabled: shortcutsEnabled,
-    ignoreInputs: true,
-  });
+  }, []);
 
   const filtered = tabs.filter((t) => textMatches(t.title, search));
   const closedFiltered = recentlyClosed.filter((t) => textMatches(t.title, search));
 
   // 打开时自动 focus 搜索框 + 选中当前标签
   useEffect(() => {
-    if (visible) {
-      setSearch('');
-      const idx = filtered.findIndex((t) => t.key === activeKey);
-      setFocusedIdx(Math.max(0, idx));
-      setTimeout(() => inputRef.current?.focus(), 50);
-    }
+    const idx = filtered.findIndex((t) => t.key === activeKey);
+    setFocusedIdx(Math.max(0, idx));
+    const timer = setTimeout(() => inputRef.current?.focus(), 50);
+    return () => clearTimeout(timer);
     // oxlint-disable-next-line react/exhaustive-deps
-  }, [visible]);
+  }, []);
 
   // search 变化时重置 focus
   useEffect(() => {
@@ -132,13 +135,13 @@ export function TabSwitcher({
         const tab = filtered[focusedIdx];
         if (tab) {
           onNavigate(tab.key);
-          setVisible(false);
+          onDismiss();
         }
       } else if (e.key === 'Escape') {
-        setVisible(false);
+        onDismiss();
       }
     },
-    [filtered, focusedIdx, onNavigate],
+    [filtered, focusedIdx, onNavigate, onDismiss],
   );
 
   // 滚动高亮项进入视野
@@ -171,7 +174,7 @@ export function TabSwitcher({
         onMouseEnter={() => setFocusedIdx(idx)}
         onClick={() => {
           onNavigate(tab.key);
-          setVisible(false);
+          onDismiss();
         }}
         main={
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
@@ -203,7 +206,7 @@ export function TabSwitcher({
                 onClose(tab.key);
                 // 如果关闭后列表变空就收起
                 if (tabs.filter((t) => t.closable || t.key === activeKey).length <= 1) {
-                  setVisible(false);
+                  onDismiss();
                 }
               }}
             />
@@ -245,7 +248,7 @@ export function TabSwitcher({
     );
   };
 
-  const content = (
+  return (
     <div className="tab-switcher-popover" style={{ width: 340 }}>
       {/* 搜索框 */}
       <div style={{ padding: '8px 8px 4px' }}>
@@ -329,14 +332,52 @@ export function TabSwitcher({
       </div>
     </div>
   );
+}
+
+export function TabSwitcher({
+  tabs,
+  activeKey,
+  onNavigate,
+  onClose,
+  resolveIcon,
+  recentlyClosed = [],
+  onReopen,
+  vertical = false,
+}: TabSwitcherProps) {
+  const [visible, setVisible] = useState(false);
+  const shortcutsEnabled = useOptionalPreferences()?.preferences.enableShortcuts ?? true;
+  const appHotkeys = useAppHotkeys();
+  const switcherHotkey = appHotkeys['tabs.switcher'];
+  const formatForAria = useFormatForAria();
+
+  // 快捷键开合（Chrome 同款 Mod+Shift+A）：输入框内不劫持
+  useHotkey(switcherHotkey, () => setVisible((v) => !v), {
+    enabled: shortcutsEnabled,
+    ignoreInputs: true,
+  });
+
+  const dismiss = useCallback(() => setVisible(false), []);
 
   return (
     <div className="admin-tabs-bar__switcher">
       <Popover
         trigger="custom"
         visible={visible}
-        onClickOutSide={() => setVisible(false)}
-        content={content}
+        onClickOutSide={dismiss}
+        content={
+          visible ? (
+            <TabSwitcherPanel
+              tabs={tabs}
+              activeKey={activeKey}
+              onNavigate={onNavigate}
+              onClose={onClose}
+              onDismiss={dismiss}
+              resolveIcon={resolveIcon}
+              recentlyClosed={recentlyClosed}
+              onReopen={onReopen}
+            />
+          ) : null
+        }
         position="bottomRight"
         style={{ padding: 0 }}
         showArrow={false}
