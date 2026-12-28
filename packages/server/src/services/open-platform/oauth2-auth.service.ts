@@ -132,13 +132,9 @@ async function lockUsableClientForToken(tx: DbTransaction, clientId: string) {
 function isClientUsable(client: typeof oauth2Clients.$inferSelect): boolean {
   if (client.status !== 'enabled') return false;
   // 与网关 checkAppUsable 对齐：生产环境按配置要求审核通过；沙箱免审仅限低风险 Scope 白名单
-  if (client.reviewStatus !== 'approved') {
-    const productionNeedsApproval = config.openPlatform.gatewayRequireApproval && client.environment === 'production';
-    if (productionNeedsApproval || hasSensitiveOpenPlatformScopes(client.allowedScopes)) {
-      return false;
-    }
-  }
-  return true;
+  if (client.reviewStatus === 'approved') return true;
+  const productionNeedsApproval = config.openPlatform.gatewayRequireApproval && client.environment === 'production';
+  return !productionNeedsApproval && !hasSensitiveOpenPlatformScopes(client.allowedScopes);
 }
 
 /** OAuth 主体是否仍可用：与 JWT 鉴权 / 续签同口径（lib/subject-liveness），无令牌租户声明可比对 */
