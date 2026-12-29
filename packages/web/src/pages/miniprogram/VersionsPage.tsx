@@ -205,7 +205,7 @@ export default function VersionsPage() {
           label: '提交审核',
           hidden:
             !can('miniprogram:version:audit') ||
-            record.auditStatus === 'auditing' ||
+            !['none', 'reject', 'cancelled'].includes(record.auditStatus) ||
             record.releaseStatus === 'released' ||
             record.releaseStatus === 'gray',
           onClick: () => void handleSubmit(record),
