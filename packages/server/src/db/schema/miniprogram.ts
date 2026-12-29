@@ -41,10 +41,29 @@ export const miniprogramKfSessionStatusEnum = pgEnum('miniprogram_kf_session_sta
 export const miniprogramMessageDirectionEnum = pgEnum('miniprogram_message_direction', ['in', 'out']);
 export const miniprogramMessageTypeEnum = pgEnum('miniprogram_message_type', ['text', 'image', 'event']);
 export const miniprogramMessageStatusEnum = pgEnum('miniprogram_message_status', ['received', 'sent', 'failed']);
+export const miniprogramAuditStatusEnum = pgEnum('miniprogram_audit_status', [
+  'none',
+  'auditing',
+  'pass',
+  'reject',
+  'cancelled',
+]);
+export const miniprogramReleaseStatusEnum = pgEnum('miniprogram_release_status', [
+  'unreleased',
+  'released',
+  'gray',
+  'rolled_back',
+]);
 
 export interface MiniprogramTemplateField {
   key: string;
   label: string;
+}
+
+export interface MiniprogramGrayPlan {
+  grayPercentage: number;
+  supportDebugerFirst?: boolean;
+  supportExperiencerFirst?: boolean;
 }
 
 export const miniprogramAccounts = pgTable(
@@ -328,3 +347,57 @@ export const miniprogramMessages = pgTable(
 
 export type MiniprogramMessageRow = typeof miniprogramMessages.$inferSelect;
 export type NewMiniprogramMessage = typeof miniprogramMessages.$inferInsert;
+
+export const miniprogramVersions = pgTable(
+  'miniprogram_versions',
+  {
+    id: idColumn(),
+    accountId: integer()
+      .notNull()
+      .references((): AnyPgColumn => miniprogramAccounts.id, { onDelete: 'cascade' }),
+    version: varchar({ length: 64 }).notNull(),
+    description: text(),
+    auditId: varchar({ length: 64 }),
+    auditStatus: miniprogramAuditStatusEnum().notNull().default('none'),
+    auditReason: varchar({ length: 500 }),
+    releaseStatus: miniprogramReleaseStatusEnum().notNull().default('unreleased'),
+    grayPlan: jsonb().$type<MiniprogramGrayPlan | null>(),
+    submittedAt: timestamptz(),
+    auditedAt: timestamptz(),
+    releasedAt: timestamptz(),
+    tenantId: tenantIdColumn(),
+    ...auditColumns(),
+    ...timestampColumns(),
+  },
+  (t) => [
+    uniqueIndex('miniprogram_versions_account_version_uq').on(t.accountId, t.version),
+    index('miniprogram_versions_account_idx').on(t.accountId),
+    index('miniprogram_versions_tenant_idx').on(t.tenantId),
+  ],
+);
+
+export type MiniprogramVersionRow = typeof miniprogramVersions.$inferSelect;
+export type NewMiniprogramVersion = typeof miniprogramVersions.$inferInsert;
+
+export const miniprogramTesters = pgTable(
+  'miniprogram_testers',
+  {
+    id: idColumn(),
+    accountId: integer()
+      .notNull()
+      .references((): AnyPgColumn => miniprogramAccounts.id, { onDelete: 'cascade' }),
+    wechatId: varchar({ length: 128 }).notNull(),
+    remark: remarkColumn(),
+    tenantId: tenantIdColumn(),
+    ...auditColumns(),
+    ...timestampColumns(),
+  },
+  (t) => [
+    uniqueIndex('miniprogram_testers_account_wechat_uq').on(t.accountId, t.wechatId),
+    index('miniprogram_testers_account_idx').on(t.accountId),
+    index('miniprogram_testers_tenant_idx').on(t.tenantId),
+  ],
+);
+
+export type MiniprogramTesterRow = typeof miniprogramTesters.$inferSelect;
+export type NewMiniprogramTester = typeof miniprogramTesters.$inferInsert;

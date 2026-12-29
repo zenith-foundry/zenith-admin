@@ -59,6 +59,25 @@ export const miniprogramServerConfigSchema = z
 
 export type MiniprogramServerConfig = z.infer<typeof miniprogramServerConfigSchema>;
 
+export const miniprogramPaymentBindingConfigSchema = z
+  .object({
+    id: z.int(),
+    name: z.string(),
+    environment: z.string(),
+    isDefault: z.boolean(),
+  })
+  .meta({ id: 'MiniprogramPaymentBindingConfig' });
+
+export const miniprogramPaymentBindingSchema = z
+  .object({
+    appId: z.string(),
+    matchedCount: z.int(),
+    configs: z.array(miniprogramPaymentBindingConfigSchema),
+  })
+  .meta({ id: 'MiniprogramPaymentBinding' });
+
+export type MiniprogramPaymentBinding = z.infer<typeof miniprogramPaymentBindingSchema>;
+
 // ─── 查询参数 ─────────────────────────────────────────────────────────────────
 
 export const miniprogramAccountQuery = paginationQuery.extend({
@@ -139,6 +158,13 @@ export const miniprogramAccountContract = defineContract(
       response: miniprogramServerConfigSchema,
       summary: '获取服务器配置（含 Token / EncodingAESKey 明文）',
       description: '拥有 miniprogram:account:token 权限时返回消息推送配置明文，列表 / 详情默认掩码。',
+    }),
+    paymentBinding: op.get('/{id}/payment-binding', {
+      access: { permission: 'miniprogram:account:list' },
+      params: idParam,
+      response: miniprogramPaymentBindingSchema,
+      summary: '检查微信支付渠道配置与该小程序 AppID 的绑定情况',
+      description: '列出当前租户下 wechatAppId 等于该小程序 AppID 的微信支付渠道配置。',
     }),
     remove: op.delete('/{id}', {
       command: {

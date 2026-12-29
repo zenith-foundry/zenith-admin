@@ -6,4 +6,6 @@ export * from './public-auth';
 export * from './qrcodes';
 export * from './subscribe-sends';
 export * from './subscribe-templates';
+export * from './testers';
 export * from './users';
+export * from './versions';

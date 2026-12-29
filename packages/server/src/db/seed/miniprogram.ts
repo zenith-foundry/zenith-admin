@@ -5,6 +5,8 @@ import {
   miniprogramMessages,
   miniprogramUsers,
   miniprogramSubscribeTemplates,
+  miniprogramTesters,
+  miniprogramVersions,
 } from '../schema';
 import { sql } from 'drizzle-orm';
 import logger from '../../lib/logger';
@@ -13,8 +15,10 @@ import {
   SEED_MINIPROGRAM_CONTENT_CHECKS,
   SEED_MINIPROGRAM_KF_SESSIONS,
   SEED_MINIPROGRAM_MESSAGES,
+  SEED_MINIPROGRAM_TESTERS,
   SEED_MINIPROGRAM_USERS,
   SEED_MINIPROGRAM_SUBSCRIBE_TEMPLATES,
+  SEED_MINIPROGRAM_VERSIONS,
 } from '@zenith/shared/seed';
 import type { SeedContext } from './context';
 
@@ -212,4 +216,62 @@ export async function seedMiniprogram(ctx: SeedContext): Promise<void> {
     sql`SELECT setval('miniprogram_messages_id_seq', GREATEST((SELECT MAX(id) FROM miniprogram_messages), 1))`,
   );
   logger.info('  ✔ Miniprogram messages seeded (onConflictDoNothing)');
+
+  // ─── 版本与体验成员示例数据 ───────────────────────────────────────────────────
+  await db
+    .insert(miniprogramVersions)
+    .overridingSystemValue()
+    .values(
+      SEED_MINIPROGRAM_VERSIONS.map(
+        ({
+          id,
+          accountId,
+          version,
+          description,
+          auditId,
+          auditStatus,
+          auditReason,
+          releaseStatus,
+          grayPlan,
+          submittedAt,
+          auditedAt,
+          releasedAt,
+        }) => ({
+          id,
+          accountId,
+          version,
+          description: description ?? null,
+          auditId: auditId ?? null,
+          auditStatus,
+          auditReason: auditReason ?? null,
+          releaseStatus,
+          grayPlan: grayPlan ?? null,
+          submittedAt: submittedAt ? new Date(submittedAt) : null,
+          auditedAt: auditedAt ? new Date(auditedAt) : null,
+          releasedAt: releasedAt ? new Date(releasedAt) : null,
+        }),
+      ),
+    )
+    .onConflictDoNothing();
+  await db.execute(
+    sql`SELECT setval('miniprogram_versions_id_seq', GREATEST((SELECT MAX(id) FROM miniprogram_versions), 1))`,
+  );
+  logger.info('  ✔ Miniprogram versions seeded (onConflictDoNothing)');
+
+  await db
+    .insert(miniprogramTesters)
+    .overridingSystemValue()
+    .values(
+      SEED_MINIPROGRAM_TESTERS.map(({ id, accountId, wechatId, remark }) => ({
+        id,
+        accountId,
+        wechatId,
+        remark: remark ?? null,
+      })),
+    )
+    .onConflictDoNothing();
+  await db.execute(
+    sql`SELECT setval('miniprogram_testers_id_seq', GREATEST((SELECT MAX(id) FROM miniprogram_testers), 1))`,
+  );
+  logger.info('  ✔ Miniprogram testers seeded (onConflictDoNothing)');
 }

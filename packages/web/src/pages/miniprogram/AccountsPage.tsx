@@ -23,6 +23,7 @@ import {
   useDeleteMiniprogramAccounts,
   useMiniprogramAccountDetail,
   useMiniprogramAccountList,
+  useMiniprogramPaymentBinding,
   useMiniprogramServerConfig,
   useSaveMiniprogramAccount,
   useSetDefaultMiniprogramAccount,
@@ -46,6 +47,8 @@ export default function AccountsPage() {
 
   const [configRecord, setConfigRecord] = useState<MiniprogramAccount | null>(null);
   const serverConfigQuery = useMiniprogramServerConfig(configRecord?.id, !!configRecord);
+  const [paymentRecord, setPaymentRecord] = useState<MiniprogramAccount | null>(null);
+  const paymentBindingQuery = useMiniprogramPaymentBinding(paymentRecord?.id, !!paymentRecord);
 
   const saveMutation = useSaveMiniprogramAccount();
   const modal = useEditModal<MiniprogramAccount, Partial<CreateMiniprogramAccountInput>>({
@@ -133,6 +136,12 @@ export default function AccountsPage() {
         disabled: record.isDefault,
         hidden: !can('miniprogram:account:default'),
         onClick: () => void handleSetDefault(record),
+      },
+      {
+        key: 'payment',
+        label: '支付校验',
+        hidden: !can('miniprogram:account:list'),
+        onClick: () => setPaymentRecord(record),
       },
     ],
     extraBetween: (record) => [
@@ -319,6 +328,58 @@ export default function AccountsPage() {
               value={MINIPROGRAM_ENCRYPT_MODE_LABELS[configRecord.encryptMode]}
               copyable={false}
             />
+          </div>
+        )}
+      </AppModal>
+
+      <AppModal
+        title="支付配置校验"
+        visible={!!paymentRecord}
+        footer={null}
+        onCancel={() => setPaymentRecord(null)}
+        width={600}
+      >
+        {paymentRecord && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <ConfigRow label="小程序 AppID" value={paymentRecord.appId} />
+            <Banner
+              type={paymentBindingQuery.data?.matchedCount ? 'success' : 'warning'}
+              fullMode={false}
+              closeIcon={null}
+              description={
+                paymentBindingQuery.data
+                  ? paymentBindingQuery.data.matchedCount > 0
+                    ? `找到 ${paymentBindingQuery.data.matchedCount} 个微信支付渠道配置与当前小程序 AppID 一致。`
+                    : '未找到 wechatAppId 与当前小程序 AppID 一致的微信支付渠道配置；小程序支付需在支付中心配置相同 AppID 的微信渠道。'
+                  : '正在检查微信支付渠道配置…'
+              }
+            />
+            {(paymentBindingQuery.data?.configs ?? []).map((configRow) => (
+              <div
+                key={configRow.id}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 12,
+                  padding: '8px 12px',
+                  borderRadius: 'var(--semi-border-radius-medium)',
+                  background: 'var(--semi-color-fill-0)',
+                }}
+              >
+                <span>{configRow.name}</span>
+                <span style={{ display: 'flex', gap: 6 }}>
+                  <Tag color={configRow.environment === 'production' ? 'green' : 'orange'} type="light">
+                    {configRow.environment === 'production' ? '生产' : '沙箱'}
+                  </Tag>
+                  {configRow.isDefault && (
+                    <Tag color="blue" type="light">
+                      默认
+                    </Tag>
+                  )}
+                </span>
+              </div>
+            ))}
           </div>
         )}
       </AppModal>

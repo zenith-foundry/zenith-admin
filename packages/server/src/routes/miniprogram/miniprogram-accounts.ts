@@ -16,6 +16,7 @@ const {
   getMiniprogramAccountBeforeAudit,
   getMiniprogramAccountDefaultAudit,
   getMiniprogramServerConfig,
+  getMiniprogramPaymentBinding,
 } = lazyService(() => import('../../services/miniprogram/miniprogram-account.service'));
 
 const miniprogramAccountsRouter = new OpenAPIHono({ defaultHook: validationHook });
@@ -40,6 +41,10 @@ const serverConfigRoute = defineContractRoute(miniprogramAccountContract.serverC
   handler: async (c) => c.json(okBody(await getMiniprogramServerConfig(c.req.valid('param').id)), 200),
 });
 
+const paymentBindingRoute = defineContractRoute(miniprogramAccountContract.paymentBinding, {
+  handler: async (c) => c.json(okBody(await getMiniprogramPaymentBinding(c.req.valid('param').id)), 200),
+});
+
 mountCrud(
   miniprogramAccountsRouter,
   miniprogramAccountContract,
@@ -51,7 +56,7 @@ mountCrud(
     remove: deleteMiniprogramAccount,
   },
   {},
-  [setDefaultRoute, testConnectionRoute, serverConfigRoute],
+  [setDefaultRoute, testConnectionRoute, serverConfigRoute, paymentBindingRoute],
 );
 
 export default miniprogramAccountsRouter;

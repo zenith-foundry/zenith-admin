@@ -179,6 +179,40 @@ export const replyMiniprogramKfSchema = z.object({
 
 export type ReplyMiniprogramKfInput = z.infer<typeof replyMiniprogramKfSchema>;
 
+// ─── 版本管理 ─────────────────────────────────────────────────────────────────
+
+export const createMiniprogramVersionSchema = z.object({
+  accountId: z.number().int().positive(),
+  version: z.string().min(1, '版本号不能为空').max(64),
+  description: z.string().max(500).optional(),
+});
+
+export type CreateMiniprogramVersionInput = z.infer<typeof createMiniprogramVersionSchema>;
+
+export const grayReleaseMiniprogramVersionSchema = z.object({
+  grayPercentage: z.number().int().min(1, '灰度比例至少为 1').max(100, '灰度比例最多为 100'),
+  supportDebugerFirst: z.boolean().optional(),
+  supportExperiencerFirst: z.boolean().optional(),
+});
+
+export type GrayReleaseMiniprogramVersionInput = z.infer<typeof grayReleaseMiniprogramVersionSchema>;
+
+export const rollbackMiniprogramVersionSchema = z.object({
+  appVersion: z.string().max(64).optional(),
+});
+
+export type RollbackMiniprogramVersionInput = z.infer<typeof rollbackMiniprogramVersionSchema>;
+
+// ─── 体验成员 ─────────────────────────────────────────────────────────────────
+
+export const createMiniprogramTesterSchema = z.object({
+  accountId: z.number().int().positive(),
+  wechatId: z.string().min(1, '体验者微信号不能为空').max(128),
+  remark: z.string().max(256).optional(),
+});
+
+export type CreateMiniprogramTesterInput = z.infer<typeof createMiniprogramTesterSchema>;
+
 // ─── 公开登录 ─────────────────────────────────────────────────────────────────
 
 export const miniprogramPublicLoginSchema = z.object({

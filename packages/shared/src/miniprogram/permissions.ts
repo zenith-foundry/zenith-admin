@@ -26,4 +26,12 @@ export const MINIPROGRAM_PERMISSIONS = definePermissions({
   'miniprogram:kf:list': { label: '查询', menu: 'MiniProgramKfSessions' },
   'miniprogram:kf:reply': { label: '回复客服消息', menu: 'MiniProgramKfSessions' },
   'miniprogram:kf:close': { label: '关闭客服会话', menu: 'MiniProgramKfSessions' },
+  'miniprogram:version:list': { label: '查询', menu: 'MiniProgramVersions' },
+  'miniprogram:version:create': { label: '登记小程序版本', menu: 'MiniProgramVersions' },
+  'miniprogram:version:delete': { label: '删除小程序版本', menu: 'MiniProgramVersions' },
+  'miniprogram:version:audit': { label: '提交 / 撤回 / 同步审核', menu: 'MiniProgramVersions' },
+  'miniprogram:version:release': { label: '发布 / 灰度 / 回退版本', menu: 'MiniProgramVersions' },
+  'miniprogram:tester:list': { label: '查询体验成员', menu: 'MiniProgramVersions' },
+  'miniprogram:tester:bind': { label: '绑定体验成员', menu: 'MiniProgramVersions' },
+  'miniprogram:tester:unbind': { label: '解绑体验成员', menu: 'MiniProgramVersions' },
 });

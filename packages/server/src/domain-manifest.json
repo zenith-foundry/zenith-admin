@@ -109,7 +109,7 @@
     "miniprogram": {
       "shared": ["miniprogram"],
       "paths": ["src/routes/miniprogram/**", "src/services/miniprogram/**"],
-      "dependsOn": ["identity", "member", "messaging", "platform"]
+      "dependsOn": ["identity", "member", "messaging", "platform", "payment"]
     },
     "biz-demo": {
       "shared": ["biz"],

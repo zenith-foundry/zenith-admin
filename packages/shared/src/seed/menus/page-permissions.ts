@@ -174,6 +174,7 @@ export const PAGE_READ_PERMISSION_BY_NAME: Readonly<Record<string, string>> = {
   MiniProgramSubscribeSends: 'miniprogram:subscribe-send:list',
   MiniProgramContentChecks: 'miniprogram:content:list',
   MiniProgramKfSessions: 'miniprogram:kf:list',
+  MiniProgramVersions: 'miniprogram:version:list',
   ReportDatasources: 'report:datasource:list',
   ReportDatasets: 'report:dataset:list',
   ReportDashboards: 'report:dashboard:list',

@@ -37,3 +37,12 @@ export function useMiniprogramServerConfig(id: number | null | undefined, enable
 export function useTestMiniprogramAccount() {
   return useApiMutation(miniprogramAccountContract.testConnection);
 }
+
+/** 支付配置校验：检查当前租户下是否存在 wechatAppId 与该小程序 AppID 一致的微信支付渠道配置 */
+export function useMiniprogramPaymentBinding(id: number | null | undefined, enabled = true) {
+  return useApiQuery(
+    miniprogramAccountContract.paymentBinding,
+    { params: { id: id ?? 0 } },
+    { enabled: !!id && enabled },
+  );
+}

@@ -1,7 +1,7 @@
 import { eq, and, or } from 'drizzle-orm';
 import { HTTPException } from 'hono/http-exception';
 import { db } from '../../db';
-import { miniprogramAccounts } from '../../db/schema';
+import { miniprogramAccounts, paymentChannelConfigs } from '../../db/schema';
 import type { MiniprogramAccountRow } from '../../db/schema';
 import { requireFirstRow } from '../../lib/db-assert';
 import { listRows } from '../../lib/list-query';
@@ -200,6 +200,34 @@ export async function getMiniprogramServerConfig(id: number) {
     encodingAesKey: row.encodingAesKey ?? null,
     encryptMode: row.encryptMode,
   };
+}
+
+/** 支付配置校验：列出当前租户下 wechatAppId 等于该小程序 AppID 的微信支付渠道配置 */
+export async function getMiniprogramPaymentBinding(id: number) {
+  const account = await ensureMiniprogramAccountExists(id);
+  const rows = await db
+    .select({
+      id: paymentChannelConfigs.id,
+      name: paymentChannelConfigs.name,
+      sandbox: paymentChannelConfigs.sandbox,
+      isDefault: paymentChannelConfigs.isDefault,
+    })
+    .from(paymentChannelConfigs)
+    .where(
+      and(
+        eq(paymentChannelConfigs.channel, 'wechat'),
+        eq(paymentChannelConfigs.wechatAppId, account.appId),
+        tenantScope(paymentChannelConfigs),
+      ),
+    )
+    .orderBy(paymentChannelConfigs.id);
+  const configs = rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    environment: row.sandbox ? 'sandbox' : 'production',
+    isDefault: row.isDefault,
+  }));
+  return { appId: account.appId, matchedCount: configs.length, configs };
 }
 
 export async function setMiniprogramAccountDefault(id: number) {

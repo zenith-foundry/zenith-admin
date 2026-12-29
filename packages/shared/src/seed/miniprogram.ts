@@ -4,7 +4,9 @@ import type {
   MiniprogramKfSession,
   MiniprogramMessage,
   MiniprogramSubscribeTemplate,
+  MiniprogramTester,
   MiniprogramUser,
+  MiniprogramVersion,
 } from '../miniprogram/contracts';
 import { SEED_DATE } from './_base';
 
@@ -213,5 +215,69 @@ export const SEED_MINIPROGRAM_MESSAGES: MiniprogramMessage[] = [
     status: 'received',
     errMsg: null,
     createdAt: SEED_DATE,
+  },
+];
+
+// ─── 小程序版本与体验成员示例 ───────────────────────────────────────────────────
+
+export const SEED_MINIPROGRAM_VERSIONS: MiniprogramVersion[] = [
+  {
+    id: 1,
+    accountId: 1,
+    version: '1.0.0',
+    description: '线上基础版本',
+    auditId: 'sandbox-audit-1001',
+    auditStatus: 'pass',
+    auditReason: null,
+    releaseStatus: 'released',
+    grayPlan: null,
+    submittedAt: SEED_DATE,
+    auditedAt: SEED_DATE,
+    releasedAt: SEED_DATE,
+    createdAt: SEED_DATE,
+    updatedAt: SEED_DATE,
+  },
+  {
+    id: 2,
+    accountId: 1,
+    version: '1.1.0',
+    description: '待发布版本（订单与订阅消息优化）',
+    auditId: 'sandbox-audit-1002',
+    auditStatus: 'pass',
+    auditReason: null,
+    releaseStatus: 'unreleased',
+    grayPlan: null,
+    submittedAt: SEED_DATE,
+    auditedAt: SEED_DATE,
+    releasedAt: null,
+    createdAt: SEED_DATE,
+    updatedAt: SEED_DATE,
+  },
+  {
+    id: 3,
+    accountId: 1,
+    version: '1.2.0',
+    description: '开发中版本',
+    auditId: null,
+    auditStatus: 'none',
+    auditReason: null,
+    releaseStatus: 'unreleased',
+    grayPlan: null,
+    submittedAt: null,
+    auditedAt: null,
+    releasedAt: null,
+    createdAt: SEED_DATE,
+    updatedAt: SEED_DATE,
+  },
+];
+
+export const SEED_MINIPROGRAM_TESTERS: MiniprogramTester[] = [
+  {
+    id: 1,
+    accountId: 1,
+    wechatId: 'demo_tester_1',
+    remark: '演示体验成员',
+    createdAt: SEED_DATE,
+    updatedAt: SEED_DATE,
   },
 ];

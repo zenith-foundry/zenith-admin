@@ -11,7 +11,9 @@ import {
   miniprogramSubscribeConsents,
   miniprogramSubscribeSends,
   miniprogramSubscribeTemplates,
+  miniprogramTesters,
   miniprogramUsers,
+  miniprogramVersions,
 } from '../miniprogram';
 
 export const miniprogramAccountsRelations = relations(miniprogramAccounts, ({ one, many }) => ({
@@ -24,6 +26,8 @@ export const miniprogramAccountsRelations = relations(miniprogramAccounts, ({ on
   contentChecks: many(miniprogramContentChecks),
   kfSessions: many(miniprogramKfSessions),
   messages: many(miniprogramMessages),
+  versions: many(miniprogramVersions),
+  testers: many(miniprogramTesters),
 }));
 
 export const miniprogramUsersRelations = relations(miniprogramUsers, ({ one }) => ({
@@ -106,4 +110,20 @@ export const miniprogramMessagesRelations = relations(miniprogramMessages, ({ on
     references: [miniprogramKfSessions.id],
   }),
   tenant: one(tenants, { fields: [miniprogramMessages.tenantId], references: [tenants.id] }),
+}));
+
+export const miniprogramVersionsRelations = relations(miniprogramVersions, ({ one }) => ({
+  account: one(miniprogramAccounts, {
+    fields: [miniprogramVersions.accountId],
+    references: [miniprogramAccounts.id],
+  }),
+  tenant: one(tenants, { fields: [miniprogramVersions.tenantId], references: [tenants.id] }),
+}));
+
+export const miniprogramTestersRelations = relations(miniprogramTesters, ({ one }) => ({
+  account: one(miniprogramAccounts, {
+    fields: [miniprogramTesters.accountId],
+    references: [miniprogramAccounts.id],
+  }),
+  tenant: one(tenants, { fields: [miniprogramTesters.tenantId], references: [tenants.id] }),
 }));

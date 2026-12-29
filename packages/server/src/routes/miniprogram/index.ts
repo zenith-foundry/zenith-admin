@@ -6,7 +6,9 @@ import {
   miniprogramQrcodeContract,
   miniprogramSubscribeSendContract,
   miniprogramSubscribeTemplateContract,
+  miniprogramTesterContract,
   miniprogramUserContract,
+  miniprogramVersionContract,
 } from '@zenith/shared/miniprogram';
 import { defineRouteDomain } from '../_kit';
 import miniprogramAccountsRoutes from './miniprogram-accounts';
@@ -17,7 +19,9 @@ import miniprogramPublicRoutes from './miniprogram-public';
 import miniprogramQrcodesRoutes from './miniprogram-qrcodes';
 import miniprogramSubscribeSendsRoutes from './miniprogram-subscribe-sends';
 import miniprogramSubscribeTemplatesRoutes from './miniprogram-subscribe-templates';
+import miniprogramTestersRoutes from './miniprogram-testers';
 import miniprogramUsersRoutes from './miniprogram-users';
+import miniprogramVersionsRoutes from './miniprogram-versions';
 
 export default defineRouteDomain({
   name: 'miniprogram',
@@ -40,5 +44,7 @@ export default defineRouteDomain({
     [miniprogramSubscribeSendContract.basePath, miniprogramSubscribeSendsRoutes, { feature: 'miniprogram' }],
     [miniprogramContentCheckContract.basePath, miniprogramContentChecksRoutes, { feature: 'miniprogram' }],
     [miniprogramKfSessionContract.basePath, miniprogramKfSessionsRoutes, { feature: 'miniprogram' }],
+    [miniprogramVersionContract.basePath, miniprogramVersionsRoutes, { feature: 'miniprogram' }],
+    [miniprogramTesterContract.basePath, miniprogramTestersRoutes, { feature: 'miniprogram' }],
   ],
 });
