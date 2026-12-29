@@ -3,7 +3,14 @@
  *
  * 与后台共用同一套工作流契约；所有调用经 `approvalRequest` 实例发出（独立会话 / 刷新 / 登录跳转语义）。
  */
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  infiniteQueryOptions,
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import type { BodyOf, OutputOf } from '@zenith/shared/core';
 import {
   workflowDefinitionContract,
@@ -94,14 +101,13 @@ function fetchApprovalList(
   }
 }
 
-export function useApprovalList(
+export function approvalListQueryOptions(
   tab: ApprovalTab,
-  _size: number,
   keyword = '',
   enabled = true,
   filters: ApprovalListFilters = {},
 ) {
-  const result = useInfiniteQuery({
+  return infiniteQueryOptions({
     queryKey: [...approvalKeys.lists, tab, keyword, filters],
     initialPageParam: 1,
     queryFn: ({ pageParam }) => fetchApprovalList(tab, pageParam, keyword, filters),
@@ -109,8 +115,20 @@ export function useApprovalList(
       pages.reduce((n, p) => n + p.list.length, 0) < last.total ? pages.length + 1 : undefined,
     enabled,
     placeholderData: keepPreviousData,
-    refetchInterval: tab === 'pending' ? 30_000 : false,
+    // 按 offset 分页，单独重拉第一页会和已载入的后续页错位。
+    // 用户继续浏览后保留整组分页，角标轮询、手动刷新及操作后失效各自继续工作。
+    refetchInterval: (query) => (tab === 'pending' && (query.state.data?.pages.length ?? 0) <= 1 ? 30_000 : false),
   });
+}
+
+export function useApprovalList(
+  tab: ApprovalTab,
+  _size: number,
+  keyword = '',
+  enabled = true,
+  filters: ApprovalListFilters = {},
+) {
+  const result = useInfiniteQuery(approvalListQueryOptions(tab, keyword, enabled, filters));
   const rows = result.data?.pages.flatMap((p) => p.list) ?? [];
   const list = [...new Map(rows.map((i) => [i.pendingTaskId ?? i.handledTask?.id ?? i.ccTaskId ?? i.id, i])).values()];
   return {
