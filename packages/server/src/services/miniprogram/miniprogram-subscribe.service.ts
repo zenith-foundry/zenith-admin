@@ -15,7 +15,7 @@ import type {
 import { requireFirstRow, requireRow } from '../../lib/db-assert';
 import { listRows } from '../../lib/list-query';
 import { buildWhere, keywordCondition, dateRangeConditions } from '../../lib/where-helpers';
-import { tenantScope } from '../../lib/tenant';
+import { exactTenantCondition, tenantScope } from '../../lib/tenant';
 import { pickEntity } from '../../lib/entity-map';
 import { rethrowPgUniqueViolation } from '../../lib/db-errors';
 import { getSubscribeTemplateList, sendSubscribeMessage, WechatApiError } from '../../lib/wechat';
@@ -325,25 +325,34 @@ export async function listMiniprogramSubscribeSends(q: QueryOutputOf<typeof mini
   });
 }
 
-export async function reportMiniprogramConsent(accountId: number, input: ReportMiniprogramConsentInput) {
+export async function reportMiniprogramConsent(
+  accountId: number,
+  member: { memberId: number; tenantId?: number | null },
+  input: ReportMiniprogramConsentInput,
+) {
   const account = await ensureMiniprogramAccountExists(accountId);
+  if (account.tenantId !== (member.tenantId ?? null) || account.status !== 'enabled') {
+    throw new HTTPException(404, { message: '小程序账号不可用' });
+  }
   const [user] = await db
-    .select({ id: miniprogramUsers.id })
+    .select({ openid: miniprogramUsers.openid })
     .from(miniprogramUsers)
     .where(
       and(
         eq(miniprogramUsers.accountId, accountId),
         eq(miniprogramUsers.openid, input.openid),
-        tenantScope(miniprogramUsers),
+        eq(miniprogramUsers.memberId, member.memberId),
+        eq(miniprogramUsers.status, 'active'),
+        exactTenantCondition(miniprogramUsers.tenantId, account.tenantId),
       ),
     )
     .limit(1);
-  if (!user) throw new HTTPException(400, { message: '小程序用户不存在' });
+  if (!user) throw new HTTPException(403, { message: '当前会员未绑定该小程序用户' });
   const [row] = await db
     .insert(miniprogramSubscribeConsents)
     .values({
       accountId,
-      openid: input.openid,
+      openid: user.openid,
       templateId: input.templateId,
       remainingCount: 1,
       grantedAt: new Date(),
@@ -363,7 +372,7 @@ export async function reportMiniprogramConsent(accountId: number, input: ReportM
     .returning();
   return {
     accountId,
-    openid: input.openid,
+    openid: user.openid,
     templateId: input.templateId,
     remainingCount: row.remainingCount,
   };

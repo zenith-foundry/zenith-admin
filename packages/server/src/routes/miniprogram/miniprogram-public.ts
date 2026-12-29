@@ -4,6 +4,7 @@ import { defineContractRoute } from '../../lib/contract-route';
 import { okBody, validationHook } from '../../lib/openapi-schemas';
 import { getClientInfo } from '../../lib/request-helpers';
 import { authRateLimit, sensitiveRateLimit } from '../../middleware/rate-limit';
+import { memberAuthMiddleware } from '../../middleware/member-auth';
 import { lazyService } from '../../lib/lazy-service';
 
 const { loginMiniprogramUser } = lazyService(() => import('../../services/miniprogram/miniprogram-auth.service'));
@@ -27,10 +28,11 @@ const loginRoute = defineContractRoute(miniprogramPublicContract.login, {
 });
 
 const reportConsentRoute = defineContractRoute(miniprogramPublicContract.reportConsent, {
-  middleware: [sensitiveRateLimit] as const,
+  middleware: [memberAuthMiddleware, sensitiveRateLimit] as const,
   handler: async (c) => {
     const { accountId } = c.req.valid('param');
-    const result = await reportMiniprogramConsent(accountId, c.req.valid('json'));
+    const member = c.get('member');
+    const result = await reportMiniprogramConsent(accountId, member, c.req.valid('json'));
     return c.json(okBody(result, '已记录订阅授权'), 200);
   },
 });

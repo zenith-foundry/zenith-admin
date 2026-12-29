@@ -10,7 +10,7 @@
 | 小程序登录 | `POST /api/public/miniprogram/{accountId}/auth/login`：`wx.login` code 调用 `jscode2session`，可选 `phoneCode` 走手机号快速验证；按 unionid / 手机号合并已有会员，未匹配且账号开启自动建会员时创建会员并签发会员令牌（双 Token） |
 | 小程序用户 | openid / unionid / 手机号（契约声明敏感字段脱敏）/ 状态（正常 / 拉黑）/ 绑定已有会员 |
 | 小程序码 | 调用 `getwxacodeunlimit` 生成小程序码（PNG base64 单独存储，列表不读取大列），支持按账号 / 搜索 / 版本筛选与删除；公开登录携带 `scene` 时累加对应小程序码扫码次数 |
-| 订阅消息 | 模板同步（`wxaapi/newtmpl/gettemplate`）、手工登记 / 编辑模板与字段映射、手动发送（`cgi-bin/message/subscribe/send`）与发送日志；`POST /api/public/miniprogram/{accountId}/subscribe-consents` 上报用户订阅授权 |
+| 订阅消息 | 模板同步（`wxaapi/newtmpl/gettemplate`）、手工登记 / 编辑模板与字段映射、手动发送（`cgi-bin/message/subscribe/send`）与发送日志；`POST /api/public/miniprogram/{accountId}/subscribe-consents` 使用会员访问令牌和幂等键上报，服务端核对该会员与目标小程序用户的绑定 |
 | 通知中心接入 | 新增 `miniprogram` 通知渠道，事件目录（`marketing.award.won`、`member.lifecycle.onboarding`、`member.lifecycle.expiring`）开放该渠道并进入偏好矩阵与策略中心；「通知绑定」把事件映射到订阅模板、跳转页面、跳转版本与字段模板（支持 `{{事件变量}}` 与内置 `{{now}}`），派发时按绑定渲染字段并调用订阅消息接口，发送记录与授权余量同步维护 |
 | 内容安全 | 文本同步检测（`wxa/msg_sec_check` v2）与媒体异步检测（`wxa/media_check_async`，`wxa_media_check` 回调按 `trace_id` 回写结果） |
 | 客服会话 | 消息推送回调写入用户消息并维护会话未读数；后台查看消息、通过客服消息接口（`cgi-bin/message/custom/send`）回复、关闭会话 |
@@ -29,7 +29,7 @@ AppID 以 `wxdemo` 开头的小程序账号走本地沙箱（`packages/server/sr
 - 小程序码生成返回占位 PNG，版本审核 / 发布 / 体验成员接口返回成功；
 - datacube 统计接口返回访问趋势、留存与页面访问演示数据。
 
-种子数据包含：演示小程序账号（`wxdemoapplet0001`）、2 个用户、2 个订阅消息模板、2 条内容检测记录、2 个客服会话与消息、3 个版本（1.0.0 已发布 / 1.1.0 待发布 / 1.2.0 开发中）、1 个体验成员、1 条通知中心订阅消息绑定（`marketing.award.won`）与 1 份已发布隐私指引。
+开发环境种子包含演示小程序账号、用户、订阅模板、客服、版本、通知绑定与隐私指引。演示登录仅在开发环境启用，只绑定独立的演示会员，跳过真实手机号与 UnionID 关联。
 
 ## 权限与菜单
 

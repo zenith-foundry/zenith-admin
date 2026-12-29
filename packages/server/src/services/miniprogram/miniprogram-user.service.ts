@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { HTTPException } from 'hono/http-exception';
 import { db } from '../../db';
 import { members, miniprogramUsers } from '../../db/schema';
@@ -6,7 +6,8 @@ import type { MiniprogramUserRow } from '../../db/schema';
 import { requireFirstRow, requireRow } from '../../lib/db-assert';
 import { listRows } from '../../lib/list-query';
 import { buildWhere, keywordCondition, dateRangeConditions } from '../../lib/where-helpers';
-import { tenantScope } from '../../lib/tenant';
+import { exactTenantCondition, tenantScope } from '../../lib/tenant';
+import { isSandboxAccount } from '../../lib/wechat/sandbox';
 import { pickEntity } from '../../lib/entity-map';
 import type { QueryOutputOf } from '@zenith/shared/core';
 import {
@@ -70,13 +71,22 @@ export async function updateMiniprogramUser(id: number, data: UpdateMiniprogramU
 }
 
 export async function bindMiniprogramUserMember(id: number, data: BindMiniprogramUserMemberInput) {
-  await ensureMiniprogramUserExists(id);
+  const user = await ensureMiniprogramUserExists(id);
+  const account = await ensureMiniprogramAccountExists(user.accountId);
+  if (account.tenantId !== user.tenantId) throw new HTTPException(409, { message: '小程序用户租户与账号不一致' });
   const [member] = await db
-    .select({ id: members.id })
+    .select({ id: members.id, registerSource: members.registerSource })
     .from(members)
-    .where(and(eq(members.id, data.memberId), tenantScope(members)))
+    .where(
+      and(
+        eq(members.id, data.memberId),
+        isNull(members.deletedAt),
+        exactTenantCondition(members.tenantId, user.tenantId),
+      ),
+    )
     .limit(1);
   requireRow(member, '会员不存在');
+  assertMiniprogramMemberMode(isSandboxAccount(account), member.registerSource);
   const [updated] = await db
     .update(miniprogramUsers)
     .set({ memberId: data.memberId })
@@ -84,4 +94,12 @@ export async function bindMiniprogramUserMember(id: number, data: BindMiniprogra
     .returning();
   if (!updated) throw new HTTPException(404, { message: '小程序用户不存在' });
   return mapMiniprogramUser(updated);
+}
+
+export const MINIPROGRAM_SANDBOX_MEMBER_SOURCE = 'wechat_miniprogram_demo';
+
+export function assertMiniprogramMemberMode(sandbox: boolean, source: string | null): void {
+  if (sandbox !== (source === MINIPROGRAM_SANDBOX_MEMBER_SOURCE)) {
+    throw new HTTPException(403, { message: '演示小程序与正式会员必须隔离' });
+  }
 }

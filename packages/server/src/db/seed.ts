@@ -1,4 +1,5 @@
 import { db } from './index';
+import { config } from '../config';
 import { withSystemDbScope } from './scope';
 import logger from '../lib/logger';
 import { runAsUser } from '../lib/audit-context';
@@ -64,7 +65,7 @@ async function seedRest(ctx: SeedContext) {
   await seedTenants(ctx);
   await seedTemplates(ctx);
   await seedMp(ctx);
-  await seedMiniprogram(ctx);
+  if (config.isDevelopment) await seedMiniprogram(ctx);
   await seedInAppTemplates(ctx);
   await seedAiPromptTemplates(ctx);
   await seedPaymentConfigs(ctx);

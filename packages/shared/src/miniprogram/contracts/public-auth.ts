@@ -68,8 +68,7 @@ export const miniprogramPublicContract = defineContract(
       params: miniprogramAccountIdParam,
       body: reportMiniprogramConsentSchema,
       response: miniprogramConsentResultSchema,
-      summary: '上报订阅消息授权（用户同意订阅一次）',
-      public: true,
+      summary: '上报当前会员的订阅消息授权',
     }),
     privacy: op.get('/{accountId}/privacy', {
       params: miniprogramAccountIdParam,
@@ -78,5 +77,5 @@ export const miniprogramPublicContract = defineContract(
       public: true,
     }),
   },
-  { tags: ['小程序公开接入'] },
+  { tags: ['小程序公开接入'], security: 'member-bearer' },
 );
