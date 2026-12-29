@@ -58,6 +58,12 @@ export const operationLogSchema = z
 
 export type OperationLog = z.infer<typeof operationLogSchema>;
 
+export const operationLogListItemSchema = operationLogSchema
+  .omit({ requestBody: true, beforeData: true, afterData: true, responseBody: true, userAgent: true })
+  .meta({ id: 'OperationLogListItem' });
+
+export type OperationLogListItem = z.infer<typeof operationLogListItemSchema>;
+
 const countByModuleSchema = z.object({ module: z.string(), count: z.int() });
 
 export const operationLogStatsSchema = z
@@ -157,7 +163,7 @@ export const operationLogContract = defineContract(
     list: op.get('/', {
       access: { permission: 'system:log:operation' },
       query: operationLogListQuery,
-      response: paginated(operationLogSchema),
+      response: paginated(operationLogListItemSchema),
       summary: '操作日志分页列表',
     }),
     detail: op.get('/{id}', {

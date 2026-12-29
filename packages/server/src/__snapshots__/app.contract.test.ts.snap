@@ -448,6 +448,7 @@ exports[`路由表快照 > 完整路由表保持不变 1`] = `
   "GET /api/auth/mfa/factors",
   "GET /api/auth/my-login-logs",
   "GET /api/auth/my-operation-logs",
+  "GET /api/auth/my-operation-logs/:id",
   "GET /api/auth/my-sessions",
   "GET /api/auth/oauth/:provider",
   "GET /api/auth/oauth/:provider/bind",

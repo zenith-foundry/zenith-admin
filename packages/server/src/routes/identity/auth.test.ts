@@ -7,6 +7,7 @@ import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { sign } from 'hono/jwt';
 import { contextStorage } from 'hono/context-storage';
+import { PgDialect } from 'drizzle-orm/pg-core';
 
 const TEST_JWT_SECRET = 'unit-test-only-fake-secret-do-not-use-in-production';
 
@@ -165,6 +166,7 @@ function createChain(result: unknown[]): any {
     'limit',
     'offset',
     'orderBy',
+    '$dynamic',
     'groupBy',
     'values',
     'set',
@@ -450,6 +452,51 @@ describe('POST /api/auth/login - 参数校验', () => {
       body: JSON.stringify({ username: 'admin' }),
     });
     expect(res.status).toBe(400);
+  });
+});
+
+describe('个人操作日志', () => {
+  it('列表只查询摘要列，详情字段从独立请求加载', async () => {
+    dbMock.select
+      .mockReturnValueOnce(createChain([activeAdminSubject()]))
+      .mockReturnValueOnce(createChain([{ id: 12, userId: 1, createdAt: new Date() }]));
+    dbMock.$count.mockResolvedValueOnce(1);
+    const res = await buildApp().request('/api/auth/my-operation-logs', {
+      headers: { Authorization: `Bearer ${await makeToken()}` },
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ data: { total: 1, list: [{ id: 12 }] } });
+    const columns = dbMock.select.mock.calls[1]?.[0];
+    expect(columns).toHaveProperty('description');
+    for (const field of ['beforeData', 'afterData', 'requestBody', 'responseBody', 'userAgent']) {
+      expect(columns).not.toHaveProperty(field);
+    }
+  });
+
+  it('详情按 ID 和当前用户一起查询，范围外记录返回 404', async () => {
+    const missing = createChain([]);
+    dbMock.select.mockReturnValueOnce(createChain([activeAdminSubject()])).mockReturnValueOnce(missing);
+    const res = await buildApp().request('/api/auth/my-operation-logs/12', {
+      headers: { Authorization: `Bearer ${await makeToken()}` },
+    });
+    expect(res.status).toBe(404);
+    const condition = new PgDialect({ casing: 'snake_case' }).sqlToQuery(missing.where.mock.calls[0][0]);
+    expect(condition.sql).toContain('"operation_logs"."id" = $1');
+    expect(condition.sql).toContain('"operation_logs"."user_id" = $2');
+    expect(condition.params).toEqual([12, 1]);
+  });
+
+  it('本人详情返回完整正文', async () => {
+    dbMock.select
+      .mockReturnValueOnce(createChain([activeAdminSubject()]))
+      .mockReturnValueOnce(
+        createChain([{ id: 12, userId: 1, requestBody: '{"label":"before"}', createdAt: new Date() }]),
+      );
+    const res = await buildApp().request('/api/auth/my-operation-logs/12', {
+      headers: { Authorization: `Bearer ${await makeToken()}` },
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ data: { id: 12, requestBody: '{"label":"before"}' } });
   });
 });
 

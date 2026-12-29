@@ -12,7 +12,7 @@ import {
 import { captchaChallengeSchema } from '../../core/captcha';
 import { defineContract, op } from '../../core/contract';
 import { userPreferencesDocumentSchema } from '../../preferences';
-import { operationLogSchema } from '../../platform/contracts/operation-logs';
+import { operationLogListItemSchema, operationLogSchema } from '../../platform/contracts/operation-logs';
 import { OPERATION_LOG_RESULTS } from '../../platform/constants';
 import {
   LOGIN_EVENT_TYPES,
@@ -433,8 +433,14 @@ export const authContract = defineContract(
     myOperationLogs: op.get('/my-operation-logs', {
       access: 'authenticated',
       query: myOperationLogsQuery,
-      response: paginated(operationLogSchema),
+      response: paginated(operationLogListItemSchema),
       summary: '我的操作记录',
+    }),
+    myOperationLogDetail: op.get('/my-operation-logs/{id}', {
+      access: 'authenticated',
+      params: idParam,
+      response: operationLogSchema,
+      summary: '我的操作记录详情',
     }),
     mySessions: op.get('/my-sessions', {
       access: 'authenticated',

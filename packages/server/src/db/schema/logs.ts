@@ -1,5 +1,5 @@
 import { check, integer, index, jsonb, pgEnum, pgTable, primaryKey, smallint, text, varchar } from './pg-core';
-import { sql } from 'drizzle-orm';
+import { getTableColumns, sql } from 'drizzle-orm';
 import { LOGIN_EVENT_TYPES } from '@zenith/shared/identity';
 import type { ApiAccessAccessorType, ApiAccessCredentialType } from '@zenith/shared/platform';
 import { tenantIdColumn } from './core';
@@ -101,6 +101,18 @@ export const operationLogs = pgTable(
 export type OperationLogRow = typeof operationLogs.$inferSelect;
 
 export type NewOperationLog = typeof operationLogs.$inferInsert;
+
+export const operationLogListColumns = (() => {
+  const {
+    requestBody: _requestBody,
+    beforeData: _beforeData,
+    afterData: _afterData,
+    responseBody: _responseBody,
+    userAgent: _userAgent,
+    ...columns
+  } = getTableColumns(operationLogs);
+  return columns;
+})();
 
 /**
  * Structured entity references for an operation log.

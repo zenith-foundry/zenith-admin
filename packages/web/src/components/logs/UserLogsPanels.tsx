@@ -208,6 +208,7 @@ export function UserOperationLogsPanel({ scope, enabled = true, columnSettingsKe
         filterTitle="操作记录筛选"
       />
       <OperationLogsTable
+        self={isSelf}
         loading={query.isFetching}
         dataSource={list}
         onRefresh={() => void query.refetch()}

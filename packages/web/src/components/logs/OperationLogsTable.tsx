@@ -4,7 +4,7 @@ import PageLoading from '@/components/PageLoading';
 import { Button, Descriptions, JsonViewer, TabPane, Tabs, Tag, Tooltip, Typography } from '@douyinfe/semi-ui';
 import AppModal from '@/components/AppModal';
 import type { ColumnProps, TableProps } from '@douyinfe/semi-ui/lib/es/table';
-import type { OperationLog } from '@zenith/shared/platform';
+import type { OperationLogListItem } from '@zenith/shared/platform';
 import ConfigurableTable from '@/components/ConfigurableTable';
 import { createOperationColumn } from '@/components/ResponsiveTableActions';
 import { formatDateTime } from '@/utils/date';
@@ -16,16 +16,19 @@ import { useOperationLogDetail } from '@/hooks/queries/operation-logs';
 import { entityRelationColumn } from '@/components/entity-relations/entity-relation-columns';
 
 interface OperationLogsTableProps {
-  readonly dataSource: OperationLog[];
+  readonly dataSource: OperationLogListItem[];
   readonly loading?: boolean;
-  readonly pagination?: TableProps<OperationLog>['pagination'];
+  readonly pagination?: TableProps<OperationLogListItem>['pagination'];
   readonly onRefresh?: () => void;
-  readonly onChange?: TableProps<OperationLog>['onChange'];
-  readonly sortColumn?: (field: 'createdAt' | 'durationMs') => Pick<ColumnProps<OperationLog>, 'sorter' | 'sortOrder'>;
+  readonly onChange?: TableProps<OperationLogListItem>['onChange'];
+  readonly sortColumn?: (
+    field: 'createdAt' | 'durationMs',
+  ) => Pick<ColumnProps<OperationLogListItem>, 'sorter' | 'sortOrder'>;
   readonly columnSettings?: boolean;
   readonly columnSettingsKey?: string;
   readonly linkedId?: number;
   readonly onLinkedClose?: () => void;
+  readonly self?: boolean;
 }
 
 const detailLabelStyle: CSSProperties = { color: 'var(--semi-color-text-2)', fontSize: 12, marginBottom: 2 };
@@ -144,34 +147,36 @@ export function OperationLogsTable({
   columnSettingsKey,
   linkedId,
   onLinkedClose,
+  self = false,
 }: OperationLogsTableProps) {
-  const [localLog, setLocalLog] = useState<OperationLog | null>(null);
-  const linkedDetailQuery = useOperationLogDetail(linkedId);
-  const detailLog = linkedId === undefined ? localLog : linkedDetailQuery.data;
+  const [selectedId, setSelectedId] = useState<number>();
   const [detailActiveTab, setDetailActiveTab] = useState('basic');
   const [previousLinkedId, setPreviousLinkedId] = useState(linkedId);
   if (previousLinkedId !== linkedId) {
     setPreviousLinkedId(linkedId);
-    setLocalLog(null);
+    setSelectedId(undefined);
     setDetailActiveTab('basic');
   }
+  const detailId = linkedId ?? selectedId;
+  const detailQuery = useOperationLogDetail(detailId, self);
+  const detailLog = detailQuery.data;
   const navigate = useNavigate();
   const { hasPermission } = usePermission();
 
   const closeDetail = () => {
-    setLocalLog(null);
+    setSelectedId(undefined);
     setDetailActiveTab('basic');
     if (linkedId !== undefined) onLinkedClose?.();
   };
 
-  const columns = useMemo<ColumnProps<OperationLog>[]>(
+  const columns = useMemo<ColumnProps<OperationLogListItem>[]>(
     () => [
       { title: 'ID', dataIndex: 'id', width: 100 },
       {
         title: '操作人',
         dataIndex: 'username',
         width: 200,
-        render: (v: string | null, r: OperationLog) => (
+        render: (v: string | null, r: OperationLogListItem) => (
           <span className="operation-log-actor">
             <UserDisplayCell username={v} nickname={r.nickname} />
             {r.impersonatorName && (
@@ -214,7 +219,7 @@ export function OperationLogsTable({
         render: (v: number | null) => (v === null ? '-' : `${v} ms`),
       },
       { ...dateTimeColumn('操作时间', 'createdAt'), ...(sortColumn ? sortColumn('createdAt') : {}) },
-      entityRelationColumn<OperationLog>('platform.operation-log', undefined, { fixed: 'right' }),
+      entityRelationColumn<OperationLogListItem>('platform.operation-log', undefined, { fixed: 'right' }),
       {
         title: '状态',
         dataIndex: 'responseCode',
@@ -225,9 +230,9 @@ export function OperationLogsTable({
           return <Tag color={success ? 'green' : 'red'}>{success ? '成功' : '失败'}</Tag>;
         },
       },
-      createOperationColumn<OperationLog>({
+      createOperationColumn<OperationLogListItem>({
         width: 100,
-        actions: (record) => [{ key: 'detail', label: '详情', onClick: () => setLocalLog(record) }],
+        actions: (record) => [{ key: 'detail', label: '详情', onClick: () => setSelectedId(record.id) }],
       }),
     ],
     [sortColumn],
@@ -235,7 +240,7 @@ export function OperationLogsTable({
 
   return (
     <>
-      <ConfigurableTable<OperationLog>
+      <ConfigurableTable<OperationLogListItem>
         bordered
         columns={columns}
         dataSource={dataSource}
@@ -250,15 +255,15 @@ export function OperationLogsTable({
 
       <AppModal
         title="操作日志详情"
-        visible={linkedId !== undefined || localLog !== null}
+        visible={detailId !== undefined}
         onCancel={closeDetail}
         footer={null}
         width={700}
         style={{ top: 40 }}
         bodyStyle={{ padding: '0 0 4px' }}
       >
-        {linkedId !== undefined && linkedDetailQuery.isPending && <PageLoading inline />}
-        {linkedId !== undefined && linkedDetailQuery.isError && (
+        {detailId !== undefined && detailQuery.isPending && <PageLoading inline />}
+        {detailId !== undefined && detailQuery.isError && (
           <Typography.Text type="danger">操作日志不存在或无权查看</Typography.Text>
         )}
         {detailLog &&

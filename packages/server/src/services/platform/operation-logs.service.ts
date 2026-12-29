@@ -3,7 +3,7 @@ import type { QueryOutputOf } from '@zenith/shared/core';
 import { operationLogContract } from '@zenith/shared/platform';
 import { buildWhere, dateRangeConditions, keywordCondition, withPagination } from '../../lib/where-helpers';
 import { db } from '../../db';
-import { operationLogs } from '../../db/schema';
+import { operationLogListColumns, operationLogs } from '../../db/schema';
 import { getTenantScopeId, tenantCondition } from '../../lib/tenant';
 import { currentUser } from '../../lib/context';
 import { TtlCache } from '../../lib/ttl-cache';
@@ -84,7 +84,7 @@ export async function listOperationLogs(q: QueryOutputOf<typeof operationLogCont
     rows: async () => {
       const rows = await withPagination(
         db
-          .select()
+          .select(operationLogListColumns)
           .from(operationLogs)
           .where(finalWhere)
           .orderBy(

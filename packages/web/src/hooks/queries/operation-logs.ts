@@ -1,5 +1,6 @@
 import { keepPreviousData } from '@tanstack/react-query';
 import { resourceKeyOf, type QueryOf } from '@zenith/shared/core';
+import { authContract } from '@zenith/shared/identity';
 import { operationLogContract } from '@zenith/shared/platform';
 import { contractKey, useApiMutation, useApiQuery } from '@/lib/contract-query';
 
@@ -19,11 +20,11 @@ export const operationLogKeys = {
 export function useOperationLogList(params: OperationLogListParams, enabled = true) {
   return useApiQuery(operationLogContract.list, { query: params }, { placeholderData: keepPreviousData, enabled });
 }
-export function useOperationLogDetail(id: number | undefined, enabled = true) {
+export function useOperationLogDetail(id: number | undefined, self: boolean) {
   return useApiQuery(
-    operationLogContract.detail,
+    self ? authContract.myOperationLogDetail : operationLogContract.detail,
     { params: { id: id ?? 0 } },
-    { enabled: enabled && id !== undefined },
+    { enabled: id !== undefined },
   );
 }
 

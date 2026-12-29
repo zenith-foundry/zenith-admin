@@ -40,6 +40,7 @@ const {
   verifyMyPassword,
   listMyLoginLogs,
   listMyOperationLogs,
+  getMyOperationLog,
   listMySessions,
   deleteMyOtherSessions,
   deleteMySession,
@@ -254,6 +255,10 @@ const myOperationLogsRoute = defineContractRoute(authContract.myOperationLogs, {
   handler: async (c) => c.json(okBody(await listMyOperationLogs(c.req.valid('query'))), 200),
 });
 
+const myOperationLogDetailRoute = defineContractRoute(authContract.myOperationLogDetail, {
+  handler: async (c) => c.json(okBody(await getMyOperationLog(c.req.valid('param').id)), 200),
+});
+
 const mySessionsRoute = defineContractRoute(authContract.mySessions, {
   handler: async (c) => c.json(okBody(await listMySessions()), 200),
 });
@@ -385,6 +390,7 @@ auth.openapiRoutes([
   passwordRoute,
   myLoginLogsRoute,
   myOperationLogsRoute,
+  myOperationLogDetailRoute,
   mySessionsRoute,
   deleteOtherSessionsRoute,
   deleteSessionRoute,
