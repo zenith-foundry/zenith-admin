@@ -1,11 +1,14 @@
 import { resolveWebTelemetryConfig, type TelemetryEntry } from './telemetry-config';
 import type { FrontendErrorTelemetryInput, TelemetryRouterLike, WebTelemetryRuntime } from './telemetry-types';
+import { installGlobalErrorCapture } from './telemetry/global-errors';
 
 const config = resolveWebTelemetryConfig();
 
 let runtime: WebTelemetryRuntime | null = null;
 let initPromise: Promise<void> | null = null;
 const pendingRouters: TelemetryRouterLike[] = [];
+let startupErrors: FrontendErrorTelemetryInput[] | null = null;
+const MAX_STARTUP_ERRORS = 20;
 
 export function isWebTelemetryEnabled(): boolean {
   return config.enabled;
@@ -27,6 +30,8 @@ export async function initWebTelemetry(options: {
 }): Promise<void> {
   if (!config.enabled) return;
   if (initPromise) return initPromise;
+  startupErrors = [];
+  if (options.captureGlobalErrors) installGlobalErrorCapture(captureWebTelemetryError);
   initPromise = (async () => {
     try {
       const mod = await import('./telemetry/runtime');
@@ -34,12 +39,14 @@ export async function initWebTelemetry(options: {
         ...config,
         entry: options.entry,
         runtime: globalThis.window?.electronAPI?.isElectron ? 'electron' : 'web',
-        captureGlobalErrors: options.captureGlobalErrors ?? false,
       });
       runtime = created;
       for (const router of pendingRouters.splice(0)) created.instrumentRouter(router);
+      for (const error of startupErrors ?? []) created.recordError(error);
     } catch {
       runtime = null;
+    } finally {
+      startupErrors = null;
     }
   })();
   return initPromise;
@@ -47,5 +54,9 @@ export async function initWebTelemetry(options: {
 
 export function captureWebTelemetryError(input: FrontendErrorTelemetryInput): void {
   if (!config.enabled) return;
-  runtime?.recordError(input);
+  if (runtime) {
+    runtime.recordError(input);
+  } else if (startupErrors && startupErrors.length < MAX_STARTUP_ERRORS) {
+    startupErrors.push(input);
+  }
 }

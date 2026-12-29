@@ -16,8 +16,8 @@ import { request } from './utils/request';
 import { initWebTelemetry } from './lib/telemetry';
 import './styles/global.css';
 
-async function bootstrap() {
-  await initWebTelemetry({ entry: 'admin' });
+function bootstrap() {
+  void initWebTelemetry({ entry: 'admin' });
 
   prefetchAdminShell(queryClient);
   createRoot(document.getElementById('root')!).render(

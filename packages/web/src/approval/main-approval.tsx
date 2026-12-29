@@ -12,8 +12,8 @@ import { ThemeProvider } from '@/providers/ThemeProvider';
 import '../styles/global.css';
 import './styles/approval.css';
 
-async function bootstrap() {
-  await initWebTelemetry({ entry: 'approval', captureGlobalErrors: true });
+function bootstrap() {
+  void initWebTelemetry({ entry: 'approval', captureGlobalErrors: true });
   createRoot(document.getElementById('approval-root')!).render(
     <ThemeProvider>
       <ApprovalApp />

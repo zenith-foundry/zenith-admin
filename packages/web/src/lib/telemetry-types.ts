@@ -40,7 +40,6 @@ export interface TelemetryRouterLike {
 export interface WebTelemetryRuntimeOptions extends WebTelemetryConfig {
   entry: TelemetryEntry;
   runtime: TelemetryRuntimeKind;
-  captureGlobalErrors: boolean;
 }
 
 export interface WebTelemetryRuntime {

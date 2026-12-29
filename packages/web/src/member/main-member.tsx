@@ -19,8 +19,8 @@ import { hasMemberAnalyticsConsent } from './hooks/useAnalyticsConsent';
 // 提前应用主题色，避免页面闪烁
 initMemberTheme();
 
-async function bootstrap() {
-  await initWebTelemetry({ entry: 'member', captureGlobalErrors: true });
+function bootstrap() {
+  void initWebTelemetry({ entry: 'member', captureGlobalErrors: true });
   scheduleTrackerInit({
     tokenKey: MEMBER_TOKEN_KEY,
     tokenProvider: () => getAccessToken(MEMBER_TOKEN_KEY),
