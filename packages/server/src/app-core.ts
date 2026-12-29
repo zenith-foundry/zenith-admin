@@ -19,6 +19,7 @@ import { contextStorage } from 'hono/context-storage';
 import { swaggerUI } from '@hono/swagger-ui';
 import { Registry } from 'prom-client';
 import { OPEN_SIGNATURE_HEADERS } from '@zenith/shared/open-platform';
+import { miniprogramCallbackContract } from '@zenith/shared/miniprogram';
 import { pinoHttp, type HttpLogger } from 'pino-http';
 import { STATUS_CODES, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { Logger } from 'pino';
@@ -256,6 +257,10 @@ export function createAppWithDomains(
       ),
     );
   }
+  app.use(
+    `${miniprogramCallbackContract.basePath}/*`,
+    bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.text('', 413) }),
+  );
   app.use('/api/public/workflow/*', captureRawBody);
   app.use('/api/public/payment/notify/*', captureRawBody);
   const captureOpenBody = captureRequestBody(config.requestBodyLimit || Infinity);

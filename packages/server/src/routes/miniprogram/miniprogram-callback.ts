@@ -1,5 +1,4 @@
 import { OpenAPIHono } from '@hono/zod-openapi';
-import { bodyLimit } from 'hono/body-limit';
 import type { Context } from 'hono';
 import { miniprogramCallbackContract } from '@zenith/shared/miniprogram';
 import { defineContractRoute } from '../../lib/contract-route';
@@ -32,12 +31,11 @@ const verifyRoute = defineContractRoute(miniprogramCallbackContract.verify, {
 });
 
 const receiveRoute = defineContractRoute(miniprogramCallbackContract.receive, {
-  middleware: [bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.text('', 413) })] as const,
   handler: async (c) => {
     const result = await receiveMiniprogramCallback(
       c.req.valid('param').accountId,
       c.req.valid('query'),
-      await c.req.raw.text(),
+      await c.req.text(),
     );
     return textReply(c, result);
   },
