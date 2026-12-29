@@ -1,12 +1,12 @@
 # 功能模块
 
-通过各专题查找实际操作入口、权限与接入配置。部署级功能由 License 模式控制，租户套餐限定可分配的菜单，页面和 API 操作由账号权限控制。 [功能授权](../backend/licensing.md) [多租户](../backend/multi-tenant.md)
+通过各专题查找实际操作入口、权限与接入配置。部署级功能由 License 模式控制，租户订阅套餐限定可分配的菜单，页面和 API 操作由账号权限控制。 [功能授权](../backend/licensing.md) [多租户](../backend/multi-tenant.md)
 
 ## 权限与组织
 
 | 能力 | 可以完成的工作 | 文档 |
 | --- | --- | --- |
-| 组织与租户 | 管理用户、部门、岗位、静态或动态用户组、租户与套餐。平台管理员可按权限切换租户视角 | [权限与组织](../iam/index.md) |
+| 组织与租户 | 管理用户、部门、岗位、静态或动态用户组与租户。平台管理员可按权限切换租户视角 | [权限与组织](../iam/index.md) |
 | 角色与授权 | 通过角色、用户组和直接授权分配权限。页面访问、API 操作与数据范围由服务端校验。可从「接口与权限」查看目录 | [权限与组织](../iam/index.md#rbac-与权限解析) |
 | 权限治理 | 从工作流发起权限申请，按策略执行审批和逐项发放。治理人员查看授权台账、重试发放、撤销授权并组织复核 | [权限申请与复核](../workflow/access-governance.md) |
 | 身份与会话 | 配置密码、验证码、多因素认证和会话并发策略。管理员可查看在线会话、强制下线，按授权进行留痕的模拟登录 | [认证与账号安全](../iam/index.md#认证与账号安全) |
@@ -60,6 +60,13 @@
 | 资金与差异治理 | 管理资金台账、费率、分账、结算和转账，按账期核对渠道账单、结算与银行到账记录，处理差异案件和调整审批 | [对账与资金运营](../payment/reconciliation.md) |
 | 回调、异常与投诉 | 查看支付事件与投递结果，跟踪迟到支付、退款结果未知等异常，处理交易投诉及关联的退款流程 | [回调与投递](../payment/callback.md) [支付运营台](../payment/admin.md) |
 
+## 计费与订阅
+
+| 能力 | 可以完成的工作 | 文档 |
+| --- | --- | --- |
+| 平台套餐与订阅运营 | 管理套餐版本、价格、席位、功能集合与配额，为租户分配、延长、停服或恢复订阅；查询账单并标记线下已付或作废，配置计费设置 | [计费与订阅](../billing/index.md) [平台运营](../billing/platform.md) |
+| 租户自助与公开注册 | 租户查看当前订阅与席位用量，变更套餐并支付账单；访客从注册页选择公开套餐创建工作区并进入试用 | [租户自助与注册](../billing/self-service.md) [后端与数据模型](../billing/backend.md) |
+
 ## 数据分析与报表
 
 | 能力 | 可以完成的工作 | 文档 |
@@ -103,10 +110,10 @@
 
 ## 路由领域口径
 
-Server 的 `packages/server/src/routes/index.ts` 通过 `ROUTE_DOMAINS` 注册 22 个路由领域。以下按注册顺序列出。
+Server 的 `packages/server/src/routes/index.ts` 通过 `ROUTE_DOMAINS` 注册 23 个路由领域。以下按注册顺序列出。
 
 ```text
-ops、identity、member、platform、files、tasks、analytics、report、messaging、payment、
+ops、identity、billing、member、platform、files、tasks、analytics、report、messaging、payment、
 open-platform、workflow、chat、mp、biz-demo、ai、short-link、marketing、iot、cms、wiki、drive
 ```
 

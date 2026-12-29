@@ -1,6 +1,6 @@
 # 权限与组织
 
-本页描述 Zenith Admin 当前 IAM 实现：管理员认证、RBAC、动态菜单、数据权限、组织架构、账号安全、企业身份源、通讯录同步、租户与套餐。事实来源以 `packages\server\src\routes\identity`、`packages\server\src\services\identity`、`packages\shared\src\identity` 与 `packages\shared\src\seed\menus` 为准。
+本页描述 Zenith Admin 当前 IAM 实现：管理员认证、RBAC、动态菜单、数据权限、组织架构、账号安全、企业身份源、通讯录同步与租户管理。事实来源以 `packages\server\src\routes\identity`、`packages\server\src\services\identity`、`packages\shared\src\identity` 与 `packages\shared\src\seed\menus` 为准；计费套餐、订阅与账单见[计费与订阅](../billing/index.md)。
 
 ## 模块边界
 
@@ -39,9 +39,9 @@
 `packages\server\src\lib\permissions.ts` 是权限解析入口：
 
 1. 读取用户直接角色、用户直接页面、用户组继承角色、直接权限码和审批授权页面/权限。
-2. 按角色、用户组、直接授权和审批授权分别计算来源。页面及其祖先都需要启用，并满足租户套餐范围。
+2. 按角色、用户组、直接授权和审批授权分别计算来源。页面及其祖先都需要启用，并满足租户订阅功能集范围。
 3. 页面读权限按来源派生，沿用该来源的数据范围。独立授予的权限码单独存储。撤销一个页面来源只收回它派生的读权限。
-4. 菜单按 `featureKey` 过滤，权限码按注册表所属功能过滤。核心页面和核心权限可用于任意套餐。
+4. 菜单按 `featureKey` 过滤，权限码按注册表所属功能过滤。核心页面和核心权限可用于任意订阅套餐。
 5. 接口门禁、导航和有效权限明细共用解析结果。数据范围只合并授予本次操作权限的来源。
 6. Redis 缓存最长保留 300 秒，并在下一授权时间边界失效。Redis 不可用时从数据库解析。
 7. 授权变更失效服务端权限缓存。在线会话收到权限变更事件后刷新导航、权限与相关授权选项。
@@ -61,7 +61,9 @@
 | 用户组 | `/system/user-groups` | `system/user-groups/UserGroupsPage` | `system:user-groups:list`、`system:user-groups:create`、`system:user-groups:update`、`system:user-groups:delete`、`system:user-groups:assign` |
 | 角色管理 | `/system/roles` | `system/roles/RolesPage` | `system:role:list`、`system:role:create`、`system:role:update`、`system:role:delete`、`system:role:assign` |
 | 租户管理 | `/system/tenants` | `system/tenants/TenantsPage` | `system:tenant:list`、`system:tenant:create`、`system:tenant:update`、`system:tenant:delete` |
-| 租户套餐 | `/system/tenant-packages` | `system/tenant-packages/TenantPackagesPage` | `system:tenant-package:list`、`system:tenant-package:create`、`system:tenant-package:update`、`system:tenant-package:delete`、`system:tenant-package:assign` |
+| 套餐管理 | `/system/billing/plans` | `billing/plans/BillingPlansPage` | `billing:plan:list`、`billing:plan:create`、`billing:plan:update`、`billing:plan:publish`、`billing:plan:delete` |
+| 订阅管理 | `/system/billing/subscriptions` | `billing/subscriptions/BillingSubscriptionsPage` | `billing:subscription:list`、`billing:subscription:manage` |
+| 账单管理 | `/system/billing/invoices` | `billing/invoices/BillingInvoicesPage` | `billing:invoice:list`、`billing:invoice:manage` |
 | 身份安全 | `/system/identity-security` | `system/identity-security/IdentitySecurityPage` | 策略：`system:identity-security:manage`；风险查询：`system:login-risk:list` |
 | 企业身份源 | `/system/identity-providers` | `system/identity-providers/IdentityProvidersPage` | `system:identity-provider:manage` |
 | 通讯录同步源 | `/system/directory-sync/sources` | `system/directory-sync/DirectorySyncSourcesPage` | `system:dirsync-source:list`、`system:dirsync-source:create`、`system:dirsync-source:edit`、`system:dirsync-source:delete`、`system:dirsync-source:test`、`system:dirsync-source:preview`、`system:dirsync-source:run` |
@@ -112,7 +114,7 @@
 - Refresh Token：JWT，默认有效期 30 天，`type = refresh`，用于刷新 access token 和账号切换。
 - 在线会话：由 `session-manager` 记录 tokenId、用户、租户、IP、归属地、浏览器、OS、登录与活跃时间。
 
-`/api/auth/refresh` 一次性消费 Redis 中的 refresh 授权，重新校验用户状态、租户状态与租户到期时间后**轮换**签发新 `jti` 的 access token 与 refresh token（旧 `jti` 立即吊销，在线会话迁移到新 `jti`）。登出、强制下线、修改 / 重置密码都会撤销 refresh 授权，未过期的 refresh token 随之失效。浏览器客户端的 refresh token 只保存在 HttpOnly Cookie（管理端 `zenith_rt`，会员端 `zenith_member_rt`），刷新由服务端通过 `Set-Cookie` 轮换，响应体只返回 access token；Electron / 脚本通过 `X-Zenith-Auth-Transport: body` 在请求体携带并接收轮换后的 refresh token（Electron 由主进程 `safeStorage` 保管）。
+`/api/auth/refresh` 一次性消费 Redis 中的 refresh 授权，重新校验用户状态与租户启停状态后**轮换**签发新 `jti` 的 access token 与 refresh token（旧 `jti` 立即吊销，在线会话迁移到新 `jti`）。登出、强制下线、修改 / 重置密码都会撤销 refresh 授权，未过期的 refresh token 随之失效。浏览器客户端的 refresh token 只保存在 HttpOnly Cookie（管理端 `zenith_rt`，会员端 `zenith_member_rt`），刷新由服务端通过 `Set-Cookie` 轮换，响应体只返回 access token；Electron / 脚本通过 `X-Zenith-Auth-Transport: body` 在请求体携带并接收轮换后的 refresh token（Electron 由主进程 `safeStorage` 保管）。
 
 ### 登录图形验证码
 
@@ -304,8 +306,8 @@ LDAP/AD 同步以同步源记录的租户匹配身份源。连接测试、预览
 | 部门 | `departments` | 树形结构，含负责人、电话、邮箱、排序、状态、租户；编码在租户内唯一 |
 | 岗位 | `positions` | 分页/全量查询、CRUD、批量删除、成员读取与全量覆盖；编码在租户内唯一 |
 | 用户组 | `user_groups` | 静态成员或动态规则成员；绑定角色后成员继承权限；支持规则预览与手动同步动态成员 |
-| 租户 | `tenants` | 租户资料、状态、过期时间、最大用户数、套餐绑定、统计 |
-| 租户套餐 | `tenant_packages`、`tenant_package_features` | 功能集合与配额；租户绑定套餐后影响菜单/权限解析 |
+| 租户 | `tenants` | 租户资料、状态与统计；当前订阅状态、套餐与席位上限由计费订阅关联派生 |
+| 计费与订阅 | `billing_*` | 套餐目录、版本价格/功能、租户订阅、变更与账单；见[计费与订阅](../billing/index.md) |
 
 ## 用户管理
 
@@ -336,7 +338,7 @@ LDAP/AD 同步以同步源记录的租户匹配身份源。连接测试、预览
 
 | 根路径 | 主要能力 |
 | --- | --- |
-| `/api/auth` | 验证码、登录、注册、刷新、登出、按 refresh token 登出、MFA 验证、会话冲突票据兑换、个人资料、密码、MFA、可信设备、个人日志、个人会话、租户视角、偏好、收藏菜单 |
+| `/api/auth` | 验证码、登录、注册、工作区自助注册、刷新、登出、按 refresh token 登出、MFA 验证、会话冲突票据兑换、个人资料、密码、MFA、可信设备、个人日志、个人会话、租户视角、偏好、收藏菜单 |
 | `/api/users` | 用户列表、详情、创建、更新、删除、批量删除、批量状态、密码重置、解锁、导入、导入模板、授权、数据权限、有效权限 |
 | `/api/roles` | 角色全量/分页/详情、创建、更新、删除、分配菜单、读取/设置角色用户 |
 | `/api/menus` | 当前用户菜单、管理菜单树、平铺菜单、详情、创建、更新、删除 |
@@ -345,8 +347,8 @@ LDAP/AD 同步以同步源记录的租户匹配身份源。连接测试、预览
 | `/api/departments` | 部门树、平铺列表、详情、创建、更新、删除 |
 | `/api/positions` | 岗位全量/分页/详情、创建、更新、批量删除、成员读取与设置 |
 | `/api/user-groups` | 用户组全量/分页/详情、创建、更新、批量删除、成员维护、角色绑定、动态规则预览与同步 |
-| `/api/tenants` | 租户分页/全量/详情、创建、更新、删除、统计 |
-| `/api/tenant-packages` | 套餐分页/全量/详情、创建、更新、分配功能、删除 |
+| `/api/tenants` | 租户分页/全量/详情、创建、更新、删除、统计；创建租户时初始化初始订阅，可同时初始化租户管理员 |
+| `/api/billing/plans`、`/api/billing/subscriptions`、`/api/billing/invoices` | 平台套餐版本、订阅生命周期、账单与收款管理；见[计费与订阅](../billing/backend.md) |
 | `/api/identity-security` | 登录风险事件（策略经 `/api/settings/identity-security` 读写） |
 | `/api/identity-providers` | 企业身份源 CRUD、连接测试、目录用户搜索、目录用户同步、SAML SP Metadata 导出与 IdP Metadata 导入（XML/URL，支持多证书轮换） |
 | `/api/directory-sync` | 同步源、同步运行、运行明细、冲突裁决、回调、SCIM 端点 |

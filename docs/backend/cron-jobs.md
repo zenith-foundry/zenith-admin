@@ -66,7 +66,7 @@ Worker 对账时将失联节点的 `running` 记录关闭为失败。
 
 **Cron / 规则表达式与补齐策略**：管理端支持 5/6 段 Cron 与 RFC 5545 RRULE（`FREQ=` 或 `DTSTART/RRULE` 行），并可按任务选择 `schedulePrecision: minute | second` 与 `missedPolicy: skip | once`。
 分钟级（默认）注册到 pg-boss 前通过 `schedulerExpression()` 去掉 6 段表达式的秒位；秒级保留 6 段表达式并设置 `precision: 'second'`，按秒触发；RRULE 原样注册并由 pg-boss 按规则求值。校验与下次执行预览统一走 pg-boss 的 `previewSchedule()`（未初始化调度器时测试回退 cron-parser），列表的 `nextRunAt`、统计概览与「未按计划执行」检测使用同一时区与表达式口径。
-`missedPolicy: once` 用于补跑停机 / 部署期间错过的最近一次触发（pg-boss 只发一条，不区分迟到）；默认 `skip` 等下一周期。系统周期任务 `data-retention`、`license-inspection`、`tenant-expiry-check` 已显式开启 `once`，其余扫描型任务保持默认跳过；RRULE 任务暂不参与「未按计划执行」推导。
+`missedPolicy: once` 用于补跑停机 / 部署期间错过的最近一次触发（pg-boss 只发一条，不区分迟到）；默认 `skip` 等下一周期。系统周期任务 `data-retention`、`license-inspection` 已显式开启 `once`，其余扫描型任务保持默认跳过；RRULE 任务暂不参与「未按计划执行」推导。
 
 ### 调度器健康
 
@@ -158,7 +158,7 @@ Worker 对账时将失联节点的 `running` 记录关闭为失败。
 | `data-retention` | 数据保留清理 | 系统管理 | `0 3 * * *` |
 | `user-group-rule-sync` | 动态用户组成员校准 | 系统管理 | `50 1 * * *` |
 | `license-inspection` | License 授权巡检 | 系统设置 | `10 1 * * *` |
-| `tenant-expiry-check` | 租户到期巡检 | 租户管理 | `30 1 * * *` |
+| `billing-cycle` | 租户计费周期巡检 | 计费中心 | `*/5 * * * *` |
 | `files-gc` | 托管文件孤儿对象回收 | 文件与存储 | `15 * * * *` |
 | `export-file-cleanup` | 导出文件自动清理 | 导出中心 | `0 3 * * *` |
 | `async-tasks-drain` | 异步任务兜底扫描 | 任务中心 | `* * * * *` |

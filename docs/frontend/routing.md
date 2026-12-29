@@ -277,7 +277,7 @@ const { hasPermission, hasAnyPermission } = usePermission();
 
 1. 在 `packages/web/src/pages/<module>/<Name>Page.tsx` 创建页面组件（必须以 `Page.tsx` 结尾才会进入页面注册表；页面私有的子组件不要用该后缀）
 2. 在 `packages/shared/src/seed/menus/` 登记页面并配置 `page-permissions.ts`，`component` 填相对路径，例如 `system/users/UsersPage`
-3. 根据应用配置核对 License、租户套餐、页面访问授权与接口操作权限
+3. 根据应用配置核对 License、租户订阅功能集、页面访问授权与接口操作权限
 4. 核对有页面授权、仅 API 权限和无权限的访问结果，检查页面注册表与路由测试
 
 完整 CRUD 开发流程见 [`.agents/skills/zenith/SKILL.md`](https://github.com/zenith-foundry/zenith-admin/blob/master/.agents/skills/zenith/SKILL.md)。

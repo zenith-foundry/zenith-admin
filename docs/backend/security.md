@@ -29,9 +29,9 @@
 
 JWT payload 包含：`userId`、`username`、`roles`、`tenantId`、可选 `viewingTenantId`、`jti`、`authType`、`apiTokenId`。管理端接口拒绝会员 token。Access token 有效期为 2 小时，Refresh token 有效期为 30 天，同一次签发共享同一个 `jti`。
 
-会话状态保存在 Redis，每个 `jti` 对应三类 key：`session:{jti}`（在线会话，8h 滑动 TTL）、`refresh:{jti}`（refresh 授权，30d）、`blacklist:{jti}`（吊销标记，2h）。refresh token 本身只是承载 `jti` 的凭据，能否续签以 `refresh:{jti}` 是否存在为准；登出、强制下线、改密 / 重置密码、管理员重置密码、禁用 / 删除用户、停用租户或把租户改到已过期都会吊销 `jti`（写黑名单 + 删除会话与 refresh 授权），因此未过期的 access token 与 refresh token 会同时立即失效。认证中间件会检查黑名单并 touch 会话；Redis 访问异常时采用 fail-open（最长 2h 窗口）。会话缺失但 JWT 合法且未被吊销时，服务端会懒重建会话记录（仅影响在线列表，不会重新签发 refresh 授权）。
+会话状态保存在 Redis，每个 `jti` 对应三类 key：`session:{jti}`（在线会话，8h 滑动 TTL）、`refresh:{jti}`（refresh 授权，30d）、`blacklist:{jti}`（吊销标记，2h）。refresh token 本身只是承载 `jti` 的凭据，能否续签以 `refresh:{jti}` 是否存在为准；登出、强制下线、改密 / 重置密码、管理员重置密码、禁用 / 删除用户、停用租户都会吊销 `jti`（写黑名单 + 删除会话与 refresh 授权），因此未过期的 access token 与 refresh token 会同时立即失效。认证中间件会检查黑名单并 touch 会话；Redis 访问异常时采用 fail-open（最长 2h 窗口）。会话缺失但 JWT 合法且未被吊销时，服务端会懒重建会话记录（仅影响在线列表，不会重新签发 refresh 授权）。
 
-JWT 签名有效不等于主体仍然有效：认证中间件（`middleware/auth.ts` 的 `checkAdminJwtSubject`，WebSocket 升级鉴权复用同一函数）还会核对用户 / 所属租户的权威行——用户被禁用、租户停用或到期、JWT 中的租户声明与库中不一致、平台管理员切换视角的租户失效，都会直接拒绝。权威行经进程内副本读取（`lib/ttl-cache.ts`，5s TTL、关闭 stale-while-revalidate、单飞），失效由 `users` / `tenants` 表上的 `notify_cache_invalidate` 触发器经 `invalidation-bus` 广播到全部实例（`0002_integrity-triggers.sql`）；缓存的是原始行，`expireAt` 到点在请求时求值。NOTIFY 不可用（pgBouncer 事务池、监听降级）时新鲜度退回 TTL，且上述吊销 `jti` 的操作不经该缓存，黑名单检查仍即时生效。
+JWT 签名有效不等于主体仍然有效：认证中间件（`middleware/auth.ts` 的 `checkAdminJwtSubject`，WebSocket 升级鉴权复用同一函数）还会核对用户 / 所属租户的权威行——用户被禁用、租户停用、JWT 中的租户声明与库中不一致、平台管理员切换视角的租户失效，都会直接拒绝。权威行经进程内副本读取（`lib/ttl-cache.ts`，5s TTL、关闭 stale-while-revalidate、单飞），失效由 `users` / `tenants` 表上的 `notify_cache_invalidate` 触发器经 `invalidation-bus` 广播到全部实例（`0002_integrity-triggers.sql`）。NOTIFY 不可用（pgBouncer 事务池、监听降级）时新鲜度退回 TTL，且上述吊销 `jti` 的操作不经该缓存，黑名单检查仍即时生效。多租户模式下认证通过后还会执行租户计费状态门禁：最新订阅为 `suspended`、`expired`、`canceled` 时白名单外管理端接口返回 403，见[计费后端](../billing/backend.md#租户门禁)。
 
 ## 登录、刷新与退出
 
@@ -49,7 +49,7 @@ JWT 签名有效不等于主体仍然有效：认证中间件（`middleware/auth
 浏览器登录类响应（密码 / MFA / OAuth / 企业 SSO / 切换租户 / 会员登录）只通过 `Set-Cookie` 下发 refresh token，响应体不包含 refresh token；Cookie 设置为 `HttpOnly`、`SameSite=Lax`，请求协议为 HTTPS 时附加 `Secure`。显式使用 `X-Zenith-Auth-Transport: body` 的客户端（Electron）保留响应体中的 refresh token，不写入浏览器 Cookie。前端 Access Token 只保存在内存，`localStorage` 不再保存任何长期凭证；Electron 由主进程 `safeStorage` 加密保存 refresh token。
 | `GET` | `/api/auth/me` | 查询当前登录人 |
 
-刷新令牌会校验用户状态、租户状态和租户到期时间。登录失败防护使用 Redis key：`login_attempt:t:{租户|platform}:{用户名}|{来源 IP}`（失败计数）、`login_sources:t:{租户|platform}:{用户名}`（窗口内失败来源 IP）、`login_failures:t:{租户|platform}:{用户名}`（窗口内账号失败总量）、`login_challenge:t:{租户|platform}:{用户名}`（需验证码的来源）、`login_burst:t:{租户|platform}:{用户名}:{原因}`（本窗口已告警标记）。用户名仅在租户内唯一，因此管理员侧必须带租户段；会员为全局账号体系，使用 `member:login_*` 同构键。以上均叠加 `REDIS_KEY_PREFIX`。
+刷新令牌会校验用户状态与租户启停状态。登录失败防护使用 Redis key：`login_attempt:t:{租户|platform}:{用户名}|{来源 IP}`（失败计数）、`login_sources:t:{租户|platform}:{用户名}`（窗口内失败来源 IP）、`login_failures:t:{租户|platform}:{用户名}`（窗口内账号失败总量）、`login_challenge:t:{租户|platform}:{用户名}`（需验证码的来源）、`login_burst:t:{租户|platform}:{用户名}:{原因}`（本窗口已告警标记）。用户名仅在租户内唯一，因此管理员侧必须带租户段；会员为全局账号体系，使用 `member:login_*` 同构键。以上均叠加 `REDIS_KEY_PREFIX`。
 
 ## 授权与审计
 
@@ -78,7 +78,7 @@ License 门控在 `feature`。`defineContractRoute` 据此装配 `authMiddleware
 | --- | --- |
 | `GET /api/api-catalog` | 目录条目 + 引用到的权限码的注册表标签；`@zenith/shared/permission-catalog` 的 `buildApiCatalog()` 生成，服务端进程内缓存 |
 | `GET /api/api-catalog/permissions` | 权限目录：权限码、形态、页面绑定；服务端由权限注册表和种子菜单派生 |
-| `GET /api/permission-matrix/roles` | 各角色生效的权限码（页面读权限 + 显式能力，经租户套餐功能集过滤） |
+| `GET /api/permission-matrix/roles` | 各角色生效的权限码（页面读权限 + 显式能力，经租户订阅功能集过滤） |
 | `GET /api/permission-matrix/users/{id}` | 用户生效的权限码（角色 + 直授页面/权限 + 用户组角色合并，与登录态下发口径一致） |
 
 判定在浏览器内用 `@zenith/shared/permission-catalog-core` 的 `judgeOperation()` 完成，与门禁链同口径（平台超管全放行 →

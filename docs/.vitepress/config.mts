@@ -90,6 +90,7 @@ export default withMermaid(defineConfig({
           { text: '工作流', link: '/workflow/' },
           { text: '规则中心', link: '/rules/' },
           { text: '支付中心', link: '/payment/' },
+          { text: '计费与订阅', link: '/billing/' },
           { text: '数据分析', link: '/analytics/' },
           { text: '报表中心', link: '/report/' },
           { text: '微信公众号', link: '/mp/' },
@@ -356,6 +357,16 @@ export default withMermaid(defineConfig({
           { text: '生产对账操作', link: '/payment/reconciliation' },
           { text: '安全设计', link: '/payment/security' },
           { text: '后台管理页面', link: '/payment/admin' },
+        ],
+      },
+      {
+        text: '计费与订阅',
+        collapsed: true,
+        items: [
+          { text: '总览', link: '/billing/' },
+          { text: '平台运营', link: '/billing/platform' },
+          { text: '租户自助与注册', link: '/billing/self-service' },
+          { text: '后端与数据模型', link: '/billing/backend' },
         ],
       },
       {

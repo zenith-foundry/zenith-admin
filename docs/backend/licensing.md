@@ -1,6 +1,6 @@
 # 功能授权
 
-License 控制部署可用功能，租户套餐控制可分配的菜单范围，账号权限决定具体操作。功能键与标签来自 `packages/shared/src/licensing/constants.ts`，菜单授权根与签发预设来自同目录的 `feature-catalog.ts`。 [多租户](./multi-tenant.md)
+License 控制部署可用功能，租户订阅套餐控制可分配的菜单范围，账号权限决定具体操作。功能键与标签来自 `packages/shared/src/licensing/constants.ts`，菜单授权根与签发预设来自同目录的 `feature-catalog.ts`。 [多租户](./multi-tenant.md) [计费与订阅](../billing/index.md)
 
 ## 功能登记与模式
 
@@ -54,7 +54,7 @@ License 控制部署可用功能，租户套餐控制可分配的菜单范围，
 3. 在契约组默认值或操作上同步声明 `feature`，使独立挂载、操作元数据和契约路由保持一致。
    后台令牌操作在认证后经 guard 校验；会员 / 设备等非后台凭证操作显式声明 feature 时，
    在路由提供的凭证校验中间件之后执行门控。
-4. 在 Shared 菜单 seed 登记入口。装配通过 `applyMenuFeatureKeys()` 从授权根派生页面的 `featureKey`，再由数据库 seed 写入。部署时同时检查签发载荷与租户套餐的分配范围。
+4. 在 Shared 菜单 seed 登记入口。装配通过 `applyMenuFeatureKeys()` 从授权根派生页面的 `featureKey`，再由数据库 seed 写入。运行时同时检查签发载荷与租户订阅套餐的分配范围。
 5. 核对授权状态、后台矩阵以及 `required` 模式下实际菜单与接口的可用性。对于独立挂载的契约，还要验证契约门控。
 
 ## 明确豁免的入口

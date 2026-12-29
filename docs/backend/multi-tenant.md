@@ -1,17 +1,18 @@
 # 多租户指南
 
-多租户开关由环境变量 `MULTI_TENANT_MODE` 解析为 `config.multiTenantMode`，不是系统配置项。租户、套餐、权限过滤和数据隔离主要位于 `packages/server/src/lib/tenant.ts`、`packages/server/src/lib/context.ts`、`packages/server/src/lib/permissions.ts` 与 identity 服务。
+多租户开关由环境变量 `MULTI_TENANT_MODE` 解析为 `config.multiTenantMode`，不是系统配置项。租户、订阅套餐、权限过滤和数据隔离主要位于 `packages/server/src/lib/tenant.ts`、`packages/server/src/lib/context.ts`、`packages/server/src/lib/permissions.ts`、`lib/tenant-package.ts`、`lib/tenant-quota.ts` 与 identity / billing 服务。
 
 ## 租户模型
 
 | 表 | 说明 |
 | --- | --- |
-| `tenants` | 租户主表：名称、编码、状态、到期时间、用户上限、套餐、联系人 |
-| `tenant_packages` | 套餐主表：名称、状态、配额 JSON、备注 |
-| `tenant_package_features` | 套餐功能集合：`package_id` + `feature_key` |
-| `menus.feature_key` | 菜单归属功能。`null` 表示核心能力，不受套餐关闭 |
+| `tenants` | 租户主表：名称、编码、状态、联系人、备注；订阅状态、套餐、席位上限与当前周期结束由最新订阅派生 |
+| `billing_plans` / `billing_plan_versions` / `billing_plan_prices` / `billing_plan_version_features` | 平台级计费套餐目录、不可变版本、周期价格与功能集合 |
+| `billing_subscriptions` | 租户最新订阅：套餐版本、价格、状态、席位、周期与试用/宽限/结束时间 |
+| `billing_subscription_changes` / `billing_invoices` / `billing_invoice_items` 等 | 租户订阅变更、账单与明细；完整表清单见[计费后端](../billing/backend.md) |
+| `menus.feature_key` | 菜单归属功能。`null` 表示核心能力，不受订阅套餐关闭 |
 
-租户管理接口位于 `/api/tenants`，租户套餐接口位于 `/api/tenant-packages`。两组接口均只允许平台管理员访问。
+租户管理接口位于 `/api/tenants`，只允许平台管理员访问；创建租户时在同一事务内创建初始订阅，并在多租户模式下初始化租户默认数据（未指定套餐时使用计费设置 `defaultTrialPlanCode`）。计费套餐、订阅与账单的平台接口位于 `/api/billing/*`，租户自助接口位于 `/api/billing/me/*`，见[计费与订阅](../billing/index.md)与[计费后端](../billing/backend.md)。
 
 ## 平台管理员与租户视角
 
@@ -44,34 +45,40 @@ Service、导出定义和后台任务应优先复用这些工具，避免手写 
 - 平台超管切换到某租户视角后，读取和创建都使用 `viewingTenantId`。
 - 多租户模式下新建带租户字段的数据，会通过 `getCreateTenantId(user)` 写入归属；租户作用域的运行时设置（身份安全、支付风控）同样按此解析写入租户，未覆盖时继承平台值，见[运行时设置](./settings.md)。
 
-## 套餐与菜单
+## 订阅套餐与菜单
 
-套餐保存的是 feature key 集合，不保存菜单 ID 白名单。权限加载流程会读取 `menus.feature_key`：
+计费套餐版本保存的是 feature key 集合，不保存菜单 ID 白名单。权限加载流程会读取 `menus.feature_key`：
 
 - `featureKey === null` 的菜单属于核心能力，始终可见；
-- 有 `featureKey` 的菜单只有在租户套餐包含该功能时可见；
-- 套餐禁用时功能集为空，按 fail-closed 处理；
-- 用户、角色分配菜单时会校验菜单功能是否在租户套餐范围内。
+- 有 `featureKey` 的菜单只有在租户最新订阅绑定的套餐版本包含该功能时可见；
+- 订阅状态不处于 `trialing`、`active`、`past_due`，或套餐禁用时功能集为空，按 fail-closed 处理；
+- 用户、角色分配菜单时会校验菜单功能是否在租户订阅功能范围内。
 
-功能集由 `lib/tenant-package.ts` 的 `getTenantPackageFeatureSet(tenantId)` 解析：一次「租户 ⟕ 套餐 ⟕ 功能」JOIN，
-结果放进进程内副本（`lib/ttl-cache.ts`，60s TTL、关闭 stale-while-revalidate、单飞）供权限加载、`getMySettings`
-的模块门控与菜单 / 角色 / 用户校验共用；失效由 `tenants`（改绑套餐，按租户键）、`tenant_packages` /
-`tenant_package_features`（整段清空）表上的 `notify_cache_invalidate` 触发器经 `invalidation-bus` 广播到全部实例
-（`0002_integrity-triggers.sql`），TTL 只是 NOTIFY 不可用时的兜底。返回的集合在调用方之间共享，只读。
+功能集由 `lib/tenant-package.ts` 的 `getTenantPackageFeatureSet(tenantId)` 解析：读取租户最新订阅关联的
+`billing_plans` / `billing_plan_versions` / `billing_plan_version_features`，仅有效订阅状态且套餐启用时返回功能集合，
+否则返回空集；单租户模式或 `tenantId` 为空返回 `null` 表示不限功能。结果放进进程内副本（`lib/ttl-cache.ts`，
+60s TTL、关闭 stale-while-revalidate、单飞）供权限加载、`getMySettings` 的模块门控与菜单 / 角色 / 用户校验共用；
+失效由 `tenants` / `billing_subscriptions`（按租户键）、`billing_plans` / `billing_plan_versions` /
+`billing_plan_version_features`（整段清空）表上的 `notify_cache_invalidate` 触发器经 `invalidation-bus` 广播到全部实例
+（`0011_billing_cache_invalidation.sql`），TTL 只是 NOTIFY 不可用时的兜底。返回的集合在调用方之间共享，只读。
 
-除菜单 / 权限裁剪外，契约路由还会通过 `middleware/tenant-feature.ts` 在认证之后按路由挂载前缀校验租户套餐功能：
-平台超管与无租户主体不受限；未绑定套餐视为不限功能；套餐禁用时功能集为空，所有相关 API 按 fail-closed 拒绝（403）。
-该门控覆盖 `access: 'authenticated'` 等没有权限码的路由，并同时适用于会员 / 开放平台 / 设备主体。
+除菜单 / 权限裁剪外，契约路由还会通过 `middleware/tenant-feature.ts` 在认证之后按路由挂载前缀校验租户订阅套餐功能：
+平台超管与无租户主体不受限；单租户模式跳过；多租户模式下按租户最新订阅功能集校验，无订阅、订阅非有效状态或套餐禁用时
+功能集为空，所有相关 API 按 fail-closed 拒绝（403）。该门控覆盖 `access: 'authenticated'` 等没有权限码的路由，
+并同时适用于会员 / 开放平台 / 设备主体。
 
-## 用户席位与 License
+## 用户席位与计费门禁
 
-租户创建、用户启用等场景会调用 `reserveTenantSeats(tx, tenantId, adding)`。该函数在事务中使用 advisory lock，并同时检查：
+租户创建、用户新增等场景会调用 `reserveTenantSeats(tx, tenantId, adding)`。该函数在事务中使用 advisory lock，并同时检查：
 
-- 部署 License 的 `maxUsers`；
-- 租户自身 `maxUsers`；
-- 租户套餐配额 `quotas.maxUsers`。
+- 部署 License 的 `maxUsers`：`required` 模式超限返回 400，`warn` 模式记录事件；
+- 租户最新订阅的席位 `seats`：多租户模式下仅订阅处于 `trialing`、`active`、`past_due` 时返回席位上限，无订阅或 `suspended`、`expired`、`canceled` 视为 0，超出返回 400；
+- 统计租户全部用户，禁用用户仍计入租户用户数。
 
-实际可用席位取上述限制中的最小有效值。
+多租户模式下，管理端接口在认证后通过 `middleware/billing-state.ts` 的 `assertTenantBillingAccess` 检查租户最新订阅状态：
+`trialing`、`active`、`past_due` 正常放行；`suspended`、`expired`、`canceled` 时除认证、自助计费、设置、健康检查、公告与
+WebSocket 等白名单外返回 403。平台管理员全局视角与单租户模式不受该门禁限制；租户自身 `status` 控制账号启停，
+停用租户会吊销其用户会话并拒绝认证。详见[计费后端](../billing/backend.md#租户门禁)。
 
 ## PostgreSQL RLS 强制隔离
 
@@ -92,16 +99,16 @@ Service、导出定义和后台任务应优先复用这些工具，避免手写 
 
 静态 RLS 策略的唯一来源是 Drizzle 原生 RLS DSL：`schema/rls.ts` 用 `pgPolicy` / `pgRole(...).existing()` 声明策略，`schema/pg-core.ts` 将 `drizzle-orm/pg-core` 的 `pgTable` 包装为按 `tenant_id` 自动 `enableRLS()` 的工厂（每次读取元数据都生成新的 `PgPolicy` 实例，不跨表共享可变对象）。`schema/` 下所有业务表文件都从 `./pg-core`（`payment/` 下为 `../pg-core`）导入 `pgTable`；严格 / 继承分类以 `rls-table-classification.json` 为准，全量表归属与平台全局登记以 `tenant-table-audit.json` 为准，校验见 `src/db/rls-baseline.test.ts` 与 `src/db/tenant-table-audit.test.ts`。
 
-迁移链按依赖顺序为：`0000_security-bootstrap.sql`（`app_security` 函数、角色校验与授权、基础设施 schema，先于策略创建）→ `0001_baseline.sql`（drizzle-kit 从 schema 生成全量结构、391 张租户表的 `ENABLE ROW LEVEL SECURITY` 与全部静态策略，包含命令账本 `commands` / `command_results` / `command_effects` 三张严格租户表以及任务中心结构）→ `0002_integrity-triggers.sql`（扩展、初始分区、触发器与租户一致性）→ `0003_rls-enforcement.sql`（custom migration，包含 drizzle-kit 0.31.11 不支持的 `FORCE ROW LEVEL SECURITY`、分区子表动态策略与 `pg_stat_statements` 授权）。`0001_baseline.sql` 为 391 张带 `tenant_id` 的表生成共 426 条策略（391 条 `tenant_isolation` + 33 条 `tenant_isolation_read` + 1 条 `tenant_self_update` + 1 条 `tenant_platform_global_counter`；全量表均直接带 `tenant_id`，`tenantChildTables` 为空）：
+迁移链按依赖顺序由 `0000_security-bootstrap.sql`（`app_security` 函数、角色校验与授权、基础设施 schema，先于策略创建）、`0001_baseline.sql`（drizzle-kit 从 schema 生成基线结构、租户表 `ENABLE ROW LEVEL SECURITY` 与静态策略，包含命令账本 `commands` / `command_results` / `command_effects` 与任务中心结构）、`0002_integrity-triggers.sql`（扩展、初始分区、触发器与租户一致性）、`0003_rls-enforcement.sql`（`FORCE ROW LEVEL SECURITY`、分区子表动态策略与 `pg_stat_statements` 授权）及后续增量迁移组成；增量迁移包含计费表结构、计费租户表 RLS 强制与 `0011_billing_cache_invalidation.sql` 计费缓存失效触发器。当前 schema 共 571 张表：401 张直接带 `tenant_id` 的租户表（368 严格独占 + 33 张平台继承只读）、0 张无 `tenant_id` 租户子表、170 张平台全局表；租户表静态策略共 436 条（401 条 `tenant_isolation` + 33 条 `tenant_isolation_read` + 1 条 `tenant_self_update` + 1 条 `tenant_platform_global_counter`）：
 
 - 严格独占表：`is_exempt() OR tenant_id = tenant_id() OR (is_tenantless() AND tenant_id IS NULL)`；
 - 平台共享 / 默认值继承表（33 张：`channels`、`coupons`、`dict_items`、`dicts`、`identity_permission_policies`、`identity_role_versions`、`notification_event_overrides`、`numbering_bindings`、`numbering_rules`、`numbering_versions`、`payment_risk_rules`、`report_print_templates`、`role_menus`、`roles`、`rule_decision_flows`、`rule_decision_table_versions`、`rule_decision_tables`、`rule_list_items`、`rule_lists`、`rule_scorecards`、`sms_configs`、`sms_templates`、`system_settings`、`system_settings_revisions`、`user_events`、`user_roles`、`users`、`wiki_tags`、`wiki_templates`、`workflow_connectors`、`workflow_definitions`、`workflow_event_subscriptions`、`workflow_forms`）：额外挂一条 `FOR SELECT` 的 `tenant_isolation_read` 策略允许租户读取 `tenant_id IS NULL` 的平台行，`FOR ALL` 的写入策略仍只允许自身租户；字典按「租户覆盖优先、平台默认回退」解析；`users` 另允许 `tenant` 作用域在 `app.actor_user_id` 与行 `id` 一致时更新自身平台账号行；`user_events` 仅允许租户额外读取 `tenant_id IS NULL AND properties->>'trustedCms' = 'true'` 的可信 CMS 事实；
 - `tenant_id = 0` 作为平台 / 无租户哨兵的聚合表（`analytics_daily_rollup`、`analytics_event_quality_daily`、`analytics_ingest_receipts`、`analytics_ingest_daily`、`analytics_ingest_rejection_daily`）：`tenantless` 访问 `tenant_id = 0` 行，`tenant` 只能访问自身 ID；
 - 全局事件字典 `analytics_event_meta`：任意已认证作用域共享读写，未设置 scope 仍 fail-closed；
 - `numbering_counters` 为平台级全局计数规则（`numbering_rules.tenant_id IS NULL` 且当前版本 `config.scope = 'global'`，如支付编号）增加 `tenant_platform_global_counter` 策略，使跨租户唯一号段使用同一平台计数行；租户规则 / 非全局平台默认规则的计数器由触发器归属实际使用租户；
-- 129 张租户子表 / 关联表通过 `0002_integrity-triggers.sql` 的 `tenant_consistency` 触发器从父表自动回填并校验 `tenant_id`：`user_roles` 按用户租户并校验角色租户一致，`member_coupons` 按会员租户并校验券模板租户兼容，其余多父表关联同时校验引用租户一致性；子表 `tenant_id` 均建独立索引；`member_tag_bindings` 与 `member_checkin_milestone_awards` 同时校验标签 / 里程碑同租户引用；
+- 128 张租户子表 / 关联表通过 `0002_integrity-triggers.sql` 的 `tenant_consistency` 触发器从父表自动回填并校验 `tenant_id`。`user_roles` 按用户租户并校验角色租户一致，`member_coupons` 按会员租户并校验券模板租户兼容，其余多父表关联同时校验引用租户一致性。子表 `tenant_id` 均建独立索引。`member_tag_bindings` 与 `member_checkin_milestone_awards` 同时校验标签 / 里程碑同租户引用。
 - 会员等级 / 标签 / 签到规则 / 签到设置 / 签到里程碑与流程远程数据源（`member_levels`、`member_tags`、`checkin_rules`、`checkin_settings`、`checkin_milestones`、`workflow_data_sources`）属于租户级配置：带 `tenant_id`、严格租户 RLS、组合唯一约束；`members.level_id` 与 `checkin_milestones.coupon_id` 通过 `app_security.enforce_tenant_references()` 的 `tenant_reference_consistency` 触发器校验平台或同租户引用；平台默认行（`tenant_id IS NULL`）与每个租户默认副本由 seed / 租户创建流程初始化；
-- 全局表（无 `tenant_id` 的 CMS、平台运维、平台共享配置等 168 张，含 7 张平台级 `channel_*` 子表）不启用 RLS；三个分区父表（`drive_activities`、`drive_share_access_logs`、`iot_telemetry`）的子分区初始迁移与运行时建分区均同步启用策略；`db-admin` / 备份 / SQL 监控走特权或只读角色。
+- 全局表（无 `tenant_id` 的 CMS、平台运维、平台共享配置、计费套餐目录等 170 张，含 7 张平台级 `channel_*` 子表）不启用 RLS；三个分区父表（`drive_activities`、`drive_share_access_logs`、`iot_telemetry`）的子分区初始迁移与运行时建分区均同步启用策略；`db-admin` / 备份 / SQL 监控走特权或只读角色。
 - 平台级全局表的写接口必须具备平台专属门禁：`ai_provider_configs`、`ai_http_tools`、`channel_message_templates`、平台运维 / 基础设施 / 开放平台配置以及全局配置写接口统一声明 `platformOnly: 'multi-tenant'`；`notification_preferences` / `notification_recipient_settings` 是账户级个人偏好（不是平台共享配置），仅允许当前登录用户读写自己的 `recipientType + recipientId` 行；CMS 管理端按 `cms_site_users` / CMS 站点 ACL 做站点级授权，不强行归入租户隔离；
 - 增量迁移新增的租户表由 `scripts/db-generate.ts` 自动补 `FORCE ROW LEVEL SECURITY` 并校验 `tenant_isolation` / `tenant_isolation_read` 策略；`migrate.ts` 在迁移后再次校验全部带 `tenant_id` 的表，缺失 `ENABLE`、`FORCE` 或 `tenant_isolation` 时阻断启动。
 
@@ -113,7 +120,7 @@ Service、导出定义和后台任务应优先复用这些工具，避免手写 
 2. 列表、详情、更新、删除必须通过租户条件过滤；新增租户表、平台全局表或调整继承分类时同步更新 `rls-table-classification.json` 与 `tenant-table-audit.json`，由 `src/db/rls-baseline.test.ts` 校验 schema 元数据、生成 SQL 与分类一致。
 3. 创建数据时使用 `getCreateTenantId()` 或 `currentCreateTenantId()`；新增租户级业务配置表时同步 seed 与 `createTenant()` 的默认副本初始化（`provisionTenantDefaults()`）。
 4. 平台级全局表管理接口在契约操作上声明 `access: { permission, platformOnly: 'multi-tenant' }`，`defineContractRoute` 据此装配 `platformAdminOnly()`；公开只读 / 升级接口、CMS 站点 ACL 与账户级通知偏好按各自边界处理（偏好只读写当前登录用户自己的 `recipientType + recipientId`）。平台专属页面路径同步登记 `lib/page-access.ts` 的 `platformPaths`。
-5. 套餐控制菜单可见性时使用 feature key，不引入菜单 ID 白名单模型。
+5. 订阅套餐控制菜单可见性时使用 feature key，不引入菜单 ID 白名单模型。
 6. 业务运行时不得使用 `DATABASE_URL` 连接超级用户 / 表 owner；新增后台入口必须显式进入租户或 system scope。
 
 ## Redis 与实时广播隔离
@@ -139,8 +146,7 @@ Redis 不存在数据库层 RLS：租户隔离由 key 设计、全局 `REDIS_KEY
 - 平台级全局表写门禁：`packages/shared/src/contract-rls-gates.test.ts` 校验 AI 服务商 / HTTP 工具、全局配置写接口、平台运维 / 基础设施 / 开放平台配置均声明 `platformOnly: 'multi-tenant'`，公开升级接口与账户级通知偏好不受平台门禁限制。
 - 服务层静态租户隔离扫描：`src/services/tenant-isolation.test.ts`（新增子表访问点须叠加租户条件或登记在基线并说明理由）。
 - 日志可观测性：`lib/logger.ts` 通过 `db/scope.ts` 自动为每条结构化日志附加 `tenantScope`、`tenantId`（租户作用域）与 `actorUserId`（存在时）。
-- 多租户真实 UI E2E：`pnpm --filter @zenith/web run e2e:multi-tenant`（使用运行中的开发服务器，
-  覆盖套餐 CRUD / 分配功能、租户创建初始化管理员 / 概览 / 删除、租户视角切换、租户管理员权限与套餐功能门控）。
+- 多租户真实 UI E2E：`pnpm --filter @zenith/web run e2e:multi-tenant`（脚本位于 `packages/web/scripts/e2e-multi-tenant.mjs`，使用运行中的开发服务器）。
 - API / Worker 拆分验证：`pnpm run verify:split`（使用隔离数据库与独立端口验证双 Worker 抢占任务）。
 - License 三模式与席位限制：`src/lib/licensing/index.test.ts`、`src/services/platform/licensing.service.test.ts` 与
-  `src/lib/tenant-quota.test.ts`。`required / warn / off` 与租户 / 套餐席位取最小值的并发校验均需保持通过。
+  `src/lib/tenant-quota.test.ts`。`required / warn / off` 与租户订阅席位 / 部署 License 席位的并发校验均需保持通过。

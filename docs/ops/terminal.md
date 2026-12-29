@@ -104,7 +104,7 @@ SSH 配置接口挂载在 `/api/ssh-profiles`，权限码为 `system:terminal:ex
 | `recordingMaxSizeMb` | `500` | 录屏总容量上限，`0` 表示不限制容量 |
 | `uploadMaxSizeMb` | `200` | 文件管理器 / SFTP 单文件上传上限，`0` 表示不限制 |
 
-前端创建终端 session 时从登录用户设置投影 `GET /api/settings/me` 读取 `terminal.recordingEnabled`（租户套餐未含 `ops` 特性时该段缺省，视为关闭）。启用后，前端记录终端输入输出事件，并在 WebSocket 关闭时提交到 `POST /api/terminal-recordings`。
+前端创建终端 session 时从登录用户设置投影 `GET /api/settings/me` 读取 `terminal.recordingEnabled`（租户订阅功能集未包含 `ops` 时该段缺省，视为关闭）。启用后，前端记录终端输入输出事件，并在 WebSocket 关闭时提交到 `POST /api/terminal-recordings`。
 
 `terminal_recordings` 表存储录屏标题、操作人、租户、shell、终端尺寸、持续时长、事件数组与审计时间。事件数组元素为 `[timeOffset, 'o' | 'i', data]`。
 

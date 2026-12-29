@@ -93,6 +93,7 @@
 | `error_alert_logs` | 90 | 错误告警日志 |
 | `payment_notify_logs` | 365 | 支付通知日志 |
 | `payment_risk_hits` | 365 | 支付风控命中 |
+| `billing_usage_events` | 365 | 计费用量明细事件（append-only） |
 | `member_login_logs` | 180 | 会员登录日志 |
 | `member_notifications` | 365 | 会员通知 |
 | `open_api_call_logs` | 90 | Open API 调用日志 |

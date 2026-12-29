@@ -16,7 +16,7 @@
 | --- | --- |
 | `schema` | 读取 schema。**每个叶子字段必须带 `.default()`，嵌套对象必须 `.prefault({})`**，保证 `schema.parse({})` 即完整默认文档；字段的表单标签 / 说明写在 `.meta({ title, description })` |
 | `scope` | `platform`（全局一行）或 `tenant`（允许租户覆盖平台值）。被无请求上下文的后台任务读取的模块必须是 `platform` |
-| `feature` | License 特性门控，与同名业务域路由挂载的 `{ feature }` 保持一致；`/me` 与模块清单按租户套餐过滤带门控的模块 |
+| `feature` | License 特性门控，与同名业务域路由挂载的 `{ feature }` 保持一致；`/me` 与模块清单按租户订阅功能集过滤带门控的模块 |
 | `readPermission` / `writePermission` | 读 / 写权限码；读为 `null` 表示任意登录用户可读整模块 |
 | `platformOnly` | `'multi-tenant'` 表示多租户部署下仅平台管理员可访问；约束模块读取、保存、版本历史与恢复，并从租户的模块清单和专用页面入口隐藏 |
 | `visibility` | 顶层字段的投影级别：`public`（匿名可见）/ `authenticated`（登录用户可见）/ 缺省 `admin` |
@@ -40,6 +40,7 @@
 | `ai` AI 助手 | `/ai` | platform | `ai` | `system:setting:view` / `system:setting:update` | 每日 Token 配额、敏感词过滤、向量模型、图片模型 | 通用设置页 |
 | `rules` 规则引擎 | `/rules` | platform | `rules` | `system:setting:view` / `system:setting:update` | 决策表发布审批（`authenticated`） | 通用设置页 |
 | `payment` 支付风控 | `/payment` | **tenant** | `payment` | `system:setting:view` / `system:setting:update` | 退款 / 转账四眼审批阈值 | 通用设置页 |
+| `billing` 租户计费 | `/billing` | platform | — | `system:setting:view` / `system:setting:update`；多租户仅平台管理员 | 自助注册开关、默认试用套餐、宽限期、账单期限与前缀、催缴、自动停服、税率与平台收款支付应用；公开投影 `selfServiceSignupEnabled` / `defaultTrialPlanCode` / `graceDays` | 通用设置页 |
 | `workflow` 工作流引擎 | `/workflow` | platform | `workflow` | `system:setting:view` / `system:setting:update` | 引擎健康度诊断阈值 | 通用设置页 |
 | `ipAccess` IP 访问控制 | `/ip-access` | platform | — | `system:ip-access:view` / `system:ip-access:update`；多租户仅平台管理员 | 黑白名单、严格 IP/CIDR 校验、保存与恢复自锁保护；见 [IP 访问控制](./ip-access.md) | `/system/ip-access` |
 | `drive` 企业网盘 | `/drive` | **tenant** | `drive` | `drive:setting:view` / `drive:setting:edit` | 空间配额、版本保留、外链策略、禁止扩展名、缩略图 / 全文索引、异常行为告警阈值（告警取平台值）；后台任务与匿名入口按数据行 `tenantId` 显式读取 | `/drive/admin/settings` |
@@ -107,7 +108,7 @@ const policy = await getSettings('identitySecurity', { tenantId });       // 租
 | `saveSettings(module, user, { baseToken, overrides, note? })` | 显式覆盖写入；指纹不一致 409；版本和指针原子落库 |
 | `restoreSettings(module, user, version, { baseToken, note })` | 历史覆盖复用统一写入链；恢复说明必填 |
 | `getSettingsForAllScopes(module)` | 后台保留策略等批量读者按当前版本解析全部作用域，不直接读取旧配置正文列 |
-| `getPublicSettings(tenantCode?)` / `getMySettings()` | 匿名 / 登录用户（管理员或会员）投影，按 `visibility` 与租户套餐特性过滤 |
+| `getPublicSettings(tenantCode?)` / `getMySettings()` | 匿名 / 登录用户（管理员或会员）投影，按 `visibility` 与租户订阅功能集过滤 |
 | `listSettingsModules(user)` | 当前用户可读的模块清单（通用设置页导航） |
 | `invalidateSettings(module)` / `resetSettingsCache()` | 失效某模块全部作用域副本 / 清空（总线回调与测试使用） |
 
@@ -130,8 +131,8 @@ const policy = await getSettings('identitySecurity', { tenantId });       // 租
 
 | 方法 | 路径 | 鉴权 / 权限 | 说明 |
 | --- | --- | --- | --- |
-| `GET` | `/public?tenantCode=` | 无 | 匿名投影（登录 / 注册页）：`auth` 开关与密码规则；多租户模式下按租户编码解析租户覆盖 |
-| `GET` | `/me` | 登录 | 登录用户投影：`ui` 布局开关、密码规则、终端录屏开关、规则审批开关（带 License 门控的模块套餐未含时省略） |
+| `GET` | `/public?tenantCode=` | 无 | 匿名投影（登录 / 注册页）：`auth` 开关与密码规则、`billing` 自助注册开关 / 默认试用套餐 / 宽限期；多租户模式下按租户编码解析租户覆盖 |
+| `GET` | `/me` | 登录 | 登录用户投影：`ui` 布局开关、密码规则、终端录屏开关、规则审批开关（带 License 门控的模块在租户订阅功能未包含时省略） |
 | `GET` | `/` | 登录 | 当前用户可读的模块清单：作用域、License、`canWrite`、版本、覆盖数 |
 | `GET` | `/{module-path}` | 模块 `readPermission` | 读取当前版本信封 |
 | `PUT` | `/{module-path}` | 模块 `writePermission`，记录审计 | `{ baseToken, overrides, note? }`；校验失败 400，基线过期 409 |
