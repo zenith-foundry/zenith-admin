@@ -26,7 +26,7 @@ import {
   useReactivateBillingSubscription,
   useSetBillingSubscriptionStatus,
 } from '@/hooks/queries/billing';
-import { renderEllipsis } from '@/utils/table-columns';
+import { dateTimeColumn, renderEllipsis } from '@/utils/table-columns';
 import { confirmDangerAsync } from '@/utils/confirm';
 
 interface AssignFormValues {
@@ -83,7 +83,7 @@ export default function BillingSubscriptionsPage() {
       isPending: createMutation.isPending,
     },
     defaults: { interval: 'month', planCode: 'professional' },
-    labelWidth: 100,
+    labelWidth: 160,
   });
 
   const extendModal = useEditModal<BillingSubscription, ExtendFormValues, { days: number }>({
@@ -97,7 +97,7 @@ export default function BillingSubscriptionsPage() {
     },
     defaults: { days: 30 },
     successMessage: () => '订阅已延长',
-    labelWidth: 100,
+    labelWidth: 140,
   });
 
   const canManage = hasPermission('billing:subscription:manage');
@@ -154,12 +154,12 @@ export default function BillingSubscriptionsPage() {
         },
       },
     ],
-    width: 300,
+    width: 310,
     desktopInlineKeys: ['edit', 'suspend', 'resume', 'cancel'],
   });
 
   const columns: ColumnProps<BillingSubscription>[] = [
-    { title: '租户', dataIndex: 'tenantName', width: 170, render: renderEllipsis },
+    { title: '租户', dataIndex: 'tenantName', minWidth: 170, render: renderEllipsis },
     { title: '套餐', dataIndex: 'planName', width: 140, render: renderEllipsis },
     {
       title: '状态',
@@ -176,23 +176,9 @@ export default function BillingSubscriptionsPage() {
       render: (value: 'month' | 'year') => BILLING_INTERVAL_LABELS[value] ?? value,
     },
     { title: '席位', dataIndex: 'seats', width: 80 },
-    {
-      title: '当前周期',
-      dataIndex: 'currentPeriodEnd',
-      width: 220,
-      render: (_v, record) => (
-        <div>
-          <div>起：{record.currentPeriodStart ?? '—'}</div>
-          <div>止：{record.currentPeriodEnd ?? '—'}</div>
-        </div>
-      ),
-    },
-    {
-      title: '试用结束',
-      dataIndex: 'trialEndsAt',
-      width: 170,
-      render: (value: string | null | undefined) => value ?? '—',
-    },
+    dateTimeColumn('周期开始', 'currentPeriodStart'),
+    dateTimeColumn('周期结束', 'currentPeriodEnd'),
+    dateTimeColumn('试用结束', 'trialEndsAt'),
     {
       title: '续费',
       dataIndex: 'cancelAtPeriodEnd',
@@ -217,7 +203,7 @@ export default function BillingSubscriptionsPage() {
       />
       <ConfigurableTable<BillingSubscription> columns={columns} {...tableProps} />
 
-      <EditFormSheet modal={assignModal} width={560}>
+      <EditFormSheet modal={assignModal} width={720}>
         <Form.Select
           field="tenantId"
           label="租户"
@@ -252,7 +238,7 @@ export default function BillingSubscriptionsPage() {
         <Form.InputNumber field="seats" label="席位数（覆盖）" min={1} max={1_000_000} style={{ width: '100%' }} />
       </EditFormSheet>
 
-      <EditFormSheet modal={extendModal} width={420}>
+      <EditFormSheet modal={extendModal} width={560}>
         <Form.InputNumber
           field="days"
           label="延长天数"

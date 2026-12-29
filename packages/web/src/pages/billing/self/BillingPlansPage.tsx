@@ -1,14 +1,18 @@
-import { Form, Tag, Toast } from '@douyinfe/semi-ui';
+import { Form, Toast } from '@douyinfe/semi-ui';
 import { useRouter } from '@tanstack/react-router';
 import type { ColumnProps } from '@douyinfe/semi-ui/lib/es/table';
 import { BILLING_INTERVAL_OPTIONS, type BillingPlanPublic } from '@zenith/shared/billing';
 import { LICENSE_FEATURE_LABELS, type LicenseFeatureKey } from '@zenith/shared/licensing';
 import ConfigurableTable from '@/components/ConfigurableTable';
+import DateTimeText from '@/components/DateTimeText';
 import { EditFormSheet } from '@/components/EditFormModal';
 import { useCrudOperationColumn } from '@/components/list-page';
+import TenantViewRequired from '@/components/TenantViewRequired';
+import { useAuth } from '@/hooks/useAuth';
+import { useIsPlatformAdmin } from '@/hooks/useIsPlatformAdmin';
 import { useEditModal } from '@/hooks/useEditModal';
 import { useBillingSelfChangePlan, useBillingSelfOverview, usePublicBillingPlans } from '@/hooks/queries/billing';
-import { renderEllipsis } from '@/utils/table-columns';
+import { overflowTagColumn, renderEllipsis } from '@/utils/table-columns';
 
 function formatYuan(amount: number): string {
   return `¥${(amount / 100).toLocaleString('zh-CN', { minimumFractionDigits: 2 })}`;
@@ -19,6 +23,13 @@ interface ChangeFormValues {
 }
 
 export default function BillingSelfPlansPage() {
+  const isPlatformAdmin = useIsPlatformAdmin();
+  const { user } = useAuth();
+  if (isPlatformAdmin && user?.viewingTenantId == null) return <TenantViewRequired />;
+  return <BillingSelfPlansContent />;
+}
+
+function BillingSelfPlansContent() {
   const router = useRouter();
   const plansQuery = usePublicBillingPlans();
   const overviewQuery = useBillingSelfOverview();
@@ -52,7 +63,7 @@ export default function BillingSelfPlansPage() {
     },
     defaults: { interval: 'month' },
     successMessage: () => null,
-    labelWidth: 100,
+    labelWidth: 120,
   });
 
   const operationColumn = useCrudOperationColumn<BillingPlanPublic>({
@@ -60,7 +71,7 @@ export default function BillingSelfPlansPage() {
     edit: changeModal,
     editLabel: '变更到此套餐',
     remove: false,
-    width: 160,
+    width: 150,
   });
 
   const columns: ColumnProps<BillingPlanPublic>[] = [
@@ -70,13 +81,11 @@ export default function BillingSelfPlansPage() {
       key: 'versionPrice',
       title: '月付 / 年付',
       dataIndex: 'version',
-      width: 200,
-      render: (_v, record) => (
-        <div>
-          <div>月付：{formatYuan(record.version.monthlyAmount)}</div>
-          <div>年付：{formatYuan(record.version.yearlyAmount)}</div>
-        </div>
-      ),
+      width: 280,
+      render: (_v, record) =>
+        renderEllipsis(
+          `月付 ${formatYuan(record.version.monthlyAmount)} / 年付 ${formatYuan(record.version.yearlyAmount)}`,
+        ),
     },
     {
       key: 'versionTrialDays',
@@ -93,19 +102,20 @@ export default function BillingSelfPlansPage() {
       render: (_v, record) => `${record.version.includedSeats} 席`,
     },
     {
+      ...overflowTagColumn<BillingPlanPublic>({
+        title: '功能',
+        dataIndex: 'version',
+        width: 300,
+        contentWidth: 268,
+        tagSize: 'small',
+        popoverWidth: 260,
+        getItems: (_value, record) =>
+          record.version.features.map((feature) => ({
+            key: feature,
+            label: LICENSE_FEATURE_LABELS[feature as LicenseFeatureKey] ?? feature,
+          })),
+      }),
       key: 'versionFeatures',
-      title: '功能',
-      dataIndex: 'version',
-      width: 300,
-      render: (_v, record) => (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-          {record.version.features.map((feature) => (
-            <Tag key={feature} size="small">
-              {LICENSE_FEATURE_LABELS[feature as LicenseFeatureKey] ?? feature}
-            </Tag>
-          ))}
-        </div>
-      ),
     },
     operationColumn,
   ];
@@ -119,12 +129,16 @@ export default function BillingSelfPlansPage() {
         rowKey="id"
         pagination={false}
       />
-      <EditFormSheet modal={changeModal} width={460}>
+      <EditFormSheet modal={changeModal} width={520}>
         <div style={{ marginBottom: 12, color: 'var(--semi-color-text-2)' }}>
           当前套餐：{overviewQuery.data?.subscription?.planName ?? '未订阅'}
-          {overviewQuery.data?.subscription?.currentPeriodEnd
-            ? `，本周期至 ${overviewQuery.data.subscription.currentPeriodEnd}`
-            : ''}
+          {overviewQuery.data?.subscription?.currentPeriodEnd ? (
+            <>
+              ，本周期至 <DateTimeText value={overviewQuery.data.subscription.currentPeriodEnd} mode="absolute" />
+            </>
+          ) : (
+            ''
+          )}
         </div>
         <Form.Select
           field="interval"

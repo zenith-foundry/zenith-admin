@@ -17,7 +17,7 @@ import {
   useMarkBillingInvoiceOfflinePaid,
   useVoidBillingInvoice,
 } from '@/hooks/queries/billing';
-import { renderEllipsis } from '@/utils/table-columns';
+import { dateTimeColumn, renderEllipsis } from '@/utils/table-columns';
 import { confirmDangerAsync } from '@/utils/confirm';
 
 function formatAmount(amount: number): string {
@@ -85,12 +85,12 @@ export default function BillingInvoicesPage() {
         },
       },
     ],
-    width: 200,
+    width: 210,
     desktopInlineKeys: ['offline-paid', 'void'],
   });
 
   const columns: ColumnProps<BillingInvoice>[] = [
-    { title: '账单号', dataIndex: 'invoiceNo', width: 210, render: renderEllipsis },
+    { title: '账单号', dataIndex: 'invoiceNo', minWidth: 210, render: renderEllipsis },
     { title: '租户', dataIndex: 'tenantName', width: 160, render: renderEllipsis },
     {
       title: '类型',
@@ -120,23 +120,9 @@ export default function BillingInvoicesPage() {
       align: 'right',
       render: (value: number) => formatAmount(value),
     },
-    {
-      title: '账期',
-      dataIndex: 'periodStart',
-      width: 210,
-      render: (_v, record) => (
-        <div>
-          <div>{record.periodStart ?? '—'}</div>
-          <div>{record.periodEnd ?? '—'}</div>
-        </div>
-      ),
-    },
-    {
-      title: '支付时间',
-      dataIndex: 'paidAt',
-      width: 170,
-      render: (value: string | null | undefined) => value ?? '—',
-    },
+    dateTimeColumn('账期开始', 'periodStart'),
+    dateTimeColumn('账期结束', 'periodEnd'),
+    dateTimeColumn('支付时间', 'paidAt'),
     operationColumn,
   ];
 

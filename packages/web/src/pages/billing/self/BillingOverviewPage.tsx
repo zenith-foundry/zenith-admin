@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { Button, Card, Descriptions, Empty, Space, Tag, Toast, Typography } from '@douyinfe/semi-ui';
 import { useRouter } from '@tanstack/react-router';
 import {
@@ -6,7 +7,12 @@ import {
   type BillingSubscriptionStatus,
 } from '@zenith/shared/billing';
 import { LICENSE_FEATURE_LABELS, type LicenseFeatureKey } from '@zenith/shared/licensing';
+import DateTimeText from '@/components/DateTimeText';
+import { emptyIllustration } from '@/components/EmptyIllustration';
 import PageLoading from '@/components/PageLoading';
+import TenantViewRequired from '@/components/TenantViewRequired';
+import { useAuth } from '@/hooks/useAuth';
+import { useIsPlatformAdmin } from '@/hooks/useIsPlatformAdmin';
 import { usePermission } from '@/hooks/usePermission';
 import { useBillingSelfCancel, useBillingSelfOverview, useBillingSelfResume } from '@/hooks/queries/billing';
 import { confirmDangerAsync } from '@/utils/confirm';
@@ -21,6 +27,13 @@ const STATUS_COLORS: Record<BillingSubscriptionStatus, 'green' | 'blue' | 'orang
 };
 
 export default function BillingOverviewPage() {
+  const isPlatformAdmin = useIsPlatformAdmin();
+  const { user } = useAuth();
+  if (isPlatformAdmin && user?.viewingTenantId == null) return <TenantViewRequired />;
+  return <BillingOverviewContent />;
+}
+
+function BillingOverviewContent() {
   const router = useRouter();
   const { hasPermission } = usePermission();
   const overviewQuery = useBillingSelfOverview();
@@ -32,7 +45,7 @@ export default function BillingOverviewPage() {
   if (!overview?.subscription) {
     return (
       <div className="page-container">
-        <Empty description="当前租户尚未订阅套餐">
+        <Empty {...emptyIllustration('NoContent', 120)} description="当前租户尚未订阅套餐">
           <Button onClick={() => void router.navigate({ href: '/billing/plans' })}>选择套餐</Button>
         </Empty>
       </div>
@@ -44,11 +57,13 @@ export default function BillingOverviewPage() {
   const canManage = hasPermission('billing:self:manage');
 
   return (
-    <div className="page-container">
+    <div className="page-container zx-flat-panels">
       <Space vertical align="start" style={{ width: '100%' }} spacing={16}>
         <Card title="当前订阅" style={{ width: '100%' }}>
           <Descriptions
             align="left"
+            column={2}
+            style={{ '--description-label-width': '120px' } as CSSProperties}
             data={[
               {
                 key: '订阅状态',
@@ -61,9 +76,9 @@ export default function BillingOverviewPage() {
               { key: '当前套餐', value: `${sub.planName ?? '—'}（${sub.planCode ?? '—'}）` },
               { key: '计费周期', value: BILLING_INTERVAL_LABELS[sub.interval] ?? sub.interval },
               { key: '席位数', value: sub.seats },
-              { key: '当前周期开始', value: sub.currentPeriodStart ?? '—' },
-              { key: '当前周期结束', value: sub.currentPeriodEnd ?? '—' },
-              { key: '试用结束', value: sub.trialEndsAt ?? '—' },
+              { key: '当前周期开始', value: <DateTimeText value={sub.currentPeriodStart} mode="absolute" /> },
+              { key: '当前周期结束', value: <DateTimeText value={sub.currentPeriodEnd} mode="absolute" /> },
+              { key: '试用结束', value: <DateTimeText value={sub.trialEndsAt} mode="absolute" /> },
               {
                 key: '续费设置',
                 value: sub.cancelAtPeriodEnd ? <Tag color="orange">到期不续费</Tag> : <Tag>自动续费</Tag>,

@@ -3,7 +3,6 @@ import type { ColumnProps } from '@douyinfe/semi-ui/lib/es/table';
 import { LICENSE_FEATURE_LABELS, LICENSE_FEATURE_OPTIONS, type LicenseFeatureKey } from '@zenith/shared/licensing';
 import {
   billingPlanContract,
-  BILLING_INTERVAL_LABELS,
   BILLING_PLAN_VISIBILITY_LABELS,
   BILLING_PLAN_VISIBILITY_OPTIONS,
   type BillingPlan,
@@ -16,7 +15,7 @@ import { ListSearchToolbar, useCrudOperationColumn } from '@/components/list-pag
 import { CreateButton } from '@/components/toolbar-controls';
 import { useEditModal } from '@/hooks/useEditModal';
 import { useListPage } from '@/hooks/useListPage';
-import { renderEllipsis } from '@/utils/table-columns';
+import { overflowTagColumn, renderEllipsis } from '@/utils/table-columns';
 import {
   useBillingPlanDetail,
   useBillingPlanList,
@@ -143,7 +142,7 @@ export default function BillingPlansPage() {
       seatUnitAmount: plan.currentVersion?.seatUnitAmount ?? 0,
       currency: plan.currentVersion?.currency ?? 'CNY',
     }),
-    labelWidth: 120,
+    labelWidth: 170,
   });
 
   const operationColumn = useCrudOperationColumn<BillingPlan>({
@@ -154,12 +153,12 @@ export default function BillingPlansPage() {
     title: '确认删除套餐？',
     content: '删除后历史订阅记录仍会保留引用，但无法再新订阅该套餐',
     editLabel: '编辑并发布新版本',
-    width: 190,
+    width: 240,
     desktopInlineKeys: ['edit', 'delete'],
   });
 
   const columns: ColumnProps<BillingPlan>[] = [
-    { title: '套餐名称', dataIndex: 'name', width: 160, render: renderEllipsis },
+    { title: '套餐名称', dataIndex: 'name', minWidth: 160, render: renderEllipsis },
     { title: '编码', dataIndex: 'code', width: 130, render: renderEllipsis },
     { title: '等级', dataIndex: 'tier', width: 70 },
     {
@@ -188,20 +187,11 @@ export default function BillingPlansPage() {
       key: 'currentVersionPrice',
       title: '价格',
       dataIndex: 'currentVersion',
-      width: 230,
+      width: 300,
       render: (_v, record) => {
         const version = record.currentVersion;
         if (!version) return '—';
-        return (
-          <div>
-            <div>
-              月付 {formatYuan(version.monthlyAmount)} / {BILLING_INTERVAL_LABELS.month}
-            </div>
-            <div>
-              年付 {formatYuan(version.yearlyAmount)} / {BILLING_INTERVAL_LABELS.year}
-            </div>
-          </div>
-        );
+        return renderEllipsis(`月付 ${formatYuan(version.monthlyAmount)} / 年付 ${formatYuan(version.yearlyAmount)}`);
       },
     },
     {
@@ -215,23 +205,20 @@ export default function BillingPlansPage() {
           : '—',
     },
     {
+      ...overflowTagColumn<BillingPlan>({
+        title: '功能',
+        dataIndex: 'currentVersion',
+        width: 260,
+        contentWidth: 228,
+        tagSize: 'small',
+        popoverWidth: 240,
+        getItems: (_value, record) =>
+          (record.currentVersion?.features ?? []).map((feature) => ({
+            key: feature,
+            label: LICENSE_FEATURE_LABELS[feature as LicenseFeatureKey] ?? feature,
+          })),
+      }),
       key: 'currentVersionFeatures',
-      title: '功能',
-      dataIndex: 'currentVersion',
-      width: 260,
-      render: (_v, record) => {
-        const features = record.currentVersion?.features ?? [];
-        if (features.length === 0) return '—';
-        return (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-            {features.map((feature) => (
-              <Tag key={feature} size="small">
-                {LICENSE_FEATURE_LABELS[feature as LicenseFeatureKey] ?? feature}
-              </Tag>
-            ))}
-          </div>
-        );
-      },
     },
     operationColumn,
   ];
@@ -247,7 +234,7 @@ export default function BillingPlansPage() {
       />
       <ConfigurableTable<BillingPlan> columns={columns} {...tableProps} />
 
-      <EditFormSheet modal={modal} width={760}>
+      <EditFormSheet modal={modal} width={860}>
         <Row gutter={16}>
           <Col span={12}>
             <Form.Input
@@ -268,10 +255,10 @@ export default function BillingPlansPage() {
           </Col>
         </Row>
         <Row gutter={16}>
-          <Col span={8}>
+          <Col span={12}>
             <Form.InputNumber field="tier" label="套餐等级" min={0} style={{ width: '100%' }} />
           </Col>
-          <Col span={8}>
+          <Col span={12}>
             <Form.Select
               field="visibility"
               label="可见性"
@@ -279,44 +266,50 @@ export default function BillingPlansPage() {
               style={{ width: '100%' }}
             />
           </Col>
-          <Col span={8}>
+        </Row>
+        <Row gutter={16}>
+          <Col span={12}>
             <Form.InputNumber field="sort" label="排序" min={0} style={{ width: '100%' }} />
+          </Col>
+          <Col span={12}>
+            <Form.Input field="currency" label="币种" disabled />
           </Col>
         </Row>
         <Form.Input field="description" label="套餐描述" placeholder="展示在套餐对比页" />
         <Row gutter={16}>
-          <Col span={8}>
+          <Col span={12}>
             <Form.InputNumber field="trialDays" label="试用天数" min={0} max={3650} style={{ width: '100%' }} />
           </Col>
-          <Col span={8}>
+          <Col span={12}>
             <Form.InputNumber field="includedSeats" label="包含席位" min={1} style={{ width: '100%' }} />
           </Col>
-          <Col span={8}>
+        </Row>
+        <Row gutter={16}>
+          <Col span={12}>
             <Form.InputNumber field="seatUnitAmount" label="加席单价（分/周期）" min={0} style={{ width: '100%' }} />
           </Col>
-        </Row>
-        <Row gutter={16}>
-          <Col span={8}>
+          <Col span={12}>
             <Form.InputNumber field="monthlyAmount" label="月付价格（分）" min={0} style={{ width: '100%' }} />
           </Col>
-          <Col span={8}>
+        </Row>
+        <Row gutter={16}>
+          <Col span={12}>
             <Form.InputNumber field="yearlyAmount" label="年付价格（分）" min={0} style={{ width: '100%' }} />
           </Col>
-          <Col span={8}>
-            <Form.Input field="currency" label="币种" disabled />
+          <Col span={12}>
+            <Form.InputNumber field="quotas.maxUsers" label="席位上限" min={1} style={{ width: '100%' }} />
           </Col>
         </Row>
         <Row gutter={16}>
-          <Col span={6}>
-            <Form.InputNumber field="quotas.maxUsers" label="席位上限" min={1} style={{ width: '100%' }} />
-          </Col>
-          <Col span={6}>
+          <Col span={12}>
             <Form.InputNumber field="quotas.storageBytes" label="存储上限（字节）" min={0} style={{ width: '100%' }} />
           </Col>
-          <Col span={6}>
+          <Col span={12}>
             <Form.InputNumber field="quotas.aiTokensMonthly" label="月度 AI Token" min={0} style={{ width: '100%' }} />
           </Col>
-          <Col span={6}>
+        </Row>
+        <Row gutter={16}>
+          <Col span={12}>
             <Form.InputNumber
               field="quotas.apiRequestsMonthly"
               label="月度 API 调用"
@@ -330,6 +323,8 @@ export default function BillingPlansPage() {
           label="授权功能"
           multiple
           filter
+          maxTagCount={3}
+          showRestTagsPopover
           optionList={LICENSE_FEATURE_OPTIONS}
           style={{ width: '100%' }}
           placeholder="选择套餐包含的功能模块"
