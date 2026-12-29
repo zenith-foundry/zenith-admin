@@ -67,6 +67,7 @@ export default function BillingSelfPlansPage() {
     { title: '套餐名称', dataIndex: 'name', width: 150, render: renderEllipsis },
     { title: '描述', dataIndex: 'description', minWidth: 220, render: renderEllipsis },
     {
+      key: 'versionPrice',
       title: '月付 / 年付',
       dataIndex: 'version',
       width: 200,
@@ -78,18 +79,21 @@ export default function BillingSelfPlansPage() {
       ),
     },
     {
+      key: 'versionTrialDays',
       title: '试用天数',
       dataIndex: 'version',
       width: 90,
       render: (_v, record) => `${record.version.trialDays} 天`,
     },
     {
+      key: 'versionIncludedSeats',
       title: '包含席位',
       dataIndex: 'version',
       width: 100,
       render: (_v, record) => `${record.version.includedSeats} 席`,
     },
     {
+      key: 'versionFeatures',
       title: '功能',
       dataIndex: 'version',
       width: 300,

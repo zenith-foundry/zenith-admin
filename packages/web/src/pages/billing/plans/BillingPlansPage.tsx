@@ -171,18 +171,21 @@ export default function BillingPlansPage() {
       ),
     },
     {
+      key: 'currentVersionNumber',
       title: '当前版本',
       dataIndex: 'currentVersion',
       width: 100,
       render: (_v, record) => (record.currentVersion ? `v${record.currentVersion.version}` : '未发布'),
     },
     {
+      key: 'currentVersionTrialDays',
       title: '试用天数',
       dataIndex: 'currentVersion',
       width: 90,
       render: (_v, record) => record.currentVersion?.trialDays ?? '—',
     },
     {
+      key: 'currentVersionPrice',
       title: '价格',
       dataIndex: 'currentVersion',
       width: 230,
@@ -202,6 +205,7 @@ export default function BillingPlansPage() {
       },
     },
     {
+      key: 'currentVersionSeats',
       title: '包含席位 / 加席单价',
       dataIndex: 'currentVersion',
       width: 170,
@@ -211,6 +215,7 @@ export default function BillingPlansPage() {
           : '—',
     },
     {
+      key: 'currentVersionFeatures',
       title: '功能',
       dataIndex: 'currentVersion',
       width: 260,
