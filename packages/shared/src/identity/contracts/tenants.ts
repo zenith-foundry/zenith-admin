@@ -23,15 +23,11 @@ export const tenantSchema = z
     contactName: z.string().nullable().optional(),
     contactPhone: sensitive(z.string().nullable(), 'phone', '联系电话').optional(),
     status: entityStatusSchema,
-    expireAt: z.string().nullable().optional(),
-    maxUsers: z.int().nullable().optional(),
-    effectiveMaxUsers: z
-      .int()
-      .nullable()
-      .optional()
-      .meta({ description: '生效用户上限：租户 maxUsers 与套餐 quotas.maxUsers 取最小值；null 表示不限制' }),
-    packageId: z.int().nullable().optional(),
-    packageName: z.string().nullable().optional(),
+    subscriptionStatus: z.string().nullable().optional().meta({ description: '当前订阅状态' }),
+    planName: z.string().nullable().optional(),
+    planCode: z.string().nullable().optional(),
+    currentPeriodEnd: z.string().nullable().optional(),
+    seatLimit: z.int().nullable().optional().meta({ description: '当前生效席位上限；null 表示不限制' }),
     userCount: z.int().optional().meta({ description: '租户当前用户数（列表返回）' }),
     remark: z.string().nullable().optional(),
     initialAdmin: z
@@ -65,19 +61,14 @@ export const tenantStatsSchema = z
     code: z.string(),
     status: entityStatusSchema,
     userCount: z.int(),
-    maxUsers: z.int().nullable(),
-    effectiveMaxUsers: z
-      .int()
-      .nullable()
-      .meta({ description: '生效用户上限：租户 maxUsers 与套餐 quotas.maxUsers 取最小值；null 表示不限制' }),
+    seatLimit: z.int().nullable(),
+    subscriptionStatus: z.string().nullable(),
+    planName: z.string().nullable(),
+    currentPeriodEnd: z.string().nullable(),
     departmentCount: z.int(),
     roleCount: z.int(),
     positionCount: z.int(),
-    packageId: z.int().nullable(),
-    packageName: z.string().nullable(),
-    packageFeatureCount: z.int().meta({ description: '套餐已分配的可授权功能数量' }),
-    expireAt: z.string().nullable(),
-    daysToExpire: z.int().nullable().meta({ description: '距到期天数；null=永不过期，负数=已过期' }),
+    featureCount: z.int().meta({ description: '当前套餐已授权功能数量' }),
   })
   .meta({ id: 'TenantStats' });
 

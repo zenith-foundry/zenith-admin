@@ -33,7 +33,7 @@ export async function withImportAuthorization<T>(
   if (task.tenantId !== null) {
     const tenant = await db.query.tenants.findFirst({
       where: eq(tenants.id, task.tenantId),
-      columns: { status: true, expireAt: true },
+      columns: { status: true },
     });
     if (!tenant || !isTenantActive(tenant)) throw new TaskNonRetryableError('导入所属租户已停用或到期');
   }

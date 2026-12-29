@@ -13,7 +13,6 @@ import {
   type AnyPgColumn,
 } from './pg-core';
 import { sql } from 'drizzle-orm';
-import type { TenantPackageQuotas } from '@zenith/shared/licensing';
 import type { UserGroupMemberRule } from '@zenith/shared/identity';
 import { timestampColumns, idColumn, statusColumn, sortColumn, remarkColumn, timestamptz } from './common';
 
@@ -48,10 +47,6 @@ export const tenants = pgTable('tenants', {
   contactName: varchar({ length: 50 }),
   contactPhone: varchar({ length: 20 }),
   status: statusColumn(),
-  expireAt: timestamptz(),
-  maxUsers: integer(),
-  /** 租户套餐（菜单白名单）；为空表示不限制。应用层禁止删除在用套餐，restrict 兜底防 fail-open */
-  packageId: integer().references((): AnyPgColumn => tenantPackages.id, { onDelete: 'restrict' }),
   remark: text(),
   ...auditColumns(),
   ...timestampColumns(),
@@ -60,36 +55,6 @@ export const tenants = pgTable('tenants', {
 export type TenantRow = typeof tenants.$inferSelect;
 
 export type NewTenant = typeof tenants.$inferInsert;
-
-// ─── 租户套餐表 ───────────────────────────────────────────────────────────────
-// 套餐 = 一组可授权功能 + 配额。租户绑定套餐即圈定其可用功能范围（SaaS 标配）。
-// 菜单可见性由 menus.featureKey 与套餐功能交集派生，不维护菜单 ID 白名单。
-export const tenantPackages = pgTable('tenant_packages', {
-  id: idColumn(),
-  name: varchar({ length: 100 }).notNull().unique(),
-  status: statusColumn(),
-  /** 套餐配额（席位等）；与 License / 租户级上限取最小值生效 */
-  quotas: jsonb().$type<TenantPackageQuotas>(),
-  remark: text(),
-  ...auditColumns(),
-  ...timestampColumns(),
-});
-
-export type TenantPackageRow = typeof tenantPackages.$inferSelect;
-
-export type NewTenantPackage = typeof tenantPackages.$inferInsert;
-
-// ─── 租户套餐-功能关联表（稀疏，只存已分配的功能）──────────────────────────────
-export const tenantPackageFeatures = pgTable(
-  'tenant_package_features',
-  {
-    packageId: integer()
-      .notNull()
-      .references(() => tenantPackages.id, { onDelete: 'cascade' }),
-    featureKey: varchar({ length: 50 }).notNull(),
-  },
-  (t) => [primaryKey({ columns: [t.packageId, t.featureKey] })],
-);
 
 // ─── 部门表 ───────────────────────────────────────────────────────────────────
 export const departments = pgTable(

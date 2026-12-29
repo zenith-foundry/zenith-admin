@@ -167,22 +167,7 @@ export const SEED_MENUS_SYSTEM: Menu[] = [
     createdAt: SEED_DATE,
     updatedAt: SEED_DATE,
   },
-  {
-    id: 1090,
-    parentId: 1000,
-    title: '租户套餐',
-    name: 'SystemTenantPackages',
-    path: '/system/tenant-packages',
-    component: 'system/tenant-packages/TenantPackagesPage',
-    icon: 'Package',
-    type: 'menu',
-    sort: 7,
-    status: 'enabled',
-    visible: true,
-    createdAt: SEED_DATE,
-    updatedAt: SEED_DATE,
-  },
-  // License 授权（与租户套餐同属授权治理；菜单本身是核心能力，受限模式下也必须可达）
+  // License 授权（部署级授权治理；菜单本身是核心能力，受限模式下也必须可达）
   {
     id: 2660,
     parentId: 1000,

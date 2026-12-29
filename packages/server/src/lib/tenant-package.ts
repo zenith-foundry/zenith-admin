@@ -1,72 +1,104 @@
-import { eq } from 'drizzle-orm';
+import { desc, eq, inArray } from 'drizzle-orm';
 import { db } from '../db';
 import type { DbExecutor } from '../db/types';
-import { tenants, tenantPackages, tenantPackageFeatures } from '../db/schema';
+import {
+  billingPlanVersionFeatures,
+  billingPlanVersions,
+  billingPlans,
+  billingSubscriptions,
+  tenants,
+} from '../db/schema';
 import { config } from '../config';
 import { TtlCache } from './ttl-cache';
 import { onInvalidate, onInvalidationReset } from './invalidation-bus';
 
 /**
- * 套餐功能集的进程内副本（tenantId → 功能集 / null）。
+ * 租户订阅功能集的进程内副本（tenantId → 功能集 / null）。
  *
- * 权限树加载、`getMySettings` 对每个带 feature 门控的设置模块、菜单 / 角色 / 用户的套餐校验都要读它，
- * 一次壳层加载在多租户模式下曾触发十余次「租户 → 套餐 → 功能」三段查询。
- * - 失效以 `tenants`（改绑套餐）/ `tenant_packages` / `tenant_package_features` 表触发器经 `cache_invalidate`
- *   总线广播为准（`0002_integrity-triggers.sql` 的 tenants / tenant_packages / tenant_package_features 触发器），TTL 只是 NOTIFY 不可用时的兜底；
- * - 关闭 stale-while-revalidate：套餐禁用 / 降级是 fail-closed 语义，过期即同步回源；
- * - 副本按 tenantId 键、没有套餐 → 租户的反向索引，套餐侧广播整段清空（套餐改动极少）。
+ * 数据源为租户有效订阅绑定的套餐版本功能：
+ * - 生效状态：trialing / active / past_due（宽限期功能保持开启）
+ * - suspended / expired / canceled 或无订阅：返回空集（fail-closed）
+ * - 多租户关闭或 tenantId 为空：null 表示不限制
+ *
+ * 失效以 tenants / billing_subscriptions / billing_plan_versions /
+ * billing_plan_version_features 的失效广播为准，TTL 只是兜底。
  */
 const FEATURE_SET_CACHE_TTL_MS = 60_000;
+const ACTIVE_ENTITLEMENT_STATUSES = ['trialing', 'active', 'past_due'] as const;
 
 const featureSets = new TtlCache<number, ReadonlySet<string> | null>(FEATURE_SET_CACHE_TTL_MS, {
+  staleWhileRevalidate: false,
+});
+
+const billingStatuses = new TtlCache<number, string | null>(FEATURE_SET_CACHE_TTL_MS, {
   staleWhileRevalidate: false,
 });
 
 /** 清空全部套餐功能集副本（监听重建 / 测试） */
 export function resetTenantPackageFeatureCache(): void {
   featureSets.clear();
+  billingStatuses.clear();
+}
+
+export function invalidateTenantEntitlements(tenantId?: number): void {
+  if (tenantId == null) {
+    featureSets.clear();
+    billingStatuses.clear();
+    return;
+  }
+  featureSets.delete(tenantId);
+  billingStatuses.delete(tenantId);
 }
 
 onInvalidate('tenants', (message) => {
   const tenantId = Number(message.key);
-  if (Number.isInteger(tenantId) && tenantId > 0) featureSets.delete(tenantId);
-  else featureSets.clear();
+  if (Number.isInteger(tenantId) && tenantId > 0) invalidateTenantEntitlements(tenantId);
+  else resetTenantPackageFeatureCache();
 });
-onInvalidate('tenant_packages', resetTenantPackageFeatureCache);
-onInvalidate('tenant_package_features', resetTenantPackageFeatureCache);
+onInvalidate('billing_subscriptions', (message) => {
+  const tenantId = Number(message.key);
+  if (Number.isInteger(tenantId) && tenantId > 0) invalidateTenantEntitlements(tenantId);
+  else resetTenantPackageFeatureCache();
+});
+onInvalidate('billing_plans', resetTenantPackageFeatureCache);
+onInvalidate('billing_plan_versions', resetTenantPackageFeatureCache);
+onInvalidate('billing_plan_version_features', resetTenantPackageFeatureCache);
 onInvalidationReset(resetTenantPackageFeatureCache);
 
-/** 租户 → 套餐 → 功能一次 JOIN 取回；行为空 = 租户不存在，套餐列为空 = 未绑定 / 套餐已不存在 */
 async function loadFeatureSet(tenantId: number, executor: DbExecutor = db): Promise<ReadonlySet<string> | null> {
-  const rows = await executor
+  const [tenant] = await executor.select({ id: tenants.id }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
+  if (!tenant) return new Set();
+
+  const [subscription] = await executor
     .select({
-      packageId: tenants.packageId,
-      packageStatus: tenantPackages.status,
-      featureKey: tenantPackageFeatures.featureKey,
+      status: billingSubscriptions.status,
+      planVersionId: billingSubscriptions.planVersionId,
+      planStatus: billingPlans.status,
+      versionStatus: billingPlanVersions.status,
     })
-    .from(tenants)
-    .leftJoin(tenantPackages, eq(tenantPackages.id, tenants.packageId))
-    .leftJoin(tenantPackageFeatures, eq(tenantPackageFeatures.packageId, tenantPackages.id))
-    .where(eq(tenants.id, tenantId));
-  const head = rows[0];
-  if (!head || head.packageId == null || head.packageStatus == null) return null;
-  if (head.packageStatus === 'disabled') return new Set();
-  return new Set(rows.flatMap((r) => (r.featureKey == null ? [] : [r.featureKey])));
+    .from(billingSubscriptions)
+    .innerJoin(billingPlanVersions, eq(billingPlanVersions.id, billingSubscriptions.planVersionId))
+    .innerJoin(billingPlans, eq(billingPlans.id, billingSubscriptions.planId))
+    .where(eq(billingSubscriptions.tenantId, tenantId))
+    .orderBy(desc(billingSubscriptions.id))
+    .limit(1);
+  if (!subscription) return new Set();
+  if (
+    subscription.planStatus === 'disabled' ||
+    (subscription.status !== 'trialing' && subscription.status !== 'active' && subscription.status !== 'past_due')
+  ) {
+    return new Set();
+  }
+  const rows = await executor
+    .select({ featureKey: billingPlanVersionFeatures.featureKey })
+    .from(billingPlanVersionFeatures)
+    .where(eq(billingPlanVersionFeatures.planVersionId, subscription.planVersionId));
+  return new Set(rows.map((row) => row.featureKey));
 }
 
 /**
  * 返回指定租户「套餐功能集」。
- *
- * 返回 `null` 表示**不限制**（调用方应放行全部功能），命中以下任一条件即视为不限制：
- *  - 多租户模式关闭（`MULTI_TENANT_MODE=false`，默认）
- *  - `tenantId` 为空（平台级 / 平台超管未切换租户视角）
- *  - 该租户未绑定套餐（`packageId` 为空）
- *
- * 仅当多租户开启、且租户绑定了套餐时，才返回该套餐分配的功能 key 集合：
- *  - 套餐被**禁用**时返回空集（fail-closed：全部可授权功能关闭，核心能力不受影响——
- *    核心菜单 featureKey 为 null，不参与交集）
- *
- * 结果经进程内副本读取（见上），返回的集合在调用方之间共享，只读。
+ * 返回 null 表示不限制（单租户模式 / tenantId 为空 / 平台级视角）。
  */
 export async function getTenantPackageFeatureSet(
   tenantId: number | null | undefined,
@@ -77,3 +109,31 @@ export async function getTenantPackageFeatureSet(
   if (executor) return loadFeatureSet(tenantId, executor);
   return featureSets.get(tenantId, () => loadFeatureSet(tenantId));
 }
+
+/** 租户当前订阅状态；无订阅或单租户/平台视角返回 null。 */
+export async function getTenantBillingStatus(
+  tenantId: number | null | undefined,
+  executor?: DbExecutor,
+): Promise<string | null> {
+  if (!config.multiTenantMode || tenantId == null) return null;
+  if (executor) {
+    const [row] = await executor
+      .select({ status: billingSubscriptions.status })
+      .from(billingSubscriptions)
+      .where(eq(billingSubscriptions.tenantId, tenantId))
+      .orderBy(desc(billingSubscriptions.id))
+      .limit(1);
+    return row?.status ?? null;
+  }
+  return billingStatuses.get(tenantId, async () => {
+    const [row] = await db
+      .select({ status: billingSubscriptions.status })
+      .from(billingSubscriptions)
+      .where(eq(billingSubscriptions.tenantId, tenantId))
+      .orderBy(desc(billingSubscriptions.id))
+      .limit(1);
+    return row?.status ?? null;
+  });
+}
+
+export { inArray, ACTIVE_ENTITLEMENT_STATUSES };

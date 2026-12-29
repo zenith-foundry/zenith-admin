@@ -434,7 +434,7 @@ describe('createIdentityProvider（归属与默认角色）', () => {
   it('归属由 resolveManagedTenantId 决定，默认角色经 assertDefaultRolesGrantable 校验后落库', async () => {
     vi.mocked(resolveManagedTenantId).mockReturnValue(3);
     // ensureTenantUsable → tenants 查询
-    dbMock.select.mockReturnValueOnce(createChain([{ id: 3, status: 'enabled', expireAt: null }]));
+    dbMock.select.mockReturnValueOnce(createChain([{ id: 3, status: 'enabled' }]));
     const insertChain = createChain([{ id: 55 }]);
     dbMock.insert.mockReturnValueOnce(insertChain);
     (dbMock.query.tenantIdentityProviders.findFirst as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
@@ -509,7 +509,7 @@ describe('handleEnterpriseOidcCallback（SSO 复用 MFA 决策）', () => {
     );
     (dbMock.query.tenantIdentityProviders.findFirst as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
       ...row,
-      tenant: { name: 'Tenant', code: 'tenant', status: 'enabled', expireAt: null },
+      tenant: { name: 'Tenant', code: 'tenant', status: 'enabled' },
     });
     vi.mocked(httpPost).mockResolvedValue({
       ok: true,

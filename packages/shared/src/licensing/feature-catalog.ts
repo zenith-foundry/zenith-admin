@@ -134,6 +134,7 @@ export const CORE_MENU_ROOTS: readonly CoreMenuRootDef[] = [
   { id: 2000, reason: '系统设置提供基础治理；运维与机器人子树另行授权' },
   { id: 11000, reason: '业务示例用于展示基础集成能力' },
   { id: 15000, reason: '告警中心负责平台自身运行监控' },
+  { id: 20000, reason: '租户计费与订阅是平台商业化与租户自助付费的基础入口，不属于可关闭业务功能' },
 ];
 
 /**

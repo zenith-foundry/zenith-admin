@@ -411,7 +411,7 @@ describe('refreshMemberToken', () => {
     const { refreshToken } = await issueMemberTokens({ id: 1, identifier: 'alice', tenantId: 7 });
     dbMock.select
       .mockReturnValueOnce(createChain([makeMember({ tenantId: 7 })]))
-      .mockReturnValueOnce(createChain([{ status: 'disabled', expireAt: null }]));
+      .mockReturnValueOnce(createChain([{ status: 'disabled' }]));
     await expect(refreshMemberToken(refreshToken)).rejects.toMatchObject({
       status: 403,
       message: '租户已被禁用或过期',
@@ -424,17 +424,6 @@ describe('refreshMemberToken', () => {
     await expect(refreshMemberToken(refreshToken)).rejects.toMatchObject({
       status: 401,
       message: '登录状态已失效，请重新登录',
-    });
-  });
-
-  it('会员租户已过期 → 403，旧 refresh token 不能续签', async () => {
-    const { refreshToken } = await issueMemberTokens({ id: 1, identifier: 'alice', tenantId: 7 });
-    dbMock.select
-      .mockReturnValueOnce(createChain([makeMember({ tenantId: 7 })]))
-      .mockReturnValueOnce(createChain([{ status: 'enabled', expireAt: new Date(Date.now() - 1000) }]));
-    await expect(refreshMemberToken(refreshToken)).rejects.toMatchObject({
-      status: 403,
-      message: '租户已被禁用或过期',
     });
   });
 

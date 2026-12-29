@@ -8,21 +8,24 @@ import { currentExplicitDbScope } from '../db/scope';
 
 const SUPER_ADMIN_CODE = 'super_admin';
 
-/** 租户是否已到期：`expireAt <= now`，与 tenant-lifecycle 的到期扫描口径一致 */
-export function isTenantExpired(tenant: { expireAt: Date | null | undefined }, now = new Date()): boolean {
-  return tenant.expireAt != null && tenant.expireAt <= now;
+/** 租户到期已由计费订阅状态接管；保留函数兼容旧调用，始终返回 false。 */
+export function isTenantExpired(
+  _tenant: { expireAt?: Date | null | undefined; status?: string | null | undefined },
+  _now = new Date(),
+): boolean {
+  return false;
 }
 
-/** 租户是否可用：状态为 enabled 且未到期。所有登录 / 续签 / 令牌校验路径统一以此判定 */
+/** 租户账号是否启用：仅由平台人工启停状态决定；计费停服由计费状态门禁处理。 */
 export function isTenantActive(
-  tenant: { status: string | null | undefined; expireAt: Date | null | undefined },
-  now = new Date(),
+  tenant: { status: string | null | undefined; expireAt?: Date | null | undefined },
+  _now = new Date(),
 ): boolean {
-  return tenant.status === 'enabled' && !isTenantExpired(tenant, now);
+  return tenant.status === 'enabled';
 }
 /** Check if the current user is a platform super admin (tenantId is null) */
 export function isPlatformAdmin(user: JwtPayload): boolean {
-  return user.roles.includes(SUPER_ADMIN_CODE) && user.tenantId === null;
+  return Array.isArray(user.roles) && user.roles.includes(SUPER_ADMIN_CODE) && user.tenantId === null;
 }
 
 /** Get the effective tenant ID (viewingTenantId takes priority for super admin) */

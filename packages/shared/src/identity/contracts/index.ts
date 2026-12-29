@@ -16,7 +16,6 @@ export * from './positions';
 export * from './roles';
 export * from './scope-members';
 export * from './sessions';
-export * from './tenant-packages';
 export * from './tenants';
 export * from './user-groups';
 export * from './user-preview';

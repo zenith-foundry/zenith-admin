@@ -305,6 +305,7 @@ export function createAppWithDomains(
   app.use('/api/auth/login', authRateLimit);
   app.use('/api/auth/captcha', captchaRateLimit);
   app.use('/api/auth/register', sensitiveRateLimit);
+  app.use('/api/auth/register-workspace', sensitiveRateLimit);
   app.use('/api/auth/forgot-password', sensitiveRateLimit);
   app.use('/api/auth/reset-password', sensitiveRateLimit);
 

@@ -9,6 +9,7 @@ import { WORKFLOW_POLICIES } from './policies-workflow';
 import { REPORT_POLICIES } from './policies-report';
 import { MISC_POLICIES } from './policies-misc';
 import { DRIVE_POLICIES } from './policies-drive';
+import { BILLING_POLICIES } from './policies-billing';
 
 /**
  * 全库数据保留策略声明（SSOT）。
@@ -30,6 +31,7 @@ export const RETENTION_POLICIES: readonly RetentionPolicyDefinition[] = [
   ...CMS_POLICIES,
   ...MISC_POLICIES,
   ...DRIVE_POLICIES,
+  ...BILLING_POLICIES,
 ];
 
 export function findPolicy(key: string): RetentionPolicyDefinition | undefined {

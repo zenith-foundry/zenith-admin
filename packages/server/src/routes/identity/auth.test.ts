@@ -187,7 +187,6 @@ function activeAdminSubject(overrides: Record<string, unknown> = {}) {
     status: 'enabled',
     tenantId: null,
     tenantStatus: null,
-    tenantExpireAt: null,
     ...overrides,
   };
 }
@@ -521,22 +520,6 @@ describe('GET /api/auth/me - 认证中间件', () => {
     expect((await res.json()).message).toBe('租户已被禁用或过期');
   });
 
-  it('租户已过期 → 403，旧 access token 立即失效', async () => {
-    dbMock.select.mockReturnValueOnce(
-      createChain([
-        activeAdminSubject({
-          tenantId: 9,
-          tenantStatus: 'enabled',
-          tenantExpireAt: new Date(Date.now() - 1000),
-        }),
-      ]),
-    );
-    const token = await makeToken({ tenantId: 9 });
-    const res = await buildApp().request('/api/auth/me', { headers: { Authorization: `Bearer ${token}` } });
-    expect(res.status).toBe(403);
-    expect((await res.json()).message).toBe('租户已被禁用或过期');
-  });
-
   it('JWT 租户声明漂移 → 401', async () => {
     dbMock.select.mockReturnValueOnce(createChain([activeAdminSubject({ tenantId: 9, tenantStatus: 'enabled' })]));
     const token = await makeToken({ tenantId: null });
@@ -630,7 +613,7 @@ describe('PUT /api/auth/profile - 返回完整登录态快照', () => {
     vi.mocked(isSuperAdmin).mockReturnValueOnce(true);
     dbMock.select
       .mockReturnValueOnce(createChain([activeAdminSubject()]))
-      .mockReturnValueOnce(createChain([{ status: 'enabled', expireAt: null }]))
+      .mockReturnValueOnce(createChain([{ status: 'enabled' }]))
       .mockReturnValueOnce(createChain([]))
       .mockReturnValueOnce(createChain([]));
     dbMock.update.mockReturnValueOnce(createChain([updatedUser]));
@@ -734,27 +717,6 @@ describe('authMiddleware - 主体校验缓存', () => {
     expect(denied.status).toBe(403);
     expect((await denied.json()).message).toBe('租户已被禁用或过期');
     expect(dbMock.select).toHaveBeenCalledTimes(2);
-  });
-
-  it('缓存的是原始行：租户 expireAt 到点后即使命中缓存也拒绝', async () => {
-    const app = buildProbeApp();
-    const token = await makeToken({ userId: 1, tenantId: 9 });
-    // 200ms 后过期；首次请求可用，第二次请求仍在缓存有效期（5s）内、但应因到期被拒
-    dbMock.select.mockReturnValueOnce(
-      createChain([
-        activeAdminSubject({
-          tenantId: 9,
-          tenantStatus: 'enabled',
-          tenantExpireAt: new Date(Date.now() + 200),
-        }),
-      ]),
-    );
-    expect((await probe(app, token)).status).toBe(200);
-
-    await new Promise((resolve) => setTimeout(resolve, 250));
-    const denied = await probe(app, token);
-    expect(denied.status).toBe(403);
-    expect(dbMock.select).toHaveBeenCalledTimes(1);
   });
 
   it('不存在的用户同样缓存，伪造 / 已删除主体不会反复回源', async () => {
@@ -1074,19 +1036,5 @@ describe('refreshAccessToken - 实时主体与租户状态', () => {
       status: 401,
       message: '登录状态已失效，请重新登录',
     });
-  });
-
-  it('管理员 refresh 的租户已过期 → 403', async () => {
-    const token = await makeToken({ type: 'refresh', tenantId: 9 });
-    dbMock.select.mockReturnValueOnce(
-      createChain([
-        activeAdminSubject({
-          tenantId: 9,
-          tenantStatus: 'enabled',
-          tenantExpireAt: new Date(Date.now() - 1000),
-        }),
-      ]),
-    );
-    await expect(refreshAccessToken(token)).rejects.toMatchObject({ status: 403, message: '租户已被禁用或过期' });
   });
 });

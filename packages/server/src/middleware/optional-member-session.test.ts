@@ -35,7 +35,6 @@ vi.mock('../db', () => ({
                   status: 'active',
                   tenantId: null,
                   tenantStatus: null,
-                  tenantExpireAt: null,
                 },
               ]
             : [],

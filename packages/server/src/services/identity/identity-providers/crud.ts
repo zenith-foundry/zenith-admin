@@ -84,7 +84,7 @@ export async function getManageableProvider(id: number): Promise<ProviderRow> {
   const row = requireRow(
     await db.query.tenantIdentityProviders.findFirst({
       where: and(eq(tenantIdentityProviders.id, id), tenantScope(tenantIdentityProviders)),
-      with: { tenant: { columns: { name: true, code: true, status: true, expireAt: true } } },
+      with: { tenant: { columns: { name: true, code: true, status: true } } },
     }),
     '身份源不存在',
   );
@@ -176,7 +176,7 @@ export async function listIdentityProviders(query: QueryOutputOf<typeof identity
     rows: () =>
       db.query.tenantIdentityProviders.findMany({
         where,
-        with: { tenant: { columns: { name: true, code: true, status: true, expireAt: true } } },
+        with: { tenant: { columns: { name: true, code: true, status: true } } },
         orderBy: listOrderBy(query.sortBy ? tenantIdentityProviders[query.sortBy] : undefined, query.sortOrder, [
           desc(tenantIdentityProviders.id),
         ]),
@@ -254,7 +254,7 @@ export async function deleteIdentityProvider(id: number) {
 export async function getIdentityProviderBeforeAudit(id: number) {
   const row = await db.query.tenantIdentityProviders.findFirst({
     where: and(eq(tenantIdentityProviders.id, id), tenantScope(tenantIdentityProviders)),
-    with: { tenant: { columns: { name: true, code: true, status: true, expireAt: true } } },
+    with: { tenant: { columns: { name: true, code: true, status: true } } },
   });
   return row ? mapIdentityProvider(row) : null;
 }

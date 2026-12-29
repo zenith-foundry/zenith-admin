@@ -137,7 +137,6 @@ function activeAdminSubject() {
     status: 'enabled',
     tenantId: null,
     tenantStatus: null,
-    tenantExpireAt: null,
   };
 }
 

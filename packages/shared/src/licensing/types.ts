@@ -1,5 +1,5 @@
 import type * as z from 'zod';
-import type { licenseEnvelopeSchema, licensePayloadSchema, tenantPackageQuotasSchema } from './validation';
+import type { licenseEnvelopeSchema, licensePayloadSchema } from './validation';
 
 // ─── License 文档（签名对象）──────────────────────────────────────────────────
 
@@ -15,4 +15,3 @@ export type LicenseEnvelope = z.infer<typeof licenseEnvelopeSchema>;
 // ─── 套餐配额 ─────────────────────────────────────────────────────────────────
 
 /** 套餐级配额；`maxUsers` 与 License.maxUsers、tenant.maxUsers 取最小值生效 */
-export type TenantPackageQuotas = z.infer<typeof tenantPackageQuotasSchema>;

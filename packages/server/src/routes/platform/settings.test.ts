@@ -61,9 +61,7 @@ vi.mock('../../db', () => {
     from: () => chain,
     leftJoin: () => chain,
     where: () => chain,
-    limit: async () => [
-      { username: 'admin', status: 'enabled', tenantId: null, tenantStatus: null, tenantExpireAt: null },
-    ],
+    limit: async () => [{ username: 'admin', status: 'enabled', tenantId: null, tenantStatus: null }],
   };
   return {
     db: { select: () => chain },

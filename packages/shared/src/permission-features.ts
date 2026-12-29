@@ -26,6 +26,7 @@ const domainFeature: Record<PermissionDomain, LicenseFeatureKey | null> = {
   iot: 'iot',
   marketing: 'growth',
   'short-link': 'growth',
+  billing: null,
 };
 
 const featureKeysByPermission = new Map<string, ReadonlySet<LicenseFeatureKey | null>>();

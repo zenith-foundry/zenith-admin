@@ -67,7 +67,6 @@ function activeMemberRow(overrides: Record<string, unknown> = {}) {
     status: 'active',
     tenantId: null,
     tenantStatus: null,
-    tenantExpireAt: null,
     ...overrides,
   };
 }
@@ -148,22 +147,6 @@ describe('memberAuthMiddleware - token 隔离（安全关键）', () => {
 
   it('会员租户被禁用 → 403，旧 access token 立即失效', async () => {
     dbMock.select.mockReturnValueOnce(createChain([activeMemberRow({ tenantId: 7, tenantStatus: 'disabled' })]));
-    const token = await makeMemberToken({ tenantId: 7 });
-    const res = await buildApp().request('/protected', { headers: { Authorization: `Bearer ${token}` } });
-    expect(res.status).toBe(403);
-    expect((await res.json()).message).toBe('租户已被禁用或过期');
-  });
-
-  it('会员租户已过期 → 403，旧 access token 立即失效', async () => {
-    dbMock.select.mockReturnValueOnce(
-      createChain([
-        activeMemberRow({
-          tenantId: 7,
-          tenantStatus: 'enabled',
-          tenantExpireAt: new Date(Date.now() - 1000),
-        }),
-      ]),
-    );
     const token = await makeMemberToken({ tenantId: 7 });
     const res = await buildApp().request('/protected', { headers: { Authorization: `Bearer ${token}` } });
     expect(res.status).toBe(403);
@@ -259,24 +242,6 @@ describe('memberAuthMiddleware - 主体权威行进程内副本', () => {
     expect(denied.status).toBe(403);
     expect((await denied.json()).message).toBe('租户已被禁用或过期');
     expect(dbMock.select).toHaveBeenCalledTimes(2);
-  });
-
-  it('缓存的是原始行：租户 expireAt 到点后即使命中缓存也拒绝', async () => {
-    const token = await makeMemberToken({ tenantId: 7 });
-    dbMock.select.mockReturnValueOnce(
-      createChain([
-        activeMemberRow({
-          tenantId: 7,
-          tenantStatus: 'enabled',
-          tenantExpireAt: new Date(Date.now() + 200),
-        }),
-      ]),
-    );
-    expect((await probe(token)).status).toBe(200);
-
-    await new Promise((resolve) => setTimeout(resolve, 250));
-    expect((await probe(token)).status).toBe(403);
-    expect(dbMock.select).toHaveBeenCalledTimes(1);
   });
 
   it('不存在的会员同样缓存，伪造 / 已删除主体不会反复回源', async () => {

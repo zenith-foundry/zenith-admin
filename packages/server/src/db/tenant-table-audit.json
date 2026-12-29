@@ -26,6 +26,22 @@
       "group": "platformInfra",
       "reason": "平台级基础设施、审计、监控或许可证数据"
     },
+    "billing_plan_prices": {
+      "group": "platformSharedConfig",
+      "reason": "平台级租户计费套餐目录与版本价格配置，由平台统一维护，所有租户只读引用"
+    },
+    "billing_plan_version_features": {
+      "group": "platformSharedConfig",
+      "reason": "平台级租户计费套餐目录与版本价格配置，由平台统一维护，所有租户只读引用"
+    },
+    "billing_plan_versions": {
+      "group": "platformSharedConfig",
+      "reason": "平台级租户计费套餐目录与版本价格配置，由平台统一维护，所有租户只读引用"
+    },
+    "billing_plans": {
+      "group": "platformSharedConfig",
+      "reason": "平台级租户计费套餐目录与版本价格配置，由平台统一维护，所有租户只读引用"
+    },
     "channel_auto_replies": {
       "group": "platformChannel",
       "reason": "平台级 channels（tenant_id 恒为 null）的子表，跟随平台渠道配置，不属于租户业务数据"
@@ -650,17 +666,9 @@
       "group": "platformGlobalConfig",
       "reason": "平台级全局配置/基础字典，由平台统一维护"
     },
-    "tenant_package_features": {
-      "group": "tenantCatalog",
-      "reason": "平台级租户与套餐目录，本身不属于某个租户"
-    },
-    "tenant_packages": {
-      "group": "tenantCatalog",
-      "reason": "平台级租户与套餐目录，本身不属于某个租户"
-    },
     "tenants": {
       "group": "tenantCatalog",
-      "reason": "平台级租户与套餐目录，本身不属于某个租户"
+      "reason": "平台级租户目录，本身不属于某个租户"
     },
     "workflow_engine_health_snapshots": {
       "group": "platformInfra",

@@ -280,11 +280,6 @@ export const IDENTITY_PERMISSIONS = definePermissions({
   'system:tenant:create': { label: '新增租户', menu: 'SystemTenants', uiOnly: true },
   'system:tenant:update': { label: '编辑租户', menu: 'SystemTenants', uiOnly: true },
   'system:tenant:delete': { label: '删除租户', menu: 'SystemTenants', uiOnly: true },
-  'system:tenant-package:list': { label: '查询', menu: 'SystemTenantPackages', uiOnly: true },
-  'system:tenant-package:create': { label: '新增套餐', menu: 'SystemTenantPackages', uiOnly: true },
-  'system:tenant-package:update': { label: '编辑套餐', menu: 'SystemTenantPackages', uiOnly: true },
-  'system:tenant-package:delete': { label: '删除套餐', menu: 'SystemTenantPackages', uiOnly: true },
-  'system:tenant-package:assign': { label: '分配功能', menu: 'SystemTenantPackages', uiOnly: true },
   'system:identity-security:manage': {
     label: '管理策略',
     menu: 'SystemIdentitySecurity',

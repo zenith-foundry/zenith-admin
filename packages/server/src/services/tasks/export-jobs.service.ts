@@ -293,7 +293,7 @@ async function getCreatorPayload(row: typeof exportJobs.$inferSelect): Promise<J
   if (row.tenantId !== null) {
     const tenant = await db.query.tenants.findFirst({
       where: eq(tenants.id, row.tenantId),
-      columns: { status: true, expireAt: true },
+      columns: { status: true },
     });
     if (!tenant || !isTenantActive(tenant)) throw new HTTPException(403, { message: '导出所属租户已停用或到期' });
   }

@@ -2,7 +2,7 @@
 import { db } from '../../../db';
 import { tenantIdentityProviders, tenants } from '../../../db/schema';
 import { requireRow } from '../../../lib/db-assert';
-import { exactTenantCondition, isTenantActive, isTenantExpired } from '../../../lib/tenant';
+import { exactTenantCondition, isTenantActive } from '../../../lib/tenant';
 import { getManageableProvider } from './crud';
 import { ensureDirectoryProvider } from './directory';
 import type { ProviderRow } from './shared';
@@ -12,7 +12,7 @@ import { HTTPException } from 'hono/http-exception';
 async function findEnterpriseLoginTenant(tenantCode?: string | null): Promise<number | null | undefined> {
   if (!tenantCode) return null;
   const [tenant] = await db
-    .select({ id: tenants.id, status: tenants.status, expireAt: tenants.expireAt })
+    .select({ id: tenants.id, status: tenants.status })
     .from(tenants)
     .where(eq(tenants.code, tenantCode))
     .limit(1);
@@ -43,8 +43,7 @@ export async function discoverEnterpriseIdentityProviders(tenantCode?: string | 
 
 export function assertProviderUsable(row: ProviderRow): ProviderRow {
   if (row.status !== 'enabled') throw new HTTPException(400, { message: '身份源未启用' });
-  if (row.tenant && row.tenant.status !== 'enabled') throw new HTTPException(403, { message: '租户已禁用' });
-  if (row.tenant && isTenantExpired(row.tenant)) throw new HTTPException(403, { message: '租户已过期' });
+  if (row.tenant && !isTenantActive(row.tenant)) throw new HTTPException(403, { message: '租户已禁用' });
   return row;
 }
 
@@ -53,7 +52,7 @@ export async function getUsableProvider(id: number, tenantId: number | null) {
   const row = requireRow(
     await db.query.tenantIdentityProviders.findFirst({
       where: and(eq(tenantIdentityProviders.id, id), exactTenantCondition(tenantIdentityProviders.tenantId, tenantId)),
-      with: { tenant: { columns: { name: true, code: true, status: true, expireAt: true } } },
+      with: { tenant: { columns: { name: true, code: true, status: true } } },
     }),
     '身份源不存在',
   );

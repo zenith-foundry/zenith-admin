@@ -21,7 +21,7 @@ function menu(id: number, path: string) {
 const rows = [
   menu(1, '/system/users'),
   menu(2, '/system/tenants'),
-  menu(3, '/system/tenant-packages'),
+  menu(3, '/system/billing/plans'),
   menu(4, '/system/license'),
   menu(5, '/system/sql-monitor'),
   menu(6, '/system/cache'),
@@ -44,7 +44,7 @@ describe('platform-only pages and permissions', () => {
 
   it('rejects explicit platform-only permission codes for tenant scopes', () => {
     expect(isPermissionAvailable('system:tenant:list', null, false)).toBe(false);
-    expect(isPermissionAvailable('system:tenant-package:list', null, false)).toBe(false);
+    expect(isPermissionAvailable('billing:plan:list', null, false)).toBe(false);
     expect(isPermissionAvailable('system:license:view', null, false)).toBe(false);
     expect(isPermissionAvailable('system:cache:list', null, false)).toBe(false);
     expect(isPermissionAvailable('system:cache:update', null, false)).toBe(false);

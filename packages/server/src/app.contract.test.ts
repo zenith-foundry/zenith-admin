@@ -239,6 +239,9 @@ describe('认证契约：声明与运行时行为必须一致', () => {
     // commandId 读取 public scope（公开支付链接）命令；管理端 / 会员 / 开放平台命令仍需各自凭证。
     // 登录滑块预校验 1 个匿名端点（POST /api/auth/captcha/verify）：一次性消费挑战并签发绑定 captchaId 的
     // 短期凭证，受 captchaRateLimit 约束；失败返回新挑战与随机目标，无法针对同一挑战爆破。
+    // SaaS 计费新增 2 个匿名端点：公开套餐目录 GET /api/public/billing/plans（仅公开在售套餐的
+    // 名称/描述/价格/配额，不涉及租户数据）与自助创建工作区 POST /api/auth/register-workspace
+    // （受 billingSignupRateLimit 限流，仅在平台开启自助注册与计费开关时开放，创建试用租户）。
     const publicOps = operations.filter((op) => op.isDeclaredPublic);
     // CMS telemetry validates a signed published-page context and stable event IDs before anonymous ingest.
     // Observability v2 adds the public live/startup/readiness probes.
@@ -249,7 +252,7 @@ describe('认证契约：声明与运行时行为必须一致', () => {
       '/api/member/marketing/campaigns',
       '/api/member/marketing/campaigns/{id}',
     ]);
-    expect(publicOps.length - publicMarketingOps.length).toBeLessThanOrEqual(87);
+    expect(publicOps.length - publicMarketingOps.length).toBeLessThanOrEqual(89);
   });
 });
 

@@ -364,9 +364,11 @@ describe('投影与失效总线', () => {
   });
   it('getPublicSettings 只含 public 字段', async () => {
     dbState.selectResults.push([]); // auth
+    dbState.selectResults.push([]); // billing
     dbState.selectResults.push([]); // identitySecurity
     const pub = await getPublicSettings();
-    expect(Object.keys(pub).sort()).toEqual(['auth', 'identitySecurity']);
+    expect(Object.keys(pub).sort()).toEqual(['auth', 'billing', 'identitySecurity']);
+    expect(Object.keys(pub.billing).sort()).toEqual(['defaultTrialPlanCode', 'graceDays', 'selfServiceSignupEnabled']);
     expect(Object.keys(pub.identitySecurity)).toEqual(['password']);
     expect(pub.auth.captchaEnabled).toBe(false);
   });

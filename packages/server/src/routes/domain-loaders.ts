@@ -13,6 +13,7 @@ export const SERVER_DOMAIN_NAMES = Object.keys(manifest.domains) as ServerDomain
 const DOMAIN_LOADERS: Record<ServerDomainName, () => Promise<{ default: RouteDomain }>> = {
   ops: () => import('./ops'),
   identity: () => import('./identity'),
+  billing: () => import('./billing'),
   member: () => import('./member'),
   platform: () => import('./platform'),
   files: () => import('./files'),

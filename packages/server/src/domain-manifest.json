@@ -8,7 +8,12 @@
     "identity": {
       "shared": ["identity"],
       "paths": ["src/routes/identity/**", "src/services/identity/**", "src/integrations/access-approval/**"],
-      "dependsOn": ["ai", "drive", "files", "messaging", "mp", "platform", "tasks", "workflow"]
+      "dependsOn": ["ai", "billing", "drive", "files", "messaging", "mp", "platform", "tasks", "workflow"]
+    },
+    "billing": {
+      "shared": ["billing"],
+      "paths": ["src/routes/billing/**", "src/services/billing/**"],
+      "dependsOn": ["payment", "platform"]
     },
     "member": {
       "shared": ["member"],

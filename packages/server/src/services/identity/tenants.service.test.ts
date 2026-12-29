@@ -1,7 +1,8 @@
 /**
  * 租户服务单测。
  *
- * listTenants 用一次 GROUP BY 聚合用户数，查询数须与 pageSize 无关，避免占满连接池。
+ * listTenants 用一次标量子查询统计用户数，并批量加载最新订阅摘要，
+ * 查询数须与 pageSize 无关，避免占满连接池。
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -35,7 +36,7 @@ import { db } from '../../db';
 import { runWithCurrentUser } from '../../lib/context';
 import { loadRevealValue } from '../../lib/data-mask/reveal';
 import { forceLogoutAllByUsers } from '../../lib/session-manager';
-import { createTenant, listTenants, updateTenant } from './tenants.service';
+import { listTenants, updateTenant } from './tenants.service';
 
 const dbMock = vi.mocked(db);
 const forceLogoutMock = vi.mocked(forceLogoutAllByUsers);
@@ -43,7 +44,20 @@ const forceLogoutMock = vi.mocked(forceLogoutAllByUsers);
 // oxlint-disable-next-line typescript/no-explicit-any
 function createChain(result: unknown[]): any {
   const chain: Record<string, unknown> = {};
-  for (const m of ['from', 'where', 'limit', 'orderBy', 'groupBy', 'set', 'values', 'returning']) {
+  for (const m of [
+    'from',
+    'leftJoin',
+    'innerJoin',
+    'where',
+    'limit',
+    'offset',
+    'orderBy',
+    'groupBy',
+    'set',
+    'values',
+    'returning',
+    '$dynamic',
+  ]) {
     chain[m] = vi.fn(() => chain);
   }
   chain.then = (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
@@ -56,12 +70,26 @@ function tenantRow(id: number) {
     id,
     name: `租户${id}`,
     code: `t${id}`,
+    logo: null,
+    contactName: null,
+    contactPhone: null,
     status: 'enabled',
-    packageId: null,
-    expireAt: null as Date | null,
+    remark: null,
+    createdBy: null,
+    updatedBy: null,
     createdAt: new Date(),
     updatedAt: new Date(),
-    package: null,
+  };
+}
+
+function subscriptionSummaryRow(tenantId: number) {
+  return {
+    tenantId,
+    status: 'active',
+    seats: 50,
+    currentPeriodEnd: new Date('2027-01-01T00:00:00Z'),
+    planName: '专业版',
+    planCode: 'professional',
   };
 }
 
@@ -70,52 +98,57 @@ beforeEach(() => {
 });
 
 describe('listTenants', () => {
-  it('pageSize=200 时仍只发一条聚合查询统计用户数', async () => {
+  it('pageSize=200 时用户统计与订阅摘要查询数固定，与 pageSize 无关', async () => {
     const rows = Array.from({ length: 200 }, (_, i) => tenantRow(i + 1));
     dbMock.$count.mockResolvedValueOnce(200);
-    (dbMock.query.tenants.findMany as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce(rows);
-    const countChain = createChain(rows.map((r) => ({ tenantId: r.id, n: 3 })));
-    dbMock.select.mockReturnValueOnce(countChain);
+    const mainChain = createChain(rows.map((tenant) => ({ tenant, userCount: 3 })));
+    const summaryChain = createChain(rows.map((tenant) => subscriptionSummaryRow(tenant.id)));
+    dbMock.select.mockReturnValueOnce(mainChain).mockReturnValueOnce(summaryChain);
 
     const res = await listTenants({ page: 1, pageSize: 200 });
 
-    // 用户数统计只发 1 条，与 pageSize 无关
-    expect(dbMock.select).toHaveBeenCalledTimes(1);
-    expect(countChain.groupBy).toHaveBeenCalledTimes(1);
+    // 主查询 + 订阅摘要批量查询，共 2 条，不随 pageSize 增长
+    expect(dbMock.select).toHaveBeenCalledTimes(2);
     // $count 只用于 total，不用于逐行统计
     expect(dbMock.$count).toHaveBeenCalledTimes(1);
     expect(res.list).toHaveLength(200);
     expect(res.total).toBe(200);
+    expect(res.list[0]).toMatchObject({ userCount: 3, planCode: 'professional', seatLimit: 50 });
   });
 
-  it('聚合结果按 tenantId 对号入座，无用户的租户计 0', async () => {
+  it('聚合结果按 tenantId 对号入座，无用户的租户计 0，无订阅的租户订阅字段为 null', async () => {
     const rows = [tenantRow(10), tenantRow(20), tenantRow(30)];
     dbMock.$count.mockResolvedValueOnce(3);
-    (dbMock.query.tenants.findMany as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce(rows);
-    dbMock.select.mockReturnValueOnce(
-      createChain([
-        { tenantId: 10, n: 7 },
-        { tenantId: 30, n: 1 },
-      ]),
-    );
+    dbMock.select
+      .mockReturnValueOnce(
+        createChain([
+          { tenant: rows[0], userCount: 7 },
+          { tenant: rows[1], userCount: 0 },
+          { tenant: rows[2], userCount: 1 },
+        ]),
+      )
+      .mockReturnValueOnce(createChain([subscriptionSummaryRow(10), subscriptionSummaryRow(30)]));
 
     const res = await listTenants({ page: 1, pageSize: 20 });
 
     expect(res.list.map((t) => [t.id, t.userCount])).toEqual([
       [10, 7],
-      [20, 0], // 未出现在聚合结果中 → 兜底 0，而非 undefined
+      [20, 0],
       [30, 1],
     ]);
+    expect(res.list[0]).toMatchObject({ planName: '专业版', seatLimit: 50, subscriptionStatus: 'active' });
+    expect(res.list[1]).toMatchObject({ planName: null, seatLimit: null, subscriptionStatus: null });
+    expect(res.list[2]).toMatchObject({ planName: '专业版', seatLimit: 50 });
   });
 
-  it('本页没有租户时不发聚合查询', async () => {
+  it('本页没有租户时不发订阅摘要查询', async () => {
     dbMock.$count.mockResolvedValueOnce(0);
-    (dbMock.query.tenants.findMany as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce([]);
+    dbMock.select.mockReturnValueOnce(createChain([]));
 
     const res = await listTenants({ page: 99, pageSize: 20 });
 
     expect(res.list).toEqual([]);
-    expect(dbMock.select).not.toHaveBeenCalled();
+    expect(dbMock.select).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -126,11 +159,11 @@ describe('listTenants', () => {
 describe('updateTenant 会话吊销', () => {
   function arrangeUpdate(updatedRow: ReturnType<typeof tenantRow>, tenantUserIds: number[]) {
     dbMock.update.mockReturnValueOnce(createChain([updatedRow]));
-    dbMock.select.mockReturnValueOnce(createChain(tenantUserIds.map((id) => ({ id }))));
-    (dbMock.query.tenants.findFirst as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
-      ...updatedRow,
-      package: null,
-    });
+    if (tenantUserIds.length > 0) {
+      dbMock.select.mockReturnValueOnce(createChain(tenantUserIds.map((id) => ({ id }))));
+    }
+    // getTenant：租户行 + 订阅摘要
+    dbMock.select.mockReturnValueOnce(createChain([updatedRow])).mockReturnValueOnce(createChain([]));
   }
 
   it('status 改为 disabled → 吊销该租户全部用户的会话', async () => {
@@ -143,38 +176,24 @@ describe('updateTenant 会话吊销', () => {
     expect(forceLogoutMock).toHaveBeenCalledWith([11, 12, 13]);
   });
 
-  it('expireAt 改到过去 → 同样吊销', async () => {
-    const past = new Date(Date.now() - 60_000);
-    arrangeUpdate({ ...tenantRow(9), expireAt: past }, [21]);
-
-    await updateTenant(9, { expireAt: past.toISOString() });
-
-    expect(forceLogoutMock).toHaveBeenCalledWith([21]);
-  });
-
   it('仅改名称等无关字段（租户仍可用）→ 不扫描会话', async () => {
     dbMock.update.mockReturnValueOnce(createChain([{ ...tenantRow(9), name: '新名' }]));
-    (dbMock.query.tenants.findFirst as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
-      ...tenantRow(9),
-      name: '新名',
-      package: null,
-    });
+    dbMock.select
+      .mockReturnValueOnce(createChain([{ ...tenantRow(9), name: '新名' }]))
+      .mockReturnValueOnce(createChain([]));
 
     await updateTenant(9, { name: '新名' });
 
     expect(forceLogoutMock).not.toHaveBeenCalled();
-    // 没有为查租户用户多发 select
-    expect(dbMock.select).not.toHaveBeenCalled();
+    // 只查租户本身与订阅摘要，不为扫描会话发用户查询
+    expect(dbMock.select).toHaveBeenCalledTimes(2);
   });
 
   it('已停用租户改名（status 未传）→ 不重复吊销', async () => {
     dbMock.update.mockReturnValueOnce(createChain([{ ...tenantRow(9), status: 'disabled', name: '新名' }]));
-    (dbMock.query.tenants.findFirst as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
-      ...tenantRow(9),
-      status: 'disabled',
-      name: '新名',
-      package: null,
-    });
+    dbMock.select
+      .mockReturnValueOnce(createChain([{ ...tenantRow(9), status: 'disabled', name: '新名' }]))
+      .mockReturnValueOnce(createChain([]));
 
     await updateTenant(9, { name: '新名' });
 
@@ -189,31 +208,14 @@ describe('updateTenant 会话吊销', () => {
   });
 });
 
-describe('套餐引用校验', () => {
-  it('创建租户时套餐不存在 → 400 套餐不存在，不写入租户', async () => {
-    dbMock.select.mockReturnValueOnce(createChain([])).mockReturnValueOnce(createChain([]));
-
-    await expect(
-      createTenant({ name: '无效套餐租户', code: 'bad_pkg', status: 'enabled', packageId: 999 }),
-    ).rejects.toMatchObject({ status: 400, message: '套餐不存在' });
-    expect(dbMock.insert).not.toHaveBeenCalled();
-  });
-
-  it('更新租户时套餐不存在 → 400 套餐不存在，不执行更新', async () => {
-    dbMock.select.mockReturnValueOnce(createChain([]));
-
-    await expect(updateTenant(9, { packageId: 999 })).rejects.toMatchObject({
-      status: 400,
-      message: '套餐不存在',
-    });
-    expect(dbMock.update).not.toHaveBeenCalled();
-  });
-});
-
 describe('Tenant reveal source', () => {
   it('denies tenant accounts and allows platform admins', async () => {
-    const row = { ...tenantRow(9), contactPhone: '13800000000', package: null };
-    (dbMock.query.tenants.findFirst as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(row);
+    const row = { ...tenantRow(9), contactPhone: '13800000000' };
+    dbMock.select
+      .mockReturnValueOnce(createChain([row]))
+      .mockReturnValueOnce(createChain([]))
+      .mockReturnValueOnce(createChain([row]))
+      .mockReturnValueOnce(createChain([]));
 
     const tenantUser = { userId: 5, username: 'tenant-admin', roles: ['tenant_admin'], tenantId: 9 };
     await expect(

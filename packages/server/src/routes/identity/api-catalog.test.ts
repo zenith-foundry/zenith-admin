@@ -79,7 +79,6 @@ beforeEach(() => {
     status: 'enabled',
     tenantId: null,
     tenantStatus: null,
-    tenantExpireAt: null,
   });
 });
 

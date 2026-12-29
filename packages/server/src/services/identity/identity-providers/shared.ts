@@ -56,7 +56,7 @@ export const AD_DEFAULT_MAPPING: Required<IdentityProviderAttributeMapping> = {
 };
 
 export type ProviderRow = typeof tenantIdentityProviders.$inferSelect & {
-  tenant?: { name: string; code: string; status: 'enabled' | 'disabled'; expireAt: Date | null } | null;
+  tenant?: { name: string; code: string; status: 'enabled' | 'disabled' } | null;
 };
 
 export function maskSecret(value: string | null | undefined): string {

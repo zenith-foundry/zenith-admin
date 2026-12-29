@@ -18,6 +18,15 @@ import { BIZ_PAY_DEMO_TYPE, markBizPayDemoPaidWithin } from './biz-pay-demo.serv
 import { postPaymentEventJournalWithin } from './payment-journal-subscribers.service';
 import { reverseFeeOnRefundWithin, settleOrderFeeWithin } from './payment-fee.service';
 
+export type SaasInvoiceSettlementHandler = (tx: DbTransaction, event: PaymentEvent) => Promise<void>;
+
+let saasInvoiceSettlementHandler: SaasInvoiceSettlementHandler | null = null;
+
+/** 由 bootstrap 注册，避免 payment 域反向依赖 billing 业务模块。 */
+export function registerSaasInvoiceSettlementHandler(handler: SaasInvoiceSettlementHandler): void {
+  saasInvoiceSettlementHandler = handler;
+}
+
 /** Validate and lock the immutable payment identity before invoking domain effects. */
 async function lockPaymentFact(tx: DbTransaction, event: PaymentEvent): Promise<void> {
   if (event.tenantId === undefined || event.appId == null || !Number.isSafeInteger(event.amount) || event.amount <= 0) {
@@ -99,6 +108,10 @@ export async function settlePaymentEventWithin(tx: DbTransaction, event: Payment
       await advanceContractOnPaidWithin(tx, event);
       await settlePaymentCouponWithin(tx, event);
       if (event.bizType === BIZ_PAY_DEMO_TYPE) await markBizPayDemoPaidWithin(tx, event);
+      if (event.bizType === 'saas_invoice') {
+        if (!saasInvoiceSettlementHandler) throw new Error('SaaS invoice settlement handler is not registered');
+        await saasInvoiceSettlementHandler(tx, event);
+      }
       await postPaymentEventJournalWithin(tx, event);
       await settleOrderFeeWithin(tx, event.orderNo);
       return;

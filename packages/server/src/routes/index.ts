@@ -7,6 +7,7 @@
  */
 import ops from './ops';
 import identity from './identity';
+import billing from './billing';
 import member from './member';
 import platform from './platform';
 import files from './files';
@@ -31,6 +32,7 @@ import drive from './drive';
 export const ROUTE_DOMAINS = [
   ops,
   identity,
+  billing,
   member,
   platform,
   files,

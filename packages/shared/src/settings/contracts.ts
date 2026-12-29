@@ -129,6 +129,7 @@ function moduleOps<M extends SettingsModuleKey>(module: M) {
 }
 
 const auth = moduleOps('auth');
+const billing = moduleOps('billing');
 const analytics = moduleOps('analytics');
 const identitySecurity = moduleOps('identitySecurity');
 const ui = moduleOps('ui');
@@ -161,6 +162,8 @@ export const settingsContract = defineContract(
 
     getAuth: auth.get,
     updateAuth: auth.update,
+    getBilling: billing.get,
+    updateBilling: billing.update,
     getAnalytics: analytics.get,
     updateAnalytics: analytics.update,
     getIdentitySecurity: identitySecurity.get,

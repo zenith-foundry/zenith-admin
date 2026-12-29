@@ -36,7 +36,7 @@ export async function loadWatchPrincipal(watch: EntityWatchRow, tx: DbTransactio
   if (user.tenantId !== watch.tenantId && !isPlatformAdmin(user)) return null;
   if (watch.tenantId !== null) {
     const [tenant] = await tx
-      .select({ status: tenants.status, expireAt: tenants.expireAt })
+      .select({ status: tenants.status })
       .from(tenants)
       .where(eq(tenants.id, watch.tenantId))
       .limit(1);

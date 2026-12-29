@@ -75,7 +75,7 @@ const now = () => Math.floor(Date.now() / 1000);
 
 function createChain(result: unknown[]) {
   const chain: Record<string, unknown> = {};
-  for (const method of ['from', 'leftJoin', 'where', 'limit']) chain[method] = vi.fn(() => chain);
+  for (const method of ['from', 'leftJoin', 'where', 'orderBy', 'limit']) chain[method] = vi.fn(() => chain);
   chain.then = (resolve: (value: unknown) => unknown, reject?: (error: unknown) => unknown) =>
     Promise.resolve(result).then(resolve, reject);
   return chain;
@@ -91,7 +91,6 @@ function activeUserRow(overrides: Record<string, unknown> = {}) {
     status: 'enabled',
     tenantId: 7,
     tenantStatus: 'enabled',
-    tenantExpireAt: null,
     ...overrides,
   };
 }
@@ -268,7 +267,6 @@ describe('CSRF 与实际管理员认证链', () => {
   it.each([
     { name: '账号禁用', row: { status: 'disabled' }, message: '账号已被禁用' },
     { name: '租户禁用', row: { tenantStatus: 'disabled' }, message: '租户已被禁用或过期' },
-    { name: '租户过期', row: { tenantExpireAt: new Date(Date.now() - 1000) }, message: '租户已被禁用或过期' },
   ])('JWT 的$name校验仍返回 403', async ({ row, message }) => {
     mocks.select.mockReturnValue(createChain([activeUserRow(row)]));
     const response = await buildApp().request(ADMIN_PATH, {

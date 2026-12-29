@@ -17,6 +17,7 @@
     ".": "./src/index.ts",
     "./core": "./src/core/index.ts",
     "./identity": "./src/identity/index.ts",
+    "./billing": "./src/billing/index.ts",
     "./platform": "./src/platform/index.ts",
     "./messaging": "./src/messaging/index.ts",
     "./workflow": "./src/workflow/index.ts",

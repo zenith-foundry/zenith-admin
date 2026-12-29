@@ -23,6 +23,8 @@ import { registerCmsWorkflowSubscribers } from '../services/cms/cms-workflow.ser
 import { registerCmsFeedbackWorkflowSubscribers } from '../services/cms/cms-feedback-workflow.service';
 import { registerReconAdjustmentSubscribers } from '../services/payment/payment-recon-adjustment.service';
 import { registerPaymentEventConsumers } from '../services/payment/payment-event-consumers';
+import { registerSaasInvoiceSettlementHandler } from '../services/payment/payment-local-settlement.service';
+import { settleBillingInvoiceFromPaymentWithin } from '../services/billing/invoice.service';
 import { registerMarketingRewardConsumer } from '../services/marketing/marketing-rewards.service';
 import { registerWorkflowPrintArchiveSubscriber } from '../services/workflow/workflow-print-archive';
 
@@ -35,6 +37,10 @@ const STEPS: SubscriberStep[] = [
   { name: 'open-event-consumer', run: registerOpenEventConsumer },
   { name: 'open-quota-notification-consumer', run: registerQuotaNotificationConsumer },
   { name: 'payment-event-consumers', run: registerPaymentEventConsumers },
+  {
+    name: 'billing-saas-invoice-settlement',
+    run: () => registerSaasInvoiceSettlementHandler((tx, event) => settleBillingInvoiceFromPaymentWithin(tx, event)),
+  },
   { name: 'marketing-reward-consumer', run: registerMarketingRewardConsumer },
   { name: 'workflow-event-consumers', run: registerWorkflowEventConsumers },
   { name: 'identity-event-consumers', run: registerIdentityEventConsumers },

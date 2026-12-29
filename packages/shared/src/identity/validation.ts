@@ -1,7 +1,6 @@
 import { signatureDataUrlSchema } from '../core/signatures';
 import * as z from 'zod';
-import { dateTimeStringSchema, httpUrl, partialForUpdate, reportedClientSchema } from '../core/validation';
-import { tenantPackageQuotasSchema } from '../licensing/validation';
+import { httpUrl, partialForUpdate, reportedClientSchema } from '../core/validation';
 import { MP_OAUTH_SCOPES } from '../mp/constants';
 import {
   DATA_SCOPES,
@@ -446,9 +445,10 @@ export const createTenantSchema = z.object({
   contactName: z.string().max(50).optional(),
   contactPhone: z.string().max(20).optional(),
   status: entityStatusSchema.default('enabled'),
-  expireAt: dateTimeStringSchema.optional().nullable(),
-  maxUsers: z.number().int().positive().optional().nullable(),
-  packageId: z.number().int().positive().optional().nullable(),
+  planCode: z.string().min(1).max(50).optional().describe('初始订阅套餐编码；不传时使用默认试用套餐'),
+  planVersionId: z.number().int().positive().optional().describe('初始订阅套餐版本 ID'),
+  interval: z.enum(['month', 'year']).default('month'),
+  trialDays: z.number().int().min(0).max(3650).optional().describe('覆盖套餐默认试用天数'),
   remark: z.string().max(500).optional(),
   adminUsername: z
     .string()
@@ -467,7 +467,16 @@ export const createTenantSchema = z.object({
 });
 
 export const updateTenantSchema = partialForUpdate(
-  createTenantSchema.omit({ adminUsername: true, adminPassword: true, adminNickname: true, adminEmail: true }),
+  createTenantSchema.omit({
+    adminUsername: true,
+    adminPassword: true,
+    adminNickname: true,
+    adminEmail: true,
+    planCode: true,
+    planVersionId: true,
+    interval: true,
+    trialDays: true,
+  }),
 );
 
 export const switchTenantSchema = z.object({
@@ -480,19 +489,7 @@ export type UpdateTenantInput = z.infer<typeof updateTenantSchema>;
 
 export type SwitchTenantInput = z.infer<typeof switchTenantSchema>;
 
-// ─── 租户套餐 ────────────────────────────────────────────────────────────────
-export const createTenantPackageSchema = z.object({
-  name: z.string().min(1, '套餐名称不能为空').max(100),
-  status: entityStatusSchema.default('enabled'),
-  remark: z.string().max(500).optional(),
-  quotas: tenantPackageQuotasSchema.optional().nullable(),
-});
-
-export const updateTenantPackageSchema = partialForUpdate(createTenantPackageSchema);
-
-export type CreateTenantPackageInput = z.infer<typeof createTenantPackageSchema>;
-
-export type UpdateTenantPackageInput = z.infer<typeof updateTenantPackageSchema>;
+export { registerWorkspaceSchema, type RegisterWorkspaceInput } from '../billing/validation';
 
 export type UpdateOauthConfigInput = z.infer<typeof updateOauthConfigSchema>;
 export type OAuthCallbackInput = z.infer<typeof oauthCallbackSchema>;

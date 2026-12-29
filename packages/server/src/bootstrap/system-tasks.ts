@@ -427,14 +427,13 @@ export function declareSystemTasks(): void {
   });
 
   registrations.push({
-    name: 'tenant-expiry-check',
-    title: '租户到期巡检',
-    module: '租户管理',
-    cronExpression: '30 1 * * *',
-    missedPolicy: 'once',
-    description: '每天自动停用已过期租户（并吊销其用户会话），到期前 7/3/1 天向租户管理员与平台超管发送站内信提醒。',
+    name: 'billing-cycle',
+    title: '租户计费周期巡检',
+    module: '计费中心',
+    cronExpression: '*/5 * * * *',
+    description: '处理试用到期出账、订阅到期续费出账、周期末套餐变更、宽限期结束停服与到期终止；重复执行幂等。',
     allowManualRun: true,
-    run: async () => (await import('../services/identity/tenant-lifecycle.service')).runTenantExpiryCheck(),
+    run: async () => (await import('../services/billing/cycle.service')).runBillingCycle(),
   });
 
   registrations.push({

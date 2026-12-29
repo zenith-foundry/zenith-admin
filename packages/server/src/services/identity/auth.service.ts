@@ -135,7 +135,7 @@ import { sendMail } from '../../lib/email';
 import { isSuperAdmin, getUserPermissions, getUserPermissionBoundary } from '../../lib/permissions';
 import { hasCaptchaAnswer, verifyCaptcha } from '../../lib/captcha';
 import { issueLoginCaptchaChallenge } from '../../lib/login-captcha-challenge';
-import { isPlatformAdmin, isTenantActive, isTenantExpired } from '../../lib/tenant';
+import { isPlatformAdmin, isTenantActive } from '../../lib/tenant';
 import { checkSubjectLiveness, loadSubjectRow } from '../../lib/subject-liveness';
 import { HTTPException } from 'hono/http-exception';
 import { currentUser } from '../../lib/context';
@@ -406,7 +406,6 @@ export async function login(input: LoginInput) {
     const [maybeTenant] = await db.select().from(tenants).where(eq(tenants.code, input.tenantCode)).limit(1);
     const tenant = requireRow(maybeTenant, '租户不存在', 400);
     if (tenant.status !== 'enabled') throw new HTTPException(403, { message: '租户已被禁用' });
-    if (isTenantExpired(tenant)) throw new HTTPException(403, { message: '租户已过期' });
     tenantId = tenant.id;
   }
 
@@ -644,7 +643,7 @@ export async function refreshAccessToken(
       throw new HTTPException(401, { message: '登录状态已失效，请重新登录' });
     }
     const [viewingTenant] = await db
-      .select({ status: tenants.status, expireAt: tenants.expireAt })
+      .select({ status: tenants.status })
       .from(tenants)
       .where(eq(tenants.id, payload.viewingTenantId))
       .limit(1);
@@ -1010,7 +1009,6 @@ export async function switchTenantView(targetTenantId: number | null, ip: string
     const [tenant] = await db.select().from(tenants).where(eq(tenants.id, targetTenantId)).limit(1);
     requireRow(tenant, '租户不存在');
     if (tenant.status !== 'enabled') throw new HTTPException(403, { message: '租户已被禁用' });
-    if (isTenantExpired(tenant)) throw new HTTPException(403, { message: '租户已过期' });
   }
   const { browser, os } = parseUserAgent(ua);
   // 会话迁移（非新登录）：沿用原会话的终端信息与登录时间（与 refresh 轮换一致），不触发并发限制；旧 jti 立即吊销（access / refresh 一并作废）
@@ -1071,17 +1069,10 @@ export async function switchTenantView(targetTenantId: number | null, ip: string
 export async function listSwitchableTenants() {
   const payload = currentUser();
   if (!isPlatformAdmin(payload)) throw new HTTPException(403, { message: '无权限' });
-  const now = new Date();
   return db
     .select({ id: tenants.id, name: tenants.name, code: tenants.code, status: tenants.status })
     .from(tenants)
-    .where(
-      and(
-        eq(tenants.status, 'enabled'),
-        // 已过期但尚未被每日巡检停用的租户同样不可切换，避免下拉可选但切换失败
-        or(isNull(tenants.expireAt), gt(tenants.expireAt, now)),
-      ),
-    );
+    .where(eq(tenants.status, 'enabled'));
 }
 
 export async function forgotPassword(email: string) {

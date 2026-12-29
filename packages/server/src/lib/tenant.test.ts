@@ -40,23 +40,16 @@ describe('tenant utility', () => {
   describe('isTenantExpired / isTenantActive', () => {
     const now = new Date('2025-01-01T00:00:00Z');
 
-    it('treats null expireAt as never expired', () => {
+    it('isTenantExpired only kept for compatibility and always returns false', () => {
       expect(isTenantExpired({ expireAt: null }, now)).toBe(false);
-      expect(isTenantExpired({ expireAt: undefined }, now)).toBe(false);
-    });
-
-    it('expires exactly at expireAt (closed boundary) and afterwards', () => {
-      expect(isTenantExpired({ expireAt: new Date(now.getTime()) }, now)).toBe(true);
-      expect(isTenantExpired({ expireAt: new Date(now.getTime() - 1) }, now)).toBe(true);
+      expect(isTenantExpired({ expireAt: new Date(now.getTime() - 1) }, now)).toBe(false);
       expect(isTenantExpired({ expireAt: new Date(now.getTime() + 1) }, now)).toBe(false);
     });
 
-    it('is active only when enabled and not expired', () => {
-      expect(isTenantActive({ status: 'enabled', expireAt: null }, now)).toBe(true);
-      expect(isTenantActive({ status: 'enabled', expireAt: new Date(now.getTime() + 1) }, now)).toBe(true);
-      expect(isTenantActive({ status: 'enabled', expireAt: now }, now)).toBe(false);
-      expect(isTenantActive({ status: 'disabled', expireAt: null }, now)).toBe(false);
-      expect(isTenantActive({ status: null, expireAt: null }, now)).toBe(false);
+    it('is active only when manually enabled (billing state is gated separately)', () => {
+      expect(isTenantActive({ status: 'enabled' }, now)).toBe(true);
+      expect(isTenantActive({ status: 'disabled' }, now)).toBe(false);
+      expect(isTenantActive({ status: null }, now)).toBe(false);
     });
   });
 

@@ -5,6 +5,7 @@ import manifest from '../domain-manifest.json' with { type: 'json' };
 const loaders = {
   ops: () => import('@zenith/shared/ops'),
   identity: () => import('@zenith/shared/identity'),
+  billing: () => import('@zenith/shared/billing'),
   member: () => import('@zenith/shared/member'),
   platform: () => import('@zenith/shared/platform'),
   tasks: () => import('@zenith/shared/tasks'),

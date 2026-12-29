@@ -115,6 +115,17 @@ const registerRoute = defineContractRoute(authContract.register, {
   },
 });
 
+const { registerWorkspace } = lazyService(() => import('../../services/identity/workspace-signup.service'));
+
+const registerWorkspaceRoute = defineContractRoute(authContract.registerWorkspace, {
+  middleware: [sensitiveRateLimit] as const,
+  handler: async (c) => {
+    const { ip, ua } = getClientInfo(c);
+    const result = await registerWorkspace({ ...c.req.valid('json'), ip, ua });
+    return c.json(okBody(await deliverLoginResult(c, 'admin', result), '创建工作区成功'), 200);
+  },
+});
+
 const refreshRoute = defineContractRoute(authContract.refresh, {
   middleware: [] as const,
   handler: async (c) => {
@@ -362,6 +373,7 @@ auth.openapiRoutes([
   verifyCaptchaRoute,
   loginRoute,
   registerRoute,
+  registerWorkspaceRoute,
   refreshRoute,
   mfaVerifyRoute,
   mfaEnrollmentSetupRoute,

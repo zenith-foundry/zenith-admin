@@ -6,8 +6,6 @@ import {
   roleDeptScopes,
   roleMenus,
   roles,
-  tenantPackageFeatures,
-  tenantPackages,
   tenants,
   userDeptScopes,
   userGroupMembers,
@@ -36,8 +34,7 @@ import { announcements } from '../announcements';
 import { workflowDefinitions, workflowInstances } from '../workflow';
 import { oauth2Clients, oauth2TokenFamilies } from '../open-platform';
 
-export const tenantsRelations = relations(tenants, ({ one, many }) => ({
-  package: one(tenantPackages, { fields: [tenants.packageId], references: [tenantPackages.id] }),
+export const tenantsRelations = relations(tenants, ({ many }) => ({
   departments: many(departments),
   positions: many(positions),
   users: many(users),
@@ -53,15 +50,6 @@ export const tenantsRelations = relations(tenants, ({ one, many }) => ({
   workflowDefinitions: many(workflowDefinitions),
   workflowInstances: many(workflowInstances),
   analyticsExperiments: many(analyticsExperiments),
-}));
-
-export const tenantPackagesRelations = relations(tenantPackages, ({ many }) => ({
-  packageFeatures: many(tenantPackageFeatures),
-  tenants: many(tenants),
-}));
-
-export const tenantPackageFeaturesRelations = relations(tenantPackageFeatures, ({ one }) => ({
-  package: one(tenantPackages, { fields: [tenantPackageFeatures.packageId], references: [tenantPackages.id] }),
 }));
 
 export const departmentsRelations = relations(departments, ({ one, many }) => ({

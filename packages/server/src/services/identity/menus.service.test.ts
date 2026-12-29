@@ -240,7 +240,7 @@ describe('listUserMenuTree', () => {
         menuRow({ id: 1000, parentId: 0, title: '系统管理', type: 'directory' }),
         menuRow({ id: 1010, parentId: 1000, title: '用户管理', path: '/system/users' }),
         menuRow({ id: 1080, parentId: 1000, title: '租户管理', path: '/system/tenants' }),
-        menuRow({ id: 1090, parentId: 1000, title: '租户套餐', path: '/system/tenant-packages' }),
+        menuRow({ id: 1090, parentId: 1000, title: '套餐管理', path: '/system/billing/plans' }),
       ]),
     );
 

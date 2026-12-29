@@ -19,7 +19,6 @@ import {
   roleContract,
   sessionContract,
   tenantContract,
-  tenantPackageContract,
   userContract,
   userGroupContract,
 } from '@zenith/shared/identity';
@@ -44,7 +43,6 @@ import oauthRoutes from './oauth';
 import positionsRoutes from './positions';
 import rolesRoutes from './roles';
 import sessionsRoutes from './sessions';
-import tenantPackagesRoutes from './tenant-packages';
 import tenantsRoutes from './tenants';
 import userGroupsRoutes from './user-groups';
 import usersRoutes from './users';
@@ -73,7 +71,6 @@ export default defineRouteDomain({
     [directorySyncContract.basePath, directorySyncCallbacksRoutes],
     [sessionContract.basePath, sessionsRoutes],
     [tenantContract.basePath, tenantsRoutes],
-    [tenantPackageContract.basePath, tenantPackagesRoutes],
     [oauthContract.basePath, oauthRoutes],
     [enterpriseAuthContract.basePath, enterpriseAuthRoutes],
     [oauthConfigContract.basePath, oauthConfigRoutes],

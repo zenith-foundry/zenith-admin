@@ -18,7 +18,6 @@ const subjectColumns = {
   status: users.status,
   tenantId: users.tenantId,
   tenantStatus: tenants.status,
-  tenantExpireAt: tenants.expireAt,
 };
 
 export type SubjectRow = NonNullable<Awaited<ReturnType<typeof loadSubjectRow>>>;
@@ -61,7 +60,7 @@ export function checkSubjectLiveness(
   if ('claimedTenantId' in options && (options.claimedTenantId ?? null) !== tenantId) {
     return { ok: false, status: 401, message: '登录状态已失效，请重新登录' };
   }
-  if (tenantId !== null && !isTenantActive({ status: row.tenantStatus, expireAt: row.tenantExpireAt }, options.now)) {
+  if (tenantId !== null && !isTenantActive({ status: row.tenantStatus }, options.now)) {
     return { ok: false, status: 403, message: '租户已被禁用或过期' };
   }
   return { ok: true, row, tenantId };

@@ -7,7 +7,7 @@ const state = vi.hoisted(() => ({
     status: 'enabled',
     userRoles: [{ role: { code: 'user', status: 'enabled' } }],
   },
-  tenant: { status: 'enabled', expireAt: null as Date | null },
+  tenant: { status: 'enabled' },
   permitted: true,
   scope: vi.fn(),
   fresh: vi.fn(),
@@ -42,7 +42,7 @@ beforeEach(() => {
     userRoles: [{ role: { code: 'user', status: 'enabled' } }],
   };
   state.permitted = true;
-  state.tenant = { status: 'enabled', expireAt: null };
+  state.tenant = { status: 'enabled' };
   vi.clearAllMocks();
 });
 it('restores a platform creator tenant view and checks fresh permissions before processing', async () => {
@@ -52,12 +52,15 @@ it('restores a platform creator tenant view and checks fresh permissions before 
   expect(state.scope).toHaveBeenCalledWith(expect.objectContaining({ userId: 7, tenantId: null, viewingTenantId: 2 }));
   expect(state.fresh).toHaveBeenCalledOnce();
 });
-it.each(['disabled', 'moved', 'revoked', 'expired'])('rejects %s creators before business work', async (reason) => {
-  if (reason === 'disabled') state.user.status = 'disabled';
-  if (reason === 'moved') state.user.tenantId = 3;
-  if (reason === 'revoked') state.permitted = false;
-  if (reason === 'expired') state.tenant.expireAt = new Date('2000-01-01');
-  const work = vi.fn();
-  await expect(withImportAuthorization({ tenantId: 2, payload: { entity: 'test' } }, work)).rejects.toThrow();
-  expect(work).not.toHaveBeenCalled();
-});
+it.each(['disabled', 'moved', 'revoked', 'tenant_disabled'])(
+  'rejects %s creators before business work',
+  async (reason) => {
+    if (reason === 'disabled') state.user.status = 'disabled';
+    if (reason === 'moved') state.user.tenantId = 3;
+    if (reason === 'revoked') state.permitted = false;
+    if (reason === 'tenant_disabled') state.tenant.status = 'disabled';
+    const work = vi.fn();
+    await expect(withImportAuthorization({ tenantId: 2, payload: { entity: 'test' } }, work)).rejects.toThrow();
+    expect(work).not.toHaveBeenCalled();
+  },
+);

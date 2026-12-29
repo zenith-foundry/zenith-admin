@@ -5,6 +5,7 @@ import type { SettingsModuleDef } from './module-def';
 import { aiSettingsModule } from './modules/ai';
 import { analyticsSettingsModule } from './modules/analytics';
 import { authSettingsModule } from './modules/auth';
+import { billingSettingsModule } from './modules/billing';
 import { driveSettingsModule } from './modules/drive';
 import { errorTrackingSettingsModule } from './modules/error-tracking';
 import { filesSettingsModule } from './modules/files';
@@ -25,6 +26,7 @@ import { workflowSettingsModule } from './modules/workflow';
  */
 export const SETTINGS_MODULES = {
   auth: authSettingsModule,
+  billing: billingSettingsModule,
   identitySecurity: identitySecuritySettingsModule,
   ui: uiSettingsModule,
   files: filesSettingsModule,
@@ -53,6 +55,7 @@ export type SettingsInputOf<M extends SettingsModuleKey> = z.input<SettingsSchem
 /** 模块在 `/api/settings` 下的路径片段（kebab-case，字面量类型供契约逐模块推导） */
 export const SETTINGS_MODULE_PATHS = {
   auth: '/auth',
+  billing: '/billing',
   identitySecurity: '/identity-security',
   ui: '/ui',
   files: '/files',

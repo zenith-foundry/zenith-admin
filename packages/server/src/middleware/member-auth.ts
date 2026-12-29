@@ -70,7 +70,6 @@ async function loadSubjectRow(memberId: number) {
       status: members.status,
       tenantId: members.tenantId,
       tenantStatus: tenants.status,
-      tenantExpireAt: tenants.expireAt,
     })
     .from(members)
     .leftJoin(tenants, eq(members.tenantId, tenants.id))
@@ -116,7 +115,7 @@ export async function checkMemberJwtSubject(payload: MemberJwtPayload): Promise<
   if ((payload.tenantId ?? null) !== dbTenantId) {
     return { ok: false, status: 401, message: '登录状态已失效，请重新登录' };
   }
-  if (dbTenantId !== null && !isTenantActive({ status: row.tenantStatus, expireAt: row.tenantExpireAt })) {
+  if (dbTenantId !== null && !isTenantActive({ status: row.tenantStatus })) {
     return { ok: false, status: 403, message: '租户已被禁用或过期' };
   }
 

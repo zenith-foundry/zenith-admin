@@ -64,6 +64,27 @@
       "when": 1798480734427,
       "tag": "0008_cms_response_facts",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798515155305,
+      "tag": "0009_smart_vargas",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798515189847,
+      "tag": "0010_opposite_gorilla_man",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798515190847,
+      "tag": "0011_billing_cache_invalidation",
+      "breakpoints": true
     }
   ]
 }

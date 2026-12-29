@@ -550,7 +550,7 @@ export async function refreshMemberToken(refreshToken: string): Promise<{ access
   }
   if (dbTenantId !== null) {
     const [tenant] = await db
-      .select({ status: tenants.status, expireAt: tenants.expireAt })
+      .select({ status: tenants.status })
       .from(tenants)
       .where(eq(tenants.id, dbTenantId))
       .limit(1);

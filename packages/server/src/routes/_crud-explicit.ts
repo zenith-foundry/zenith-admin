@@ -166,9 +166,6 @@ export const explicitCrudRoutes: Readonly<Record<string, readonly ExplicitCrudEn
       reason: '需记录审计 after 数据；handler 含前置校验 / 业务分支',
     },
   ],
-  'identity/tenant-packages.ts': [
-    { contract: 'tenantPackageContract', ops: ['removeBatch'], reason: '公开 / 非登录态路由' },
-  ],
   'identity/tenants.ts': [{ contract: 'tenantContract', ops: ['create'], reason: '需记录审计 after 数据' }],
   'identity/user-groups.ts': [
     { contract: 'userGroupContract', ops: ['removeBatch'], reason: 'handler 含前置校验 / 业务分支' },

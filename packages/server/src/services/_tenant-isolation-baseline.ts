@@ -700,5 +700,26 @@ export const tenantIsolationBaseline: readonly TenantIsolationBaselineEntry[] = 
     table: 'users',
     reason: '后台作业 / 系统或公开上下文，无请求租户；id 来自内部记录',
   },
+  {
+    file: 'services/billing/subscription-helpers.ts',
+    fn: 'getSubscriptionRowById',
+    table: 'billingSubscriptions',
+    reason:
+      '计费内部事务助手：由订阅/变更/发票主流程或系统计费周期与支付事件消费者按已授权记录调用，租户边界由入口校验与数据库 RLS 兜底',
+  },
+  {
+    file: 'services/billing/subscription-helpers.ts',
+    fn: 'activateSubscriptionPeriodWithin',
+    table: 'billingSubscriptions',
+    reason:
+      '计费内部事务助手：由订阅/变更/发票主流程或系统计费周期与支付事件消费者按已授权记录调用，租户边界由入口校验与数据库 RLS 兜底',
+  },
+  {
+    file: 'services/billing/subscription-helpers.ts',
+    fn: 'applyPendingChangeWithin',
+    table: 'billingSubscriptionChanges',
+    reason:
+      '计费内部事务助手：由订阅/变更/发票主流程或系统计费周期与支付事件消费者按已授权记录调用，租户边界由入口校验与数据库 RLS 兜底',
+  },
   ...tenantChildAccessBaseline,
 ];

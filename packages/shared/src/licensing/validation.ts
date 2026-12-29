@@ -77,16 +77,6 @@ export const activateLicenseSchema = z.object({
     .max(64 * 1024),
 });
 
-// ─── 套餐功能与配额 ───────────────────────────────────────────────────────────
-
-export const tenantPackageQuotasSchema = z.strictObject({
-  maxUsers: z.number().int().positive().optional().nullable(),
-});
-
-export const assignTenantPackageFeaturesSchema = z.object({
-  features: z.array(z.enum(LICENSE_FEATURES)),
-});
-
 // ─── 事件查询 ─────────────────────────────────────────────────────────────────
 
 export const listLicenseEventsQuerySchema = z.object({
@@ -98,5 +88,3 @@ export type LicensePayloadInput = z.infer<typeof licensePayloadSchema>;
 export type LicenseIssuanceInput = z.input<typeof licenseIssuanceSchema>;
 export type LicenseEnvelopeInput = z.infer<typeof licenseEnvelopeSchema>;
 export type ActivateLicenseInput = z.infer<typeof activateLicenseSchema>;
-export type TenantPackageQuotasInput = z.infer<typeof tenantPackageQuotasSchema>;
-export type AssignTenantPackageFeaturesInput = z.infer<typeof assignTenantPackageFeaturesSchema>;

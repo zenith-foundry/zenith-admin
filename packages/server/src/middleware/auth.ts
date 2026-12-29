@@ -24,6 +24,7 @@ import { TtlCache } from '../lib/ttl-cache';
 import { onInvalidate, onInvalidationReset } from '../lib/invalidation-bus';
 import { impersonationWriteDenial } from '../lib/impersonation-guard';
 import { tagMiddleware } from '../lib/route-facts';
+import { assertTenantBillingAccess } from './billing-state';
 import type { NormalizedAuditSubjectRef } from '../lib/audit-subject';
 
 export interface JwtPayload {
@@ -96,7 +97,6 @@ const SUBJECT_CACHE_TTL_MS = 5_000;
 
 interface TenantLivenessRow {
   status: string;
-  expireAt: Date | null;
 }
 
 /** userId → 用户行（含所属租户状态）；不存在的用户缓存为 null，避免伪造 / 已删除主体反复回源 */
@@ -136,11 +136,7 @@ export function invalidateImpersonationSubject(id: number): void {
 }
 
 async function loadTenantRow(tenantId: number): Promise<TenantLivenessRow | null> {
-  const [row] = await db
-    .select({ status: tenants.status, expireAt: tenants.expireAt })
-    .from(tenants)
-    .where(eq(tenants.id, tenantId))
-    .limit(1);
+  const [row] = await db.select({ status: tenants.status }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
   return row ?? null;
 }
 
@@ -418,6 +414,12 @@ export const authMiddleware = createMiddleware<AuthEnv>(async (c, next) => {
     throw error;
   }
   c.set('user', payload);
+  try {
+    await assertTenantBillingAccess(c, payload.tenantId);
+  } catch (error) {
+    if (error instanceof HTTPException) return c.json(errBody(error.message, error.status), error.status);
+    throw error;
+  }
   return runIdentityRateLimits(c, next);
 });
 // 自描述标记：装配好的 app 可沿 app.routes 读出哪些端点挂了认证（契约 access 与运行时一致性测试 / 权限矩阵）

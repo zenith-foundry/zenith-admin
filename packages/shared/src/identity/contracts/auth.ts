@@ -31,6 +31,7 @@ import {
   mfaVerifySchema,
   refreshTokenSchema,
   registerSchema,
+  registerWorkspaceSchema,
   resetPasswordSchema,
   saveFavoriteMenusSchema,
   switchTenantSchema,
@@ -326,6 +327,13 @@ export const authContract = defineContract(
       body: registerSchema,
       response: loginResponseSchema,
       summary: '注册',
+      public: true,
+    }),
+    registerWorkspace: op.post('/register-workspace', {
+      command: { type: 'identity.auth.register-workspace', execution: 'sync', idempotency: 'protocol' },
+      body: registerWorkspaceSchema,
+      response: loginResponseSchema,
+      summary: '注册并创建租户工作区',
       public: true,
     }),
     refresh: op.post('/refresh', {

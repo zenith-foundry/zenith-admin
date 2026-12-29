@@ -1,13 +1,15 @@
-import { eq, sql } from 'drizzle-orm';
+import { desc, eq, sql } from 'drizzle-orm';
 import { db } from '../db';
-import { tenants, tenantPackages, users, licenseEvents } from '../db/schema';
+import { billingSubscriptions, users, licenseEvents } from '../db/schema';
 import type { DbExecutor } from '../db/types';
 import { config } from '../config';
 import { HTTPException } from 'hono/http-exception';
 import { getLicenseSnapshot } from './licensing';
 import logger from './logger';
 
-/** 计算租户生效席位上限：租户 maxUsers 与套餐 quotas.maxUsers 取最小值；都为 null 表示不限制。 */
+const ACTIVE_SUBSCRIPTION_STATUSES = ['trialing', 'active', 'past_due'] as const;
+
+/** 兼容旧调用：租户上限与套餐配额取最小值。 */
 export function resolveTenantUserLimit(
   tenantMaxUsers: number | null | undefined,
   packageMaxUsers: number | null | undefined,
@@ -17,35 +19,26 @@ export function resolveTenantUserLimit(
 }
 
 /**
- * 返回租户的「最大用户数」有效上限（租户 maxUsers 与套餐 quotas.maxUsers 取最小值）。
- * 返回 `null` 表示**不限制**：
- *  - 多租户模式关闭
- *  - `tenantId` 为空（平台级用户）
- *  - 租户与其套餐都未设置上限
+ * 返回租户的「最大用户数」有效上限：取当前有效订阅的席位数。
+ * 多租户模式关闭 / tenantId 为空 / 无订阅限制时返回 null（不限制）。
+ * 订阅已停服/到期/取消时返回 0，禁止继续新增用户。
  */
 export async function getTenantUserLimit(
   tenantId: number | null | undefined,
   executor: DbExecutor = db,
 ): Promise<number | null> {
   if (!config.multiTenantMode || tenantId == null) return null;
-  const [tenant] = await executor
-    .select({ maxUsers: tenants.maxUsers, packageId: tenants.packageId })
-    .from(tenants)
-    .where(eq(tenants.id, tenantId))
+  const [subscription] = await executor
+    .select({ seats: billingSubscriptions.seats, status: billingSubscriptions.status })
+    .from(billingSubscriptions)
+    .where(eq(billingSubscriptions.tenantId, tenantId))
+    .orderBy(desc(billingSubscriptions.id))
     .limit(1);
-  if (!tenant) return null;
-
-  let packageLimit: number | null = null;
-  if (tenant.packageId != null) {
-    const [pkg] = await executor
-      .select({ quotas: tenantPackages.quotas })
-      .from(tenantPackages)
-      .where(eq(tenantPackages.id, tenant.packageId))
-      .limit(1);
-    packageLimit = pkg?.quotas?.maxUsers ?? null;
+  if (!subscription) return 0;
+  if (!ACTIVE_SUBSCRIPTION_STATUSES.includes(subscription.status as (typeof ACTIVE_SUBSCRIPTION_STATUSES)[number])) {
+    return 0;
   }
-
-  return resolveTenantUserLimit(tenant.maxUsers, packageLimit);
+  return subscription.seats;
 }
 
 // warn 模式席位超限事件限流（每小时最多记一条）
@@ -53,16 +46,8 @@ let seatWarnLoggedAt = 0;
 const SEAT_WARN_INTERVAL_MS = 60 * 60 * 1000;
 
 /**
- * 在**创建用户的同一事务内**原子预留席位。
- *
- * 必须传入事务执行器：内部先取事务级 advisory lock 串行化全部建号路径
- * （管理端创建 / 批量导入 / 自助注册 / SSO JIT / SCIM / 目录同步 / 租户初始管理员），
- * 再 count 校验，锁到事务提交才释放——彻底消灭 check-then-insert 竞态。
- *
- * 校验两层（都是「祖父条款」语义：已有存量永不回收，只挡新增）：
- *  1. 部署级 License 席位（payload.limits.maxUsers）：
- *     required 模式超限即拒绝；warn 模式放行但限流记录 limit_warning 事件；off 跳过
- *  2. 租户级席位：租户 maxUsers 与套餐 quotas.maxUsers 取最小值（仅多租户模式）
+ * 在创建用户的同一事务内原子预留席位。
+ * 校验部署级 License 席位与租户有效订阅席位（advisory lock 串行化）。
  */
 export async function reserveTenantSeats(
   tx: DbExecutor,
@@ -71,7 +56,7 @@ export async function reserveTenantSeats(
 ): Promise<void> {
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('zenith:user_seats'))`);
 
-  // ── 1. 部署级 License 席位 ──
+  // 部署级 License 席位
   if (config.licenseMode !== 'off') {
     const snapshot = await getLicenseSnapshot();
     const licenseLimit = snapshot.payload?.limits.maxUsers ?? null;
@@ -84,7 +69,6 @@ export async function reserveTenantSeats(
             message: `已达 License 席位上限（${licenseLimit}），无法新增用户，请联系供应商扩容`,
           });
         }
-        // warn：放行但记录
         const now = Date.now();
         if (now - seatWarnLoggedAt >= SEAT_WARN_INTERVAL_MS) {
           seatWarnLoggedAt = now;
@@ -101,7 +85,7 @@ export async function reserveTenantSeats(
     }
   }
 
-  // ── 2. 租户级席位 ──
+  // 租户订阅席位
   if (!config.multiTenantMode || tenantId == null) return;
   const limit = await getTenantUserLimit(tenantId, tx);
   if (limit == null) return;
@@ -111,6 +95,6 @@ export async function reserveTenantSeats(
     .where(eq(users.tenantId, tenantId));
   const count = rows[0]?.count ?? 0;
   if (count + adding > limit) {
-    throw new HTTPException(400, { message: `该租户用户数已达上限（${limit}），无法新增` });
+    throw new HTTPException(400, { message: `该租户席位已达上限（${limit}），无法新增` });
   }
 }

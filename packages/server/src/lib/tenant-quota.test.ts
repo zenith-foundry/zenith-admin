@@ -1,8 +1,8 @@
 /**
- * 席位配额单测（License 部署级 + 租户级双层上限）。
+ * 席位配额单测（License 部署级 + 租户订阅席位双层上限）。
  *
  * 覆盖：
- * - getTenantUserLimit：多租户关闭/平台级/未设上限 → null；租户与套餐上限取最小值
+ * - getTenantUserLimit：多租户关闭/平台级 → null；无订阅/非活跃订阅 → 0；活跃订阅 → 席位数
  * - reserveTenantSeats：advisory lock 后同事务 count 校验；
  *   required 模式 License 席位超限 400；租户席位边界判定
  */
@@ -30,7 +30,7 @@ const dbMock = vi.mocked(db);
 // oxlint-disable-next-line typescript/no-explicit-any
 function createChain(result: unknown[]): any {
   const chain: Record<string, unknown> = {};
-  for (const m of ['from', 'where', 'limit']) {
+  for (const m of ['from', 'where', 'orderBy', 'limit']) {
     chain[m] = vi.fn(() => chain);
   }
   chain.then = (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
@@ -47,11 +47,10 @@ function createTxMock(selectResults: unknown[][]) {
   };
 }
 
-/** 模拟 reserveTenantSeats 内事务读取：租户上限（含套餐）+ 当前用户数。 */
-function tenantReserveTx(tenantRow: { maxUsers: number | null; packageId: number | null }, count: number) {
+/** 模拟 reserveTenantSeats 内事务读取：订阅席位 + 当前用户数。 */
+function tenantReserveTx(subscription: { seats: number; status: string } | null, count: number) {
   const results: unknown[][] = [];
-  results.push([tenantRow]);
-  if (tenantRow.packageId != null) results.push([{ quotas: { maxUsers: tenantRow.maxUsers } }]);
+  results.push(subscription ? [subscription] : []);
   results.push([{ count }]);
   return createTxMock(results);
 }
@@ -74,33 +73,19 @@ describe('getTenantUserLimit', () => {
     expect(await getTenantUserLimit(undefined)).toBeNull();
   });
 
-  it('租户与套餐都未设上限 → null', async () => {
-    dbMock.select.mockReturnValueOnce(createChain([{ maxUsers: null, packageId: null }]));
-    expect(await getTenantUserLimit(1)).toBeNull();
-  });
-
-  it('租户不存在 → null', async () => {
+  it('无订阅 → 0（禁止继续新增用户）', async () => {
     dbMock.select.mockReturnValueOnce(createChain([]));
-    expect(await getTenantUserLimit(999)).toBeNull();
+    expect(await getTenantUserLimit(1)).toBe(0);
   });
 
-  it('仅租户设置上限 → 取租户值', async () => {
-    dbMock.select.mockReturnValueOnce(createChain([{ maxUsers: 50, packageId: null }]));
+  it.each(['trialing', 'active', 'past_due'])('订阅状态 %s → 取订阅席位数', async (status) => {
+    dbMock.select.mockReturnValueOnce(createChain([{ seats: 50, status }]));
     expect(await getTenantUserLimit(1)).toBe(50);
   });
 
-  it('租户与套餐都设置 → 取最小值', async () => {
-    dbMock.select
-      .mockReturnValueOnce(createChain([{ maxUsers: 50, packageId: 3 }]))
-      .mockReturnValueOnce(createChain([{ quotas: { maxUsers: 20 } }]));
-    expect(await getTenantUserLimit(1)).toBe(20);
-  });
-
-  it('仅套餐设置上限 → 取套餐值', async () => {
-    dbMock.select
-      .mockReturnValueOnce(createChain([{ maxUsers: null, packageId: 3 }]))
-      .mockReturnValueOnce(createChain([{ quotas: { maxUsers: 30 } }]));
-    expect(await getTenantUserLimit(1)).toBe(30);
+  it.each(['suspended', 'expired', 'canceled'])('订阅状态 %s → 0', async (status) => {
+    dbMock.select.mockReturnValueOnce(createChain([{ seats: 50, status }]));
+    expect(await getTenantUserLimit(1)).toBe(0);
   });
 });
 
@@ -133,17 +118,17 @@ describe('reserveTenantSeats', () => {
   });
 
   it('租户席位：新增后恰好等于上限 → 通过（边界允许）', async () => {
-    const tx = tenantReserveTx({ maxUsers: 10, packageId: null }, 9);
+    const tx = tenantReserveTx({ seats: 10, status: 'active' }, 9);
     // oxlint-disable-next-line typescript/no-explicit-any
     await expect(reserveTenantSeats(tx as any, 1)).resolves.toBeUndefined();
   });
 
   it('租户席位：新增后超过上限 → 400', async () => {
-    const tx = tenantReserveTx({ maxUsers: 10, packageId: null }, 10);
+    const tx = tenantReserveTx({ seats: 10, status: 'active' }, 10);
     // oxlint-disable-next-line typescript/no-explicit-any
     await expect(reserveTenantSeats(tx as any, 1)).rejects.toMatchObject({
       status: 400,
-      message: '该租户用户数已达上限（10），无法新增',
+      message: '该租户席位已达上限（10），无法新增',
     });
   });
 
@@ -189,7 +174,7 @@ describe('reserveTenantSeats', () => {
       licenseRowId: 1,
       payload: { limits: { maxUsers: 100, maxTenants: null, maxNodes: null } },
     });
-    const tx = createTxMock([[{ count: 1 }], [{ maxUsers: 2, packageId: null }], [{ count: 2 }]]);
+    const tx = createTxMock([[{ count: 1 }], [{ seats: 2, status: 'active' }], [{ count: 2 }]]);
     // oxlint-disable-next-line typescript/no-explicit-any
     await expect(reserveTenantSeats(tx as any, 1)).rejects.toMatchObject({
       status: 400,

@@ -14,9 +14,8 @@ const base: SubjectRow = {
   status: 'enabled',
   tenantId: null,
   tenantStatus: null,
-  tenantExpireAt: null,
 };
-const tenantUser: SubjectRow = { ...base, tenantId: 7, tenantStatus: 'enabled', tenantExpireAt: null };
+const tenantUser: SubjectRow = { ...base, tenantId: 7, tenantStatus: 'enabled' };
 
 describe('checkSubjectLiveness', () => {
   it('用户不存在 → 401 用户不存在', () => {
@@ -54,25 +53,13 @@ describe('checkSubjectLiveness', () => {
     expect(checkSubjectLiveness(tenantUser)).toEqual({ ok: true, row: tenantUser, tenantId: 7 });
   });
 
-  it('所属租户禁用或到期 → 403 租户已被禁用或过期；平台账号（tenantId null）不做租户校验', () => {
+  it('所属租户禁用 → 403 租户已被禁用或过期；平台账号（tenantId null）不做租户校验', () => {
     expect(checkSubjectLiveness({ ...tenantUser, tenantStatus: 'disabled' }, { claimedTenantId: 7 })).toEqual({
       ok: false,
       status: 403,
       message: '租户已被禁用或过期',
     });
-    const now = new Date('2026-09-13T00:00:00Z');
-    expect(
-      checkSubjectLiveness(
-        { ...tenantUser, tenantExpireAt: new Date('2026-09-12T23:59:59Z') },
-        { claimedTenantId: 7, now },
-      ).ok,
-    ).toBe(false);
-    expect(
-      checkSubjectLiveness(
-        { ...tenantUser, tenantExpireAt: new Date('2026-09-14T00:00:00Z') },
-        { claimedTenantId: 7, now },
-      ).ok,
-    ).toBe(true);
+    expect(checkSubjectLiveness(tenantUser, { claimedTenantId: 7 }).ok).toBe(true);
     expect(checkSubjectLiveness({ ...base, tenantStatus: 'disabled' }, { claimedTenantId: null }).ok).toBe(true);
   });
 

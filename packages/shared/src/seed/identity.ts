@@ -1,4 +1,4 @@
-import type { Department, Position, Role, Tenant, TenantPackage } from '../identity/contracts';
+import type { Department, Position, Role, Tenant } from '../identity/contracts';
 import {
   CMS_ROOT_MENU_ID,
   DRIVE_WORKBENCH_MENU_ID,
@@ -167,9 +167,6 @@ export const SEED_TENANTS: Tenant[] = [
     contactName: '张三',
     contactPhone: '13800001111',
     status: 'enabled',
-    expireAt: null,
-    maxUsers: 50,
-    packageId: 2,
     remark: '演示用租户A',
     createdAt: SEED_DATE,
     updatedAt: SEED_DATE,
@@ -182,36 +179,7 @@ export const SEED_TENANTS: Tenant[] = [
     contactName: '李四',
     contactPhone: '13800002222',
     status: 'enabled',
-    expireAt: null,
-    maxUsers: null,
-    packageId: 1,
     remark: '演示用租户B',
-    createdAt: SEED_DATE,
-    updatedAt: SEED_DATE,
-  },
-];
-
-// ─── 租户套餐 ─────────────────────────────────────────────────────────────────
-// 套餐 = 一组可授权功能 + 配额。菜单可见性由 menus.featureKey 与套餐功能交集派生，
-// 不维护菜单 ID 白名单；页面级微调交给角色（RBAC）。
-export const SEED_TENANT_PACKAGES: TenantPackage[] = [
-  {
-    id: 1,
-    name: '基础版',
-    status: 'enabled',
-    remark: '基础功能套餐：核心管理 + 工作流 + 知识中心',
-    features: ['workflow', 'wiki'],
-    quotas: { maxUsers: 20 },
-    createdAt: SEED_DATE,
-    updatedAt: SEED_DATE,
-  },
-  {
-    id: 2,
-    name: '标准版',
-    status: 'enabled',
-    remark: '标准功能套餐：含数据分析、报表、CMS 与 AI',
-    features: ['workflow', 'wiki', 'chat', 'analytics', 'report', 'cms', 'ai'],
-    quotas: { maxUsers: 100 },
     createdAt: SEED_DATE,
     updatedAt: SEED_DATE,
   },
