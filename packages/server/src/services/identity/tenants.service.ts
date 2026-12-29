@@ -138,25 +138,25 @@ export async function listTenants(q: QueryOutputOf<typeof tenantContract.list>) 
     count: () => db.$count(tenants, where),
     rows: async () => {
       const rows = await withPagination(
-        db
-          .select({
-            tenant: tenants,
-            userCount: sql<number>`(select count(*)::int from users where users.tenant_id = ${tenants.id})`,
-          })
-          .from(tenants)
-          .where(where)
-          .orderBy(desc(tenants.id))
-          .$dynamic(),
+        db.select().from(tenants).where(where).orderBy(desc(tenants.id)).$dynamic(),
         page,
         pageSize,
       );
-      const summaries = await loadTenantSubscriptionSummaries(
-        db,
-        rows.map((row) => row.tenant.id),
-      );
+      const tenantIds = rows.map((row) => row.id);
+      const [summaries, userCountRows] = await Promise.all([
+        loadTenantSubscriptionSummaries(db, tenantIds),
+        tenantIds.length === 0
+          ? Promise.resolve([] as Array<{ tenantId: number | null; count: number }>)
+          : db
+              .select({ tenantId: users.tenantId, count: sql<number>`count(*)::int` })
+              .from(users)
+              .where(inArray(users.tenantId, tenantIds))
+              .groupBy(users.tenantId),
+      ]);
+      const userCounts = new Map(userCountRows.map((row) => [row.tenantId, row.count]));
       return rows.map((row) => ({
-        ...mapTenant(row.tenant, summaries.get(row.tenant.id)),
-        userCount: row.userCount,
+        ...mapTenant(row, summaries.get(row.id)),
+        userCount: userCounts.get(row.id) ?? 0,
       }));
     },
   });
@@ -361,6 +361,8 @@ export async function createTenant(data: CreateTenantInput) {
         trialDays,
         source: 'admin_assign',
         generateInvoice: false,
+        invoicePrefix: billingSettings.invoicePrefix,
+        invoiceDueDays: billingSettings.invoiceDueDays,
       });
       if (!adminUsername || !passwordHash) return { tenant: row, initialAdmin: null };
 

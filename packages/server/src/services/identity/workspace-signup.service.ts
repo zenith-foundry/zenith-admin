@@ -77,6 +77,8 @@ export async function registerWorkspace(input: RegisterWorkspaceInput & { ip: st
       interval: input.interval,
       source: 'self_service',
       generateInvoice: true,
+      invoicePrefix: billingSettings.invoicePrefix,
+      invoiceDueDays: billingSettings.invoiceDueDays,
     });
     const { user } = await provisionTenantAdminWithin(tx, tenant.id, {
       username: input.username,

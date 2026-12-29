@@ -1,4 +1,4 @@
-import { desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import { HTTPException } from 'hono/http-exception';
 import type { QueryOutputOf } from '@zenith/shared/core';
 import {
@@ -30,7 +30,7 @@ import { buildWhere, keywordCondition, withPagination } from '../../lib/where-he
 import { currentUser } from '../../lib/context';
 import { requireTenantScopeId } from '../../lib/tenant';
 import { getSettings } from '../../lib/settings';
-import { invalidateTenantEntitlements } from '../../lib/tenant-package';
+import { getTenantPackageFeatureSet, invalidateTenantEntitlements } from '../../lib/tenant-package';
 import { formatDateTime, formatNullableDateTime } from '../../lib/datetime';
 import { billingSubscriptionSchema, billingPlanChangePreviewSchema } from '@zenith/shared/billing';
 import {
@@ -163,6 +163,8 @@ export interface CreateSubscriptionInternalInput {
   seats?: number;
   source: 'self_service' | 'admin_assign' | 'admin_comp';
   generateInvoice?: boolean;
+  invoicePrefix?: string;
+  invoiceDueDays?: number;
 }
 
 export async function createSubscriptionWithin(
@@ -221,6 +223,8 @@ export async function createSubscriptionWithin(
       currency: price.currency,
       subtotal: amount,
       totalAmount: amount,
+      dueDays: input.invoiceDueDays,
+      invoicePrefix: input.invoicePrefix,
       periodStart: currentPeriodStart,
       periodEnd: currentPeriodEnd,
       billingReason: `订阅首期：${resolved.plan.name}`,
@@ -254,6 +258,8 @@ export async function createSubscription(input: CreateBillingSubscriptionInput):
       seats: input.seats,
       source: 'admin_assign',
       generateInvoice: false,
+      invoicePrefix: settings.invoicePrefix,
+      invoiceDueDays: settings.invoiceDueDays,
     });
     return result.subscription;
   });
@@ -387,15 +393,16 @@ export async function getSelfOverview(): Promise<BillingSubscriptionOverview> {
   if (!subscription) {
     return { subscription: null, planVersion: null, features: [], usage: null };
   }
-  const [entity, planVersion, usage] = await Promise.all([
+  const [entity, planVersion, featureSet, usage] = await Promise.all([
     getSubscriptionEntity(subscription.id),
     getBillingPlanVersionEntity(subscription.planVersionId),
+    getTenantPackageFeatureSet(tenantId),
     getTenantUsage(tenantId),
   ]);
   return {
     subscription: entity,
     planVersion,
-    features: planVersion?.features ?? [],
+    features: featureSet === null ? (planVersion?.features ?? []) : [...featureSet],
     usage,
   };
 }
@@ -417,6 +424,7 @@ async function buildChangeQuote(
   const current = await getPlanVersionById(subscription.planVersionId, executor);
   const target = await getPlanVersionById(input.planVersionId, executor);
   if (target.plan.status !== 'enabled') throw new HTTPException(400, { message: '目标套餐已停用' });
+  if (target.plan.visibility !== 'public') throw new HTTPException(400, { message: '目标套餐未公开，不支持自助变更' });
   if (target.version.status !== 'published') throw new HTTPException(400, { message: '目标套餐版本未发布' });
   const targetInterval = input.interval ?? subscription.interval;
   const targetPrice = findPlanPrice(target, targetInterval);
@@ -534,6 +542,7 @@ export async function changePlan(input: {
   seats?: number;
 }): Promise<BillingPlanChangeResult> {
   const tenantId = currentTenantId();
+  const settings = await getSettings('billing');
   const result = await db.transaction(async (tx) => {
     const rows = await tx
       .select()
@@ -545,6 +554,19 @@ export async function changePlan(input: {
     const subscription = requireRow(rows[0], '当前租户没有订阅');
     if (!SUPPORTED_STATUSES.has(subscription.status)) {
       throw new HTTPException(400, { message: '当前订阅状态不支持自助变更套餐，请先支付欠费账单' });
+    }
+    const [pendingChange] = await tx
+      .select({ id: billingSubscriptionChanges.id })
+      .from(billingSubscriptionChanges)
+      .where(
+        and(
+          eq(billingSubscriptionChanges.subscriptionId, subscription.id),
+          eq(billingSubscriptionChanges.status, 'pending'),
+        ),
+      )
+      .limit(1);
+    if (pendingChange) {
+      throw new HTTPException(400, { message: '当前订阅存在待支付或待生效的套餐变更，请先处理后再操作' });
     }
     const now = new Date();
     const quote = await buildChangeQuote(tx, subscription, input, now);
@@ -653,6 +675,8 @@ export async function changePlan(input: {
       currency: subscription.currency,
       subtotal: amount,
       totalAmount: amount,
+      dueDays: settings.invoiceDueDays,
+      invoicePrefix: settings.invoicePrefix,
       periodStart: now,
       periodEnd: subscription.currentPeriodEnd,
       billingReason: `升级套餐：${preview.fromPlanName} → ${preview.toPlanName}`,

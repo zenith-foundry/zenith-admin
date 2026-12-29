@@ -61,7 +61,7 @@ function BillingSelfPlansContent() {
       },
       isPending: changeMutation.isPending,
     },
-    defaults: { interval: 'month' },
+    toValues: () => ({ interval: 'month' }),
     successMessage: () => null,
     labelWidth: 120,
   });

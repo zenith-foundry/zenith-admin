@@ -76,6 +76,7 @@ export interface CreateInvoiceInput {
   taxAmount?: number;
   totalAmount: number;
   dueDays?: number;
+  invoicePrefix?: string;
   periodStart?: Date | null;
   periodEnd?: Date | null;
   billingReason?: string | null;
@@ -101,7 +102,7 @@ export async function createInvoiceWithin(executor: DbExecutor, input: CreateInv
     .insert(billingInvoices)
     .values({
       tenantId: input.tenantId,
-      invoiceNo: generateInvoiceNo(),
+      invoiceNo: generateInvoiceNo(input.invoicePrefix ?? 'INV'),
       subscriptionId: input.subscriptionId ?? null,
       changeId: input.changeId ?? null,
       kind: input.kind,

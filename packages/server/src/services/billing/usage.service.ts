@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm';
+import { desc, eq, sql } from 'drizzle-orm';
 import type { BillingUsage } from '@zenith/shared/billing';
 import { db } from '../../db';
 import type { DbExecutor } from '../../db/types';
@@ -11,6 +11,7 @@ export async function getTenantUsage(tenantId: number, executor: DbExecutor = db
     .select({ seats: billingSubscriptions.seats, planVersionId: billingSubscriptions.planVersionId })
     .from(billingSubscriptions)
     .where(eq(billingSubscriptions.tenantId, tenantId))
+    .orderBy(desc(billingSubscriptions.id))
     .limit(1);
   const usedRows = await executor
     .select({ count: sql<number>`count(*)::int` })

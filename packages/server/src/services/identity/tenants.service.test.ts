@@ -1,8 +1,8 @@
 /**
  * 租户服务单测。
  *
- * listTenants 用一次标量子查询统计用户数，并批量加载最新订阅摘要，
- * 查询数须与 pageSize 无关，避免占满连接池。
+ * listTenants 批量加载分页租户、最新订阅摘要与分组用户数，
+ * 查询次数固定为常数，与 pageSize 无关（避免逐行回表或 N+1）。
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -101,14 +101,15 @@ describe('listTenants', () => {
   it('pageSize=200 时用户统计与订阅摘要查询数固定，与 pageSize 无关', async () => {
     const rows = Array.from({ length: 200 }, (_, i) => tenantRow(i + 1));
     dbMock.$count.mockResolvedValueOnce(200);
-    const mainChain = createChain(rows.map((tenant) => ({ tenant, userCount: 3 })));
+    const mainChain = createChain(rows);
     const summaryChain = createChain(rows.map((tenant) => subscriptionSummaryRow(tenant.id)));
-    dbMock.select.mockReturnValueOnce(mainChain).mockReturnValueOnce(summaryChain);
+    const userCountChain = createChain(rows.map((tenant) => ({ tenantId: tenant.id, count: 3 })));
+    dbMock.select.mockReturnValueOnce(mainChain).mockReturnValueOnce(summaryChain).mockReturnValueOnce(userCountChain);
 
     const res = await listTenants({ page: 1, pageSize: 200 });
 
-    // 主查询 + 订阅摘要批量查询，共 2 条，不随 pageSize 增长
-    expect(dbMock.select).toHaveBeenCalledTimes(2);
+    // 主查询 + 订阅摘要 + 用户统计（共 3 次），与 pageSize 无关
+    expect(dbMock.select).toHaveBeenCalledTimes(3);
     // $count 只用于 total，不用于逐行统计
     expect(dbMock.$count).toHaveBeenCalledTimes(1);
     expect(res.list).toHaveLength(200);
@@ -120,14 +121,15 @@ describe('listTenants', () => {
     const rows = [tenantRow(10), tenantRow(20), tenantRow(30)];
     dbMock.$count.mockResolvedValueOnce(3);
     dbMock.select
+      .mockReturnValueOnce(createChain(rows))
+      .mockReturnValueOnce(createChain([subscriptionSummaryRow(10), subscriptionSummaryRow(30)]))
       .mockReturnValueOnce(
         createChain([
-          { tenant: rows[0], userCount: 7 },
-          { tenant: rows[1], userCount: 0 },
-          { tenant: rows[2], userCount: 1 },
+          { tenantId: 10, count: 7 },
+          { tenantId: 20, count: 0 },
+          { tenantId: 30, count: 1 },
         ]),
-      )
-      .mockReturnValueOnce(createChain([subscriptionSummaryRow(10), subscriptionSummaryRow(30)]));
+      );
 
     const res = await listTenants({ page: 1, pageSize: 20 });
 

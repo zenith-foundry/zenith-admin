@@ -95,7 +95,7 @@ export default function BillingSubscriptionsPage() {
       },
       isPending: extendMutation.isPending,
     },
-    defaults: { days: 30 },
+    toValues: () => ({ days: 30 }),
     successMessage: () => '订阅已延长',
     labelWidth: 140,
   });
