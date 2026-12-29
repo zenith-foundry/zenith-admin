@@ -1,8 +1,18 @@
-import { miniprogramAccounts, miniprogramUsers, miniprogramSubscribeTemplates } from '../schema';
+import {
+  miniprogramAccounts,
+  miniprogramContentChecks,
+  miniprogramKfSessions,
+  miniprogramMessages,
+  miniprogramUsers,
+  miniprogramSubscribeTemplates,
+} from '../schema';
 import { sql } from 'drizzle-orm';
 import logger from '../../lib/logger';
 import {
   SEED_MINIPROGRAM_ACCOUNTS,
+  SEED_MINIPROGRAM_CONTENT_CHECKS,
+  SEED_MINIPROGRAM_KF_SESSIONS,
+  SEED_MINIPROGRAM_MESSAGES,
   SEED_MINIPROGRAM_USERS,
   SEED_MINIPROGRAM_SUBSCRIBE_TEMPLATES,
 } from '@zenith/shared/seed';
@@ -130,4 +140,76 @@ export async function seedMiniprogram(ctx: SeedContext): Promise<void> {
     sql`SELECT setval('miniprogram_subscribe_templates_id_seq', GREATEST((SELECT MAX(id) FROM miniprogram_subscribe_templates), 1))`,
   );
   logger.info('  ✔ Miniprogram subscribe templates seeded (onConflictDoNothing)');
+
+  // ─── 内容安全检测记录示例数据 ─────────────────────────────────────────────────
+  await db
+    .insert(miniprogramContentChecks)
+    .overridingSystemValue()
+    .values(
+      SEED_MINIPROGRAM_CONTENT_CHECKS.map(
+        ({ id, accountId, openid, scene, targetType, content, mediaUrl, result, label, traceId, errMsg }) => ({
+          id,
+          accountId,
+          openid,
+          scene,
+          targetType,
+          content: content ?? null,
+          mediaUrl: mediaUrl ?? null,
+          result,
+          label: label ?? null,
+          traceId: traceId ?? null,
+          errMsg: errMsg ?? null,
+        }),
+      ),
+    )
+    .onConflictDoNothing();
+  await db.execute(
+    sql`SELECT setval('miniprogram_content_checks_id_seq', GREATEST((SELECT MAX(id) FROM miniprogram_content_checks), 1))`,
+  );
+  logger.info('  ✔ Miniprogram content checks seeded (onConflictDoNothing)');
+
+  // ─── 客服会话与消息示例数据 ───────────────────────────────────────────────────
+  await db
+    .insert(miniprogramKfSessions)
+    .overridingSystemValue()
+    .values(
+      SEED_MINIPROGRAM_KF_SESSIONS.map(({ id, accountId, openid, status, unreadCount, lastMessageAt }) => ({
+        id,
+        accountId,
+        openid,
+        status,
+        unreadCount,
+        lastMessageAt: lastMessageAt ? new Date(lastMessageAt) : null,
+      })),
+    )
+    .onConflictDoNothing();
+  await db.execute(
+    sql`SELECT setval('miniprogram_kf_sessions_id_seq', GREATEST((SELECT MAX(id) FROM miniprogram_kf_sessions), 1))`,
+  );
+  logger.info('  ✔ Miniprogram kf sessions seeded (onConflictDoNothing)');
+
+  await db
+    .insert(miniprogramMessages)
+    .overridingSystemValue()
+    .values(
+      SEED_MINIPROGRAM_MESSAGES.map(
+        ({ id, accountId, sessionId, openid, direction, msgType, content, status, errMsg, createdAt }) => ({
+          id,
+          accountId,
+          sessionId,
+          openid,
+          direction,
+          msgType,
+          content: content ?? null,
+          status,
+          errMsg: errMsg ?? null,
+          createdAt: new Date(createdAt),
+        }),
+      ),
+    )
+    .onConflictDoNothing();
+  await db.execute(
+    sql`SELECT setval('miniprogram_messages_id_seq', GREATEST((SELECT MAX(id) FROM miniprogram_messages), 1))`,
+  );
+  logger.info('  ✔ Miniprogram messages seeded (onConflictDoNothing)');
 }

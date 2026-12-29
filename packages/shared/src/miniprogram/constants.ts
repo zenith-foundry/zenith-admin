@@ -94,11 +94,12 @@ export const MINIPROGRAM_CONTENT_CHECK_TARGET_OPTIONS: Array<{
   label: string;
 }> = createLabelOptions(MINIPROGRAM_CONTENT_CHECK_TARGET_TYPES, MINIPROGRAM_CONTENT_CHECK_TARGET_LABELS);
 
-export const MINIPROGRAM_CONTENT_CHECK_RESULTS = ['pass', 'review', 'risky', 'failed'] as const;
+export const MINIPROGRAM_CONTENT_CHECK_RESULTS = ['pending', 'pass', 'review', 'risky', 'failed'] as const;
 
 export type MiniprogramContentCheckResult = (typeof MINIPROGRAM_CONTENT_CHECK_RESULTS)[number];
 
 export const MINIPROGRAM_CONTENT_CHECK_RESULT_LABELS: Record<MiniprogramContentCheckResult, string> = {
+  pending: '检测中',
   pass: '通过',
   review: '需人工复核',
   risky: '违规',

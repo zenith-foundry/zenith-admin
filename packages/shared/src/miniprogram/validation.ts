@@ -146,6 +146,41 @@ export type ReportMiniprogramConsentInput = z.infer<typeof reportMiniprogramCons
 
 // ─── 公开登录 ─────────────────────────────────────────────────────────────────
 
+// ─── 内容安全 ─────────────────────────────────────────────────────────────────
+
+export const textCheckMiniprogramContentSchema = z.object({
+  accountId: z.number().int().positive(),
+  openid: z.string().min(1, 'openid 不能为空').max(64),
+  content: z.string().min(1, '检测内容不能为空').max(5000),
+  scene: z.number().int().min(1).max(4).default(1),
+});
+
+export type TextCheckMiniprogramContentInput = z.infer<typeof textCheckMiniprogramContentSchema>;
+
+export const mediaCheckMiniprogramContentSchema = z.object({
+  accountId: z.number().int().positive(),
+  openid: z.string().min(1, 'openid 不能为空').max(64),
+  mediaUrl: z
+    .string()
+    .min(1, '媒体地址不能为空')
+    .max(1000)
+    .refine(httpUrlOrPath, { message: '媒体地址仅支持 http(s) URL 或站内路径' }),
+  mediaType: z.number().int().min(1).max(3).default(1).meta({ description: '1 图片 / 2 音频 / 3 视频' }),
+  scene: z.number().int().min(1).max(4).default(1),
+});
+
+export type MediaCheckMiniprogramContentInput = z.infer<typeof mediaCheckMiniprogramContentSchema>;
+
+// ─── 客服会话 ─────────────────────────────────────────────────────────────────
+
+export const replyMiniprogramKfSchema = z.object({
+  content: z.string().min(1, '回复内容不能为空').max(2000),
+});
+
+export type ReplyMiniprogramKfInput = z.infer<typeof replyMiniprogramKfSchema>;
+
+// ─── 公开登录 ─────────────────────────────────────────────────────────────────
+
 export const miniprogramPublicLoginSchema = z.object({
   code: z.string().min(1, '登录 code 不能为空').max(128),
   phoneCode: z.string().max(128).optional(),

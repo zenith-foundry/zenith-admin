@@ -1,4 +1,11 @@
-import type { MiniprogramAccount, MiniprogramSubscribeTemplate, MiniprogramUser } from '../miniprogram/contracts';
+import type {
+  MiniprogramAccount,
+  MiniprogramContentCheck,
+  MiniprogramKfSession,
+  MiniprogramMessage,
+  MiniprogramSubscribeTemplate,
+  MiniprogramUser,
+} from '../miniprogram/contracts';
 import { SEED_DATE } from './_base';
 
 // ─── 小程序账号示例（wxdemo 前缀走沙箱，可直接联调） ────────────────────────────
@@ -105,5 +112,106 @@ export const SEED_MINIPROGRAM_SUBSCRIBE_TEMPLATES: MiniprogramSubscribeTemplate[
     remark: '演示模板：活动报名结果通知',
     createdAt: SEED_DATE,
     updatedAt: SEED_DATE,
+  },
+];
+
+// ─── 内容安全检测记录示例 ───────────────────────────────────────────────────────
+
+export const SEED_MINIPROGRAM_CONTENT_CHECKS: MiniprogramContentCheck[] = [
+  {
+    id: 1,
+    accountId: 1,
+    openid: 'oDemoMiniUser0000000001',
+    scene: 1,
+    targetType: 'text',
+    content: '演示文本内容安全检测（通过）',
+    mediaUrl: null,
+    result: 'pass',
+    label: 100,
+    traceId: null,
+    errMsg: null,
+    callbackAt: null,
+    createdAt: SEED_DATE,
+    updatedAt: SEED_DATE,
+  },
+  {
+    id: 2,
+    accountId: 1,
+    openid: 'oDemoMiniUser0000000002',
+    scene: 1,
+    targetType: 'image',
+    content: null,
+    mediaUrl: 'https://example.com/demo.png',
+    result: 'pending',
+    label: null,
+    traceId: 'sandbox-trace-demo-1',
+    errMsg: null,
+    callbackAt: null,
+    createdAt: SEED_DATE,
+    updatedAt: SEED_DATE,
+  },
+];
+
+// ─── 客服会话与消息示例 ─────────────────────────────────────────────────────────
+
+export const SEED_MINIPROGRAM_KF_SESSIONS: MiniprogramKfSession[] = [
+  {
+    id: 1,
+    accountId: 1,
+    openid: 'oDemoMiniUser0000000001',
+    status: 'open',
+    unreadCount: 1,
+    lastMessageAt: SEED_DATE,
+    createdAt: SEED_DATE,
+    updatedAt: SEED_DATE,
+  },
+  {
+    id: 2,
+    accountId: 1,
+    openid: 'oDemoMiniUser0000000002',
+    status: 'closed',
+    unreadCount: 0,
+    lastMessageAt: SEED_DATE,
+    createdAt: SEED_DATE,
+    updatedAt: SEED_DATE,
+  },
+];
+
+export const SEED_MINIPROGRAM_MESSAGES: MiniprogramMessage[] = [
+  {
+    id: 1,
+    accountId: 1,
+    sessionId: 1,
+    openid: 'oDemoMiniUser0000000001',
+    direction: 'in',
+    msgType: 'text',
+    content: '你好，这个订单什么时候发货？',
+    status: 'received',
+    errMsg: null,
+    createdAt: SEED_DATE,
+  },
+  {
+    id: 2,
+    accountId: 1,
+    sessionId: 1,
+    openid: 'oDemoMiniUser0000000001',
+    direction: 'out',
+    msgType: 'text',
+    content: '您好，订单将在 24 小时内发出。',
+    status: 'sent',
+    errMsg: null,
+    createdAt: SEED_DATE,
+  },
+  {
+    id: 3,
+    accountId: 1,
+    sessionId: 2,
+    openid: 'oDemoMiniUser0000000002',
+    direction: 'in',
+    msgType: 'text',
+    content: '活动怎么报名？',
+    status: 'received',
+    errMsg: null,
+    createdAt: SEED_DATE,
   },
 ];

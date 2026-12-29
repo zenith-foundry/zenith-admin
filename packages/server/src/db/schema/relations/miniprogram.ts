@@ -3,6 +3,9 @@ import { tenants } from '../core';
 import { members } from '../member';
 import {
   miniprogramAccounts,
+  miniprogramContentChecks,
+  miniprogramKfSessions,
+  miniprogramMessages,
   miniprogramQrcodeImages,
   miniprogramQrcodes,
   miniprogramSubscribeConsents,
@@ -18,6 +21,9 @@ export const miniprogramAccountsRelations = relations(miniprogramAccounts, ({ on
   subscribeTemplates: many(miniprogramSubscribeTemplates),
   subscribeSends: many(miniprogramSubscribeSends),
   subscribeConsents: many(miniprogramSubscribeConsents),
+  contentChecks: many(miniprogramContentChecks),
+  kfSessions: many(miniprogramKfSessions),
+  messages: many(miniprogramMessages),
 }));
 
 export const miniprogramUsersRelations = relations(miniprogramUsers, ({ one }) => ({
@@ -71,4 +77,33 @@ export const miniprogramSubscribeConsentsRelations = relations(miniprogramSubscr
     references: [miniprogramAccounts.id],
   }),
   tenant: one(tenants, { fields: [miniprogramSubscribeConsents.tenantId], references: [tenants.id] }),
+}));
+
+export const miniprogramContentChecksRelations = relations(miniprogramContentChecks, ({ one }) => ({
+  account: one(miniprogramAccounts, {
+    fields: [miniprogramContentChecks.accountId],
+    references: [miniprogramAccounts.id],
+  }),
+  tenant: one(tenants, { fields: [miniprogramContentChecks.tenantId], references: [tenants.id] }),
+}));
+
+export const miniprogramKfSessionsRelations = relations(miniprogramKfSessions, ({ one, many }) => ({
+  account: one(miniprogramAccounts, {
+    fields: [miniprogramKfSessions.accountId],
+    references: [miniprogramAccounts.id],
+  }),
+  messages: many(miniprogramMessages),
+  tenant: one(tenants, { fields: [miniprogramKfSessions.tenantId], references: [tenants.id] }),
+}));
+
+export const miniprogramMessagesRelations = relations(miniprogramMessages, ({ one }) => ({
+  account: one(miniprogramAccounts, {
+    fields: [miniprogramMessages.accountId],
+    references: [miniprogramAccounts.id],
+  }),
+  session: one(miniprogramKfSessions, {
+    fields: [miniprogramMessages.sessionId],
+    references: [miniprogramKfSessions.id],
+  }),
+  tenant: one(tenants, { fields: [miniprogramMessages.tenantId], references: [tenants.id] }),
 }));

@@ -21,4 +21,9 @@ export const MINIPROGRAM_PERMISSIONS = definePermissions({
   'miniprogram:subscribe-template:sync': { label: '同步模板', menu: 'MiniProgramSubscribeTemplates' },
   'miniprogram:subscribe-send:list': { label: '查询', menu: 'MiniProgramSubscribeSends' },
   'miniprogram:subscribe-send:send': { label: '发送订阅消息', menu: 'MiniProgramSubscribeSends' },
+  'miniprogram:content:list': { label: '查询', menu: 'MiniProgramContentChecks' },
+  'miniprogram:content:check': { label: '发起内容安全检测', menu: 'MiniProgramContentChecks' },
+  'miniprogram:kf:list': { label: '查询', menu: 'MiniProgramKfSessions' },
+  'miniprogram:kf:reply': { label: '回复客服消息', menu: 'MiniProgramKfSessions' },
+  'miniprogram:kf:close': { label: '关闭客服会话', menu: 'MiniProgramKfSessions' },
 });

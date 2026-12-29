@@ -24,6 +24,23 @@ export const miniprogramUserStatusEnum = pgEnum('miniprogram_user_status', ['act
 export const miniprogramQrcodeEnvEnum = pgEnum('miniprogram_qrcode_env', ['release', 'trial', 'develop']);
 export const miniprogramSubscribeTemplateTypeEnum = pgEnum('miniprogram_subscribe_template_type', ['once', 'longterm']);
 export const miniprogramSubscribeSendStatusEnum = pgEnum('miniprogram_subscribe_send_status', ['success', 'failed']);
+export const miniprogramContentCheckTargetEnum = pgEnum('miniprogram_content_check_target', [
+  'text',
+  'image',
+  'audio',
+  'video',
+]);
+export const miniprogramContentCheckResultEnum = pgEnum('miniprogram_content_check_result', [
+  'pending',
+  'pass',
+  'review',
+  'risky',
+  'failed',
+]);
+export const miniprogramKfSessionStatusEnum = pgEnum('miniprogram_kf_session_status', ['open', 'closed']);
+export const miniprogramMessageDirectionEnum = pgEnum('miniprogram_message_direction', ['in', 'out']);
+export const miniprogramMessageTypeEnum = pgEnum('miniprogram_message_type', ['text', 'image', 'event']);
+export const miniprogramMessageStatusEnum = pgEnum('miniprogram_message_status', ['received', 'sent', 'failed']);
 
 export interface MiniprogramTemplateField {
   key: string;
@@ -227,3 +244,87 @@ export const miniprogramSubscribeConsents = pgTable(
 
 export type MiniprogramSubscribeConsentRow = typeof miniprogramSubscribeConsents.$inferSelect;
 export type NewMiniprogramSubscribeConsent = typeof miniprogramSubscribeConsents.$inferInsert;
+
+export const miniprogramContentChecks = pgTable(
+  'miniprogram_content_checks',
+  {
+    id: idColumn(),
+    accountId: integer()
+      .notNull()
+      .references((): AnyPgColumn => miniprogramAccounts.id, { onDelete: 'cascade' }),
+    openid: varchar({ length: 64 }).notNull(),
+    scene: integer().notNull().default(1),
+    targetType: miniprogramContentCheckTargetEnum().notNull(),
+    content: text(),
+    mediaUrl: text(),
+    result: miniprogramContentCheckResultEnum().notNull(),
+    label: integer(),
+    traceId: varchar({ length: 128 }),
+    errMsg: varchar({ length: 500 }),
+    callbackAt: timestamptz(),
+    tenantId: tenantIdColumn(),
+    ...timestampColumns(),
+  },
+  (t) => [
+    index('miniprogram_content_checks_account_idx').on(t.accountId),
+    index('miniprogram_content_checks_trace_idx').on(t.traceId),
+    index('miniprogram_content_checks_tenant_idx').on(t.tenantId),
+  ],
+);
+
+export type MiniprogramContentCheckRow = typeof miniprogramContentChecks.$inferSelect;
+export type NewMiniprogramContentCheck = typeof miniprogramContentChecks.$inferInsert;
+
+export const miniprogramKfSessions = pgTable(
+  'miniprogram_kf_sessions',
+  {
+    id: idColumn(),
+    accountId: integer()
+      .notNull()
+      .references((): AnyPgColumn => miniprogramAccounts.id, { onDelete: 'cascade' }),
+    openid: varchar({ length: 64 }).notNull(),
+    status: miniprogramKfSessionStatusEnum().notNull().default('open'),
+    unreadCount: integer().notNull().default(0),
+    lastMessageAt: timestamptz(),
+    tenantId: tenantIdColumn(),
+    ...auditColumns(),
+    ...timestampColumns(),
+  },
+  (t) => [
+    uniqueIndex('miniprogram_kf_sessions_account_openid_uq').on(t.accountId, t.openid),
+    index('miniprogram_kf_sessions_account_idx').on(t.accountId),
+    index('miniprogram_kf_sessions_tenant_idx').on(t.tenantId),
+  ],
+);
+
+export type MiniprogramKfSessionRow = typeof miniprogramKfSessions.$inferSelect;
+export type NewMiniprogramKfSession = typeof miniprogramKfSessions.$inferInsert;
+
+export const miniprogramMessages = pgTable(
+  'miniprogram_messages',
+  {
+    id: idColumn(),
+    accountId: integer()
+      .notNull()
+      .references((): AnyPgColumn => miniprogramAccounts.id, { onDelete: 'cascade' }),
+    sessionId: integer()
+      .notNull()
+      .references((): AnyPgColumn => miniprogramKfSessions.id, { onDelete: 'cascade' }),
+    openid: varchar({ length: 64 }).notNull(),
+    direction: miniprogramMessageDirectionEnum().notNull(),
+    msgType: miniprogramMessageTypeEnum().notNull(),
+    content: text(),
+    status: miniprogramMessageStatusEnum().notNull(),
+    errMsg: varchar({ length: 500 }),
+    tenantId: tenantIdColumn(),
+    createdAt: timestamptz().defaultNow().notNull(),
+  },
+  (t) => [
+    index('miniprogram_messages_session_idx').on(t.sessionId),
+    index('miniprogram_messages_account_idx').on(t.accountId),
+    index('miniprogram_messages_tenant_idx').on(t.tenantId),
+  ],
+);
+
+export type MiniprogramMessageRow = typeof miniprogramMessages.$inferSelect;
+export type NewMiniprogramMessage = typeof miniprogramMessages.$inferInsert;

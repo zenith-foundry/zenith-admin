@@ -1,5 +1,7 @@
 import {
   miniprogramAccountContract,
+  miniprogramContentCheckContract,
+  miniprogramKfSessionContract,
   miniprogramPublicContract,
   miniprogramQrcodeContract,
   miniprogramSubscribeSendContract,
@@ -9,6 +11,8 @@ import {
 import { defineRouteDomain } from '../_kit';
 import miniprogramAccountsRoutes from './miniprogram-accounts';
 import miniprogramCallbackRoutes from './miniprogram-callback';
+import miniprogramContentChecksRoutes from './miniprogram-content-checks';
+import miniprogramKfSessionsRoutes from './miniprogram-kf-sessions';
 import miniprogramPublicRoutes from './miniprogram-public';
 import miniprogramQrcodesRoutes from './miniprogram-qrcodes';
 import miniprogramSubscribeSendsRoutes from './miniprogram-subscribe-sends';
@@ -34,5 +38,7 @@ export default defineRouteDomain({
     [miniprogramQrcodeContract.basePath, miniprogramQrcodesRoutes, { feature: 'miniprogram' }],
     [miniprogramSubscribeTemplateContract.basePath, miniprogramSubscribeTemplatesRoutes, { feature: 'miniprogram' }],
     [miniprogramSubscribeSendContract.basePath, miniprogramSubscribeSendsRoutes, { feature: 'miniprogram' }],
+    [miniprogramContentCheckContract.basePath, miniprogramContentChecksRoutes, { feature: 'miniprogram' }],
+    [miniprogramKfSessionContract.basePath, miniprogramKfSessionsRoutes, { feature: 'miniprogram' }],
   ],
 });
