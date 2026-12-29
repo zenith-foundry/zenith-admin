@@ -20,7 +20,7 @@ import { SEED_DATE } from './_base';
 
 /**
  * IoT 演示数据：DB seed 初始化使用（productName / 计数 / 在线态等派生字段 DB seed 时忽略）。
- * 设备 SN / 密钥为固定演示值，配合 scripts/simulate-iot-device.ts 可直接跑通接入链路。
+ * 设备 SN / 密钥为固定演示值。
  */
 export const SEED_IOT_PRODUCTS: IotProduct[] = [
   {
