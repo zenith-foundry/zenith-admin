@@ -6,11 +6,14 @@ import {
   miniprogramContentChecks,
   miniprogramKfSessions,
   miniprogramMessages,
+  miniprogramNotifyBindings,
+  miniprogramPrivacyGuides,
   miniprogramQrcodeImages,
   miniprogramQrcodes,
   miniprogramSubscribeConsents,
   miniprogramSubscribeSends,
   miniprogramSubscribeTemplates,
+  miniprogramStatsSnapshots,
   miniprogramTesters,
   miniprogramUsers,
   miniprogramVersions,
@@ -28,6 +31,9 @@ export const miniprogramAccountsRelations = relations(miniprogramAccounts, ({ on
   messages: many(miniprogramMessages),
   versions: many(miniprogramVersions),
   testers: many(miniprogramTesters),
+  notifyBindings: many(miniprogramNotifyBindings),
+  statsSnapshots: many(miniprogramStatsSnapshots),
+  privacyGuides: many(miniprogramPrivacyGuides),
 }));
 
 export const miniprogramUsersRelations = relations(miniprogramUsers, ({ one }) => ({
@@ -126,4 +132,28 @@ export const miniprogramTestersRelations = relations(miniprogramTesters, ({ one 
     references: [miniprogramAccounts.id],
   }),
   tenant: one(tenants, { fields: [miniprogramTesters.tenantId], references: [tenants.id] }),
+}));
+
+export const miniprogramNotifyBindingsRelations = relations(miniprogramNotifyBindings, ({ one }) => ({
+  account: one(miniprogramAccounts, {
+    fields: [miniprogramNotifyBindings.accountId],
+    references: [miniprogramAccounts.id],
+  }),
+  tenant: one(tenants, { fields: [miniprogramNotifyBindings.tenantId], references: [tenants.id] }),
+}));
+
+export const miniprogramStatsSnapshotsRelations = relations(miniprogramStatsSnapshots, ({ one }) => ({
+  account: one(miniprogramAccounts, {
+    fields: [miniprogramStatsSnapshots.accountId],
+    references: [miniprogramAccounts.id],
+  }),
+  tenant: one(tenants, { fields: [miniprogramStatsSnapshots.tenantId], references: [tenants.id] }),
+}));
+
+export const miniprogramPrivacyGuidesRelations = relations(miniprogramPrivacyGuides, ({ one }) => ({
+  account: one(miniprogramAccounts, {
+    fields: [miniprogramPrivacyGuides.accountId],
+    references: [miniprogramAccounts.id],
+  }),
+  tenant: one(tenants, { fields: [miniprogramPrivacyGuides.tenantId], references: [tenants.id] }),
 }));

@@ -4,6 +4,7 @@ import { partialForUpdate } from '../core/validation';
 import {
   MINIPROGRAM_ENCRYPT_MODES,
   MINIPROGRAM_QRCODE_ENVS,
+  MINIPROGRAM_SUBSCRIBE_STATES,
   MINIPROGRAM_SUBSCRIBE_TEMPLATE_TYPES,
   MINIPROGRAM_USER_STATUSES,
 } from './constants';
@@ -213,6 +214,63 @@ export const createMiniprogramTesterSchema = z.object({
 
 export type CreateMiniprogramTesterInput = z.infer<typeof createMiniprogramTesterSchema>;
 
+// ─── 通知中心订阅绑定 ─────────────────────────────────────────────────────────
+
+export const createMiniprogramNotifyBindingSchema = z.object({
+  accountId: z.number().int().positive(),
+  eventKey: z.string().min(1, '事件标识不能为空').max(128),
+  templateId: z.string().min(1, '模板 ID 不能为空').max(128),
+  page: z.string().max(256).optional(),
+  miniprogramState: z.enum(MINIPROGRAM_SUBSCRIBE_STATES).default('formal'),
+  dataMapping: z.record(z.string().max(64), z.string().max(500)).default({}),
+  status: entityStatusSchema.default('enabled'),
+  remark: z.string().max(500).optional(),
+});
+
+export const updateMiniprogramNotifyBindingSchema = partialForUpdate(
+  createMiniprogramNotifyBindingSchema.omit({ accountId: true }),
+);
+
+export type CreateMiniprogramNotifyBindingInput = z.infer<typeof createMiniprogramNotifyBindingSchema>;
+
+export type UpdateMiniprogramNotifyBindingInput = z.infer<typeof updateMiniprogramNotifyBindingSchema>;
+
+// ─── 官方数据统计 ─────────────────────────────────────────────────────────────
+
+export const syncMiniprogramStatsSchema = z
+  .object({
+    accountId: z.number().int().positive(),
+    startDate: z.string().regex(/^\d{8}$/, '开始日期格式应为 YYYYMMDD'),
+    endDate: z.string().regex(/^\d{8}$/, '结束日期格式应为 YYYYMMDD'),
+  })
+  .refine((v) => v.startDate <= v.endDate, { message: '开始日期不能晚于结束日期', path: ['endDate'] });
+
+export type SyncMiniprogramStatsInput = z.infer<typeof syncMiniprogramStatsSchema>;
+
+// ─── 隐私指引 ─────────────────────────────────────────────────────────────────
+
+export const miniprogramPrivacyCollectedItemSchema = z.object({
+  key: z.string().min(1).max(64),
+  label: z.string().min(1).max(64),
+  purpose: z.string().min(1).max(200),
+});
+
+export const createMiniprogramPrivacyGuideSchema = z.object({
+  accountId: z.number().int().positive(),
+  title: z.string().min(1, '标题不能为空').max(128),
+  content: z.string().min(1, '隐私指引内容不能为空').max(20000),
+  collectedItems: z.array(miniprogramPrivacyCollectedItemSchema).max(50).default([]),
+  contactInfo: z.string().max(256).optional(),
+});
+
+export const updateMiniprogramPrivacyGuideSchema = partialForUpdate(
+  createMiniprogramPrivacyGuideSchema.omit({ accountId: true }),
+);
+
+export type CreateMiniprogramPrivacyGuideInput = z.infer<typeof createMiniprogramPrivacyGuideSchema>;
+
+export type UpdateMiniprogramPrivacyGuideInput = z.infer<typeof updateMiniprogramPrivacyGuideSchema>;
+
 // ─── 公开登录 ─────────────────────────────────────────────────────────────────
 
 export const miniprogramPublicLoginSchema = z.object({
@@ -220,6 +278,7 @@ export const miniprogramPublicLoginSchema = z.object({
   phoneCode: z.string().max(128).optional(),
   nickname: z.string().max(64).optional(),
   avatarUrl: z.string().max(512).refine(httpUrlOrPath, { message: '头像地址仅支持 http(s) URL 或站内路径' }).optional(),
+  scene: z.string().max(64).optional().meta({ description: '小程序码 scene 参数，携带时累计对应小程序码扫码次数' }),
 });
 
 export type MiniprogramPublicLoginInput = z.infer<typeof miniprogramPublicLoginSchema>;

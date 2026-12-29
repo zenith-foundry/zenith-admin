@@ -3,6 +3,8 @@ import {
   miniprogramContentChecks,
   miniprogramKfSessions,
   miniprogramMessages,
+  miniprogramNotifyBindings,
+  miniprogramPrivacyGuides,
   miniprogramUsers,
   miniprogramSubscribeTemplates,
   miniprogramTesters,
@@ -15,6 +17,8 @@ import {
   SEED_MINIPROGRAM_CONTENT_CHECKS,
   SEED_MINIPROGRAM_KF_SESSIONS,
   SEED_MINIPROGRAM_MESSAGES,
+  SEED_MINIPROGRAM_NOTIFY_BINDINGS,
+  SEED_MINIPROGRAM_PRIVACY_GUIDES,
   SEED_MINIPROGRAM_TESTERS,
   SEED_MINIPROGRAM_USERS,
   SEED_MINIPROGRAM_SUBSCRIBE_TEMPLATES,
@@ -274,4 +278,53 @@ export async function seedMiniprogram(ctx: SeedContext): Promise<void> {
     sql`SELECT setval('miniprogram_testers_id_seq', GREATEST((SELECT MAX(id) FROM miniprogram_testers), 1))`,
   );
   logger.info('  ✔ Miniprogram testers seeded (onConflictDoNothing)');
+
+  // ─── 通知绑定与隐私指引示例数据 ─────────────────────────────────────────────
+  await db
+    .insert(miniprogramNotifyBindings)
+    .overridingSystemValue()
+    .values(
+      SEED_MINIPROGRAM_NOTIFY_BINDINGS.map(
+        ({ id, accountId, eventKey, templateId, page, miniprogramState, dataMapping, status, remark }) => ({
+          id,
+          accountId,
+          eventKey,
+          templateId,
+          page: page ?? null,
+          miniprogramState,
+          dataMapping,
+          status,
+          remark: remark ?? null,
+        }),
+      ),
+    )
+    .onConflictDoNothing();
+  await db.execute(
+    sql`SELECT setval('miniprogram_notify_bindings_id_seq', GREATEST((SELECT MAX(id) FROM miniprogram_notify_bindings), 1))`,
+  );
+  logger.info('  ✔ Miniprogram notify bindings seeded (onConflictDoNothing)');
+
+  await db
+    .insert(miniprogramPrivacyGuides)
+    .overridingSystemValue()
+    .values(
+      SEED_MINIPROGRAM_PRIVACY_GUIDES.map(
+        ({ id, accountId, version, title, content, collectedItems, contactInfo, published, publishedAt }) => ({
+          id,
+          accountId,
+          version,
+          title,
+          content,
+          collectedItems,
+          contactInfo: contactInfo ?? null,
+          published,
+          publishedAt: publishedAt ? new Date(publishedAt) : null,
+        }),
+      ),
+    )
+    .onConflictDoNothing();
+  await db.execute(
+    sql`SELECT setval('miniprogram_privacy_guides_id_seq', GREATEST((SELECT MAX(id) FROM miniprogram_privacy_guides), 1))`,
+  );
+  logger.info('  ✔ Miniprogram privacy guides seeded (onConflictDoNothing)');
 }

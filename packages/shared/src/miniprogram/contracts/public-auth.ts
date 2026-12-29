@@ -2,6 +2,7 @@ import * as z from 'zod';
 import { defineContract, op } from '../../core/contract';
 import { miniprogramPublicLoginSchema, reportMiniprogramConsentSchema } from '../validation';
 import { miniprogramAccountIdParam } from './_common';
+import { miniprogramPublicPrivacySchema } from './privacy-guides';
 
 // ─── 实体 ────────────────────────────────────────────────────────────────────
 
@@ -68,6 +69,12 @@ export const miniprogramPublicContract = defineContract(
       body: reportMiniprogramConsentSchema,
       response: miniprogramConsentResultSchema,
       summary: '上报订阅消息授权（用户同意订阅一次）',
+      public: true,
+    }),
+    privacy: op.get('/{accountId}/privacy', {
+      params: miniprogramAccountIdParam,
+      response: miniprogramPublicPrivacySchema,
+      summary: '获取当前已发布隐私指引',
       public: true,
     }),
   },

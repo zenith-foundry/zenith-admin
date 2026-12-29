@@ -206,4 +206,14 @@ export const MISC_POLICIES: readonly RetentionPolicyDefinition[] = [
     description:
       'IoT 设备计划任务的执行留痕（目标数/成功失败/错误明细）；计划列表的近 24h 执行计数只查最近窗口，超期记录可安全清理。',
   },
+  {
+    key: 'miniprogram_stats_snapshots',
+    title: '小程序官方数据统计快照',
+    module: '小程序',
+    tableName: 'miniprogram_stats_snapshots',
+    timeColumn: 'created_at',
+    defaultDays: 365,
+    description:
+      '同步官方 datacube 时落库的访问趋势 / 留存 / 页面访问快照；仅保留最近快照供页面展示，超期历史快照可安全清理。',
+  },
 ];

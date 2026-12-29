@@ -3,6 +3,8 @@ import type {
   MiniprogramContentCheck,
   MiniprogramKfSession,
   MiniprogramMessage,
+  MiniprogramNotifyBinding,
+  MiniprogramPrivacyGuide,
   MiniprogramSubscribeTemplate,
   MiniprogramTester,
   MiniprogramUser,
@@ -277,6 +279,50 @@ export const SEED_MINIPROGRAM_TESTERS: MiniprogramTester[] = [
     accountId: 1,
     wechatId: 'demo_tester_1',
     remark: '演示体验成员',
+    createdAt: SEED_DATE,
+    updatedAt: SEED_DATE,
+  },
+];
+
+// ─── 通知中心订阅消息绑定示例 ───────────────────────────────────────────────────
+
+export const SEED_MINIPROGRAM_NOTIFY_BINDINGS: MiniprogramNotifyBinding[] = [
+  {
+    id: 1,
+    accountId: 1,
+    eventKey: 'marketing.award.won',
+    templateId: 'demo-subscribe-activity',
+    page: 'pages/campaign/index',
+    miniprogramState: 'formal',
+    dataMapping: {
+      thing1: '{{campaignName}}',
+      phrase2: '{{prizeName}}',
+      time3: '{{now}}',
+    },
+    status: 'enabled',
+    remark: '演示：营销活动中奖通过订阅消息通知',
+    createdAt: SEED_DATE,
+    updatedAt: SEED_DATE,
+  },
+];
+
+// ─── 隐私指引示例 ───────────────────────────────────────────────────────────────
+
+export const SEED_MINIPROGRAM_PRIVACY_GUIDES: MiniprogramPrivacyGuide[] = [
+  {
+    id: 1,
+    accountId: 1,
+    version: 1,
+    title: '演示小程序隐私保护指引',
+    content:
+      '我们非常重视您的个人信息保护。本指引说明我们如何收集、使用、存储和保护您的个人信息。\n\n一、信息收集：仅在您主动授权时收集手机号与头像昵称，用于登录和资料展示。\n二、信息使用：不会向第三方出售您的个人信息。\n三、您的权利：您可随时联系客服查询、更正或删除您的个人信息。',
+    collectedItems: [
+      { key: 'phone', label: '手机号', purpose: '用于会员登录与账号绑定' },
+      { key: 'nickname', label: '头像昵称', purpose: '用于展示个人资料' },
+    ],
+    contactInfo: 'privacy@example.com',
+    published: true,
+    publishedAt: SEED_DATE,
     createdAt: SEED_DATE,
     updatedAt: SEED_DATE,
   },

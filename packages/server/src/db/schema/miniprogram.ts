@@ -401,3 +401,114 @@ export const miniprogramTesters = pgTable(
 
 export type MiniprogramTesterRow = typeof miniprogramTesters.$inferSelect;
 export type NewMiniprogramTester = typeof miniprogramTesters.$inferInsert;
+
+export interface MiniprogramStatsSummary {
+  refDate: string;
+  visitTotal: number;
+  shareUser: number;
+  imageUser: number;
+  articleUser: number;
+}
+
+export interface MiniprogramStatsRetentionSeries {
+  newUser: Array<{ key: string; value: number }>;
+  activeUser: Array<{ key: string; value: number }>;
+}
+
+export interface MiniprogramStatsPageItem {
+  pagePath: string;
+  pv: number;
+  uv: number;
+  stayTime: number;
+  sharePv: number;
+  shareUv: number;
+}
+
+export interface MiniprogramPrivacyCollectedItem {
+  key: string;
+  label: string;
+  purpose: string;
+}
+
+export const miniprogramNotifyBindings = pgTable(
+  'miniprogram_notify_bindings',
+  {
+    id: idColumn(),
+    accountId: integer()
+      .notNull()
+      .references((): AnyPgColumn => miniprogramAccounts.id, { onDelete: 'cascade' }),
+    eventKey: varchar({ length: 128 }).notNull(),
+    templateId: varchar({ length: 128 }).notNull(),
+    page: varchar({ length: 256 }),
+    miniprogramState: varchar({ length: 16 }).notNull().default('formal'),
+    dataMapping: jsonb().$type<Record<string, string>>().notNull().default({}),
+    status: statusColumn(),
+    remark: remarkColumn(),
+    tenantId: tenantIdColumn(),
+    ...auditColumns(),
+    ...timestampColumns(),
+  },
+  (t) => [
+    uniqueIndex('miniprogram_notify_bindings_tenant_event_uq').on(sql`coalesce(${t.tenantId}, 0)`, t.eventKey),
+    index('miniprogram_notify_bindings_account_idx').on(t.accountId),
+    index('miniprogram_notify_bindings_tenant_idx').on(t.tenantId),
+  ],
+);
+
+export type MiniprogramNotifyBindingRow = typeof miniprogramNotifyBindings.$inferSelect;
+export type NewMiniprogramNotifyBinding = typeof miniprogramNotifyBindings.$inferInsert;
+
+export const miniprogramStatsSnapshots = pgTable(
+  'miniprogram_stats_snapshots',
+  {
+    id: idColumn(),
+    accountId: integer()
+      .notNull()
+      .references((): AnyPgColumn => miniprogramAccounts.id, { onDelete: 'cascade' }),
+    startDate: varchar({ length: 8 }).notNull(),
+    endDate: varchar({ length: 8 }).notNull(),
+    summary: jsonb().$type<MiniprogramStatsSummary[]>().notNull().default([]),
+    retention: jsonb().$type<MiniprogramStatsRetentionSeries>().notNull().default({ newUser: [], activeUser: [] }),
+    pages: jsonb().$type<MiniprogramStatsPageItem[]>().notNull().default([]),
+    fetchedAt: timestamptz().defaultNow().notNull(),
+    tenantId: tenantIdColumn(),
+    createdAt: timestamptz().defaultNow().notNull(),
+  },
+  (t) => [
+    index('miniprogram_stats_snapshots_account_idx').on(t.accountId),
+    index('miniprogram_stats_snapshots_tenant_idx').on(t.tenantId),
+  ],
+);
+
+export type MiniprogramStatsSnapshotRow = typeof miniprogramStatsSnapshots.$inferSelect;
+export type NewMiniprogramStatsSnapshot = typeof miniprogramStatsSnapshots.$inferInsert;
+
+export const miniprogramPrivacyGuides = pgTable(
+  'miniprogram_privacy_guides',
+  {
+    id: idColumn(),
+    accountId: integer()
+      .notNull()
+      .references((): AnyPgColumn => miniprogramAccounts.id, { onDelete: 'cascade' }),
+    version: integer().notNull(),
+    title: varchar({ length: 128 }).notNull(),
+    content: text().notNull(),
+    collectedItems: jsonb().$type<MiniprogramPrivacyCollectedItem[]>().notNull().default([]),
+    contactInfo: varchar({ length: 256 }),
+    published: boolean().notNull().default(false),
+    publishedAt: timestamptz(),
+    tenantId: tenantIdColumn(),
+    ...auditColumns(),
+    ...timestampColumns(),
+  },
+  (t) => [
+    uniqueIndex('miniprogram_privacy_guides_account_version_uq').on(t.accountId, t.version),
+    uniqueIndex('miniprogram_privacy_guides_account_published_uq')
+      .on(t.accountId)
+      .where(sql`${t.published}`),
+    index('miniprogram_privacy_guides_tenant_idx').on(t.tenantId),
+  ],
+);
+
+export type MiniprogramPrivacyGuideRow = typeof miniprogramPrivacyGuides.$inferSelect;
+export type NewMiniprogramPrivacyGuide = typeof miniprogramPrivacyGuides.$inferInsert;

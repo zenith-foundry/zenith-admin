@@ -1,4 +1,4 @@
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import { HTTPException } from 'hono/http-exception';
 import { db } from '../../db';
 import { miniprogramQrcodeImages, miniprogramQrcodes } from '../../db/schema';
@@ -6,7 +6,7 @@ import type { MiniprogramQrcodeRow } from '../../db/schema';
 import { requireFirstRow } from '../../lib/db-assert';
 import { listRows } from '../../lib/list-query';
 import { buildWhere, keywordCondition } from '../../lib/where-helpers';
-import { tenantScope } from '../../lib/tenant';
+import { exactTenantCondition, tenantScope } from '../../lib/tenant';
 import { pickEntity } from '../../lib/entity-map';
 import { createMiniProgramCodeImage } from '../../lib/wechat';
 import { mapWechatError } from '../../lib/wechat-error';
@@ -121,4 +121,23 @@ export async function getMiniprogramQrcodeImage(id: number) {
 export async function deleteMiniprogramQrcode(id: number) {
   await ensureMiniprogramQrcodeExists(id);
   await db.delete(miniprogramQrcodes).where(eq(miniprogramQrcodes.id, id));
+}
+
+/** 扫码计数：小程序端携带 scene 登录时累加对应小程序码扫码次数（公开接口调用） */
+export async function incrementMiniprogramQrcodeScan(
+  accountId: number,
+  tenantId: number | null,
+  scene: string,
+): Promise<void> {
+  if (!scene) return;
+  await db
+    .update(miniprogramQrcodes)
+    .set({ scanCount: sql`${miniprogramQrcodes.scanCount} + 1` })
+    .where(
+      and(
+        eq(miniprogramQrcodes.accountId, accountId),
+        eq(miniprogramQrcodes.scene, scene),
+        exactTenantCondition(miniprogramQrcodes.tenantId, tenantId),
+      ),
+    );
 }

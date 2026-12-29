@@ -8,6 +8,7 @@ import { registerNotificationAdapter } from '../registry';
 import { chatAdapter } from './chat.adapter';
 import { emailAdapter } from './email.adapter';
 import { inAppAdapter } from './inapp.adapter';
+import { miniprogramAdapter } from './miniprogram.adapter';
 import { pushAdapter } from './push.adapter';
 import { smsAdapter } from './sms.adapter';
 import { webhookAdapter } from './webhook.adapter';
@@ -19,4 +20,5 @@ export function initNotificationAdapters(): void {
   registerNotificationAdapter(pushAdapter);
   registerNotificationAdapter(webhookAdapter);
   registerNotificationAdapter(chatAdapter);
+  registerNotificationAdapter(miniprogramAdapter);
 }

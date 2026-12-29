@@ -242,9 +242,10 @@ describe('认证契约：声明与运行时行为必须一致', () => {
     // SaaS 计费新增 2 个匿名端点：公开套餐目录 GET /api/public/billing/plans（仅公开在售套餐的
     // 名称/描述/价格/配额，不涉及租户数据）与自助创建工作区 POST /api/auth/register-workspace
     // （受 billingSignupRateLimit 限流，仅在平台开启自助注册与计费开关时开放，创建试用租户）。
-    // 微信小程序新增 4 个匿名端点：登录 POST /api/public/miniprogram/{accountId}/auth/login
+    // 微信小程序新增 5 个匿名端点：登录 POST /api/public/miniprogram/{accountId}/auth/login
     // （受 authRateLimit 限流，code2session 后签发会员令牌）、订阅授权上报
-    // POST /api/public/miniprogram/{accountId}/subscribe-consents（受 sensitiveRateLimit 限制，需幂等键），
+    // POST /api/public/miniprogram/{accountId}/subscribe-consents（受 sensitiveRateLimit 限制，需幂等键）、
+    // 已发布隐私指引 GET /api/public/miniprogram/{accountId}/privacy（仅返回已发布内容），
     // 以及消息推送回调 GET/POST /api/public/miniprogram/callback/{accountId}（验签 + 安全模式解密，限流 64KB）。
     const publicOps = operations.filter((op) => op.isDeclaredPublic);
     // CMS telemetry validates a signed published-page context and stable event IDs before anonymous ingest.
@@ -256,7 +257,7 @@ describe('认证契约：声明与运行时行为必须一致', () => {
       '/api/member/marketing/campaigns',
       '/api/member/marketing/campaigns/{id}',
     ]);
-    expect(publicOps.length - publicMarketingOps.length).toBeLessThanOrEqual(93);
+    expect(publicOps.length - publicMarketingOps.length).toBeLessThanOrEqual(94);
   });
 });
 

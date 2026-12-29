@@ -267,3 +267,43 @@ export async function bindTester(account: WechatCredential, wechatid: string): P
 export async function unbindTester(account: WechatCredential, wechatid: string): Promise<void> {
   await wechatApiPost(miniCredential(account), '/wxa/unbind_tester', { wechatid });
 }
+
+// ─── 官方 datacube 统计 ─────────────────────────────────────────────────────
+
+export async function getDailySummaryTrend(
+  account: WechatCredential,
+  startDate: string,
+  endDate: string,
+): Promise<Array<Record<string, unknown>>> {
+  const data = await wechatApiPost<{ errcode?: number; errmsg?: string; list?: Array<Record<string, unknown>> }>(
+    miniCredential(account),
+    '/datacube/getweanalysisappiddailysummarytrend',
+    { begin_date: startDate, end_date: endDate },
+  );
+  return data.list ?? [];
+}
+
+export async function getDailyRetention(
+  account: WechatCredential,
+  startDate: string,
+  endDate: string,
+): Promise<Record<string, unknown>> {
+  return wechatApiPost<Record<string, unknown>>(
+    miniCredential(account),
+    '/datacube/getweanalysisappiddailyretaininfo',
+    { begin_date: startDate, end_date: endDate },
+  );
+}
+
+export async function getVisitPage(
+  account: WechatCredential,
+  startDate: string,
+  endDate: string,
+): Promise<Array<Record<string, unknown>>> {
+  const data = await wechatApiPost<{ errcode?: number; errmsg?: string; list?: Array<Record<string, unknown>> }>(
+    miniCredential(account),
+    '/datacube/getweanalysisappidvisitpage',
+    { begin_date: startDate, end_date: endDate },
+  );
+  return data.list ?? [];
+}

@@ -66,6 +66,17 @@ export interface NotificationChannelOptions {
   inapp?: { type?: InAppMessageType };
   /** App 推送渠道参数;标题默认取事件渲染结果,extras 随通知透传给客户端 */
   push?: { title?: string; sound?: string; extras?: Record<string, string> };
+  /**
+   * 小程序订阅消息渠道参数；未显式提供时按「小程序订阅绑定」表中同事件配置解析。
+   * data 的 key 对应微信订阅模板字段，值支持 {{var}} 占位（使用事件变量渲染）。
+   */
+  miniprogram?: {
+    accountId: number;
+    templateId: string;
+    page?: string;
+    miniprogramState?: 'developer' | 'trial' | 'formal';
+    data?: Record<string, string>;
+  };
 }
 
 /**

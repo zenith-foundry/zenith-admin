@@ -3,6 +3,7 @@ import { testMiniprogramAccountConnection } from '../miniprogram/miniprogram-acc
 import { createMiniprogramQrcode } from '../miniprogram/miniprogram-qrcode.service';
 import { mediaCheckMiniprogramContent, textCheckMiniprogramContent } from '../miniprogram/miniprogram-content.service';
 import { replyMiniprogramKfSession } from '../miniprogram/miniprogram-kf.service';
+import { syncMiniprogramStats } from '../miniprogram/miniprogram-stats.service';
 import {
   bindMiniprogramTester,
   cancelMiniprogramVersionAudit,
@@ -78,5 +79,8 @@ export function registerMiniprogramCommandEffects(): void {
   registerPayloadEffect('miniprogram.testers.unbind', async ({ input }) => {
     const { id } = inputParams(input) as { id: number };
     return unbindMiniprogramTester(id);
+  });
+  registerPayloadEffect('miniprogram.stats.sync', async ({ input }) => {
+    return syncMiniprogramStats(inputBody(input) as Parameters<typeof syncMiniprogramStats>[0]);
   });
 }

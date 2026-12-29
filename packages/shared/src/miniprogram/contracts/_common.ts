@@ -6,9 +6,11 @@ export const miniprogramAccountIdQuery = z.object({
   accountId: requiredIdQuery('小程序账号 ID'),
 });
 
-/** 路径参数：账号 ID */
+/** 路径参数：账号 ID（路径参数从字符串强转，非查询串筛选） */
+const pathAccountId = z.coerce.number().int().positive();
+
 export const miniprogramAccountIdParam = z.object({
-  accountId: z.coerce.number().int().positive(),
+  accountId: pathAccountId,
 });
 
 export const miniprogramSyncResultSchema = z

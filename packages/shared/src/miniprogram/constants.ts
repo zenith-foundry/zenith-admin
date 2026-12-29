@@ -144,6 +144,20 @@ export const MINIPROGRAM_MESSAGE_TYPE_LABELS: Record<MiniprogramMessageType, str
   event: '事件',
 };
 
+/** 订阅消息跳转的小程序版本（微信 miniprogram_state） */
+export const MINIPROGRAM_SUBSCRIBE_STATES = ['developer', 'trial', 'formal'] as const;
+
+export type MiniprogramSubscribeState = (typeof MINIPROGRAM_SUBSCRIBE_STATES)[number];
+
+export const MINIPROGRAM_SUBSCRIBE_STATE_LABELS: Record<MiniprogramSubscribeState, string> = {
+  developer: '开发版',
+  trial: '体验版',
+  formal: '正式版',
+};
+
+export const MINIPROGRAM_SUBSCRIBE_STATE_OPTIONS: Array<{ value: MiniprogramSubscribeState; label: string }> =
+  createLabelOptions(MINIPROGRAM_SUBSCRIBE_STATES, MINIPROGRAM_SUBSCRIBE_STATE_LABELS);
+
 // ─── 版本管理 ─────────────────────────────────────────────────────────────────
 
 export const MINIPROGRAM_AUDIT_STATUSES = ['none', 'auditing', 'pass', 'reject', 'cancelled'] as const;

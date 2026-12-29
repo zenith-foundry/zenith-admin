@@ -192,6 +192,14 @@ export async function loginMiniprogramUser(
   }
 
   const { user, isNewUser } = await upsertLoginUser(account, input, session, phone);
+  if (input.scene) {
+    try {
+      const { incrementMiniprogramQrcodeScan } = await import('./miniprogram-qrcode.service');
+      await incrementMiniprogramQrcodeScan(account.id, account.tenantId, input.scene);
+    } catch {
+      // 扫码计数不影响登录主流程
+    }
+  }
   const effectivePhone = phone ?? user.phone ?? null;
 
   let member: MemberRow | null = null;

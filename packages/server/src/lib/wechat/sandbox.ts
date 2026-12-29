@@ -154,6 +154,53 @@ export function sandboxCall<T>(path: string, body?: Record<string, unknown> | un
   if (path === '/cgi-bin/material/batchget_material') {
     return { ...ok, total_count: 0, item_count: 0, item: [] } as T;
   }
+  if (path === '/datacube/getweanalysisappiddailysummarytrend') {
+    const begin = typeof b.begin_date === 'string' ? b.begin_date : '20260101';
+    const end = typeof b.end_date === 'string' ? b.end_date : begin;
+    let nextDay = begin;
+    if (end > begin) {
+      const date = new Date(
+        Date.UTC(Number(begin.slice(0, 4)), Number(begin.slice(4, 6)) - 1, Number(begin.slice(6, 8)) + 1),
+      );
+      nextDay = `${date.getUTCFullYear()}${String(date.getUTCMonth() + 1).padStart(2, '0')}${String(date.getUTCDate()).padStart(2, '0')}`;
+    }
+    const list = [{ ref_date: begin, visit_total: 128, share_user: 16, image_user: 4, article_user: 9 }];
+    if (nextDay <= end && nextDay !== begin) {
+      list.push({ ref_date: nextDay, visit_total: 96, share_user: 12, image_user: 3, article_user: 6 });
+    }
+    return { ...ok, list } as T;
+  }
+  if (path === '/datacube/getweanalysisappiddailyretaininfo') {
+    return {
+      ...ok,
+      ref_date: typeof b.begin_date === 'string' ? b.begin_date : '20260101',
+      visit_uv_new: { '1': 0.42, '2': 0.28, '3': 0.2 },
+      visit_uv: { '1': 0.65, '2': 0.51, '3': 0.38 },
+    } as T;
+  }
+  if (path === '/datacube/getweanalysisappidvisitpage') {
+    return {
+      ...ok,
+      list: [
+        {
+          page_path: 'pages/index/index',
+          page_visit_pv: 320,
+          page_visit_uv: 118,
+          page_staytime_pv: 42.5,
+          page_share_pv: 12,
+          page_share_uv: 8,
+        },
+        {
+          page_path: 'pages/order/list',
+          page_visit_pv: 96,
+          page_visit_uv: 54,
+          page_staytime_pv: 31.2,
+          page_share_pv: 2,
+          page_share_uv: 2,
+        },
+      ],
+    } as T;
+  }
   if (path.startsWith('/datacube/')) {
     return { ...ok, list: [] } as T;
   }

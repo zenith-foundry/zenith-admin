@@ -10,6 +10,9 @@ const { loginMiniprogramUser } = lazyService(() => import('../../services/minipr
 const { reportMiniprogramConsent } = lazyService(
   () => import('../../services/miniprogram/miniprogram-subscribe.service'),
 );
+const { getPublishedMiniprogramPrivacy } = lazyService(
+  () => import('../../services/miniprogram/miniprogram-privacy.service'),
+);
 
 const miniprogramPublicRouter = new OpenAPIHono({ defaultHook: validationHook });
 
@@ -32,6 +35,11 @@ const reportConsentRoute = defineContractRoute(miniprogramPublicContract.reportC
   },
 });
 
-miniprogramPublicRouter.openapiRoutes([loginRoute, reportConsentRoute] as const);
+const privacyRoute = defineContractRoute(miniprogramPublicContract.privacy, {
+  middleware: [] as const,
+  handler: async (c) => c.json(okBody(await getPublishedMiniprogramPrivacy(c.req.valid('param').accountId)), 200),
+});
+
+miniprogramPublicRouter.openapiRoutes([loginRoute, reportConsentRoute, privacyRoute] as const);
 
 export default miniprogramPublicRouter;
