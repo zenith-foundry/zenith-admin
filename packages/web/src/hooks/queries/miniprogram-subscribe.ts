@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import {
   miniprogramSubscribeSendContract,
   miniprogramSubscribeTemplateContract,
+  miniprogramNotifyBindingContract,
   type SendMiniprogramSubscribeInput,
 } from '@zenith/shared/miniprogram';
 import { contractKey, useApiMutation, createResourceQueries } from '@/lib/contract-query';
@@ -12,12 +13,24 @@ export const {
   useDetail: useMiniprogramSubscribeTemplateDetail,
   useSave: useSaveMiniprogramSubscribeTemplate,
   useDelete: useDeleteMiniprogramSubscribeTemplates,
-} = createResourceQueries(miniprogramSubscribeTemplateContract);
+} = createResourceQueries(miniprogramSubscribeTemplateContract, {
+  onSaved: (qc, saved) => {
+    void qc.invalidateQueries({
+      queryKey: contractKey(miniprogramNotifyBindingContract.list, { query: { accountId: saved.accountId } }),
+    });
+  },
+  onDeleted: (qc) => {
+    void qc.invalidateQueries({ queryKey: contractKey(miniprogramNotifyBindingContract.list) });
+  },
+});
 
 /** 从微信同步模板：成功后列表与详情都可能变化，精确失效两类前缀 */
 export function useSyncMiniprogramSubscribeTemplates() {
   return useApiMutation(miniprogramSubscribeTemplateContract.sync, {
     invalidate: (qc, _result, { body }) => {
+      void qc.invalidateQueries({
+        queryKey: contractKey(miniprogramNotifyBindingContract.list, { query: { accountId: body.accountId } }),
+      });
       void qc.invalidateQueries({
         queryKey: contractKey(miniprogramSubscribeTemplateContract.list, { query: { accountId: body.accountId } }),
       });

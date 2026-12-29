@@ -82,6 +82,21 @@ export async function listMiniprogramSubscribeTemplates(
   return subscribeTemplates.list(query);
 }
 
+export async function findMiniprogramTemplate(account: { id: number; tenantId: number | null }, templateId: string) {
+  const [template] = await db
+    .select()
+    .from(miniprogramSubscribeTemplates)
+    .where(
+      and(
+        eq(miniprogramSubscribeTemplates.accountId, account.id),
+        eq(miniprogramSubscribeTemplates.templateId, templateId),
+        exactTenantCondition(miniprogramSubscribeTemplates.tenantId, account.tenantId),
+      ),
+    )
+    .limit(1);
+  return template ?? null;
+}
+
 export function updateMiniprogramSubscribeTemplate(id: number, data: UpdateMiniprogramSubscribeTemplateInput) {
   return Object.values(data).some((value) => value !== undefined)
     ? subscribeTemplates.update(id, data)
@@ -268,6 +283,10 @@ export async function reportMiniprogramConsent(
   const account = await ensureMiniprogramAccountExists(accountId);
   if (account.tenantId !== (member.tenantId ?? null) || account.status !== 'enabled') {
     throw new HTTPException(404, { message: '小程序账号不可用' });
+  }
+  const template = await findMiniprogramTemplate(account, input.templateId);
+  if (!template || template.status !== 'enabled') {
+    throw new HTTPException(400, { message: '该小程序没有可用的订阅消息模板' });
   }
   const [user] = await db
     .select({ openid: miniprogramUsers.openid })

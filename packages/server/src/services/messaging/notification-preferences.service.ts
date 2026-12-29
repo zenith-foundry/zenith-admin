@@ -20,7 +20,9 @@ import {
   isNotificationEventKey,
   resolveNotificationPreferenceChange,
   type NotificationMatrixGroup,
+  type NotificationChannel,
   type NotificationRecipientSettings,
+  type PersonalNotificationRecipientType,
   type SaveNotificationPreferencesInput,
   type SaveNotificationSettingsInput,
 } from '@zenith/shared/messaging';
@@ -37,9 +39,17 @@ function currentRecipient() {
 
 // ─── 偏好矩阵 ─────────────────────────────────────────────────────────────────
 
-export async function getMyNotificationMatrix(): Promise<NotificationMatrixGroup[]> {
-  const recipient = currentRecipient();
-  const tenantId = effectiveTenantId();
+type NotificationPreferenceSubject = { type: PersonalNotificationRecipientType; id: number; tenantId: number | null };
+
+function currentSubject(): NotificationPreferenceSubject {
+  return { ...currentRecipient(), tenantId: effectiveTenantId() };
+}
+
+export async function getMyNotificationMatrix(
+  subject = currentSubject(),
+  channel?: NotificationChannel,
+): Promise<NotificationMatrixGroup[]> {
+  const { tenantId, ...recipient } = subject;
 
   const [findOverride, prefRows] = await Promise.all([
     loadNotificationOverrides(tenantId),
@@ -55,14 +65,28 @@ export async function getMyNotificationMatrix(): Promise<NotificationMatrixGroup
   ]);
   const prefMap = new Map(prefRows.map((row) => [`${row.eventKey}|${row.channel}`, row.enabled]));
 
-  return buildNotificationMatrix(recipient.type, tenantId, findOverride, (key, channel) =>
-    prefMap.get(`${key}|${channel}`),
+  const matrix = buildNotificationMatrix(recipient.type, tenantId, findOverride, (key, candidate) =>
+    prefMap.get(`${key}|${candidate}`),
   );
+  if (!channel) return matrix;
+  return matrix
+    .map((group) => ({
+      ...group,
+      events: group.events
+        .map((event) => ({
+          ...event,
+          channels: event.channels.filter((entry) => entry.channel === channel && entry.available),
+        }))
+        .filter((event) => event.channels.length > 0),
+    }))
+    .filter((group) => group.events.length > 0);
 }
 
-export async function saveMyNotificationPreferences(input: SaveNotificationPreferencesInput): Promise<void> {
-  const recipient = currentRecipient();
-  const tenantId = effectiveTenantId();
+export async function saveMyNotificationPreferences(
+  input: SaveNotificationPreferencesInput,
+  subject = currentSubject(),
+): Promise<void> {
+  const { tenantId, ...recipient } = subject;
   const findOverride = await loadNotificationOverrides(tenantId);
 
   await db.transaction(async (tx) => {

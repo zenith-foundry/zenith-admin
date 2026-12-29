@@ -3,6 +3,7 @@ export * from './accounts';
 export * from './callback';
 export * from './content-checks';
 export * from './kf';
+export * from './member-notifications';
 export * from './notify-bindings';
 export * from './privacy-guides';
 export * from './public-auth';

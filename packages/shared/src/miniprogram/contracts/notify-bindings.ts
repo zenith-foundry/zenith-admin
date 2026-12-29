@@ -33,6 +33,12 @@ export const miniprogramNotifyBindingSchema = z
   .meta({ id: 'MiniprogramNotifyBinding' });
 
 export type MiniprogramNotifyBinding = z.infer<typeof miniprogramNotifyBindingSchema>;
+export const miniprogramNotifyBindingListItemSchema = miniprogramNotifyBindingSchema
+  .extend({
+    templateStatus: z.enum(['enabled', 'disabled', 'missing']),
+  })
+  .meta({ id: 'MiniprogramNotifyBindingListItem' });
+export type MiniprogramNotifyBindingListItem = z.infer<typeof miniprogramNotifyBindingListItemSchema>;
 
 // ─── 查询参数 ─────────────────────────────────────────────────────────────────
 
@@ -54,7 +60,7 @@ export const miniprogramNotifyBindingContract = defineContract(
     list: op.get('/', {
       access: { permission: 'miniprogram:notify-binding:list' },
       query: miniprogramNotifyBindingQuery,
-      response: paginated(miniprogramNotifyBindingSchema),
+      response: paginated(miniprogramNotifyBindingListItemSchema),
       summary: '通知事件订阅消息绑定列表',
     }),
     detail: op.get('/{id}', {

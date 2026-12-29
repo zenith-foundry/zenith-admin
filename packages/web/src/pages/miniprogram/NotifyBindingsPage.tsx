@@ -6,8 +6,10 @@ import {
   MINIPROGRAM_SUBSCRIBE_STATE_LABELS,
   MINIPROGRAM_SUBSCRIBE_STATE_OPTIONS,
   miniprogramNotifyBindingContract,
+  miniprogramNotifyEventOptions,
   type CreateMiniprogramNotifyBindingInput,
   type MiniprogramNotifyBinding,
+  type MiniprogramNotifyBindingListItem,
   type MiniprogramSubscribeState,
 } from '@zenith/shared/miniprogram';
 import { usePermission } from '@/hooks/usePermission';
@@ -145,6 +147,24 @@ export default function NotifyBindingsPage() {
     { title: '通知事件', dataIndex: 'eventKey', minWidth: 220, render: renderCodeEllipsis, ...sortColumn('eventKey') },
     { title: '订阅模板 ID', dataIndex: 'templateId', width: 220, render: renderCodeEllipsis },
     {
+      title: '模板状态',
+      dataIndex: 'templateStatus',
+      width: 100,
+      render: (value: MiniprogramNotifyBindingListItem['templateStatus']) => {
+        if (value === 'enabled')
+          return (
+            <Tag color="green" type="light">
+              可用
+            </Tag>
+          );
+        return (
+          <Tag color="orange" type="light">
+            {value === 'disabled' ? '已停用' : '已缺失'}
+          </Tag>
+        );
+      },
+    },
+    {
       title: '跳转页面',
       dataIndex: 'page',
       width: 200,
@@ -200,11 +220,14 @@ export default function NotifyBindingsPage() {
       <ConfigurableTable columns={columns} onChange={(change) => changeSort(change, page.resetPage)} {...tableProps} />
 
       <EditFormModal modal={modal} width={640}>
-        <Form.Input
+        <Form.Select
           field="eventKey"
           label="通知事件"
-          placeholder="例如 marketing.award.won"
-          rules={[{ required: true, message: '请输入通知事件 key' }]}
+          optionList={miniprogramNotifyEventOptions}
+          filter
+          style={{ width: '100%' }}
+          placeholder="请选择支持小程序订阅的事件"
+          rules={[{ required: true, message: '请选择通知事件' }]}
         />
         <Form.Input
           field="templateId"

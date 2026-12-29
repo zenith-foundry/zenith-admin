@@ -11,6 +11,7 @@ import { useDeactivateAccount } from '../../hooks/queries';
 import { useSmsCode } from '../../hooks/useSmsCode';
 import { MemberLink } from '../../components/MemberLink';
 import { useMemberNavigate } from '../../router';
+import { MiniprogramNotificationPreferences } from './MiniprogramNotificationPreferences';
 
 const BLOCKER_LABELS: Record<MemberDeactivationResult['blockers'][number], string> = {
   wallet_balance: '钱包仍有余额或冻结款项',
@@ -123,6 +124,7 @@ export default function ProfilePage() {
       </div>
 
       <AnalyticsConsentSettings />
+      <MiniprogramNotificationPreferences />
 
       <Button type="danger" theme="light" icon={<LogOut size={15} />} onClick={handleLogout}>
         退出登录

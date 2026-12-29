@@ -3,6 +3,7 @@ import {
   miniprogramCallbackContract,
   miniprogramContentCheckContract,
   miniprogramKfSessionContract,
+  miniprogramMemberNotificationContract,
   miniprogramNotifyBindingContract,
   miniprogramPrivacyGuideContract,
   miniprogramPublicContract,
@@ -19,6 +20,7 @@ import miniprogramAccountsRoutes from './miniprogram-accounts';
 import miniprogramCallbackRoutes from './miniprogram-callback';
 import miniprogramContentChecksRoutes from './miniprogram-content-checks';
 import miniprogramKfSessionsRoutes from './miniprogram-kf-sessions';
+import miniprogramMemberNotificationsRoutes from './miniprogram-member-notifications';
 import miniprogramNotifyBindingsRoutes from './miniprogram-notify-bindings';
 import miniprogramPrivacyGuidesRoutes from './miniprogram-privacy-guides';
 import miniprogramPublicRoutes from './miniprogram-public';
@@ -51,6 +53,7 @@ export default defineRouteDomain({
     [miniprogramSubscribeSendContract.basePath, miniprogramSubscribeSendsRoutes, { feature: 'miniprogram' }],
     [miniprogramContentCheckContract.basePath, miniprogramContentChecksRoutes, { feature: 'miniprogram' }],
     [miniprogramKfSessionContract.basePath, miniprogramKfSessionsRoutes, { feature: 'miniprogram' }],
+    [miniprogramMemberNotificationContract.basePath, miniprogramMemberNotificationsRoutes, { feature: 'miniprogram' }],
     [miniprogramVersionContract.basePath, miniprogramVersionsRoutes, { feature: 'miniprogram' }],
     [miniprogramTesterContract.basePath, miniprogramTestersRoutes, { feature: 'miniprogram' }],
     [miniprogramNotifyBindingContract.basePath, miniprogramNotifyBindingsRoutes, { feature: 'miniprogram' }],
