@@ -23,7 +23,7 @@ vi.mock('./resolver', () => ({
 }));
 vi.mock('../../services/platform/entity-watch-delivery-guard', () => ({ authorizeEntityWatchDelivery: mocks.guard }));
 import { deliverOutboxRow } from './dispatch';
-import { NotificationDeliveryError } from './types';
+import { NotificationDeliveryError, RetryableNotificationDeliveryError } from './types';
 
 const row = {
   id: 5,
@@ -88,6 +88,18 @@ describe('guarded object-watch delivery', () => {
         reasonDetail: 'SMTP unavailable',
         providerMsgId: '42',
       }),
+    ]);
+  });
+
+  it('retries pre-delivery failures within budget and records the last failure', async () => {
+    mocks.guard.mockResolvedValue({ vars: {}, link: null });
+    const error = new RetryableNotificationDeliveryError(new Error('channel lookup unavailable'));
+    mocks.send.mockRejectedValueOnce(error).mockRejectedValueOnce(error);
+    await expect(deliverOutboxRow(row, true)).rejects.toBe(error);
+    expect(mocks.insert).not.toHaveBeenCalled();
+    expect(await deliverOutboxRow(row, false)).toMatchObject({ sent: 0, failed: 1 });
+    expect(mocks.insert).toHaveBeenCalledWith([
+      expect.objectContaining({ decision: 'failed', reasonDetail: 'channel lookup unavailable' }),
     ]);
   });
 });

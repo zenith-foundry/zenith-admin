@@ -299,7 +299,7 @@ async function deliverClaimedRow(row: NotificationOutboxRow): Promise<void> {
       row,
       () =>
         runWithCorrelationId(row.correlationId ?? `notification:${row.id}`, () =>
-          runWithParentRef(`notification:${row.id}`, () => deliverOutboxRow(row)),
+          runWithParentRef(`notification:${row.id}`, () => deliverOutboxRow(row, row.attempts + 1 < MAX_ATTEMPTS)),
         ),
       {
         'zenith.async.kind': 'notification_dispatch',

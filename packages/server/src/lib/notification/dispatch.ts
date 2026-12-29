@@ -27,7 +27,7 @@ import { renderTemplate } from '../sms-sender';
 import { getNotificationAdapter } from './registry';
 import { resolveDispatchPlan, type ChannelResolution } from './resolver';
 import { normalizeTemplateVars } from './template-vars';
-import { NotificationDeliveryError, type ResolvedRecipient } from './types';
+import { NotificationDeliveryError, RetryableNotificationDeliveryError, type ResolvedRecipient } from './types';
 import { exactTenantCondition } from '../tenant';
 import { findEnabledUserInTenant } from '../user-nicknames';
 
@@ -167,7 +167,7 @@ async function enqueueDeferred(
 }
 
 /** 派发一条 outbox 事件。渠道级失败在这里被吸收并留痕，只有整体不可继续时才抛出。 */
-export async function deliverOutboxRow(row: NotificationOutboxRow): Promise<DeliverSummary> {
+export async function deliverOutboxRow(row: NotificationOutboxRow, allowChannelRetry = false): Promise<DeliverSummary> {
   if (!isNotificationEventKey(row.eventKey)) {
     throw new Error(`未注册的通知事件：${row.eventKey}`);
   }
@@ -203,6 +203,7 @@ export async function deliverOutboxRow(row: NotificationOutboxRow): Promise<Deli
   const summary: DeliverSummary = { sent: 0, suppressed: 0, deferred: 0, failed: 0 };
 
   const deliveries: Array<Promise<void>> = [];
+  const retryableErrors = allowChannelRetry ? ([] as RetryableNotificationDeliveryError[]) : undefined;
 
   for (const { recipient, channels } of plan) {
     for (const resolution of channels) {
@@ -217,7 +218,19 @@ export async function deliverOutboxRow(row: NotificationOutboxRow): Promise<Deli
       }
       deliveries.push(
         deliveryLimiter.run(() =>
-          deliverOne(row, event, eventKey, recipient, resolution, title, content, vars, records, summary),
+          deliverOne(
+            row,
+            event,
+            eventKey,
+            recipient,
+            resolution,
+            title,
+            content,
+            vars,
+            records,
+            summary,
+            retryableErrors,
+          ),
         ),
       );
     }
@@ -234,6 +247,7 @@ export async function deliverOutboxRow(row: NotificationOutboxRow): Promise<Deli
       });
   }
   await enqueueDeferred(row, deferrals);
+  if (retryableErrors?.length) throw retryableErrors[0];
   return summary;
 }
 
@@ -316,6 +330,7 @@ async function deliverOne(
   vars: Record<string, string>,
   records: NewNotificationDispatch[],
   summary: DeliverSummary,
+  retryableErrors: RetryableNotificationDeliveryError[] | undefined,
 ): Promise<void> {
   const { channel } = resolution;
   const base = dispatchRowBase(row, recipient, channel);
@@ -365,6 +380,10 @@ async function deliverOne(
   try {
     address = await adapter.resolveAddress(recipient, deliveryOptions);
   } catch (err) {
+    if (retryableErrors && err instanceof RetryableNotificationDeliveryError) {
+      retryableErrors.push(err);
+      return;
+    }
     records.push({
       ...base,
       decision: 'failed',
@@ -433,6 +452,10 @@ async function deliverOne(
     });
     summary.sent += 1;
   } catch (err) {
+    if (retryableErrors && err instanceof RetryableNotificationDeliveryError) {
+      retryableErrors.push(err);
+      return;
+    }
     const detail = describeError(err);
     logger.warn('[notification] 渠道投递失败', { eventKey, channel, recipient: recipientTag(recipient), detail });
     records.push({

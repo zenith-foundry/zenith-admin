@@ -57,6 +57,14 @@ export class NotificationDeliveryError extends Error {
   }
 }
 
+/** 渠道能确认尚未开始投递时，才可交回 Outbox 重试。 */
+export class RetryableNotificationDeliveryError extends Error {
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+    this.name = 'RetryableNotificationDeliveryError';
+  }
+}
+
 export interface NotificationChannelAdapter {
   channel: NotificationChannel;
   /**

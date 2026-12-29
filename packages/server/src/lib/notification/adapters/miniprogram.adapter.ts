@@ -1,6 +1,11 @@
 import { and, eq, sql } from 'drizzle-orm';
 import type { NotificationRecipient } from '@zenith/shared/messaging';
-import type { DeliveryContext, DeliveryResult, NotificationChannelAdapter } from '../types';
+import {
+  RetryableNotificationDeliveryError,
+  type DeliveryContext,
+  type DeliveryResult,
+  type NotificationChannelAdapter,
+} from '../types';
 import { db } from '../../../db';
 import {
   miniprogramAccounts,
@@ -86,23 +91,32 @@ function resolveConfig(
   };
 }
 
+async function prepareDelivery<T>(query: () => PromiseLike<T>): Promise<T> {
+  try {
+    return await query();
+  } catch (cause) {
+    throw new RetryableNotificationDeliveryError(cause);
+  }
+}
 export const miniprogramAdapter: NotificationChannelAdapter = {
   channel: 'miniprogram',
 
   async resolveAddress(recipient: NotificationRecipient, options): Promise<string | null> {
     if (recipient.type !== 'member') return null;
     const accountId = options?.miniprogram?.accountId;
-    const rows = await db
-      .select({ accountId: miniprogramUsers.accountId, openid: miniprogramUsers.openid })
-      .from(miniprogramUsers)
-      .where(
-        and(
-          eq(miniprogramUsers.memberId, recipient.id),
-          eq(miniprogramUsers.status, 'active'),
-          accountId ? eq(miniprogramUsers.accountId, accountId) : undefined,
-        ),
-      )
-      .limit(20);
+    const rows = await prepareDelivery(() =>
+      db
+        .select({ accountId: miniprogramUsers.accountId, openid: miniprogramUsers.openid })
+        .from(miniprogramUsers)
+        .where(
+          and(
+            eq(miniprogramUsers.memberId, recipient.id),
+            eq(miniprogramUsers.status, 'active'),
+            accountId ? eq(miniprogramUsers.accountId, accountId) : undefined,
+          ),
+        )
+        .limit(20),
+    );
     if (rows.length === 0) return null;
     return rows.map((row) => `${row.accountId}:${row.openid}`).join(',');
   },
@@ -110,27 +124,31 @@ export const miniprogramAdapter: NotificationChannelAdapter = {
   async send(ctx: DeliveryContext): Promise<DeliveryResult> {
     if (ctx.target.recipient.type !== 'member') return { suppressed: 'source_unavailable' };
     const addressMap = parseAddress(ctx.target.address);
-    const binding = ctx.options?.miniprogram?.accountId ? null : await loadNotifyBinding(ctx.eventKey, ctx.tenantId);
+    const binding = ctx.options?.miniprogram?.accountId
+      ? null
+      : await prepareDelivery(() => loadNotifyBinding(ctx.eventKey, ctx.tenantId));
     const config = resolveConfig(ctx, binding);
     if (!config) return { suppressed: 'source_unavailable' };
     const openid = addressMap.get(config.accountId);
     if (!openid) return { suppressed: 'source_unavailable' };
 
-    const [account] = await db
-      .select({
-        id: miniprogramAccounts.id,
-        appId: miniprogramAccounts.appId,
-        appSecret: miniprogramAccounts.appSecret,
-      })
-      .from(miniprogramAccounts)
-      .where(
-        and(
-          eq(miniprogramAccounts.id, config.accountId),
-          eq(miniprogramAccounts.status, 'enabled'),
-          exactTenantCondition(miniprogramAccounts.tenantId, ctx.tenantId),
-        ),
-      )
-      .limit(1);
+    const [account] = await prepareDelivery(() =>
+      db
+        .select({
+          id: miniprogramAccounts.id,
+          appId: miniprogramAccounts.appId,
+          appSecret: miniprogramAccounts.appSecret,
+        })
+        .from(miniprogramAccounts)
+        .where(
+          and(
+            eq(miniprogramAccounts.id, config.accountId),
+            eq(miniprogramAccounts.status, 'enabled'),
+            exactTenantCondition(miniprogramAccounts.tenantId, ctx.tenantId),
+          ),
+        )
+        .limit(1),
+    );
     if (!account) return { suppressed: 'source_unavailable' };
 
     const templateVars = { now: formatDateTime(new Date()), ...ctx.vars };
@@ -139,18 +157,20 @@ export const miniprogramAdapter: NotificationChannelAdapter = {
       rendered[key] = { value: renderTemplate(value, templateVars) };
     }
 
-    const [template] = await db
-      .select({ id: miniprogramSubscribeTemplates.id })
-      .from(miniprogramSubscribeTemplates)
-      .where(
-        and(
-          eq(miniprogramSubscribeTemplates.accountId, account.id),
-          eq(miniprogramSubscribeTemplates.templateId, config.templateId),
-          eq(miniprogramSubscribeTemplates.status, 'enabled'),
-          exactTenantCondition(miniprogramSubscribeTemplates.tenantId, ctx.tenantId),
-        ),
-      )
-      .limit(1);
+    const [template] = await prepareDelivery(() =>
+      db
+        .select({ id: miniprogramSubscribeTemplates.id })
+        .from(miniprogramSubscribeTemplates)
+        .where(
+          and(
+            eq(miniprogramSubscribeTemplates.accountId, account.id),
+            eq(miniprogramSubscribeTemplates.templateId, config.templateId),
+            eq(miniprogramSubscribeTemplates.status, 'enabled'),
+            exactTenantCondition(miniprogramSubscribeTemplates.tenantId, ctx.tenantId),
+          ),
+        )
+        .limit(1),
+    );
     if (!template) return { suppressed: 'source_unavailable' };
 
     const log = await deliverMiniprogramSubscription(
