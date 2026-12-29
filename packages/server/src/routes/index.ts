@@ -20,6 +20,7 @@ import openPlatform from './open-platform';
 import workflow from './workflow';
 import chat from './chat';
 import mp from './mp';
+import miniprogram from './miniprogram';
 import bizDemo from './biz-demo';
 import ai from './ai';
 import shortLink from './short-link';
@@ -45,6 +46,7 @@ export const ROUTE_DOMAINS = [
   workflow,
   chat,
   mp,
+  miniprogram,
   bizDemo,
   ai,
   shortLink,

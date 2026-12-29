@@ -16,6 +16,7 @@ import { SEED_MENUS_ANALYTICS } from './menus/analytics';
 import { SEED_MENUS_PAYMENT } from './menus/payment';
 import { SEED_MENUS_MEMBER } from './menus/member';
 import { SEED_MENUS_MP } from './menus/mp';
+import { SEED_MENUS_MINIPROGRAM } from './menus/miniprogram';
 import { SEED_MENUS_BIZ } from './menus/biz';
 import { SEED_MENUS_REPORT } from './menus/report';
 import { SEED_MENUS_OPEN_PLATFORM } from './menus/open-platform';
@@ -48,6 +49,7 @@ export const SEED_MENUS: Menu[] = applyMenuFeatureKeys(
       ...SEED_MENUS_PAYMENT,
       ...SEED_MENUS_MEMBER,
       ...SEED_MENUS_MP,
+      ...SEED_MENUS_MINIPROGRAM,
       ...SEED_MENUS_BIZ,
       ...SEED_MENUS_REPORT,
       ...SEED_MENUS_OPEN_PLATFORM,

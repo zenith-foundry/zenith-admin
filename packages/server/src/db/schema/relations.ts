@@ -42,3 +42,4 @@ export * from './relations/app-releases';
 export * from './relations/iot';
 export * from './relations/drive';
 export * from './relations/numbering';
+export * from './relations/miniprogram';

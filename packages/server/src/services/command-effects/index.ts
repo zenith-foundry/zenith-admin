@@ -3,6 +3,7 @@ import { registerPaymentOpsCommandEffects } from './payment-ops';
 import { registerPaymentExtraCommandEffects } from './payment-extra';
 import { registerMpCommandEffects } from './mp';
 import { registerMpExtraCommandEffects } from './mp-extra';
+import { registerMiniprogramCommandEffects } from './miniprogram';
 import { registerAiCommandEffects } from './ai';
 import { registerPlatformMiscCommandEffects } from './platform-misc';
 import { registerOpsInfraCommandEffects } from './ops-infra';
@@ -19,6 +20,7 @@ export function loadCommandEffectHandlers(): void {
   registerPaymentExtraCommandEffects();
   registerMpCommandEffects();
   registerMpExtraCommandEffects();
+  registerMiniprogramCommandEffects();
   registerAiCommandEffects();
   registerPlatformMiscCommandEffects();
   registerOpsInfraCommandEffects();

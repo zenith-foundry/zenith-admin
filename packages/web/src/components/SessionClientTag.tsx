@@ -1,19 +1,21 @@
 import type { ComponentType } from 'react';
 import { Tag } from '@douyinfe/semi-ui';
 import type { TagColor } from '@douyinfe/semi-ui/lib/es/tag';
-import { Laptop, Monitor, Smartphone, type LucideProps } from 'lucide-react';
+import { AppWindow, Laptop, Monitor, Smartphone, type LucideProps } from 'lucide-react';
 import { SESSION_CLIENT_KIND_LABELS, type SessionClientKind } from '@zenith/shared/identity';
 
 const ICONS: Record<SessionClientKind, ComponentType<LucideProps>> = {
   web: Monitor,
   mobile: Smartphone,
   desktop: Laptop,
+  miniprogram: AppWindow,
 };
 
 const COLORS: Record<SessionClientKind, TagColor> = {
   web: 'blue',
   mobile: 'green',
   desktop: 'violet',
+  miniprogram: 'orange',
 };
 
 /** 登录终端图标（网页 / 移动审批 / 桌面端），我的设备列表与会话弹层共用 */

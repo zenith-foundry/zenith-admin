@@ -28,6 +28,7 @@
     "./ai": "./src/ai/index.ts",
     "./chat": "./src/chat/index.ts",
     "./mp": "./src/mp/index.ts",
+    "./miniprogram": "./src/miniprogram/index.ts",
     "./cms": "./src/cms/index.ts",
     "./open-platform": "./src/open-platform/index.ts",
     "./rules": "./src/rules/index.ts",

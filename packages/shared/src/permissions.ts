@@ -11,6 +11,7 @@ import { REPORT_PERMISSIONS } from './report/permissions';
 import { PAYMENT_PERMISSIONS } from './payment/permissions';
 import { MEMBER_PERMISSIONS } from './member/permissions';
 import { BIZ_PERMISSIONS } from './biz/permissions';
+import { MINIPROGRAM_PERMISSIONS } from './miniprogram/permissions';
 import { MP_PERMISSIONS } from './mp/permissions';
 import { CMS_PERMISSIONS } from './cms/permissions';
 import { WIKI_PERMISSIONS } from './wiki/permissions';
@@ -38,6 +39,7 @@ export const PERMISSION_REGISTRY_BY_DOMAIN = {
   payment: PAYMENT_PERMISSIONS,
   member: MEMBER_PERMISSIONS,
   biz: BIZ_PERMISSIONS,
+  miniprogram: MINIPROGRAM_PERMISSIONS,
   mp: MP_PERMISSIONS,
   cms: CMS_PERMISSIONS,
   wiki: WIKI_PERMISSIONS,

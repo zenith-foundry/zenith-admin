@@ -13,6 +13,7 @@ export * from './iot';
 export * from './member';
 export * from './marketing';
 export * from './messaging';
+export * from './miniprogram';
 export * from './mp';
 export * from './open-platform';
 export * from './payment';

@@ -26,6 +26,7 @@ const DOMAIN_LOADERS: Record<ServerDomainName, () => Promise<{ default: RouteDom
   workflow: () => import('./workflow'),
   chat: () => import('./chat'),
   mp: () => import('./mp'),
+  miniprogram: () => import('./miniprogram'),
   'biz-demo': () => import('./biz-demo'),
   ai: () => import('./ai'),
   'short-link': () => import('./short-link'),

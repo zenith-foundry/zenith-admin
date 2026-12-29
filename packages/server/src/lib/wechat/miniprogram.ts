@@ -128,10 +128,9 @@ export async function createMiniProgramCodeImage(
     width: input.width ?? 430,
     check_path: false,
   };
-  const call = async (token: string): Promise<
-    | { retry: true }
-    | { retry: false; base64: string; contentType: string }
-  > => {
+  const call = async (
+    token: string,
+  ): Promise<{ retry: true } | { retry: false; base64: string; contentType: string }> => {
     const resp = await httpPost(
       `${WECHAT_API_BASE}/wxa/getwxacodeunlimit?access_token=${encodeURIComponent(token)}`,
       body,
@@ -168,7 +167,7 @@ export async function sendCustomMessage(
 }
 
 /** 文本内容安全检测（v2） */
-export async function msgSecCheck(
+export async function miniProgramMsgSecCheck(
   account: WechatCredential,
   input: { content: string; openid: string; scene?: number },
 ): Promise<{ suggest: 'pass' | 'review' | 'risky'; label: number }> {
@@ -258,11 +257,7 @@ export async function revertGrayRelease(account: WechatCredential): Promise<void
 }
 
 export async function rollbackRelease(account: WechatCredential, appVersion?: string): Promise<void> {
-  await wechatApiGet(
-    miniCredential(account),
-    '/wxa/revertcoderelease',
-    appVersion ? { app_version: appVersion } : {},
-  );
+  await wechatApiGet(miniCredential(account), '/wxa/revertcoderelease', appVersion ? { app_version: appVersion } : {});
 }
 
 export async function bindTester(account: WechatCredential, wechatid: string): Promise<void> {

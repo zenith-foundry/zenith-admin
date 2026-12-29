@@ -17,6 +17,7 @@ const loaders = {
   workflow: () => import('@zenith/shared/workflow'),
   chat: () => import('@zenith/shared/chat'),
   mp: () => import('@zenith/shared/mp'),
+  miniprogram: () => import('@zenith/shared/miniprogram'),
   biz: () => import('@zenith/shared/biz'),
   ai: () => import('@zenith/shared/ai'),
   'short-link': () => import('@zenith/shared/short-link'),

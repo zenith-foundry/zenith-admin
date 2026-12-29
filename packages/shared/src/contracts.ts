@@ -19,6 +19,7 @@ import * as licensing from './licensing/contracts';
 import * as marketing from './marketing/contracts';
 import * as member from './member/contracts';
 import * as messaging from './messaging/contracts';
+import * as miniprogram from './miniprogram/contracts';
 import * as mp from './mp/contracts';
 import * as openPlatform from './open-platform/contracts';
 import * as ops from './ops/contracts';
@@ -62,6 +63,7 @@ export const CONTRACTS_BY_DOMAIN = {
   payment: collectContracts(payment),
   member: collectContracts(member),
   biz: collectContracts(biz),
+  miniprogram: collectContracts(miniprogram),
   mp: collectContracts(mp),
   cms: collectContracts(cms),
   wiki: collectContracts(wiki),
@@ -93,6 +95,7 @@ export const CONTRACT_DOMAIN_LABELS: Record<ContractDomain, string> = {
   payment: '支付',
   member: '会员',
   biz: '业务示例',
+  miniprogram: '小程序',
   mp: '公众号',
   cms: 'CMS',
   wiki: '知识库',

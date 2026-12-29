@@ -219,6 +219,9 @@ export const explicitCrudRoutes: Readonly<Record<string, readonly ExplicitCrudEn
   'mp/mp-qrcodes.ts': [
     { contract: 'mpQrcodeContract', ops: ['create'], reason: 'handler 含自定义逻辑（非「取参 → 服务 → 包络」）' },
   ],
+  'miniprogram/miniprogram-qrcodes.ts': [
+    { contract: 'miniprogramQrcodeContract', ops: ['create'], reason: '外部调用微信生成小程序码，需 durable 命令' },
+  ],
   'open-platform/api-scopes.ts': [
     { contract: 'apiScopeContract', ops: ['removeBatch'], reason: 'handler 含自定义逻辑（非「取参 → 服务 → 包络」）' },
   ],

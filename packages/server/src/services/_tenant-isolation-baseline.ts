@@ -385,6 +385,12 @@ export const tenantIsolationBaseline: readonly TenantIsolationBaselineEntry[] = 
     reason: '文件头注明：设备 / 回调侧函数不带租户上下文',
   },
   {
+    file: 'services/miniprogram/miniprogram-account.service.ts',
+    fn: 'getMiniprogramAccountForPublic',
+    table: 'miniprogramAccounts',
+    reason: '小程序登录与消息推送回调无登录上下文，按公开入口 accountId 定位账号后由服务层校验账号配置与租户归属',
+  },
+  {
     file: 'services/ops/terminal-recordings.service.ts',
     fn: 'deleteRecording',
     table: 'terminalRecordings',

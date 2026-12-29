@@ -61,6 +61,11 @@ export const LICENSE_FEATURE_CATALOG: Record<LicenseFeatureKey, LicenseFeatureDe
     description: '微信公众号粉丝、素材、菜单、客服与群发',
     menuRoots: [10000],
   },
+  miniprogram: {
+    label: LICENSE_FEATURE_LABELS.miniprogram,
+    description: '微信小程序账号、用户、小程序码、订阅消息与版本发布',
+    menuRoots: [21000],
+  },
   report: {
     label: LICENSE_FEATURE_LABELS.report,
     description: '数据源、数据集、仪表盘、订阅与数据质量',

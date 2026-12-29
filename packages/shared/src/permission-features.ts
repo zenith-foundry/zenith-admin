@@ -17,6 +17,7 @@ const domainFeature: Record<PermissionDomain, LicenseFeatureKey | null> = {
   report: 'report',
   payment: 'payment',
   member: 'member',
+  miniprogram: 'miniprogram',
   mp: 'mp',
   cms: 'cms',
   wiki: 'wiki',

@@ -13,6 +13,7 @@ export * from './core';
 export * from './identity';
 export * from './member';
 export * from './messaging';
+export * from './miniprogram';
 export * from './mp';
 export * from './open-platform';
 export * from './ops';

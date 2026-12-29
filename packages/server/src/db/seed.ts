@@ -15,6 +15,7 @@ import { seedRegions } from './seed/regions';
 import { seedTenants } from './seed/tenants';
 import { seedTemplates, seedInAppTemplates } from './seed/templates';
 import { seedMp } from './seed/mp';
+import { seedMiniprogram } from './seed/miniprogram';
 import { seedAiPromptTemplates } from './seed/ai';
 import { seedPaymentConfigs } from './seed/payment';
 import { seedSystemConfigs } from './seed/configs';
@@ -63,6 +64,7 @@ async function seedRest(ctx: SeedContext) {
   await seedTenants(ctx);
   await seedTemplates(ctx);
   await seedMp(ctx);
+  await seedMiniprogram(ctx);
   await seedInAppTemplates(ctx);
   await seedAiPromptTemplates(ctx);
   await seedPaymentConfigs(ctx);
