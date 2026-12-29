@@ -354,8 +354,8 @@ export default function AccountsPage() {
               description={
                 paymentBindingQuery.data
                   ? paymentBindingQuery.data.matchedCount > 0
-                    ? `找到 ${paymentBindingQuery.data.matchedCount} 个微信支付渠道配置与当前小程序 AppID 一致。`
-                    : '未找到 wechatAppId 与当前小程序 AppID 一致的微信支付渠道配置；小程序支付需在支付中心配置相同 AppID 的微信渠道。'
+                    ? `找到 ${paymentBindingQuery.data.matchedCount} 个已启用且 AppID 匹配的同租户微信支付渠道。`
+                    : '未找到已启用且 AppID 匹配的同租户微信支付渠道。'
                   : '正在检查微信支付渠道配置…'
               }
             />

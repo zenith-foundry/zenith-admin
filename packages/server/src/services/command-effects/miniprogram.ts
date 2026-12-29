@@ -12,6 +12,7 @@ import {
   revertGrayMiniprogramVersion,
   rollbackMiniprogramVersion,
   submitMiniprogramVersionAudit,
+  syncMiniprogramOnlineVersion,
   syncMiniprogramVersionAudit,
   unbindMiniprogramTester,
   withMiniprogramVersionOperation,
@@ -80,6 +81,10 @@ export function registerMiniprogramCommandEffects(): void {
     return withMiniprogramVersionOperation(id, () =>
       rollbackMiniprogramVersion(id, inputBody(input) as Parameters<typeof rollbackMiniprogramVersion>[1]),
     );
+  });
+  registerPayloadEffect('miniprogram.versions.sync-online', async ({ input }) => {
+    const { accountId } = inputParams(input) as { accountId: number };
+    return syncMiniprogramOnlineVersion(accountId);
   });
   registerPayloadEffect('miniprogram.testers.bind', async ({ input }) => {
     return bindMiniprogramTester(inputBody(input) as Parameters<typeof bindMiniprogramTester>[0]);

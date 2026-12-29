@@ -3,9 +3,10 @@ import type { QueryClient } from '@tanstack/react-query';
 import {
   miniprogramTesterContract,
   miniprogramVersionContract,
+  type MiniprogramVersion,
   type CreateMiniprogramVersionInput,
 } from '@zenith/shared/miniprogram';
-import { createResourceQueries, useApiMutation } from '@/lib/contract-query';
+import { contractKey, createResourceQueries, useApiMutation } from '@/lib/contract-query';
 
 export const {
   keys: miniprogramVersionKeys,
@@ -17,6 +18,16 @@ export const {
 function invalidateVersion(qc: QueryClient, saved: { id: number }) {
   void qc.invalidateQueries({ queryKey: miniprogramVersionKeys.detail(saved.id) });
   void qc.invalidateQueries({ queryKey: miniprogramVersionKeys.lists });
+}
+
+function invalidateOnlineVersion(qc: QueryClient, saved: { accountId: number }) {
+  void qc.invalidateQueries({
+    queryKey: contractKey(miniprogramVersionContract.list, { query: { accountId: saved.accountId } }),
+  });
+  void qc.invalidateQueries({
+    queryKey: contractKey(miniprogramVersionContract.detail),
+    predicate: (query) => (query.state.data as MiniprogramVersion | undefined)?.accountId === saved.accountId,
+  });
 }
 
 /** useEditModal 约定形态（{ id?, values }）的版本登记 mutation */
@@ -50,7 +61,7 @@ export function useSyncMiniprogramVersionAudit() {
 }
 
 export function useReleaseMiniprogramVersion() {
-  return useApiMutation(miniprogramVersionContract.release, { invalidate: invalidateVersion });
+  return useApiMutation(miniprogramVersionContract.release, { invalidate: invalidateOnlineVersion });
 }
 
 export function useGrayReleaseMiniprogramVersion() {
@@ -62,7 +73,11 @@ export function useRevertGrayMiniprogramVersion() {
 }
 
 export function useRollbackMiniprogramVersion() {
-  return useApiMutation(miniprogramVersionContract.rollback, { invalidate: invalidateVersion });
+  return useApiMutation(miniprogramVersionContract.rollback, { invalidate: invalidateOnlineVersion });
+}
+
+export function useSyncMiniprogramOnlineVersion() {
+  return useApiMutation(miniprogramVersionContract.syncOnline, { invalidate: invalidateOnlineVersion });
 }
 
 export const {

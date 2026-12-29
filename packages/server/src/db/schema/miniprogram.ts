@@ -85,6 +85,7 @@ export const miniprogramAccounts = pgTable(
     isDefault: boolean().notNull().default(false),
     autoCreateMember: boolean().notNull().default(false),
     contentCheckEnabled: boolean().notNull().default(false),
+    onlineVersion: varchar({ length: 64 }),
     status: statusColumn(),
     remark: text(),
     tenantId: tenantIdColumn(),

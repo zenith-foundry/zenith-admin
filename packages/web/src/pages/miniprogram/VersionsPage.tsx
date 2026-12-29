@@ -36,6 +36,7 @@ import {
   useSaveMiniprogramVersion,
   useSubmitMiniprogramVersionAudit,
   useSyncMiniprogramVersionAudit,
+  useSyncMiniprogramOnlineVersion,
   useUnbindMiniprogramTester,
   useDeleteMiniprogramVersions,
 } from '@/hooks/queries/miniprogram-versions';
@@ -103,6 +104,7 @@ export default function VersionsPage() {
   const grayMutation = useGrayReleaseMiniprogramVersion();
   const revertGrayMutation = useRevertGrayMiniprogramVersion();
   const rollbackMutation = useRollbackMiniprogramVersion();
+  const syncOnlineMutation = useSyncMiniprogramOnlineVersion();
 
   const testersQuery = useMiniprogramTesterList(
     { accountId: currentId ?? 0, page: 1, pageSize: 100 },
@@ -129,8 +131,9 @@ export default function VersionsPage() {
       title: `全量发布版本 ${record.version}？`,
       content: '发布后将向所有小程序用户开放该版本。',
       onOk: async () => {
-        await releaseMutation.mutateAsync({ params: { id: record.id } });
-        Toast.success('发布成功');
+        const result = await releaseMutation.mutateAsync({ params: { id: record.id } });
+        if (result.isOnline) Toast.success('发布成功');
+        else Toast.warning('微信已受理发布，请同步核对线上版本');
       },
     });
   };
@@ -198,9 +201,9 @@ export default function VersionsPage() {
       title: '发布状态',
       dataIndex: 'releaseStatus',
       width: 110,
-      render: (v: MiniprogramReleaseStatus) => (
+      render: (v: MiniprogramReleaseStatus, record: MiniprogramVersion) => (
         <Tag color={RELEASE_TAG_COLOR[v]} type="light">
-          {MINIPROGRAM_RELEASE_STATUS_LABELS[v]}
+          {record.isOnline ? '当前线上' : MINIPROGRAM_RELEASE_STATUS_LABELS[v]}
         </Tag>
       ),
     },
@@ -271,7 +274,7 @@ export default function VersionsPage() {
           key: 'rollback',
           label: '回退版本',
           danger: true,
-          hidden: !can('miniprogram:version:release') || record.releaseStatus !== 'released',
+          hidden: !can('miniprogram:version:release') || !record.isOnline,
           onClick: () => handleRollback(record),
         },
         deleteAction({
@@ -309,6 +312,28 @@ export default function VersionsPage() {
               </Button>
             )}
           </>
+        }
+        actions={
+          can('miniprogram:version:release') && (
+            <Button
+              disabled={!currentId}
+              loading={syncOnlineMutation.isPending}
+              onClick={() => {
+                if (!currentId) return;
+                syncOnlineMutation.mutate(
+                  { params: { accountId: currentId } },
+                  {
+                    onSuccess: ({ onlineVersion }) => {
+                      if (onlineVersion) Toast.success(`微信线上版本：${onlineVersion}`);
+                      else Toast.info('微信未返回线上版本');
+                    },
+                  },
+                );
+              }}
+            >
+              同步线上版本
+            </Button>
+          )
         }
         filterTitle="版本筛选"
       />

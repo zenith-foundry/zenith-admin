@@ -63,6 +63,7 @@
   "POST /api/miniprogram/versions/:id/rollback",
   "POST /api/miniprogram/versions/:id/submit-audit",
   "POST /api/miniprogram/versions/:id/sync-audit",
+  "POST /api/miniprogram/versions/accounts/:accountId/sync-online",
   "POST /api/public/miniprogram/:accountId/auth/login",
   "POST /api/public/miniprogram/:accountId/subscribe-consents",
   "POST /api/public/miniprogram/callback/:accountId",

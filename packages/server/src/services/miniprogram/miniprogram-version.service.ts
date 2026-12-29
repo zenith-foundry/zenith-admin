@@ -1,23 +1,25 @@
 import { listOrderBy } from '../../lib/list-order';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, ne, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { HTTPException } from 'hono/http-exception';
 import { db } from '../../db';
-import { miniprogramTesters, miniprogramVersions } from '../../db/schema';
-import type { MiniprogramTesterRow, MiniprogramVersionRow } from '../../db/schema';
+import { miniprogramAccounts, miniprogramTesters, miniprogramVersions } from '../../db/schema';
+import type { MiniprogramAccountRow, MiniprogramTesterRow, MiniprogramVersionRow } from '../../db/schema';
+import type { DbExecutor } from '../../db/types';
 import { requireFirstRow, requireRow } from '../../lib/db-assert';
 import { config } from '../../config';
 import redis from '../../lib/redis';
 import logger from '../../lib/logger';
 import { listRows } from '../../lib/list-query';
 import { buildWhere, keywordCondition, dateRangeConditions } from '../../lib/where-helpers';
-import { tenantScope } from '../../lib/tenant';
+import { exactTenantCondition, tenantScope } from '../../lib/tenant';
 import { pickEntity } from '../../lib/entity-map';
 import { rethrowPgUniqueViolation } from '../../lib/db-errors';
 import {
   bindTester as wechatBindTester,
   cancelAudit as wechatCancelAudit,
   getAuditStatus as wechatGetAuditStatus,
+  getReleasedMiniProgramVersion,
   grayRelease as wechatGrayRelease,
   releaseCode as wechatReleaseCode,
   revertGrayRelease as wechatRevertGrayRelease,
@@ -25,6 +27,7 @@ import {
   submitAudit as wechatSubmitAudit,
   unbindTester as wechatUnbindTester,
 } from '../../lib/wechat';
+import { isSandboxAccount } from '../../lib/wechat/sandbox';
 import { mapWechatError } from '../../lib/wechat-error';
 import type { QueryOutputOf } from '@zenith/shared/core';
 import {
@@ -40,8 +43,11 @@ import {
 } from '@zenith/shared/miniprogram';
 import { ensureMiniprogramAccountExists } from './miniprogram-account.service';
 
-export function mapMiniprogramVersion(row: MiniprogramVersionRow) {
-  return pickEntity(miniprogramVersionSchema, row, { grayPlan: row.grayPlan ?? null });
+export function mapMiniprogramVersion(row: MiniprogramVersionRow, onlineVersion: string | null = null) {
+  return pickEntity(miniprogramVersionSchema, row, {
+    grayPlan: row.grayPlan ?? null,
+    isOnline: row.version === onlineVersion,
+  });
 }
 
 export function mapMiniprogramTester(row: MiniprogramTesterRow) {
@@ -67,6 +73,10 @@ export async function ensureMiniprogramVersionExists(id: number): Promise<Minipr
 
 export async function withMiniprogramVersionOperation<T>(id: number, run: () => Promise<T>): Promise<T> {
   const { accountId } = await ensureMiniprogramVersionExists(id);
+  return withAccountVersionOperation(accountId, run);
+}
+
+async function withAccountVersionOperation<T>(accountId: number, run: () => Promise<T>): Promise<T> {
   const key = `${config.redis.keyPrefix}miniprogram:version-operation:${accountId}`;
   const owner = randomUUID();
   // 微信调用有固定超时。租约覆盖外呼和结果写入，避免在等待微信时占用数据库事务。
@@ -82,6 +92,75 @@ export async function withMiniprogramVersionOperation<T>(id: number, run: () => 
   }
 }
 
+function versionsForAccount(account: MiniprogramAccountRow) {
+  return and(
+    eq(miniprogramVersions.accountId, account.id),
+    exactTenantCondition(miniprogramVersions.tenantId, account.tenantId),
+  );
+}
+
+async function setOnlineVersion(tx: DbExecutor, account: MiniprogramAccountRow, version: string | null) {
+  await tx
+    .update(miniprogramAccounts)
+    .set({ onlineVersion: version })
+    .where(
+      and(eq(miniprogramAccounts.id, account.id), exactTenantCondition(miniprogramAccounts.tenantId, account.tenantId)),
+    );
+  if (version) {
+    await tx
+      .update(miniprogramVersions)
+      .set({
+        releaseStatus: 'released',
+        grayPlan: null,
+        releasedAt: sql`coalesce(${miniprogramVersions.releasedAt}, now())`,
+      })
+      .where(and(versionsForAccount(account), eq(miniprogramVersions.version, version)));
+  }
+}
+
+async function previousSandboxVersion(account: MiniprogramAccountRow, excluded: string | null) {
+  const [previous] = await db
+    .select({ version: miniprogramVersions.version })
+    .from(miniprogramVersions)
+    .where(
+      buildWhere(
+        versionsForAccount(account),
+        eq(miniprogramVersions.releaseStatus, 'released'),
+        excluded ? ne(miniprogramVersions.version, excluded) : undefined,
+      ),
+    )
+    .orderBy(sql`${miniprogramVersions.releasedAt} desc nulls last`, desc(miniprogramVersions.id))
+    .limit(1);
+  return previous?.version ?? null;
+}
+
+export async function syncMiniprogramOnlineVersion(accountId: number) {
+  await ensureMiniprogramAccountExists(accountId);
+  return withAccountVersionOperation(accountId, async () => {
+    const account = await ensureMiniprogramAccountExists(accountId);
+    let onlineVersion: string | null;
+    try {
+      onlineVersion = isSandboxAccount(account)
+        ? (account.onlineVersion ?? (await previousSandboxVersion(account, null)))
+        : await getReleasedMiniProgramVersion(credential(account));
+    } catch (err) {
+      return mapWechatError(err);
+    }
+    await db.transaction((tx) => setOnlineVersion(tx, account, onlineVersion));
+    return { accountId, onlineVersion };
+  });
+}
+
+async function readOnlineAfterChange(account: MiniprogramAccountRow, sandboxVersion: string | null) {
+  if (isSandboxAccount(account)) return sandboxVersion;
+  try {
+    return await getReleasedMiniProgramVersion(credential(account));
+  } catch (err) {
+    logger.warn({ err, accountId: account.id }, '微信版本变更已受理，线上版本待同步');
+    return null;
+  }
+}
+
 function expectedVersion(row: MiniprogramVersionRow) {
   return and(
     eq(miniprogramVersions.id, row.id),
@@ -92,7 +171,7 @@ function expectedVersion(row: MiniprogramVersionRow) {
 }
 
 export async function listMiniprogramVersions(q: QueryOutputOf<typeof miniprogramVersionContract.list>) {
-  await ensureMiniprogramAccountExists(q.accountId);
+  const account = await ensureMiniprogramAccountExists(q.accountId);
   const where = buildWhere(
     eq(miniprogramVersions.accountId, q.accountId),
     tenantScope(miniprogramVersions),
@@ -109,12 +188,13 @@ export async function listMiniprogramVersions(q: QueryOutputOf<typeof miniprogra
     orderBy: listOrderBy(q.sortBy ? miniprogramVersions[q.sortBy] : undefined, q.sortOrder, [
       desc(miniprogramVersions.id),
     ]),
-    map: mapMiniprogramVersion,
+    map: (row) => mapMiniprogramVersion(row, account.onlineVersion),
   });
 }
 
 export async function getMiniprogramVersion(id: number) {
-  return mapMiniprogramVersion(await ensureMiniprogramVersionExists(id));
+  const row = await ensureMiniprogramVersionExists(id);
+  return mapMiniprogramVersion(row, (await ensureMiniprogramAccountExists(row.accountId)).onlineVersion);
 }
 
 export async function createMiniprogramVersion(data: CreateMiniprogramVersionInput) {
@@ -225,12 +305,9 @@ export async function releaseMiniprogramVersion(id: number) {
   } catch (err) {
     return mapWechatError(err);
   }
-  const [updated] = await db
-    .update(miniprogramVersions)
-    .set({ releaseStatus: 'released', grayPlan: null, releasedAt: new Date() })
-    .where(expectedVersion(row))
-    .returning();
-  return mapMiniprogramVersion(requireRow(updated, '版本状态已变化，请核对微信侧状态', 409));
+  const onlineVersion = await readOnlineAfterChange(account, row.version);
+  await db.transaction((tx) => setOnlineVersion(tx, account, onlineVersion));
+  return getMiniprogramVersion(id);
 }
 
 export async function grayReleaseMiniprogramVersion(id: number, input: GrayReleaseMiniprogramVersionInput) {
@@ -282,19 +359,39 @@ export async function revertGrayMiniprogramVersion(id: number) {
 
 export async function rollbackMiniprogramVersion(id: number, input: RollbackMiniprogramVersionInput) {
   const row = await ensureMiniprogramVersionExists(id);
-  if (row.releaseStatus !== 'released') throw new HTTPException(400, { message: '仅已发布版本支持回退' });
   const account = await ensureMiniprogramAccountExists(row.accountId);
+  if (row.version !== account.onlineVersion) {
+    throw new HTTPException(409, { message: '仅当前线上版本可以回退，请先同步线上版本' });
+  }
+  const sandbox = isSandboxAccount(account);
+  const sandboxTarget = sandbox ? input.appVersion || (await previousSandboxVersion(account, row.version)) : null;
+  if (sandbox && (!sandboxTarget || sandboxTarget === row.version)) {
+    throw new HTTPException(409, { message: '没有可回退的线上版本' });
+  }
   try {
+    if (!sandbox) {
+      const actual = await getReleasedMiniProgramVersion(credential(account));
+      if (actual !== row.version) {
+        await db.transaction((tx) => setOnlineVersion(tx, account, actual));
+        throw new HTTPException(409, { message: '微信线上版本已变化，已同步，请重新确认' });
+      }
+    }
     await wechatRollbackRelease(credential(account), input.appVersion || undefined);
   } catch (err) {
+    if (err instanceof HTTPException) throw err;
     return mapWechatError(err);
   }
-  const [updated] = await db
-    .update(miniprogramVersions)
-    .set({ releaseStatus: 'rolled_back', grayPlan: null, releasedAt: new Date() })
-    .where(expectedVersion(row))
-    .returning();
-  return mapMiniprogramVersion(requireRow(updated, '版本状态已变化，请核对微信侧状态', 409));
+  const onlineVersion = await readOnlineAfterChange(account, sandboxTarget);
+  const updated = await db.transaction(async (tx) => {
+    const [saved] = await tx
+      .update(miniprogramVersions)
+      .set({ releaseStatus: 'rolled_back', grayPlan: null })
+      .where(expectedVersion(row))
+      .returning();
+    await setOnlineVersion(tx, account, onlineVersion);
+    return requireRow(saved, '版本状态已变化，请核对微信侧状态', 409);
+  });
+  return mapMiniprogramVersion(updated, onlineVersion);
 }
 
 // ─── 体验成员 ─────────────────────────────────────────────────────────────────

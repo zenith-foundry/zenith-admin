@@ -241,6 +241,15 @@ export async function releaseCode(account: WechatCredential): Promise<void> {
   await wechatApiPost(miniCredential(account), '/wxa/release', {});
 }
 
+export async function getReleasedMiniProgramVersion(account: WechatCredential): Promise<string | null> {
+  const data = await wechatApiPost<{
+    errcode?: number;
+    errmsg?: string;
+    release_info?: { release_version?: string };
+  }>(miniCredential(account), '/wxa/getversioninfo', {});
+  return data.release_info?.release_version?.trim() || null;
+}
+
 export async function grayRelease(
   account: WechatCredential,
   input: { grayPercentage: number; supportDebugerFirst?: boolean; supportExperiencerFirst?: boolean },

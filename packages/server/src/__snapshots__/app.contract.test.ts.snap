@@ -2246,6 +2246,7 @@ exports[`路由表快照 > 完整路由表保持不变 1`] = `
   "POST /api/miniprogram/versions/:id/rollback",
   "POST /api/miniprogram/versions/:id/submit-audit",
   "POST /api/miniprogram/versions/:id/sync-audit",
+  "POST /api/miniprogram/versions/accounts/:accountId/sync-online",
   "POST /api/monitor-alerts",
   "POST /api/monitor-alerts/:id/test",
   "POST /api/mp/accounts",

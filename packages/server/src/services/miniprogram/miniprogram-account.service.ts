@@ -229,7 +229,8 @@ export async function getMiniprogramPaymentBinding(id: number) {
       and(
         eq(paymentChannelConfigs.channel, 'wechat'),
         eq(paymentChannelConfigs.wechatAppId, account.appId),
-        tenantScope(paymentChannelConfigs),
+        eq(paymentChannelConfigs.status, 'enabled'),
+        exactTenantCondition(paymentChannelConfigs.tenantId, account.tenantId),
       ),
     )
     .orderBy(paymentChannelConfigs.id);

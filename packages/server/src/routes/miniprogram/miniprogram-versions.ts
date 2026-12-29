@@ -17,6 +17,7 @@ const releaseRoute = defineAutoDurableContractRoute(miniprogramVersionContract.r
 const grayReleaseRoute = defineAutoDurableContractRoute(miniprogramVersionContract.grayRelease, {});
 const revertGrayRoute = defineAutoDurableContractRoute(miniprogramVersionContract.revertGray, {});
 const rollbackRoute = defineAutoDurableContractRoute(miniprogramVersionContract.rollback, {});
+const syncOnlineRoute = defineAutoDurableContractRoute(miniprogramVersionContract.syncOnline, {});
 
 mountCrud(
   miniprogramVersionsRouter,
@@ -28,7 +29,16 @@ mountCrud(
     remove: deleteMiniprogramVersion,
   },
   {},
-  [submitAuditRoute, cancelAuditRoute, syncAuditRoute, releaseRoute, grayReleaseRoute, revertGrayRoute, rollbackRoute],
+  [
+    submitAuditRoute,
+    cancelAuditRoute,
+    syncAuditRoute,
+    releaseRoute,
+    grayReleaseRoute,
+    revertGrayRoute,
+    rollbackRoute,
+    syncOnlineRoute,
+  ],
 );
 
 export default miniprogramVersionsRouter;

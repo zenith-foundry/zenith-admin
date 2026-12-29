@@ -120,6 +120,13 @@
       "when": 1798546626868,
       "tag": "0016_miniprogram_delivery_consistency",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798572106361,
+      "tag": "0017_miniprogram_online_version",
+      "breakpoints": true
     }
   ]
 }

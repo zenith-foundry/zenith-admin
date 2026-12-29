@@ -20,7 +20,7 @@ import {
   grayReleaseMiniprogramVersionSchema,
   rollbackMiniprogramVersionSchema,
 } from '../validation';
-import { miniprogramAccountIdQuery } from './_common';
+import { miniprogramAccountIdParam, miniprogramAccountIdQuery } from './_common';
 
 // ─── 实体 ────────────────────────────────────────────────────────────────────
 
@@ -44,6 +44,7 @@ export const miniprogramVersionSchema = z
     auditStatus: z.enum(MINIPROGRAM_AUDIT_STATUSES),
     auditReason: z.string().nullable(),
     releaseStatus: z.enum(MINIPROGRAM_RELEASE_STATUSES),
+    isOnline: z.boolean(),
     grayPlan: miniprogramGrayPlanSchema.nullable(),
     submittedAt: z.string().nullable(),
     auditedAt: z.string().nullable(),
@@ -163,6 +164,16 @@ export const miniprogramVersionContract = defineContract(
       body: rollbackMiniprogramVersionSchema,
       response: miniprogramVersionSchema,
       summary: '回退线上版本',
+    }),
+    syncOnline: op.post('/accounts/{accountId}/sync-online', {
+      command: { type: 'miniprogram.versions.sync-online', execution: 'durable', idempotency: 'required' },
+      access: { permission: 'miniprogram:version:release' },
+      audit: '同步小程序线上版本',
+      params: miniprogramAccountIdParam,
+      response: z
+        .object({ accountId: z.int(), onlineVersion: z.string().nullable() })
+        .meta({ id: 'MiniprogramOnlineVersion' }),
+      summary: '同步小程序线上版本',
     }),
     remove: op.delete('/{id}', {
       command: {
