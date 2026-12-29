@@ -80,6 +80,61 @@ export function sandboxCall<T>(path: string, body?: Record<string, unknown> | un
   if (path === '/wxa/msg_sec_check') {
     return { ...ok, result: { suggest: 'pass', label: 100 } } as T;
   }
+  if (path === '/wxa/media_check_async') {
+    return { ...ok, trace_id: `sandbox-trace-${nextId()}` } as T;
+  }
+  // 小程序：手机号快速验证 / 订阅消息模板与发送 / 客服消息 / 版本 / 体验成员
+  if (path === '/wxa/business/getuserphonenumber') {
+    const code = typeof b.code === 'string' ? b.code : '';
+    const digits = code.replace(/\D/g, '');
+    const tail = (digits || String(nextId())).slice(-8).padStart(8, '0');
+    const phone = `138${tail}`.slice(0, 11);
+    return { ...ok, phone_info: { phoneNumber: phone, purePhoneNumber: phone, countryCode: '86' } } as T;
+  }
+  if (path === '/wxaapi/newtmpl/gettemplate') {
+    return {
+      ...ok,
+      data: [
+        {
+          priTmplId: 'demo-subscribe-order',
+          title: '订单状态通知',
+          content: '订单编号 {{character_string1.DATA}}\n订单状态 {{phrase2.DATA}}\n下单时间 {{time3.DATA}}',
+          example: '订单编号: 20250101\n订单状态: 已发货\n下单时间: 2025-01-01 10:00:00',
+          type: 1,
+        },
+        {
+          priTmplId: 'demo-subscribe-activity',
+          title: '活动报名结果通知',
+          content: '活动名称 {{thing1.DATA}}\n报名结果 {{phrase2.DATA}}\n活动时间 {{time3.DATA}}',
+          example: '活动名称: 春季新品发布会\n报名结果: 报名成功\n活动时间: 2025-04-01 14:00:00',
+          type: 1,
+        },
+      ],
+    } as T;
+  }
+  if (path === '/cgi-bin/message/subscribe/send') {
+    return ok as T;
+  }
+  if (path === '/cgi-bin/message/custom/send') {
+    return ok as T;
+  }
+  if (path === '/wxa/submit_audit') {
+    return { ...ok, auditid: nextId() } as T;
+  }
+  if (path === '/wxa/get_auditstatus') {
+    return { ...ok, status: 0, reason: 'sandbox auto pass' } as T;
+  }
+  if (
+    path === '/wxa/undocodeaudit' ||
+    path === '/wxa/release' ||
+    path === '/wxa/grayrelease' ||
+    path === '/wxa/revertgrayrelease' ||
+    path === '/wxa/revertcoderelease' ||
+    path === '/wxa/bind_tester' ||
+    path === '/wxa/unbind_tester'
+  ) {
+    return ok as T;
+  }
   // 粉丝 / 标签 / 黑名单 / 客服 / 素材 / 统计：空集合（本地库承载演示数据）
   if (path === '/cgi-bin/tags/get') {
     return { ...ok, tags: [] } as T;

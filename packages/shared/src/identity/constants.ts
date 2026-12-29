@@ -60,7 +60,7 @@ export const LOGIN_EVENT_TYPE_LABELS: Record<LoginEventType, string> = {
 
 // ─── 登录会话（并发限制 / 终端类型）────────────────────────────────────────────
 /** 登录终端类型：web 浏览器后台 / mobile 移动审批 / desktop 桌面端（Electron） */
-export const SESSION_CLIENT_KINDS = ['web', 'mobile', 'desktop'] as const;
+export const SESSION_CLIENT_KINDS = ['web', 'mobile', 'desktop', 'miniprogram'] as const;
 
 export type SessionClientKind = (typeof SESSION_CLIENT_KINDS)[number];
 
@@ -68,6 +68,7 @@ export const SESSION_CLIENT_KIND_LABELS: Record<SessionClientKind, string> = {
   web: '网页',
   mobile: '移动审批',
   desktop: '桌面端',
+  miniprogram: '小程序',
 };
 
 export const SESSION_CLIENT_KIND_OPTIONS: Array<{ value: SessionClientKind; label: string }> = createLabelOptions(

@@ -1,6 +1,5 @@
 import { httpGet, httpPost } from '../http-client';
-import type { MpAccountRow } from '../../db/schema';
-import { getMpAccessToken, refreshMpAccessToken, WechatApiError } from './access-token';
+import { getMpAccessToken, refreshMpAccessToken, WechatApiError, type WechatCredential } from './access-token';
 import { isSandboxAccount, sandboxCall } from './sandbox';
 
 const WECHAT_API_BASE = 'https://api.weixin.qq.com';
@@ -8,7 +7,7 @@ const WECHAT_API_BASE = 'https://api.weixin.qq.com';
 /** access_token 失效相关错误码：触发刷新后重试一次 */
 const TOKEN_INVALID_CODES = new Set([40001, 40014, 42001]);
 
-export type MpCredential = Pick<MpAccountRow, 'id' | 'appId' | 'appSecret'>;
+export type MpCredential = WechatCredential;
 
 interface WechatErrorFields {
   errcode?: number;

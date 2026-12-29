@@ -22,3 +22,4 @@ export * from './datacube';
 export * from './kf';
 export * from './security';
 export * from './jssdk';
+export * from './miniprogram';
