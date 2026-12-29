@@ -1,9 +1,9 @@
 import { Select } from '@douyinfe/semi-ui';
 import { Smartphone } from 'lucide-react';
-import type { MiniprogramAccount } from '@zenith/shared/miniprogram';
+import type { MiniprogramAccountOption } from '@zenith/shared/miniprogram';
 
 interface Props {
-  accounts: MiniprogramAccount[];
+  accounts: MiniprogramAccountOption[];
   value: number | null;
   onChange: (id: number) => void;
   loading?: boolean;

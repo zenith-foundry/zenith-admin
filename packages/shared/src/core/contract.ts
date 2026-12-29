@@ -25,7 +25,7 @@ import type { Permission } from './permissions';
 export type HttpMethod = 'get' | 'post' | 'put' | 'patch' | 'delete';
 
 /** 响应载荷的传输形态；非 `json` 时 `response` 被忽略，客户端走下载 / 流式通道 */
-export type ResponseKind = 'json' | 'excel' | 'csv' | 'file' | 'sse';
+export type ResponseKind = 'json' | 'excel' | 'csv' | 'file' | 'sse' | 'text';
 
 /** Additional HTTP statuses that reuse the operation's declared response payload. */
 export interface ContractStatusResponse {

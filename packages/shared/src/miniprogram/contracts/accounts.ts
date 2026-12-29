@@ -91,6 +91,29 @@ export const miniprogramAccountQuery = paginationQuery.extend({
 export const miniprogramAccountContract = defineContract(
   '/api/miniprogram/accounts',
   {
+    all: op.get('/all', {
+      access: {
+        permission: [
+          'miniprogram:account:list',
+          'miniprogram:user:list',
+          'miniprogram:qrcode:list',
+          'miniprogram:subscribe-template:list',
+          'miniprogram:subscribe-send:list',
+          'miniprogram:content:list',
+          'miniprogram:kf:list',
+          'miniprogram:version:list',
+          'miniprogram:notify-binding:list',
+          'miniprogram:stats:view',
+          'miniprogram:privacy:list',
+        ],
+      },
+      response: z.array(
+        miniprogramAccountSchema
+          .pick({ id: true, name: true, status: true, isDefault: true })
+          .meta({ id: 'MiniprogramAccountOption' }),
+      ),
+      summary: '查询当前可见的小程序账号选项',
+    }),
     list: op.get('/', {
       access: { permission: 'miniprogram:account:list' },
       query: miniprogramAccountQuery,
@@ -181,3 +204,7 @@ export const miniprogramAccountContract = defineContract(
   },
   { auditModule: '小程序管理', tags: ['小程序管理'] },
 );
+
+export type MiniprogramAccountOption = import('../../core/contract').OutputOf<
+  typeof miniprogramAccountContract.all
+>[number];

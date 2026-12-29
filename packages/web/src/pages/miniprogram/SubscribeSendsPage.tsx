@@ -23,7 +23,8 @@ import { useMiniprogramAccounts } from './useMiniprogramAccounts';
 import { MiniprogramAccountRequiredBanner } from './MiniprogramAccountRequiredBanner';
 import { MiniprogramAccountSwitcher } from './MiniprogramAccountSwitcher';
 
-const SEND_STATUS_TAG_COLOR: Record<MiniprogramSubscribeSendStatus, 'green' | 'red'> = {
+const SEND_STATUS_TAG_COLOR: Record<MiniprogramSubscribeSendStatus, 'green' | 'red' | 'orange'> = {
+  pending: 'orange',
   success: 'green',
   failed: 'red',
 };

@@ -14,6 +14,7 @@ import {
   submitMiniprogramVersionAudit,
   syncMiniprogramVersionAudit,
   unbindMiniprogramTester,
+  withMiniprogramVersionOperation,
 } from '../miniprogram/miniprogram-version.service';
 import {
   sendMiniprogramSubscribe,
@@ -32,8 +33,11 @@ export function registerMiniprogramCommandEffects(): void {
     const { accountId } = inputBody(input) as { accountId: number };
     return syncMiniprogramSubscribeTemplates(accountId);
   });
-  registerPayloadEffect('miniprogram.subscribe-sends.send', async ({ input }) => {
-    return sendMiniprogramSubscribe(inputBody(input) as Parameters<typeof sendMiniprogramSubscribe>[0]);
+  registerPayloadEffect('miniprogram.subscribe-sends.send', async ({ input, commandId }) => {
+    return sendMiniprogramSubscribe(
+      inputBody(input) as Parameters<typeof sendMiniprogramSubscribe>[0],
+      `command:${commandId}`,
+    );
   });
   registerPayloadEffect('miniprogram.content-checks.text', async ({ input }) => {
     return textCheckMiniprogramContent(inputBody(input) as Parameters<typeof textCheckMiniprogramContent>[0]);
@@ -47,31 +51,35 @@ export function registerMiniprogramCommandEffects(): void {
   });
   registerPayloadEffect('miniprogram.versions.submit-audit', async ({ input }) => {
     const { id } = inputParams(input) as { id: number };
-    return submitMiniprogramVersionAudit(id);
+    return withMiniprogramVersionOperation(id, () => submitMiniprogramVersionAudit(id));
   });
   registerPayloadEffect('miniprogram.versions.cancel-audit', async ({ input }) => {
     const { id } = inputParams(input) as { id: number };
-    return cancelMiniprogramVersionAudit(id);
+    return withMiniprogramVersionOperation(id, () => cancelMiniprogramVersionAudit(id));
   });
   registerPayloadEffect('miniprogram.versions.sync-audit', async ({ input }) => {
     const { id } = inputParams(input) as { id: number };
-    return syncMiniprogramVersionAudit(id);
+    return withMiniprogramVersionOperation(id, () => syncMiniprogramVersionAudit(id));
   });
   registerPayloadEffect('miniprogram.versions.release', async ({ input }) => {
     const { id } = inputParams(input) as { id: number };
-    return releaseMiniprogramVersion(id);
+    return withMiniprogramVersionOperation(id, () => releaseMiniprogramVersion(id));
   });
   registerPayloadEffect('miniprogram.versions.gray-release', async ({ input }) => {
     const { id } = inputParams(input) as { id: number };
-    return grayReleaseMiniprogramVersion(id, inputBody(input) as Parameters<typeof grayReleaseMiniprogramVersion>[1]);
+    return withMiniprogramVersionOperation(id, () =>
+      grayReleaseMiniprogramVersion(id, inputBody(input) as Parameters<typeof grayReleaseMiniprogramVersion>[1]),
+    );
   });
   registerPayloadEffect('miniprogram.versions.revert-gray', async ({ input }) => {
     const { id } = inputParams(input) as { id: number };
-    return revertGrayMiniprogramVersion(id);
+    return withMiniprogramVersionOperation(id, () => revertGrayMiniprogramVersion(id));
   });
   registerPayloadEffect('miniprogram.versions.rollback', async ({ input }) => {
     const { id } = inputParams(input) as { id: number };
-    return rollbackMiniprogramVersion(id, inputBody(input) as Parameters<typeof rollbackMiniprogramVersion>[1]);
+    return withMiniprogramVersionOperation(id, () =>
+      rollbackMiniprogramVersion(id, inputBody(input) as Parameters<typeof rollbackMiniprogramVersion>[1]),
+    );
   });
   registerPayloadEffect('miniprogram.testers.bind', async ({ input }) => {
     return bindMiniprogramTester(inputBody(input) as Parameters<typeof bindMiniprogramTester>[0]);

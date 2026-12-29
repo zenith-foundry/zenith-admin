@@ -1,9 +1,13 @@
 import { and, desc, eq } from 'drizzle-orm';
+import { randomUUID } from 'node:crypto';
 import { HTTPException } from 'hono/http-exception';
 import { db } from '../../db';
 import { miniprogramTesters, miniprogramVersions } from '../../db/schema';
 import type { MiniprogramTesterRow, MiniprogramVersionRow } from '../../db/schema';
-import { requireFirstRow } from '../../lib/db-assert';
+import { requireFirstRow, requireRow } from '../../lib/db-assert';
+import { config } from '../../config';
+import redis from '../../lib/redis';
+import logger from '../../lib/logger';
 import { listRows } from '../../lib/list-query';
 import { buildWhere, keywordCondition, dateRangeConditions } from '../../lib/where-helpers';
 import { tenantScope } from '../../lib/tenant';
@@ -60,6 +64,32 @@ export async function ensureMiniprogramVersionExists(id: number): Promise<Minipr
   );
 }
 
+export async function withMiniprogramVersionOperation<T>(id: number, run: () => Promise<T>): Promise<T> {
+  const { accountId } = await ensureMiniprogramVersionExists(id);
+  const key = `${config.redis.keyPrefix}miniprogram:version-operation:${accountId}`;
+  const owner = randomUUID();
+  // 微信调用有固定超时。租约覆盖外呼和结果写入，避免在等待微信时占用数据库事务。
+  if (!(await redis.set(key, owner, 'EX', 120, 'NX'))) {
+    throw new HTTPException(409, { message: '该小程序已有版本操作进行中，请稍后重试' });
+  }
+  try {
+    return await run();
+  } finally {
+    await redis
+      .eval("if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) end", 1, key, owner)
+      .catch((err: unknown) => logger.warn({ err, accountId }, '小程序版本操作租约释放失败'));
+  }
+}
+
+function expectedVersion(row: MiniprogramVersionRow) {
+  return and(
+    eq(miniprogramVersions.id, row.id),
+    eq(miniprogramVersions.auditStatus, row.auditStatus),
+    eq(miniprogramVersions.releaseStatus, row.releaseStatus),
+    tenantScope(miniprogramVersions),
+  );
+}
+
 export async function listMiniprogramVersions(q: QueryOutputOf<typeof miniprogramVersionContract.list>) {
   await ensureMiniprogramAccountExists(q.accountId);
   const where = buildWhere(
@@ -113,6 +143,7 @@ export async function deleteMiniprogramVersion(id: number) {
 export async function submitMiniprogramVersionAudit(id: number) {
   const row = await ensureMiniprogramVersionExists(id);
   if (row.auditStatus === 'auditing') throw new HTTPException(400, { message: '该版本正在审核中，请勿重复提交' });
+  if (row.auditStatus === 'pass') throw new HTTPException(400, { message: '该版本已通过审核' });
   if (row.releaseStatus === 'released' || row.releaseStatus === 'gray') {
     throw new HTTPException(400, { message: '该版本已发布，无需重复提审' });
   }
@@ -133,9 +164,9 @@ export async function submitMiniprogramVersionAudit(id: number) {
       submittedAt: now,
       auditedAt: null,
     })
-    .where(eq(miniprogramVersions.id, id))
+    .where(expectedVersion(row))
     .returning();
-  return mapMiniprogramVersion(updated);
+  return mapMiniprogramVersion(requireRow(updated, '版本状态已变化，请核对微信侧状态', 409));
 }
 
 export async function syncMiniprogramVersionAudit(id: number) {
@@ -159,9 +190,9 @@ export async function syncMiniprogramVersionAudit(id: number) {
       auditReason: result.reason ? result.reason.slice(0, 500) : null,
       auditedAt: auditStatus === 'auditing' ? null : now,
     })
-    .where(eq(miniprogramVersions.id, id))
+    .where(expectedVersion(row))
     .returning();
-  return mapMiniprogramVersion(updated);
+  return mapMiniprogramVersion(requireRow(updated, '版本状态已变化，请核对微信侧状态', 409));
 }
 
 export async function cancelMiniprogramVersionAudit(id: number) {
@@ -176,9 +207,9 @@ export async function cancelMiniprogramVersionAudit(id: number) {
   const [updated] = await db
     .update(miniprogramVersions)
     .set({ auditStatus: 'cancelled', auditedAt: new Date() })
-    .where(eq(miniprogramVersions.id, id))
+    .where(expectedVersion(row))
     .returning();
-  return mapMiniprogramVersion(updated);
+  return mapMiniprogramVersion(requireRow(updated, '版本状态已变化，请核对微信侧状态', 409));
 }
 
 export async function releaseMiniprogramVersion(id: number) {
@@ -194,9 +225,9 @@ export async function releaseMiniprogramVersion(id: number) {
   const [updated] = await db
     .update(miniprogramVersions)
     .set({ releaseStatus: 'released', grayPlan: null, releasedAt: new Date() })
-    .where(eq(miniprogramVersions.id, id))
+    .where(expectedVersion(row))
     .returning();
-  return mapMiniprogramVersion(updated);
+  return mapMiniprogramVersion(requireRow(updated, '版本状态已变化，请核对微信侧状态', 409));
 }
 
 export async function grayReleaseMiniprogramVersion(id: number, input: GrayReleaseMiniprogramVersionInput) {
@@ -224,9 +255,9 @@ export async function grayReleaseMiniprogramVersion(id: number, input: GrayRelea
       },
       releasedAt: new Date(),
     })
-    .where(eq(miniprogramVersions.id, id))
+    .where(expectedVersion(row))
     .returning();
-  return mapMiniprogramVersion(updated);
+  return mapMiniprogramVersion(requireRow(updated, '版本状态已变化，请核对微信侧状态', 409));
 }
 
 export async function revertGrayMiniprogramVersion(id: number) {
@@ -241,13 +272,14 @@ export async function revertGrayMiniprogramVersion(id: number) {
   const [updated] = await db
     .update(miniprogramVersions)
     .set({ releaseStatus: 'unreleased', grayPlan: null })
-    .where(eq(miniprogramVersions.id, id))
+    .where(expectedVersion(row))
     .returning();
-  return mapMiniprogramVersion(updated);
+  return mapMiniprogramVersion(requireRow(updated, '版本状态已变化，请核对微信侧状态', 409));
 }
 
 export async function rollbackMiniprogramVersion(id: number, input: RollbackMiniprogramVersionInput) {
   const row = await ensureMiniprogramVersionExists(id);
+  if (row.releaseStatus !== 'released') throw new HTTPException(400, { message: '仅已发布版本支持回退' });
   const account = await ensureMiniprogramAccountExists(row.accountId);
   try {
     await wechatRollbackRelease(credential(account), input.appVersion || undefined);
@@ -257,9 +289,9 @@ export async function rollbackMiniprogramVersion(id: number, input: RollbackMini
   const [updated] = await db
     .update(miniprogramVersions)
     .set({ releaseStatus: 'rolled_back', grayPlan: null, releasedAt: new Date() })
-    .where(eq(miniprogramVersions.id, id))
+    .where(expectedVersion(row))
     .returning();
-  return mapMiniprogramVersion(updated);
+  return mapMiniprogramVersion(requireRow(updated, '版本状态已变化，请核对微信侧状态', 409));
 }
 
 // ─── 体验成员 ─────────────────────────────────────────────────────────────────

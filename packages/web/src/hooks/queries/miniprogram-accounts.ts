@@ -7,12 +7,8 @@ export const {
   useDetail: useMiniprogramAccountDetail,
   useSave: useSaveMiniprogramAccount,
   useDelete: useDeleteMiniprogramAccounts,
+  useLookup: useMiniprogramAccountOptions,
 } = createResourceQueries(miniprogramAccountContract);
-
-/** 账号切换器下拉源：取列表首页（最多 100 条），key 落在 lists 前缀下随保存 / 删除失效 */
-export function useMiniprogramAccountOptions() {
-  return useApiQuery(miniprogramAccountContract.list, { query: { page: 1, pageSize: 100 } });
-}
 
 /** 设为默认会同时改变原默认账号：全部详情与列表（含切换器下拉源）都需失效 */
 export function useSetDefaultMiniprogramAccount() {
@@ -20,6 +16,7 @@ export function useSetDefaultMiniprogramAccount() {
     invalidate: (qc) => {
       void qc.invalidateQueries({ queryKey: [...miniprogramAccountKeys.all, 'detail'] });
       void qc.invalidateQueries({ queryKey: miniprogramAccountKeys.lists });
+      void qc.invalidateQueries({ queryKey: miniprogramAccountKeys.lookup });
     },
   });
 }

@@ -62,11 +62,12 @@ export const MINIPROGRAM_SUBSCRIBE_TEMPLATE_TYPE_OPTIONS: Array<{
   label: string;
 }> = createLabelOptions(MINIPROGRAM_SUBSCRIBE_TEMPLATE_TYPES, MINIPROGRAM_SUBSCRIBE_TEMPLATE_TYPE_LABELS);
 
-export const MINIPROGRAM_SUBSCRIBE_SEND_STATUSES = ['success', 'failed'] as const;
+export const MINIPROGRAM_SUBSCRIBE_SEND_STATUSES = ['success', 'failed', 'pending'] as const;
 
 export type MiniprogramSubscribeSendStatus = (typeof MINIPROGRAM_SUBSCRIBE_SEND_STATUSES)[number];
 
 export const MINIPROGRAM_SUBSCRIBE_SEND_STATUS_LABELS: Record<MiniprogramSubscribeSendStatus, string> = {
+  pending: '待确认',
   success: '发送成功',
   failed: '发送失败',
 };

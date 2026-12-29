@@ -7,6 +7,7 @@ import { mountCrud } from '../_crud';
 import { lazyService } from '../../lib/lazy-service';
 
 const {
+  listMiniprogramAccountOptions,
   listMiniprogramAccounts,
   getMiniprogramAccount,
   createMiniprogramAccount,
@@ -20,6 +21,10 @@ const {
 } = lazyService(() => import('../../services/miniprogram/miniprogram-account.service'));
 
 const miniprogramAccountsRouter = new OpenAPIHono({ defaultHook: validationHook });
+
+const optionsRoute = defineContractRoute(miniprogramAccountContract.all, {
+  handler: async (c) => c.json(okBody(await listMiniprogramAccountOptions()), 200),
+});
 
 const setDefaultRoute = defineContractRoute(miniprogramAccountContract.setDefault, {
   handler: async (c) => {
@@ -56,7 +61,7 @@ mountCrud(
     remove: deleteMiniprogramAccount,
   },
   {},
-  [setDefaultRoute, testConnectionRoute, serverConfigRoute, paymentBindingRoute],
+  [optionsRoute, setDefaultRoute, testConnectionRoute, serverConfigRoute, paymentBindingRoute],
 );
 
 export default miniprogramAccountsRouter;

@@ -119,6 +119,7 @@ type JsonSuccess<R extends z.ZodType> = {
 };
 
 type SseSuccess = { 200: { content: { 'text/event-stream': { schema: z.ZodString } }; description: string } };
+type TextSuccess<R extends z.ZodType> = { 200: { content: { 'text/plain': { schema: R } }; description: string } };
 
 /** 由契约推导成功响应段 */
 type SuccessFor<Op extends AnyOperation> = Op['kind'] extends 'json'
@@ -129,7 +130,9 @@ type SuccessFor<Op extends AnyOperation> = Op['kind'] extends 'json'
       ? ReturnType<typeof okCsv>
       : Op['kind'] extends 'file'
         ? ReturnType<typeof okFile>
-        : SseSuccess;
+        : Op['kind'] extends 'text'
+          ? TextSuccess<Op['response']>
+          : SseSuccess;
 
 type SuccessResponseFor<Op extends AnyOperation> = SuccessFor<Op> extends { 200: infer Response } ? Response : never;
 
@@ -170,7 +173,10 @@ export type RouteOf<Op extends AnyOperation, M extends readonly MiddlewareHandle
   middleware: [...M];
   hide?: boolean;
   request: RequestFor<Op>;
-  responses: SuccessFor<Op> & StatusResponsesFor<Op> & typeof commonErrorResponses & Extra;
+  responses: SuccessFor<Op> &
+    StatusResponsesFor<Op> &
+    Omit<typeof commonErrorResponses, keyof StatusResponsesFor<Op>> &
+    Extra;
 };
 
 /**
@@ -218,6 +224,8 @@ function buildSuccess(op: AnyOperation): RouteConfig['responses'] {
       return okFile(op.summary);
     case 'sse':
       return { 200: { content: { 'text/event-stream': { schema: op.response } }, description: op.summary } };
+    case 'text':
+      return { 200: { content: { 'text/plain': { schema: op.response } }, description: op.summary } };
     default:
       return { 200: { content: jsonContent(apiResponse(op.response)), description: op.summary } };
   }
@@ -334,9 +342,9 @@ export function toRoute<
     request: buildRequest(op),
     responses: {
       ...buildSuccess(op),
-      ...buildStatusResponses(op),
       ...buildAcceptedResponse(op),
       ...commonErrorResponses,
+      ...buildStatusResponses(op),
       ...(options.responses ?? {}),
     },
   };

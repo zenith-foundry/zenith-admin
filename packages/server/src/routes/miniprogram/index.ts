@@ -1,5 +1,6 @@
 import {
   miniprogramAccountContract,
+  miniprogramCallbackContract,
   miniprogramContentCheckContract,
   miniprogramKfSessionContract,
   miniprogramNotifyBindingContract,
@@ -34,7 +35,7 @@ export default defineRouteDomain({
   licensing: { feature: 'miniprogram' },
   mounts: () => [
     [
-      '/api/public/miniprogram/callback',
+      miniprogramCallbackContract.basePath,
       miniprogramCallbackRoutes,
       { licenseExempt: '微信小程序消息推送回调，需保持公开可访问' },
     ],

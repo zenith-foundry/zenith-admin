@@ -415,7 +415,7 @@ async function deliverOne(
       vars: deliveryVars,
       link: deliveryLink,
       tenantId: row.tenantId,
-      dedupeKey: base.dedupeKey,
+      dedupeKey: base.dedupeKey ?? (channel === 'miniprogram' ? `outbox:${row.id}:${recipientTag(recipient)}` : null),
       channelLocked: resolution.locked === true,
       options: deliveryOptions,
     });

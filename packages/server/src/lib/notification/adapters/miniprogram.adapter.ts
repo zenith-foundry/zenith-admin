@@ -5,14 +5,13 @@ import { db } from '../../../db';
 import {
   miniprogramAccounts,
   miniprogramNotifyBindings,
-  miniprogramSubscribeConsents,
-  miniprogramSubscribeSends,
+  miniprogramSubscribeTemplates,
   miniprogramUsers,
 } from '../../../db/schema';
 import { formatDateTime } from '../../datetime';
 import { exactTenantCondition, inheritedTenantCondition } from '../../tenant';
 import { renderTemplate } from '../../sms-sender';
-import { sendSubscribeMessage, WechatApiError } from '../../wechat';
+import { deliverMiniprogramSubscription } from '../../../services/miniprogram/miniprogram-subscribe.service';
 
 type SubscribeState = 'developer' | 'trial' | 'formal';
 
@@ -87,24 +86,6 @@ function resolveConfig(
   };
 }
 
-async function recordSendLog(values: {
-  accountId: number;
-  templateId: string;
-  openid: string;
-  page: string | null;
-  data: Record<string, unknown>;
-  status: 'success' | 'failed';
-  errcode: number | null;
-  errMsg: string | null;
-  tenantId: number | null;
-}): Promise<number> {
-  const [log] = await db
-    .insert(miniprogramSubscribeSends)
-    .values(values)
-    .returning({ id: miniprogramSubscribeSends.id });
-  return log.id;
-}
-
 export const miniprogramAdapter: NotificationChannelAdapter = {
   channel: 'miniprogram',
 
@@ -158,58 +139,33 @@ export const miniprogramAdapter: NotificationChannelAdapter = {
       rendered[key] = { value: renderTemplate(value, templateVars) };
     }
 
-    try {
-      await sendSubscribeMessage(
-        { id: account.id, appId: account.appId, appSecret: account.appSecret, scope: 'miniprogram' },
-        {
-          openid,
-          templateId: config.templateId,
-          page: config.page ?? undefined,
-          data: rendered,
-          miniprogramState: config.miniprogramState,
-        },
-      );
-      const logId = await recordSendLog({
-        accountId: config.accountId,
+    const [template] = await db
+      .select({ id: miniprogramSubscribeTemplates.id })
+      .from(miniprogramSubscribeTemplates)
+      .where(
+        and(
+          eq(miniprogramSubscribeTemplates.accountId, account.id),
+          eq(miniprogramSubscribeTemplates.templateId, config.templateId),
+          eq(miniprogramSubscribeTemplates.status, 'enabled'),
+          exactTenantCondition(miniprogramSubscribeTemplates.tenantId, ctx.tenantId),
+        ),
+      )
+      .limit(1);
+    if (!template) return { suppressed: 'source_unavailable' };
+
+    const log = await deliverMiniprogramSubscription(
+      { id: account.id, appId: account.appId, appSecret: account.appSecret, scope: 'miniprogram' },
+      {
+        accountId: account.id,
         templateId: config.templateId,
         openid,
         page: config.page ?? null,
         data: rendered,
-        status: 'success',
-        errcode: null,
-        errMsg: null,
         tenantId: ctx.tenantId,
-      });
-      await db
-        .update(miniprogramSubscribeConsents)
-        .set({
-          remainingCount: sql`greatest(${miniprogramSubscribeConsents.remainingCount} - 1, 0)`,
-          lastUsedAt: new Date(),
-        })
-        .where(
-          and(
-            eq(miniprogramSubscribeConsents.accountId, config.accountId),
-            eq(miniprogramSubscribeConsents.openid, openid),
-            eq(miniprogramSubscribeConsents.templateId, config.templateId),
-            exactTenantCondition(miniprogramSubscribeConsents.tenantId, ctx.tenantId),
-          ),
-        );
-      return { providerMsgId: String(logId) };
-    } catch (err) {
-      const message = err instanceof WechatApiError ? err.message : '调用微信接口失败，请检查网络或稍后重试';
-      const errcode = err instanceof WechatApiError ? err.errcode : null;
-      await recordSendLog({
-        accountId: config.accountId,
-        templateId: config.templateId,
-        openid,
-        page: config.page ?? null,
-        data: rendered,
-        status: 'failed',
-        errcode,
-        errMsg: message.slice(0, 500),
-        tenantId: ctx.tenantId,
-      });
-      throw new Error(message);
-    }
+        dispatchKey: `notification:${ctx.dedupeKey}`,
+      },
+      config.miniprogramState,
+    );
+    return { providerMsgId: String(log.id) };
   },
 };

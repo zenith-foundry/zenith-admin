@@ -65,6 +65,19 @@ export async function getMiniprogramAccountForPublic(id: number): Promise<Minipr
   return row ?? null;
 }
 
+export async function listMiniprogramAccountOptions() {
+  return db
+    .select({
+      id: miniprogramAccounts.id,
+      name: miniprogramAccounts.name,
+      status: miniprogramAccounts.status,
+      isDefault: miniprogramAccounts.isDefault,
+    })
+    .from(miniprogramAccounts)
+    .where(tenantScope(miniprogramAccounts))
+    .orderBy(miniprogramAccounts.name, miniprogramAccounts.id);
+}
+
 export async function listMiniprogramAccounts(q: QueryOutputOf<typeof miniprogramAccountContract.list>) {
   const where = buildWhere(
     tenantScope(miniprogramAccounts),

@@ -6,7 +6,7 @@ import type { MiniprogramKfSessionRow, MiniprogramMessageRow } from '../../db/sc
 import { requireFirstRow, requireRow } from '../../lib/db-assert';
 import { listRows } from '../../lib/list-query';
 import { buildWhere, keywordCondition } from '../../lib/where-helpers';
-import { tenantScope } from '../../lib/tenant';
+import { exactTenantCondition, tenantScope } from '../../lib/tenant';
 import { pickEntity } from '../../lib/entity-map';
 import { sendCustomMessage, WechatApiError } from '../../lib/wechat';
 import type { QueryOutputOf } from '@zenith/shared/core';
@@ -84,26 +84,10 @@ export async function replyMiniprogramKfSession(sessionId: number, input: ReplyM
       { id: account.id, appId: account.appId, appSecret: account.appSecret, scope: 'miniprogram' },
       { openid: session.openid, content: input.content },
     );
-    const [message] = await db
-      .insert(miniprogramMessages)
-      .values({
-        accountId: session.accountId,
-        sessionId: session.id,
-        openid: session.openid,
-        direction: 'out',
-        msgType: 'text',
-        content: input.content,
-        status: 'sent',
-        tenantId: session.tenantId,
-      })
-      .returning();
-    await db
-      .update(miniprogramKfSessions)
-      .set({ lastMessageAt: new Date(), unreadCount: 0 })
-      .where(and(eq(miniprogramKfSessions.id, session.id), tenantScope(miniprogramKfSessions)));
-    return mapMiniprogramMessage(message);
   } catch (err) {
-    const message = err instanceof WechatApiError ? err.message : '调用微信接口失败，请检查网络或稍后重试';
+    if (!(err instanceof WechatApiError))
+      throw new HTTPException(502, { message: '微信客服消息投递结果待确认', cause: err });
+    const message = err.message;
     await db.insert(miniprogramMessages).values({
       accountId: session.accountId,
       sessionId: session.id,
@@ -115,8 +99,31 @@ export async function replyMiniprogramKfSession(sessionId: number, input: ReplyM
       errMsg: message.slice(0, 500),
       tenantId: session.tenantId,
     });
-    if (err instanceof WechatApiError) throw new HTTPException(400, { message: err.message });
-    throw new HTTPException(502, { message: '调用微信接口失败，请检查网络或稍后重试' });
+    throw new HTTPException(400, { message });
+  }
+  try {
+    return await db.transaction(async (tx) => {
+      const [message] = await tx
+        .insert(miniprogramMessages)
+        .values({
+          accountId: session.accountId,
+          sessionId: session.id,
+          openid: session.openid,
+          direction: 'out',
+          msgType: 'text',
+          content: input.content,
+          status: 'sent',
+          tenantId: session.tenantId,
+        })
+        .returning();
+      await tx
+        .update(miniprogramKfSessions)
+        .set({ lastMessageAt: new Date(), unreadCount: 0 })
+        .where(and(eq(miniprogramKfSessions.id, session.id), tenantScope(miniprogramKfSessions)));
+      return mapMiniprogramMessage(message);
+    });
+  } catch (cause) {
+    throw new HTTPException(500, { message: '微信已接收客服消息，本地记录待确认', cause });
   }
 }
 
@@ -130,84 +137,67 @@ export async function closeMiniprogramKfSession(sessionId: number) {
   return mapMiniprogramKfSession(requireRow(updated, '客服会话不存在'));
 }
 
-async function upsertInboundSession(
-  accountId: number,
-  tenantId: number | null,
-  openid: string,
-  now: Date,
-  incrementUnread: boolean,
-): Promise<MiniprogramKfSessionRow> {
-  const [existing] = await db
-    .select()
-    .from(miniprogramKfSessions)
-    .where(and(eq(miniprogramKfSessions.accountId, accountId), eq(miniprogramKfSessions.openid, openid)))
-    .limit(1);
-  if (!existing) {
-    const [created] = await db
-      .insert(miniprogramKfSessions)
-      .values({
-        accountId,
-        openid,
-        status: 'open',
-        unreadCount: incrementUnread ? 1 : 0,
-        lastMessageAt: now,
-        tenantId,
-      })
-      .returning();
-    return created;
-  }
-  const [updated] = await db
-    .update(miniprogramKfSessions)
-    .set({
-      status: 'open',
-      lastMessageAt: now,
-      ...(incrementUnread ? { unreadCount: sql`${miniprogramKfSessions.unreadCount} + 1` } : {}),
-    })
-    .where(eq(miniprogramKfSessions.id, existing.id))
-    .returning();
-  return updated;
-}
-
-/**
- * 公开回调：把用户消息 / 进入客服会话事件写入本地客服会话。
- * 返回是否记录（非客服相关事件返回 false）。
- */
+/** 微信可能重复投递同一消息，会话和未读计数与去重记录一起提交。 */
 export async function recordInboundMiniprogramMessage(
   accountId: number,
   tenantId: number | null,
   fields: Record<string, string>,
+  deliveryKey: string,
 ): Promise<boolean> {
   const openid = fields.FromUserName;
-  if (!openid) return false;
-  const rawType = fields.MsgType ?? '';
+  const type = fields.MsgType;
+  if (!openid || openid.length > 64) return false;
+  if (type !== 'text' && type !== 'image' && (type !== 'event' || fields.Event !== 'user_enter_tempsession'))
+    return false;
+  const inboundKey = fields.MsgId
+    ? `message:${fields.MsgId}`
+    : JSON.stringify([openid, type, fields.Event ?? '', fields.CreateTime || deliveryKey]);
+  const content =
+    type === 'text' ? (fields.Content ?? null) : type === 'image' ? (fields.PicUrl ?? null) : fields.Event;
   const now = new Date();
-  if (rawType === 'event') {
-    if (fields.Event !== 'user_enter_tempsession') return false;
-    const session = await upsertInboundSession(accountId, tenantId, openid, now, false);
-    await db.insert(miniprogramMessages).values({
-      accountId,
-      sessionId: session.id,
-      openid,
-      direction: 'in',
-      msgType: 'event',
-      content: 'user_enter_tempsession',
-      status: 'received',
-      tenantId,
-    });
+  return db.transaction(async (tx) => {
+    await tx
+      .insert(miniprogramKfSessions)
+      .values({ accountId, openid, tenantId, lastMessageAt: now })
+      .onConflictDoNothing({ target: [miniprogramKfSessions.accountId, miniprogramKfSessions.openid] });
+    const [session] = await tx
+      .select({ id: miniprogramKfSessions.id })
+      .from(miniprogramKfSessions)
+      .where(
+        and(
+          eq(miniprogramKfSessions.accountId, accountId),
+          eq(miniprogramKfSessions.openid, openid),
+          exactTenantCondition(miniprogramKfSessions.tenantId, tenantId),
+        ),
+      )
+      .limit(1);
+    const sessionId = requireRow(session, '客服会话不存在').id;
+    const [inserted] = await tx
+      .insert(miniprogramMessages)
+      .values({
+        accountId,
+        sessionId,
+        openid,
+        inboundKey,
+        direction: 'in',
+        msgType: type,
+        content,
+        status: 'received',
+        tenantId,
+      })
+      .onConflictDoNothing({ target: [miniprogramMessages.accountId, miniprogramMessages.inboundKey] })
+      .returning({ id: miniprogramMessages.id });
+    if (!inserted) return false;
+    await tx
+      .update(miniprogramKfSessions)
+      .set({
+        status: 'open',
+        lastMessageAt: now,
+        ...(type !== 'event' ? { unreadCount: sql`${miniprogramKfSessions.unreadCount} + 1` } : {}),
+      })
+      .where(
+        and(eq(miniprogramKfSessions.id, sessionId), exactTenantCondition(miniprogramKfSessions.tenantId, tenantId)),
+      );
     return true;
-  }
-  if (rawType !== 'text' && rawType !== 'image') return false;
-  const content = rawType === 'text' ? (fields.Content ?? null) : (fields.PicUrl ?? null);
-  const session = await upsertInboundSession(accountId, tenantId, openid, now, true);
-  await db.insert(miniprogramMessages).values({
-    accountId,
-    sessionId: session.id,
-    openid,
-    direction: 'in',
-    msgType: rawType,
-    content,
-    status: 'received',
-    tenantId,
   });
-  return true;
 }

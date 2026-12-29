@@ -12,7 +12,7 @@ export function useMiniprogramAccounts() {
     set,
   } = usePageSearch(accountSearch);
   const accountsQuery = useMiniprogramAccountOptions();
-  const accounts = useMemo(() => accountsQuery.data?.list ?? [], [accountsQuery.data?.list]);
+  const accounts = useMemo(() => accountsQuery.data ?? [], [accountsQuery.data]);
   const storedId = Number(localStorage.getItem(STORAGE_KEY));
   const defaultId = (
     accounts.find((a) => a.id === storedId) ??

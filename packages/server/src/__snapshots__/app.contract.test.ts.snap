@@ -1001,6 +1001,7 @@ exports[`路由表快照 > 完整路由表保持不变 1`] = `
   "GET /api/miniprogram/accounts/:id",
   "GET /api/miniprogram/accounts/:id/payment-binding",
   "GET /api/miniprogram/accounts/:id/server-config",
+  "GET /api/miniprogram/accounts/all",
   "GET /api/miniprogram/content-checks",
   "GET /api/miniprogram/content-checks/:id",
   "GET /api/miniprogram/kf-sessions",

@@ -23,7 +23,11 @@ export const miniprogramEncryptModeEnum = pgEnum('miniprogram_encrypt_mode', ['p
 export const miniprogramUserStatusEnum = pgEnum('miniprogram_user_status', ['active', 'blacklisted']);
 export const miniprogramQrcodeEnvEnum = pgEnum('miniprogram_qrcode_env', ['release', 'trial', 'develop']);
 export const miniprogramSubscribeTemplateTypeEnum = pgEnum('miniprogram_subscribe_template_type', ['once', 'longterm']);
-export const miniprogramSubscribeSendStatusEnum = pgEnum('miniprogram_subscribe_send_status', ['success', 'failed']);
+export const miniprogramSubscribeSendStatusEnum = pgEnum('miniprogram_subscribe_send_status', [
+  'success',
+  'failed',
+  'pending',
+]);
 export const miniprogramContentCheckTargetEnum = pgEnum('miniprogram_content_check_target', [
   'text',
   'image',
@@ -224,6 +228,7 @@ export const miniprogramSubscribeSends = pgTable(
     openid: varchar({ length: 64 }).notNull(),
     page: varchar({ length: 256 }),
     data: jsonb().$type<Record<string, unknown>>(),
+    dispatchKey: text(),
     status: miniprogramSubscribeSendStatusEnum().notNull(),
     errcode: integer(),
     errMsg: varchar({ length: 500 }),
@@ -232,6 +237,7 @@ export const miniprogramSubscribeSends = pgTable(
   },
   (t) => [
     index('miniprogram_subscribe_sends_account_idx').on(t.accountId),
+    uniqueIndex('miniprogram_subscribe_sends_dispatch_key_uq').on(t.dispatchKey),
     index('miniprogram_subscribe_sends_tenant_idx').on(t.tenantId),
   ],
 );
@@ -331,6 +337,7 @@ export const miniprogramMessages = pgTable(
       .references((): AnyPgColumn => miniprogramKfSessions.id, { onDelete: 'cascade' }),
     openid: varchar({ length: 64 }).notNull(),
     direction: miniprogramMessageDirectionEnum().notNull(),
+    inboundKey: text(),
     msgType: miniprogramMessageTypeEnum().notNull(),
     content: text(),
     status: miniprogramMessageStatusEnum().notNull(),
@@ -341,6 +348,7 @@ export const miniprogramMessages = pgTable(
   (t) => [
     index('miniprogram_messages_session_idx').on(t.sessionId),
     index('miniprogram_messages_account_idx').on(t.accountId),
+    uniqueIndex('miniprogram_messages_account_inbound_key_uq').on(t.accountId, t.inboundKey),
     index('miniprogram_messages_tenant_idx').on(t.tenantId),
   ],
 );

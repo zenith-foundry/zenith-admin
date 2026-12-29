@@ -1,4 +1,4 @@
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, isNull } from 'drizzle-orm';
 import { HTTPException } from 'hono/http-exception';
 import { db } from '../../db';
 import { miniprogramContentChecks } from '../../db/schema';
@@ -6,7 +6,7 @@ import type { MiniprogramContentCheckRow } from '../../db/schema';
 import { requireFirstRow } from '../../lib/db-assert';
 import { listRows } from '../../lib/list-query';
 import { buildWhere, keywordCondition, dateRangeConditions } from '../../lib/where-helpers';
-import { tenantScope } from '../../lib/tenant';
+import { exactTenantCondition, tenantScope } from '../../lib/tenant';
 import { pickEntity } from '../../lib/entity-map';
 import { mediaCheckAsync, miniProgramMsgSecCheck, WechatApiError } from '../../lib/wechat';
 import type { QueryOutputOf } from '@zenith/shared/core';
@@ -164,6 +164,7 @@ export async function mediaCheckMiniprogramContent(input: MediaCheckMiniprogramC
 /** 消息推送 wxa_media_check 回调：按 trace_id 回写媒体检测结果（公开回调无租户上下文） */
 export async function handleMiniprogramContentCheckCallback(
   accountId: number,
+  tenantId: number | null,
   fields: Record<string, string>,
 ): Promise<boolean> {
   const traceId = fields.trace_id;
@@ -182,7 +183,14 @@ export async function handleMiniprogramContentCheckCallback(
       errMsg: fields.errmsg ? fields.errmsg.slice(0, 500) : null,
       callbackAt: new Date(),
     })
-    .where(and(eq(miniprogramContentChecks.accountId, accountId), eq(miniprogramContentChecks.traceId, traceId)))
+    .where(
+      and(
+        eq(miniprogramContentChecks.accountId, accountId),
+        eq(miniprogramContentChecks.traceId, traceId),
+        exactTenantCondition(miniprogramContentChecks.tenantId, tenantId),
+        isNull(miniprogramContentChecks.callbackAt),
+      ),
+    )
     .returning({ id: miniprogramContentChecks.id });
   return Boolean(updated);
 }

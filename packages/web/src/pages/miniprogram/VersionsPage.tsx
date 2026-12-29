@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { AppModal } from '@/components/AppModal';
 import { ModalFooter } from '@/components/ModalFooter';
 import { EditFormModal } from '@/components/EditFormModal';
-import { Button, Form, Input, InputNumber, Modal, Tag, Toast } from '@douyinfe/semi-ui';
+import { Button, Form, Input, InputNumber, Tag, Toast } from '@douyinfe/semi-ui';
+import { confirmDanger } from '@/utils/confirm';
 import {
   MINIPROGRAM_AUDIT_STATUS_LABELS,
   MINIPROGRAM_RELEASE_STATUS_LABELS,
@@ -119,9 +120,15 @@ export default function VersionsPage() {
     const data = await syncMutation.mutateAsync({ params: { id: record.id } });
     Toast.success(`审核状态：${MINIPROGRAM_AUDIT_STATUS_LABELS[data.auditStatus]}`);
   };
-  const handleRelease = async (record: MiniprogramVersion) => {
-    await releaseMutation.mutateAsync({ params: { id: record.id } });
-    Toast.success('发布成功');
+  const handleRelease = (record: MiniprogramVersion) => {
+    confirmDanger({
+      title: `全量发布版本 ${record.version}？`,
+      content: '发布后将向所有小程序用户开放该版本。',
+      onOk: async () => {
+        await releaseMutation.mutateAsync({ params: { id: record.id } });
+        Toast.success('发布成功');
+      },
+    });
   };
   const handleGray = async () => {
     if (!grayTarget) return;
@@ -133,12 +140,17 @@ export default function VersionsPage() {
     Toast.success('已开启灰度发布');
     setGrayTarget(null);
   };
-  const handleRevertGray = async (record: MiniprogramVersion) => {
-    await revertGrayMutation.mutateAsync({ params: { id: record.id } });
-    Toast.success('已取消灰度发布');
+  const handleRevertGray = (record: MiniprogramVersion) => {
+    confirmDanger({
+      title: `取消版本 ${record.version} 的灰度发布？`,
+      onOk: async () => {
+        await revertGrayMutation.mutateAsync({ params: { id: record.id } });
+        Toast.success('已取消灰度发布');
+      },
+    });
   };
   const handleRollback = (record: MiniprogramVersion) => {
-    Modal.confirm({
+    confirmDanger({
       title: `回退线上版本（当前 ${record.version}）？`,
       content: '将调用微信版本回退接口，把线上版本回退到上一版本，请确认操作。',
       onOk: async () => {
@@ -229,7 +241,8 @@ export default function VersionsPage() {
             !can('miniprogram:version:release') ||
             record.auditStatus !== 'pass' ||
             record.releaseStatus !== 'unreleased',
-          onClick: () => void handleRelease(record),
+          danger: true,
+          onClick: () => handleRelease(record),
         },
         {
           key: 'gray',
@@ -247,11 +260,13 @@ export default function VersionsPage() {
           key: 'revertGray',
           label: '取消灰度',
           hidden: !can('miniprogram:version:release') || record.releaseStatus !== 'gray',
-          onClick: () => void handleRevertGray(record),
+          danger: true,
+          onClick: () => handleRevertGray(record),
         },
         {
           key: 'rollback',
           label: '回退版本',
+          danger: true,
           hidden: !can('miniprogram:version:release') || record.releaseStatus !== 'released',
           onClick: () => handleRollback(record),
         },
