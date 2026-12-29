@@ -14,10 +14,13 @@ const matrix = defineContractRoute(miniprogramMemberNotificationContract.matrix,
   middleware: [memberAuthMiddleware] as const,
   handler: async (c) => {
     const { memberId, tenantId } = c.get('member');
-    return c.json(
-      okBody(await getMyNotificationMatrix({ type: 'member', id: memberId, tenantId }, 'miniprogram')),
-      200,
+    const groups = await getMyNotificationMatrix({ type: 'member', id: memberId, tenantId }, 'miniprogram');
+    const preferences = groups.flatMap(({ events }) =>
+      events.flatMap((event) =>
+        event.channels.map(({ enabled, locked }) => ({ eventKey: event.key, label: event.label, enabled, locked })),
+      ),
     );
+    return c.json(okBody(preferences), 200);
   },
 });
 
@@ -25,7 +28,8 @@ const save = defineContractRoute(miniprogramMemberNotificationContract.save, {
   middleware: [memberAuthMiddleware] as const,
   handler: async (c) => {
     const { memberId, tenantId } = c.get('member');
-    await saveMyNotificationPreferences(c.req.valid('json'), { type: 'member', id: memberId, tenantId });
+    const items = c.req.valid('json').items.map((item) => ({ ...item, channel: 'miniprogram' as const }));
+    await saveMyNotificationPreferences({ items }, { type: 'member', id: memberId, tenantId });
     return c.json(okBody(null, '已保存'), 200);
   },
 });

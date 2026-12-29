@@ -1,5 +1,5 @@
 import { Button, Switch } from '@douyinfe/semi-ui';
-import { miniprogramMemberNotificationContract as preferences } from '@zenith/shared/miniprogram';
+import { miniprogramMemberNotificationContract as preferences } from '@zenith/shared/miniprogram/contracts/member-notifications';
 import { contractKey, useApiMutation, useApiQuery } from '@/lib/contract-query';
 import { ApiError } from '@/lib/query';
 import { memberRequest } from '../../utils/member-request';
@@ -32,35 +32,29 @@ export function MiniprogramNotificationPreferences() {
       {query.isSuccess && (
         <>
           <p>开启后，仍需在微信小程序内同意相应的订阅消息。</p>
-          {query.data
-            .flatMap(({ events }) => events)
-            .flatMap((event) =>
-              event.channels.map((channel) => (
-                <label
-                  key={event.key}
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    gap: 12,
-                    marginBlock: 12,
-                  }}
-                >
-                  <span>
-                    {event.label}
-                    {channel.locked && '（由管理员管理）'}
-                  </span>
-                  <Switch
-                    aria-label={event.label}
-                    checked={channel.enabled}
-                    disabled={channel.locked || mutation.isPending || query.isFetching}
-                    onChange={(enabled) =>
-                      mutation.mutate({ body: { items: [{ eventKey: event.key, channel: 'miniprogram', enabled }] } })
-                    }
-                  />
-                </label>
-              )),
-            )}
+          {query.data.map((event) => (
+            <label
+              key={event.eventKey}
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 12,
+                marginBlock: 12,
+              }}
+            >
+              <span>
+                {event.label}
+                {event.locked && '（由管理员管理）'}
+              </span>
+              <Switch
+                aria-label={event.label}
+                checked={event.enabled}
+                disabled={event.locked || mutation.isPending || query.isFetching}
+                onChange={(enabled) => mutation.mutate({ body: { items: [{ eventKey: event.eventKey, enabled }] } })}
+              />
+            </label>
+          ))}
         </>
       )}
     </section>

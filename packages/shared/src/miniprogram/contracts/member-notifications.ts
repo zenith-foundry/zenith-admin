@@ -1,13 +1,15 @@
 import * as z from 'zod';
 import { defineContract, op } from '../../core/contract';
-import { notificationMatrixGroupSchema } from '../../messaging/contracts/notification-preferences';
-import { saveNotificationPreferenceItemSchema } from '../../messaging/validation';
+const memberPreferenceChange = z.object({ eventKey: z.string().min(1).max(100), enabled: z.boolean() });
+const memberPreference = memberPreferenceChange
+  .extend({ label: z.string(), locked: z.boolean() })
+  .meta({ id: 'MiniprogramMemberNotificationPreference' });
 
 export const miniprogramMemberNotificationContract = defineContract(
   '/api/member/miniprogram/notification-preferences',
   {
     matrix: op.get('/matrix', {
-      response: z.array(notificationMatrixGroupSchema),
+      response: z.array(memberPreference),
       summary: '查询会员的小程序订阅消息偏好',
     }),
     save: op.put('/matrix', {
@@ -18,10 +20,7 @@ export const miniprogramMemberNotificationContract = defineContract(
         maxExecutionMs: 2000,
       },
       body: z.object({
-        items: z
-          .array(saveNotificationPreferenceItemSchema.extend({ channel: z.literal('miniprogram') }))
-          .min(1)
-          .max(500),
+        items: z.array(memberPreferenceChange).min(1).max(500),
       }),
       summary: '保存会员的小程序订阅消息偏好',
     }),

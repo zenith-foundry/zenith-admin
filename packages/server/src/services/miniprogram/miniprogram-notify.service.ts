@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { HTTPException } from 'hono/http-exception';
-import { getNotificationTemplatePlaceholders } from '@zenith/shared/messaging';
+import { getNotificationTemplatePlaceholders, NOTIFICATION_TEMPLATE_PLACEHOLDER } from '@zenith/shared/messaging';
 import {
   miniprogramNotifyBindingContract,
   miniprogramNotifyBindingSchema,
@@ -32,7 +32,16 @@ async function validateNotifyBinding(
   const fieldKeys = new Set(template.fields.map(({ key }) => key));
   const invalidField = Object.keys(data.dataMapping).find((key) => !fieldKeys.has(key));
   if (invalidField) throw new HTTPException(400, { message: `订阅模板中没有字段 ${invalidField}` });
-  const invalidVariable = getNotificationTemplatePlaceholders(...Object.values(data.dataMapping)).find(
+  const mappings = Object.values(data.dataMapping);
+  if (
+    mappings.some((value) => {
+      const literal = value.replace(NOTIFICATION_TEMPLATE_PLACEHOLDER, '');
+      return literal.includes('{{') || literal.includes('}}');
+    })
+  ) {
+    throw new HTTPException(400, { message: '通知变量请使用 {{变量名}} 格式' });
+  }
+  const invalidVariable = getNotificationTemplatePlaceholders(...mappings).find(
     (key) => !event.variables.includes(key),
   );
   if (invalidVariable) throw new HTTPException(400, { message: `通知事件不提供变量 ${invalidVariable}` });
