@@ -26,8 +26,6 @@ import {
   usePublishedAnnouncements,
 } from '@/hooks/queries/announcements';
 import { useMonitorAlertOverview } from '@/hooks/queries/monitor-alerts';
-import { dashboardStatDrillUrl } from './dashboard-drilldown';
-import { alertEventsDrillUrl } from '../alerts/alert-drilldown';
 import './DashboardPage.css';
 
 const { Text } = Typography;
@@ -350,7 +348,10 @@ export default function DashboardPage() {
                   key={item.key}
                   type="button"
                   className="dashboard-stat-item dashboard-stat-item--link"
-                  onClick={() => void navigate({ href: dashboardStatDrillUrl(item.key) })}
+                  onClick={async () => {
+                    const { dashboardStatDrillUrl } = await import('./dashboard-drilldown');
+                    await navigate({ href: dashboardStatDrillUrl(item.key) });
+                  }}
                 >
                   <div className="dashboard-stat-item__value">{stats?.[item.key] ?? EMPTY_PLACEHOLDER}</div>
                   <div className="dashboard-stat-item__label">
@@ -392,9 +393,10 @@ export default function DashboardPage() {
                     type="button"
                     key={metric.key}
                     className="dashboard-alerts__metric"
-                    onClick={() =>
-                      void navigate({ href: alertEventsDrillUrl(metric.filters, metric.inRange ? '24h' : undefined) })
-                    }
+                    onClick={async () => {
+                      const { alertEventsDrillUrl } = await import('../alerts/alert-drilldown');
+                      await navigate({ href: alertEventsDrillUrl(metric.filters, metric.inRange ? '24h' : undefined) });
+                    }}
                   >
                     <span
                       className="dashboard-alerts__value"

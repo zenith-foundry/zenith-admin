@@ -107,22 +107,4 @@ export const voidBillingInvoiceSchema = z.object({
   reason: z.string().max(256).optional(),
 });
 
-export const registerWorkspaceSchema = z.object({
-  username: z.string().min(2, '用户名至少 2 个字符').max(32),
-  nickname: z.string().min(1, '昵称不能为空').max(32),
-  email: z.email('邮箱格式不正确').max(128),
-  password: z.string().min(6, '密码至少 6 个字符').max(64),
-  tenantName: z.string().min(1, '租户名称不能为空').max(100),
-  tenantCode: z
-    .string()
-    .min(2, '租户编码至少 2 个字符')
-    .max(50)
-    .regex(/^[a-z][a-z0-9_]*$/, '租户编码只能包含小写字母、数字和下划线，且以字母开头')
-    .optional(),
-  planCode: z.string().min(1, '请选择套餐').max(50),
-  interval: z.enum(['month', 'year']).default('month'),
-});
-
-export type RegisterWorkspaceInput = z.infer<typeof registerWorkspaceSchema>;
-
 export const billingSubscriptionStatusQuery = z.enum(BILLING_SUBSCRIPTION_STATUSES);

@@ -63,19 +63,6 @@ export interface AuthContextValue {
     },
     options?: LoginOptions,
   ) => Promise<AuthResponse<LoginResponse>>;
-  registerWorkspace: (
-    data: {
-      username: string;
-      nickname: string;
-      email: string;
-      password: string;
-      tenantName: string;
-      tenantCode?: string;
-      planCode: string;
-      interval: 'month' | 'year';
-    },
-    options?: LoginOptions,
-  ) => Promise<AuthResponse<LoginResponse>>;
   logout: () => void;
   refresh: () => Promise<void>;
   /** 接管外部登录流程（LDAP/AD 弹窗等）已拿到的登录结果：写入凭证并同步认证上下文 */

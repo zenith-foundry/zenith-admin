@@ -45,6 +45,12 @@ const FeedbackWidget = lazy(() =>
 const ShortcutsModal = lazy(() =>
   import('./admin/ShortcutsModal').then(({ ShortcutsModal }) => ({ default: ShortcutsModal })),
 );
+const LockPasswordModal = lazy(() =>
+  import('./admin/LayoutModals').then(({ LockPasswordModal }) => ({ default: LockPasswordModal })),
+);
+const MessageDetailModal = lazy(() =>
+  import('./admin/LayoutModals').then(({ MessageDetailModal }) => ({ default: MessageDetailModal })),
+);
 import TaskTray from '@/components/TaskTray';
 import { TabSwitcher } from './TabSwitcher';
 import { TabBarItem } from './admin/TabBarItem';
@@ -99,7 +105,6 @@ import { useLayoutOverlays } from './admin/useLayoutOverlays';
 import { useLockPasswordModal } from './admin/useLockPasswordModal';
 import { useTabInteractions } from './admin/useTabInteractions';
 const EntityRelationBackButton = lazy(() => import('@/components/entity-relations/EntityRelationBackButton'));
-import { LockPasswordModal, MessageDetailModal } from './admin/LayoutModals';
 import './admin-styles/index.css';
 export interface AdminLayoutProps {
   readonly user: Omit<User, 'password'>;
@@ -1098,17 +1103,21 @@ export default function AdminLayout({ user, onLogout, menus: menuTree }: AdminLa
           )}
 
           {/* ─── 锁屏密码设置 Modal ─── */}
-          <LockPasswordModal
-            lockPasswordModalMode={lockPasswordModalMode}
-            lockPasswordModalVisible={lockPasswordModalVisible}
-            setLockPasswordModalVisible={setLockPasswordModalVisible}
-            newLockPassword={newLockPassword}
-            setNewLockPassword={setNewLockPassword}
-            confirmLockPassword={confirmLockPassword}
-            setConfirmLockPassword={setConfirmLockPassword}
-            setLockPassword={setLockPassword}
-            setPreferences={setPreferences}
-          />
+          {lockPasswordModalVisible && (
+            <Suspense fallback={null}>
+              <LockPasswordModal
+                lockPasswordModalMode={lockPasswordModalMode}
+                lockPasswordModalVisible={lockPasswordModalVisible}
+                setLockPasswordModalVisible={setLockPasswordModalVisible}
+                newLockPassword={newLockPassword}
+                setNewLockPassword={setNewLockPassword}
+                confirmLockPassword={confirmLockPassword}
+                setConfirmLockPassword={setConfirmLockPassword}
+                setLockPassword={setLockPassword}
+                setPreferences={setPreferences}
+              />
+            </Suspense>
+          )}
         </div>
       </div>
 
@@ -1162,7 +1171,11 @@ export default function AdminLayout({ user, onLogout, menus: menuTree }: AdminLa
 
       {/* ===== 消息详情 Modal ===== */}
       <ExportConfigHost />
-      <MessageDetailModal selectedMessage={selectedMessage} setSelectedMessage={setSelectedMessage} />
+      {selectedMessage !== null && (
+        <Suspense fallback={null}>
+          <MessageDetailModal selectedMessage={selectedMessage} setSelectedMessage={setSelectedMessage} />
+        </Suspense>
+      )}
 
       {/* ===== 公告详情 Modal ===== */}
       {selectedAnnouncement !== null && (

@@ -642,14 +642,6 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
     [activateAddedAccount, activateSession],
   );
 
-  const registerWorkspace = useCallback<AuthContextValue['registerWorkspace']>(
-    async (data, options) => {
-      const res = await apiRaw(authContract.registerWorkspace, { body: data }, loginRequestOptions(options));
-      return activateLoginResponse(res, options, activateAddedAccount, activateSession);
-    },
-    [activateAddedAccount, activateSession],
-  );
-
   const completeLogin = useCallback<AuthContextValue['completeLogin']>(
     async (data, options) => {
       if (options?.addAccount) activateAddedAccount(data);
@@ -752,7 +744,6 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
       verifyMfaLogin,
       resolveSessionConflict,
       register,
-      registerWorkspace,
       completeLogin,
       logout,
       refresh,
@@ -773,7 +764,6 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
       parkedAccounts,
       refresh,
       register,
-      registerWorkspace,
       completeLogin,
       removeAccount,
       resolveSessionConflict,

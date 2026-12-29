@@ -166,7 +166,7 @@ const SHARED_SHELL = new RegExp(
     String.raw`[\\/]packages[\\/]shared[\\/]src[\\/]tasks[\\/]contracts[\\/]async-tasks\.ts$`,
     String.raw`[\\/]packages[\\/]shared[\\/]src[\\/]ops[\\/](?:constants|maintenance-validation)\.ts$`,
     String.raw`[\\/]packages[\\/]shared[\\/]src[\\/]ops[\\/]contracts[\\/]maintenance\.ts$`,
-    String.raw`[\\/]packages[\\/]shared[\\/]src[\\/]settings[\\/](?:constants|module-def|projections)\.ts$`,
+    String.raw`[\\/]packages[\\/]shared[\\/]src[\\/]settings[\\/](?:billing-public|constants|module-def|projections)\.ts$`,
     String.raw`[\\/]packages[\\/]shared[\\/]src[\\/]settings[\\/]modules[\\/](?:auth|drive|files|identity-security|rules|terminal|ui)\.ts$`,
     String.raw`[\\/]packages[\\/]shared[\\/]src[\\/]analytics[\\/]contracts[\\/]dashboard\.ts$`,
   ].join('|'),
@@ -178,8 +178,9 @@ const APP_SHELL = new RegExp(
   [
     String.raw`[\\/]packages[\\/]web[\\/]src[\\/]config\.ts$`,
     String.raw`[\\/]packages[\\/]web[\\/]src[\\/]components[\\/]DateTimeText\.tsx$`,
+    String.raw`[\\/]packages[\\/]web[\\/]src[\\/]layouts[\\/]admin[\\/]useSideTabsTransition\.ts$`,
     String.raw`[\\/]packages[\\/]web[\\/]src[\\/]providers[\\/](?:AuthProvider|ThemeProvider|theme-controller)\.tsx?$`,
-    String.raw`[\\/]packages[\\/]web[\\/]src[\\/]utils[\\/](?:http-client|date|request|notification-sound|table-sorters|format|desktop-notification|client-os|pinyin|confirm|avatar-color|download)\.ts$`,
+    String.raw`[\\/]packages[\\/]web[\\/]src[\\/]utils[\\/](?:http-client|date|request|notification-sound|table-sorters|format|desktop-notification|client-os|pinyin|confirm|avatar-color|download|tab-list)\.ts$`,
     String.raw`[\\/]packages[\\/]web[\\/]src[\\/]utils[\\/](?:table-columns|icons|request-toast)\.tsx$`,
     String.raw`[\\/]packages[\\/]web[\\/]src[\\/]lib[\\/](?:contract-query|theme-color|entity-relation-navigation|command-status|lazy-public-pages|shell-prefetch|telemetry-config|list-url-state|brand-logo|theme-transition|router-core|command-idempotency|route-match|account-store|entity-relation-cache|typography|auth-device|query|route-index|preference-cache|enterprise-pending|impersonation-store|mfa-handoff|telemetry|tracker-boot|oauth-pending|border-radius|menu-routes|post-login|safe-redirect|breakpoints|abort-submit)\.ts$`,
     String.raw`[\\/]packages[\\/]web[\\/]src[\\/]lib[\\/](?:list-page-state|page-route-context)\.tsx$`,
@@ -493,9 +494,21 @@ export default defineConfig(({ command, mode }) => {
                       priority: 13,
                     },
                     {
-                      // Merge the small tab helpers into one request on the AdminLayout critical path.
-                      name: 'workspace-tabs',
-                      test: /[\\/]packages[\\/]web[\\/]src[\\/](?:utils[\\/]tab-list\.ts|layouts[\\/]admin[\\/]useSideTabsTransition\.ts)$/,
+                      // Billing pages share table and form dependencies and are loaded on demand.
+                      name: 'billing-pages',
+                      test: /[\\/]packages[\\/]web[\\/]src[\\/](?:pages[\\/]billing[\\/]|components[\\/]TenantViewRequired\.tsx$)/,
+                      priority: 13,
+                    },
+                    {
+                      // Reuse the header and menu helpers after the admin layout loads.
+                      name: 'admin-navigation',
+                      test: /[\\/]packages[\\/]web[\\/]src[\\/]layouts[\\/]admin[\\/](?:useMenuDerived|useTenantSwitch|utils)\.tsx?$/,
+                      priority: 13,
+                    },
+                    {
+                      // Keep drill-down URL builders out of the dashboard's static dependencies.
+                      name: 'dashboard-links',
+                      test: /[\\/]packages[\\/]web[\\/]src[\\/]pages[\\/](?:alerts[\\/]alert-drilldown|dashboard[\\/]dashboard-drilldown)\.ts$/,
                       priority: 13,
                     },
                     {

@@ -2,8 +2,10 @@ import { useState } from 'react';
 import { Button, Card, Form, Toast, Typography } from '@douyinfe/semi-ui';
 import { useNavigate } from '@tanstack/react-router';
 import { BILLING_INTERVAL_OPTIONS } from '@zenith/shared/billing';
+import { authContract } from '@zenith/shared/identity';
 import { useAuth } from '@/hooks/useAuth';
 import { usePublicBillingPlans } from '@/hooks/queries/billing';
+import { apiRaw } from '@/lib/contract-query';
 
 interface SignupValues {
   tenantName: string;
@@ -18,7 +20,7 @@ interface SignupValues {
 
 export default function SignupPage() {
   const navigate = useNavigate();
-  const { registerWorkspace } = useAuth();
+  const { completeLogin } = useAuth();
   const plansQuery = usePublicBillingPlans();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -32,20 +34,16 @@ export default function SignupPage() {
     setSubmitting(true);
     setError(null);
     try {
-      const res = await registerWorkspace({
-        username: values.username,
-        nickname: values.nickname,
-        email: values.email,
-        password: values.password,
-        tenantName: values.tenantName,
-        tenantCode: values.tenantCode?.trim() || undefined,
-        planCode: values.planCode,
-        interval: values.interval,
-      });
+      const res = await apiRaw(
+        authContract.registerWorkspace,
+        { body: { ...values, tenantCode: values.tenantCode?.trim() || undefined } },
+        { silent: true },
+      );
       if (res.code !== 0) {
         setError(res.message || '创建租户失败');
         return;
       }
+      await completeLogin(res.data);
       Toast.success('工作区创建成功，已自动登录');
       void navigate({ href: '/billing/overview', replace: true }).catch(() => {});
     } catch (err) {

@@ -58,6 +58,23 @@ export const registerSchema = z.object({
   password: z.string().min(6, '密码至少6个字符').max(64),
 });
 
+export const registerWorkspaceSchema = registerSchema.extend({
+  username: z.string().min(2, '用户名至少 2 个字符').max(32),
+  email: registerSchema.shape.email.max(128),
+  password: z.string().min(6, '密码至少 6 个字符').max(64),
+  tenantName: z.string().min(1, '租户名称不能为空').max(100),
+  tenantCode: z
+    .string()
+    .min(2, '租户编码至少 2 个字符')
+    .max(50)
+    .regex(/^[a-z][a-z0-9_]*$/, '租户编码只能包含小写字母、数字和下划线，且以字母开头')
+    .optional(),
+  planCode: z.string().min(1, '请选择套餐').max(50),
+  interval: z.enum(['month', 'year']).default('month'),
+});
+
+export type RegisterWorkspaceInput = z.infer<typeof registerWorkspaceSchema>;
+
 const createUserProfileSchema = z.strictObject({
   username: z.string().min(2).max(32),
   nickname: z.string().min(1).max(32),
@@ -488,8 +505,6 @@ export type CreateTenantInput = z.infer<typeof createTenantSchema>;
 export type UpdateTenantInput = z.infer<typeof updateTenantSchema>;
 
 export type SwitchTenantInput = z.infer<typeof switchTenantSchema>;
-
-export { registerWorkspaceSchema, type RegisterWorkspaceInput } from '../billing/validation';
 
 export type UpdateOauthConfigInput = z.infer<typeof updateOauthConfigSchema>;
 export type OAuthCallbackInput = z.infer<typeof oauthCallbackSchema>;

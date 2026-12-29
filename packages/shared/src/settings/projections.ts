@@ -1,7 +1,7 @@
 import * as z from 'zod';
 import { defineContract, op } from '../core/contract';
+import { billingPublicSettingsSchema } from './billing-public';
 import { authSettingsSchema } from './modules/auth';
-import { billingSettingsSchema } from './modules/billing';
 import { driveSettingsSchema } from './modules/drive';
 import { filesSettingsSchema } from './modules/files';
 import { identitySecuritySettingsSchema } from './modules/identity-security';
@@ -18,11 +18,7 @@ export const publicSettingsSchema = z
       allowRegistration: true,
       forgotPasswordEnabled: true,
     }),
-    billing: billingSettingsSchema.pick({
-      selfServiceSignupEnabled: true,
-      defaultTrialPlanCode: true,
-      graceDays: true,
-    }),
+    billing: billingPublicSettingsSchema,
     identitySecurity: identitySecuritySettingsSchema.pick({ password: true }),
   })
   .meta({ id: 'PublicSettings' });
@@ -38,11 +34,7 @@ export const mySettingsSchema = z
       allowRegistration: true,
       forgotPasswordEnabled: true,
     }),
-    billing: billingSettingsSchema.pick({
-      selfServiceSignupEnabled: true,
-      defaultTrialPlanCode: true,
-      graceDays: true,
-    }),
+    billing: billingPublicSettingsSchema,
     identitySecurity: identitySecuritySettingsSchema.pick({ password: true, impersonation: true, session: true }),
     ui: uiSettingsSchema.pick({
       watermark: true,
