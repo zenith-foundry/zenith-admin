@@ -15,7 +15,11 @@ import { db } from '../../db';
 import { workflowDefinitions } from '../../db/schema';
 import { getCreateTenantId, tenantCondition } from '../../lib/tenant';
 import { currentUser } from '../../lib/context';
-import { buildStarterContext, listSelectableApprovers, resolveAssigneeIds } from './workflow-assignee-resolver.service';
+import {
+  buildStarterContext,
+  createPreviewAssigneeResolver,
+  listSelectableApprovers,
+} from './workflow-assignee-resolver.service';
 import { requireRow } from '../../lib/db-assert';
 import { buildWhere } from '../../lib/where-helpers';
 import { resolveUserNames } from '../../lib/user-nicknames';
@@ -114,16 +118,21 @@ export async function previewFlowData(
       status: node.status,
       reason: node.reason,
     }));
-  const predicted = await enrichPredictedApprovers(path, flowData, {
-    resolve: (config) =>
-      INITIATOR_SELECT_TYPES.has(config.assigneeType ?? '')
-        ? Promise.resolve([])
-        : resolveAssigneeIds(config, { initiatorId: user.userId, tenantId, formData: { ...plan.formData } }),
-    names: resolveUserNames,
+  const resolve = createPreviewAssigneeResolver({
     initiatorId: user.userId,
+    tenantId,
+    formData: { ...plan.formData },
   });
+  const [predicted, initiatorNames] = await Promise.all([
+    enrichPredictedApprovers(path, flowData, {
+      resolve: (config) =>
+        INITIATOR_SELECT_TYPES.has(config.assigneeType ?? '') ? Promise.resolve([]) : resolve(config),
+      names: resolveUserNames,
+      initiatorId: user.userId,
+    }),
+    resolveUserNames([user.userId]),
+  ]);
   const byKey = new Map(predicted.map((node) => [node.key, node]));
-  const initiatorNames = await resolveUserNames([user.userId]);
   const nodes = await Promise.all(
     planned.map(async (node): Promise<WorkflowApproverPreviewNode> => {
       const config = configs.get(node.nodeKey)!;

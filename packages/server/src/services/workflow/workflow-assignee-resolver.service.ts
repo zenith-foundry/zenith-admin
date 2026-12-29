@@ -366,10 +366,9 @@ export async function buildStarterContext(
 ): Promise<WorkflowStarterContext> {
   const exec = executor ?? db;
   const deptTree = createDeptTree(exec, tenantId);
-  const deptId = await getUserDept(exec, initiatorId, tenantId);
-  // 祖先链与角色/岗位三路并行；发起人无部门时完全不触碰部门表
+  // 仅祖先链依赖发起人的部门，角色和岗位可与部门查询同时开始。
   const [deptIds, roleRows, postRows] = await Promise.all([
-    deptId ? deptTree.ancestors(deptId) : Promise.resolve<number[]>([]),
+    getUserDept(exec, initiatorId, tenantId).then((deptId) => (deptId ? deptTree.ancestors(deptId) : [])),
     exec
       .select({ roleId: userRoles.roleId })
       .from(userRoles)
@@ -532,6 +531,23 @@ function evalAssigneeExpression(
 }
 
 /** 将节点配置解析为去重后的用户 ID 数组 */
+/** 每次预览共享部门树和相同主管层级的在途查询，范围随预览上下文销毁。 */
+export function createPreviewAssigneeResolver(ctx: ResolveAssigneeContext) {
+  const preview = { ...ctx, deptTree: ctx.deptTree ?? createDeptTree(ctx.executor ?? db, ctx.tenantId) };
+  const managers = new Map<number, Promise<number[]>>();
+  return (node: WorkflowNodeConfig): Promise<number[]> => {
+    if (node.assigneeType !== 'manager' && node.assigneeType !== 'initiatorLeader') {
+      return resolveAssigneeIds(node, preview);
+    }
+    const level = Math.max(1, node.managerLevel ?? 1);
+    const existing = managers.get(level);
+    if (existing) return existing;
+    const pending = resolveAssigneeIds(node, preview);
+    managers.set(level, pending);
+    return pending;
+  };
+}
+
 export async function resolveAssigneeIds(node: WorkflowNodeConfig, ctx: ResolveAssigneeContext): Promise<number[]> {
   const exec = ctx.executor ?? db;
   const type = node.assigneeType;

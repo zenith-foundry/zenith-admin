@@ -30,7 +30,7 @@ vi.mock('../../lib/workflow-business', () => ({
     definition.customForm?.businessType === 'example.request' ? { prepare: mocks.prepareBusiness } : undefined,
 }));
 vi.mock('./workflow-assignee-resolver.service', () => ({
-  resolveAssigneeIds: mocks.resolve,
+  createPreviewAssigneeResolver: () => mocks.resolve,
   listSelectableApprovers: mocks.selectable,
   filterSelectedApproverIds: mocks.selected,
   buildStarterContext: mocks.starter,

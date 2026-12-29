@@ -44,7 +44,7 @@ import { HTTPException } from 'hono/http-exception';
 import { currentUser, hasPermission } from '../../../lib/context';
 import { isSuperAdmin, getUserPermissions } from '../../../lib/permissions';
 import { predictRemainingPath } from '../../../lib/workflow-engine';
-import { buildStarterContext, resolveAssigneeIds, createDeptTree } from '../workflow-assignee-resolver.service';
+import { buildStarterContext, createPreviewAssigneeResolver } from '../workflow-assignee-resolver.service';
 import { enrichPredictedApprovers } from '../workflow-path-prediction';
 import { mapInstanceComments } from '../workflow-comments.service';
 import { mapInstanceConsults } from '../workflow-consults.service';
@@ -823,16 +823,13 @@ async function loadInstanceDetail(id: number, business?: { bizType: string; bizI
         const path = predictRemainingPath(snapshot.flowData, fromKeys, formData, starter, {
           formFields: normalizeWorkflowFormSnapshot(row.formSnapshot)?.fields ?? [],
         });
-        const deptTree = createDeptTree(db, row.tenantId);
         predictedPath = await enrichPredictedApprovers(path, snapshot.flowData, {
-          resolve: (config) =>
-            resolveAssigneeIds(config, {
-              initiatorId: row.initiatorId,
-              tenantId: row.tenantId,
-              instanceId: id,
-              formData,
-              deptTree,
-            }),
+          resolve: createPreviewAssigneeResolver({
+            initiatorId: row.initiatorId,
+            tenantId: row.tenantId,
+            instanceId: id,
+            formData,
+          }),
           names: resolveUserNames,
           initiatorId: row.initiatorId,
         });
