@@ -1,3 +1,5 @@
+import { miniprogramKfSessionSortFields } from '@zenith/shared/miniprogram';
+import { useServerTableSort } from '@/utils/table-columns';
 import { useState } from 'react';
 import { AppModal } from '@/components/AppModal';
 import { Button, Empty, Modal, Tag, TextArea, Toast } from '@douyinfe/semi-ui';
@@ -36,7 +38,9 @@ const SESSION_STATUS_TAG_COLOR: Record<MiniprogramKfSessionStatus, 'green' | 'gr
 export default function KfSessionsPage() {
   const { hasPermission: can } = usePermission();
   const { accounts, currentId, setCurrentId, loading: accountsLoading } = useMiniprogramAccounts();
+  const { sort, sortColumn, changeSort } = useServerTableSort(miniprogramKfSessionSortFields, { urlKey: 'list' });
   const page = useListPage({
+    extraQuery: sort,
     urlKey: 'list',
     contract: miniprogramKfSessionContract,
     resetKey: currentId,
@@ -97,10 +101,10 @@ export default function KfSessionsPage() {
       width: 100,
       align: 'center' as const,
     },
-    dateTimeColumn('最近消息', 'lastMessageAt'),
+    { ...dateTimeColumn('最近消息', 'lastMessageAt'), ...sortColumn('lastMessageAt') },
     createdAtColumn,
     createOperationColumn<MiniprogramKfSession>({
-      width: 180,
+      width: 210,
       desktopInlineKeys: ['view', 'close'],
       menuAriaLabel: '客服会话操作',
       actions: (record) => [
@@ -180,7 +184,7 @@ export default function KfSessionsPage() {
 
       <MiniprogramAccountRequiredBanner loading={accountsLoading} accountCount={accounts.length} />
 
-      <ConfigurableTable columns={columns} {...tableProps} />
+      <ConfigurableTable columns={columns} onChange={(change) => changeSort(change, page.resetPage)} {...tableProps} />
 
       <AppModal
         title={activeSession ? `客服会话 · ${activeSession.openid}` : '客服会话'}

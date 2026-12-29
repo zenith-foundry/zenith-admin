@@ -1,3 +1,5 @@
+import { miniprogramSubscribeSendSortFields } from '@zenith/shared/miniprogram';
+import { useServerTableSort } from '@/utils/table-columns';
 import { Button, Form, Tag, Toast } from '@douyinfe/semi-ui';
 import {
   MINIPROGRAM_SUBSCRIBE_SEND_STATUS_LABELS,
@@ -39,7 +41,9 @@ type SendFormValues = {
 export default function SubscribeSendsPage() {
   const { hasPermission: can } = usePermission();
   const { accounts, currentId, setCurrentId, loading: accountsLoading } = useMiniprogramAccounts();
+  const { sort, sortColumn, changeSort } = useServerTableSort(miniprogramSubscribeSendSortFields, { urlKey: 'list' });
   const page = useListPage({
+    extraQuery: sort,
     urlKey: 'list',
     contract: miniprogramSubscribeSendContract,
     resetKey: currentId,
@@ -105,7 +109,7 @@ export default function SubscribeSendsPage() {
       width: 220,
       render: renderEllipsis,
     },
-    dateTimeColumn('发送时间', 'createdAt'),
+    { ...dateTimeColumn('发送时间', 'createdAt'), ...sortColumn('createdAt') },
   ];
 
   return (
@@ -143,7 +147,7 @@ export default function SubscribeSendsPage() {
 
       <MiniprogramAccountRequiredBanner loading={accountsLoading} accountCount={accounts.length} />
 
-      <ConfigurableTable columns={columns} {...tableProps} />
+      <ConfigurableTable columns={columns} onChange={(change) => changeSort(change, page.resetPage)} {...tableProps} />
 
       <EditFormModal modal={sendModal} width={620}>
         <Form.Select

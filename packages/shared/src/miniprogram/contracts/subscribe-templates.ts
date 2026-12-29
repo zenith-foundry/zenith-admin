@@ -2,6 +2,7 @@ import * as z from 'zod';
 import {
   auditFieldsSchema,
   entityStatusQuery,
+  entityStatusSchema,
   idParam,
   keywordQuery,
   paginated,
@@ -28,7 +29,7 @@ export const miniprogramSubscribeTemplateSchema = z
     title: z.string(),
     type: z.enum(MINIPROGRAM_SUBSCRIBE_TEMPLATE_TYPES),
     fields: z.array(miniprogramSubscribeTemplateFieldSchema).meta({ description: '模板字段 key → 展示名映射' }),
-    status: z.enum(['enabled', 'disabled']),
+    status: entityStatusSchema,
     remark: z.string().nullable(),
     ...auditFieldsSchema,
     createdAt: z.string(),
@@ -40,7 +41,11 @@ export type MiniprogramSubscribeTemplate = z.infer<typeof miniprogramSubscribeTe
 
 // ─── 查询参数 ─────────────────────────────────────────────────────────────────
 
+export const miniprogramSubscribeTemplateSortFields = ['title'] as const;
+
 export const miniprogramSubscribeTemplateQuery = paginationQuery.extend({
+  sortBy: z.enum(miniprogramSubscribeTemplateSortFields).optional(),
+  sortOrder: z.enum(['asc', 'desc']).optional(),
   ...miniprogramAccountIdQuery.shape,
   keyword: keywordQuery('模板标题 / 模板 ID'),
   type: queryEnum(MINIPROGRAM_SUBSCRIBE_TEMPLATE_TYPES, {

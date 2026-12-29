@@ -1,3 +1,5 @@
+import { miniprogramVersionSortFields } from '@zenith/shared/miniprogram';
+import { useServerTableSort } from '@/utils/table-columns';
 import { useState } from 'react';
 import { AppModal } from '@/components/AppModal';
 import { ModalFooter } from '@/components/ModalFooter';
@@ -61,7 +63,9 @@ type VersionFormValues = { version: string; description?: string };
 export default function VersionsPage() {
   const { hasPermission: can } = usePermission();
   const { accounts, currentId, setCurrentId, loading: accountsLoading } = useMiniprogramAccounts();
+  const { sort, sortColumn, changeSort } = useServerTableSort(miniprogramVersionSortFields, { urlKey: 'list' });
   const page = useListPage({
+    extraQuery: sort,
     urlKey: 'list',
     contract: miniprogramVersionContract,
     resetKey: currentId,
@@ -206,9 +210,9 @@ export default function VersionsPage() {
       width: 180,
       render: renderEllipsis,
     },
-    createdAtColumn,
+    { ...createdAtColumn, ...sortColumn('createdAt') },
     createOperationColumn<MiniprogramVersion>({
-      width: 240,
+      width: 150,
       desktopInlineKeys: ['submit', 'release'],
       menuAriaLabel: '版本操作',
       actions: (record) => [
@@ -311,7 +315,7 @@ export default function VersionsPage() {
 
       <MiniprogramAccountRequiredBanner loading={accountsLoading} accountCount={accounts.length} />
 
-      <ConfigurableTable columns={columns} {...tableProps} />
+      <ConfigurableTable columns={columns} onChange={(change) => changeSort(change, page.resetPage)} {...tableProps} />
 
       <EditFormModal modal={modal} width={520}>
         <Form.Input

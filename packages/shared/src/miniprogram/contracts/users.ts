@@ -45,7 +45,11 @@ export type MiniprogramUser = z.infer<typeof miniprogramUserSchema>;
 
 // ─── 查询参数 ─────────────────────────────────────────────────────────────────
 
+export const miniprogramUserSortFields = ['nickname'] as const;
+
 export const miniprogramUserQuery = paginationQuery.extend({
+  sortBy: z.enum(miniprogramUserSortFields).optional(),
+  sortOrder: z.enum(['asc', 'desc']).optional(),
   ...miniprogramAccountIdQuery.shape,
   keyword: keywordQuery('openid / 昵称 / 手机号'),
   status: queryEnum(MINIPROGRAM_USER_STATUSES, {

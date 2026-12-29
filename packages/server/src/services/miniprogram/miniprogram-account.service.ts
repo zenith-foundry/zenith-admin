@@ -1,3 +1,4 @@
+import { listOrderBy } from '../../lib/list-order';
 import { eq, and, or } from 'drizzle-orm';
 import { HTTPException } from 'hono/http-exception';
 import { db } from '../../db';
@@ -10,7 +11,7 @@ import { formatTimestamps } from '../../lib/datetime';
 import { tenantScope, currentCreateTenantId, exactTenantCondition } from '../../lib/tenant';
 import { clearDefaultFlag } from '../../lib/default-flag';
 import { rethrowPgUniqueViolation } from '../../lib/db-errors';
-import { refreshMpAccessToken, clearMpAccessToken, WechatApiError } from '../../lib/wechat';
+import { refreshMpAccessToken, WechatApiError } from '../../lib/wechat';
 import type { DbExecutor } from '../../db/types';
 import { SECRET_PLACEHOLDER, type QueryOutputOf } from '@zenith/shared/core';
 import {
@@ -94,7 +95,7 @@ export async function listMiniprogramAccounts(q: QueryOutputOf<typeof miniprogra
     pageSize: q.pageSize,
     table: miniprogramAccounts,
     where,
-    orderBy: [miniprogramAccounts.id],
+    orderBy: listOrderBy(q.sortBy ? miniprogramAccounts[q.sortBy] : undefined, q.sortOrder, [miniprogramAccounts.id]),
     map: mapMiniprogramAccountSafe,
   });
 }
@@ -190,7 +191,6 @@ export async function updateMiniprogramAccount(id: number, data: UpdateMiniprogr
         .returning();
       return updated;
     });
-    await clearMpAccessToken(id, 'miniprogram');
     return mapMiniprogramAccountSafe(row);
   } catch (err) {
     rethrowPgUniqueViolation(err, '该 AppID 已存在');
@@ -200,7 +200,6 @@ export async function updateMiniprogramAccount(id: number, data: UpdateMiniprogr
 export async function deleteMiniprogramAccount(id: number) {
   await ensureMiniprogramAccountExists(id);
   await db.delete(miniprogramAccounts).where(eq(miniprogramAccounts.id, id));
-  await clearMpAccessToken(id, 'miniprogram');
 }
 
 /** 消息推送配置明文：仅 miniprogram:account:token 权限可读 */

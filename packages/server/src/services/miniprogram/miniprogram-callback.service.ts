@@ -64,7 +64,7 @@ export async function receiveMiniprogramCallback(accountId: number, query: Query
         return denied;
       fields = callbackFields(decryptWechatMessage(account.encodingAesKey, account.appId, fields.Encrypt));
     } else {
-      if (account.encryptMode !== 'plaintext' || !verifyWechatSignature(account.token, signature, timestamp, nonce))
+      if (account.encryptMode === 'safe' || !verifyWechatSignature(account.token, signature, timestamp, nonce))
         return denied;
     }
   } catch {

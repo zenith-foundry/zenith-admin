@@ -23,10 +23,18 @@ export const miniprogramSubscribeSendSchema = z
   .meta({ id: 'MiniprogramSubscribeSend' });
 
 export type MiniprogramSubscribeSend = z.infer<typeof miniprogramSubscribeSendSchema>;
+export const miniprogramSubscribeSendListItemSchema = miniprogramSubscribeSendSchema
+  .omit({ data: true })
+  .meta({ id: 'MiniprogramSubscribeSendListItem' });
+export type MiniprogramSubscribeSendListItem = z.infer<typeof miniprogramSubscribeSendListItemSchema>;
 
 // ─── 查询参数 ─────────────────────────────────────────────────────────────────
 
+export const miniprogramSubscribeSendSortFields = ['createdAt'] as const;
+
 export const miniprogramSubscribeSendQuery = paginationQuery.extend({
+  sortBy: z.enum(miniprogramSubscribeSendSortFields).optional(),
+  sortOrder: z.enum(['asc', 'desc']).optional(),
   ...miniprogramAccountIdQuery.shape,
   keyword: keywordQuery('openid / 模板 ID'),
   status: queryEnum(MINIPROGRAM_SUBSCRIBE_SEND_STATUSES, {
@@ -44,7 +52,7 @@ export const miniprogramSubscribeSendContract = defineContract(
     list: op.get('/', {
       access: { permission: 'miniprogram:subscribe-send:list' },
       query: miniprogramSubscribeSendQuery,
-      response: paginated(miniprogramSubscribeSendSchema),
+      response: paginated(miniprogramSubscribeSendListItemSchema),
       summary: '订阅消息发送记录',
     }),
     send: op.post('/send', {

@@ -1,11 +1,12 @@
+import { listOrderBy } from '../../lib/list-order';
 import { HTTPException } from 'hono/http-exception';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, getTableColumns } from 'drizzle-orm';
 import { db } from '../../db';
 import { miniprogramPrivacyGuides } from '../../db/schema';
 import type { MiniprogramPrivacyGuideRow } from '../../db/schema';
 import { requireFirstRow, requireRow } from '../../lib/db-assert';
-import { listRows } from '../../lib/list-query';
-import { buildWhere, keywordCondition } from '../../lib/where-helpers';
+import { buildListResult } from '../../lib/list-query';
+import { buildWhere, keywordCondition, withPagination } from '../../lib/where-helpers';
 import { exactTenantCondition, tenantScope } from '../../lib/tenant';
 import { formatDateTime } from '../../lib/datetime';
 import { pickEntity } from '../../lib/entity-map';
@@ -13,6 +14,7 @@ import { rethrowPgUniqueViolation } from '../../lib/db-errors';
 import type { QueryOutputOf } from '@zenith/shared/core';
 import {
   miniprogramPrivacyGuideSchema,
+  miniprogramPrivacyGuideListItemSchema,
   type CreateMiniprogramPrivacyGuideInput,
   type MiniprogramPublicPrivacy,
   type UpdateMiniprogramPrivacyGuideInput,
@@ -43,13 +45,28 @@ export async function listMiniprogramPrivacyGuides(q: QueryOutputOf<typeof minip
     keywordCondition(q.keyword, [miniprogramPrivacyGuides.title, miniprogramPrivacyGuides.content], 'ilike'),
     q.published !== undefined ? eq(miniprogramPrivacyGuides.published, q.published) : undefined,
   );
-  return listRows({
+  return buildListResult({
     page: q.page,
     pageSize: q.pageSize,
-    table: miniprogramPrivacyGuides,
-    where,
-    orderBy: [desc(miniprogramPrivacyGuides.version), desc(miniprogramPrivacyGuides.id)],
-    map: mapMiniprogramPrivacyGuide,
+    count: () => db.$count(miniprogramPrivacyGuides, where),
+    rows: () => {
+      const { content: _content, ...columns } = getTableColumns(miniprogramPrivacyGuides);
+      const order = listOrderBy(q.sortBy ? miniprogramPrivacyGuides[q.sortBy] : undefined, q.sortOrder, [
+        desc(miniprogramPrivacyGuides.version),
+        desc(miniprogramPrivacyGuides.id),
+      ]);
+      return withPagination(
+        db
+          .select(columns)
+          .from(miniprogramPrivacyGuides)
+          .where(where)
+          .orderBy(...order)
+          .$dynamic(),
+        q.page,
+        q.pageSize,
+      );
+    },
+    map: (row) => pickEntity(miniprogramPrivacyGuideListItemSchema, row),
   });
 }
 

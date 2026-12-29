@@ -1,3 +1,4 @@
+import { listOrderBy } from '../../lib/list-order';
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { HTTPException } from 'hono/http-exception';
 import { db } from '../../db';
@@ -50,7 +51,10 @@ export async function listMiniprogramKfSessions(q: QueryOutputOf<typeof miniprog
     pageSize: q.pageSize,
     table: miniprogramKfSessions,
     where,
-    orderBy: [desc(miniprogramKfSessions.updatedAt), desc(miniprogramKfSessions.id)],
+    orderBy: listOrderBy(q.sortBy ? miniprogramKfSessions[q.sortBy] : undefined, q.sortOrder, [
+      desc(miniprogramKfSessions.updatedAt),
+      desc(miniprogramKfSessions.id),
+    ]),
     map: mapMiniprogramKfSession,
   });
 }

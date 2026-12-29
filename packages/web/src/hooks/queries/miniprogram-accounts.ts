@@ -1,5 +1,5 @@
 import { miniprogramAccountContract } from '@zenith/shared/miniprogram';
-import { useApiMutation, useApiQuery, createResourceQueries } from '@/lib/contract-query';
+import { contractKey, useApiMutation, useApiQuery, createResourceQueries } from '@/lib/contract-query';
 
 export const {
   keys: miniprogramAccountKeys,
@@ -8,13 +8,26 @@ export const {
   useSave: useSaveMiniprogramAccount,
   useDelete: useDeleteMiniprogramAccounts,
   useLookup: useMiniprogramAccountOptions,
-} = createResourceQueries(miniprogramAccountContract);
+} = createResourceQueries(miniprogramAccountContract, {
+  onSaved: (qc, saved) => {
+    for (const op of [miniprogramAccountContract.serverConfig, miniprogramAccountContract.paymentBinding]) {
+      void qc.invalidateQueries({ queryKey: contractKey(op, { params: { id: saved.id } }) });
+    }
+  },
+  onDeleted: (qc, ids) => {
+    for (const id of ids) {
+      qc.removeQueries({ queryKey: contractKey(miniprogramAccountContract.serverConfig, { params: { id } }) });
+      qc.removeQueries({ queryKey: contractKey(miniprogramAccountContract.paymentBinding, { params: { id } }) });
+    }
+  },
+});
 
-/** 设为默认会同时改变原默认账号：全部详情与列表（含切换器下拉源）都需失效 */
+/** 设为默认会同时改变同租户原默认账号。 */
 export function useSetDefaultMiniprogramAccount() {
   return useApiMutation(miniprogramAccountContract.setDefault, {
-    invalidate: (qc) => {
-      void qc.invalidateQueries({ queryKey: [...miniprogramAccountKeys.all, 'detail'] });
+    invalidate: (qc, saved) => {
+      for (const id of saved.affectedAccountIds)
+        void qc.invalidateQueries({ queryKey: miniprogramAccountKeys.detail(id) });
       void qc.invalidateQueries({ queryKey: miniprogramAccountKeys.lists });
       void qc.invalidateQueries({ queryKey: miniprogramAccountKeys.lookup });
     },

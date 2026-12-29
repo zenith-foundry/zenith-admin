@@ -35,6 +35,10 @@ export const miniprogramPrivacyGuideSchema = z
   .meta({ id: 'MiniprogramPrivacyGuide' });
 
 export type MiniprogramPrivacyGuide = z.infer<typeof miniprogramPrivacyGuideSchema>;
+export const miniprogramPrivacyGuideListItemSchema = miniprogramPrivacyGuideSchema
+  .omit({ content: true })
+  .meta({ id: 'MiniprogramPrivacyGuideListItem' });
+export type MiniprogramPrivacyGuideListItem = z.infer<typeof miniprogramPrivacyGuideListItemSchema>;
 
 export const miniprogramPublicPrivacySchema = z
   .object({
@@ -52,7 +56,11 @@ export type MiniprogramPublicPrivacy = z.infer<typeof miniprogramPublicPrivacySc
 
 // ─── 查询参数 ─────────────────────────────────────────────────────────────────
 
+export const miniprogramPrivacyGuideSortFields = ['version'] as const;
+
 export const miniprogramPrivacyGuideQuery = paginationQuery.extend({
+  sortBy: z.enum(miniprogramPrivacyGuideSortFields).optional(),
+  sortOrder: z.enum(['asc', 'desc']).optional(),
   ...miniprogramAccountIdQuery.shape,
   keyword: keywordQuery('标题 / 内容'),
   published: queryBool('发布状态', { labels: ['已发布', '未发布'] }),
@@ -66,7 +74,7 @@ export const miniprogramPrivacyGuideContract = defineContract(
     list: op.get('/', {
       access: { permission: 'miniprogram:privacy:list' },
       query: miniprogramPrivacyGuideQuery,
-      response: paginated(miniprogramPrivacyGuideSchema),
+      response: paginated(miniprogramPrivacyGuideListItemSchema),
       summary: '隐私指引版本列表',
     }),
     detail: op.get('/{id}', {

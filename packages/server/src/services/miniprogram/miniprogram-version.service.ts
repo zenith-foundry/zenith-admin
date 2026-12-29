@@ -1,3 +1,4 @@
+import { listOrderBy } from '../../lib/list-order';
 import { and, desc, eq } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { HTTPException } from 'hono/http-exception';
@@ -105,7 +106,9 @@ export async function listMiniprogramVersions(q: QueryOutputOf<typeof miniprogra
     pageSize: q.pageSize,
     table: miniprogramVersions,
     where,
-    orderBy: [desc(miniprogramVersions.id)],
+    orderBy: listOrderBy(q.sortBy ? miniprogramVersions[q.sortBy] : undefined, q.sortOrder, [
+      desc(miniprogramVersions.id),
+    ]),
     map: mapMiniprogramVersion,
   });
 }

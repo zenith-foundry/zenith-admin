@@ -11,12 +11,18 @@ import { pickEntity } from '../../lib/entity-map';
 import { tenantScope } from '../../lib/tenant';
 import { getDailyRetention, getDailySummaryTrend, getVisitPage } from '../../lib/wechat';
 import { mapWechatError } from '../../lib/wechat-error';
-import { miniprogramStatsSnapshotSchema, type SyncMiniprogramStatsInput } from '@zenith/shared/miniprogram';
+import {
+  miniprogramStatsSnapshotSchema,
+  normalizeMiniprogramStatsDate,
+  type SyncMiniprogramStatsInput,
+} from '@zenith/shared/miniprogram';
 import { ensureMiniprogramAccountExists } from './miniprogram-account.service';
 
 export function mapMiniprogramStatsSnapshot(row: MiniprogramStatsSnapshotRow) {
   return pickEntity(miniprogramStatsSnapshotSchema, row, {
-    summary: row.summary ?? [],
+    startDate: normalizeMiniprogramStatsDate(row.startDate),
+    endDate: normalizeMiniprogramStatsDate(row.endDate),
+    summary: row.summary.map((item) => ({ ...item, refDate: normalizeMiniprogramStatsDate(item.refDate) })),
     retention: row.retention ?? { newUser: [], activeUser: [] },
     pages: row.pages ?? [],
   });
@@ -94,11 +100,13 @@ export async function syncMiniprogramStats(input: SyncMiniprogramStatsInput) {
   let summaryRaw: Array<Record<string, unknown>>;
   let retentionRaw: Record<string, unknown>;
   let pagesRaw: Array<Record<string, unknown>>;
+  const startDate = input.startDate.replaceAll('-', '');
+  const endDate = input.endDate.replaceAll('-', '');
   try {
     [summaryRaw, retentionRaw, pagesRaw] = await Promise.all([
-      getDailySummaryTrend(credential, input.startDate, input.endDate),
-      getDailyRetention(credential, input.startDate, input.endDate),
-      getVisitPage(credential, input.startDate, input.endDate),
+      getDailySummaryTrend(credential, startDate, endDate),
+      getDailyRetention(credential, startDate, endDate),
+      getVisitPage(credential, startDate, endDate),
     ]);
   } catch (err) {
     return mapWechatError(err);
@@ -107,8 +115,8 @@ export async function syncMiniprogramStats(input: SyncMiniprogramStatsInput) {
     .insert(miniprogramStatsSnapshots)
     .values({
       accountId: input.accountId,
-      startDate: input.startDate,
-      endDate: input.endDate,
+      startDate,
+      endDate,
       summary: normalizeSummary(summaryRaw),
       retention: normalizeRetention(retentionRaw),
       pages: normalizePages(pagesRaw),

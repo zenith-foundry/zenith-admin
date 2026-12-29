@@ -1,3 +1,6 @@
+import { miniprogramAccountSortFields } from '@zenith/shared/miniprogram';
+import { useServerTableSort } from '@/utils/table-columns';
+import { SECRET_PLACEHOLDER } from '@zenith/shared/core';
 import { useState } from 'react';
 import { Banner, Col, Form, Row, Tag, Toast, Typography } from '@douyinfe/semi-ui';
 import {
@@ -38,7 +41,9 @@ function buildCallbackUrl(id: number): string {
 
 export default function AccountsPage() {
   const { hasPermission: can } = usePermission();
+  const { sort, sortColumn, changeSort } = useServerTableSort(miniprogramAccountSortFields, { urlKey: 'list' });
   const page = useListPage({
+    extraQuery: sort,
     urlKey: 'list',
     contract: miniprogramAccountContract,
     useList: useMiniprogramAccountList,
@@ -81,8 +86,8 @@ export default function AccountsPage() {
       const payload = { ...values };
       if (isEdit) {
         if (!payload.appSecret) delete payload.appSecret;
-        if (!payload.token || payload.token === '******') delete payload.token;
-        if (!payload.encodingAesKey || payload.encodingAesKey === '******') delete payload.encodingAesKey;
+        if (!payload.token || payload.token === SECRET_PLACEHOLDER) delete payload.token;
+        if (!payload.encodingAesKey || payload.encodingAesKey === SECRET_PLACEHOLDER) delete payload.encodingAesKey;
       }
       return payload;
     },
@@ -159,7 +164,7 @@ export default function AccountsPage() {
   });
 
   const columns = [
-    { title: '小程序名称', dataIndex: 'name', minWidth: 160, render: renderEllipsis },
+    { title: '小程序名称', dataIndex: 'name', minWidth: 160, render: renderEllipsis, ...sortColumn('name') },
     { title: 'AppID', dataIndex: 'appId', width: 200, render: renderEllipsis },
     {
       title: '原始 ID',
@@ -207,7 +212,7 @@ export default function AccountsPage() {
         filterTitle="小程序账号筛选"
       />
 
-      <ConfigurableTable columns={columns} {...tableProps} />
+      <ConfigurableTable columns={columns} onChange={(change) => changeSort(change, page.resetPage)} {...tableProps} />
 
       <EditFormSheet modal={modal} width={780}>
         <Form.Section text="基础信息">
@@ -256,7 +261,7 @@ export default function AccountsPage() {
           </Row>
           <Row gutter={16}>
             <Col span={12}>
-              <Form.Input
+              <FormPasswordInput
                 field="token"
                 label="Token"
                 placeholder={modal.isEdit ? '不修改请留空' : '消息推送 Token，仅限字母数字'}
@@ -273,7 +278,7 @@ export default function AccountsPage() {
               />
             </Col>
           </Row>
-          <Form.Input field="encodingAesKey" label="AESKey" placeholder="安全/兼容模式必填，43 位" />
+          <FormPasswordInput field="encodingAesKey" label="AESKey" placeholder="安全/兼容模式必填，43 位" />
         </Form.Section>
 
         <Form.Section text="功能开关">

@@ -1,4 +1,5 @@
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { listOrderBy } from '../../lib/list-order';
+import { and, desc, eq, getTableColumns, sql } from 'drizzle-orm';
 import { HTTPException } from 'hono/http-exception';
 import { db } from '../../db';
 import {
@@ -9,34 +10,28 @@ import {
 } from '../../db/schema';
 import type {
   MiniprogramSubscribeSendRow,
-  NewMiniprogramSubscribeSend,
   MiniprogramSubscribeTemplateRow,
   MiniprogramTemplateField,
 } from '../../db/schema';
-import { requireFirstRow, requireRow } from '../../lib/db-assert';
-import { listRows } from '../../lib/list-query';
-import { buildWhere, keywordCondition, dateRangeConditions } from '../../lib/where-helpers';
+import { buildListResult } from '../../lib/list-query';
+import { buildWhere, keywordCondition, dateRangeConditions, withPagination } from '../../lib/where-helpers';
 import { exactTenantCondition, tenantScope } from '../../lib/tenant';
 import { pickEntity } from '../../lib/entity-map';
-import { rethrowPgUniqueViolation } from '../../lib/db-errors';
-import {
-  getSubscribeTemplateList,
-  sendSubscribeMessage,
-  WechatApiError,
-  type WechatCredential,
-} from '../../lib/wechat';
+import { defineCrudService } from '../../lib/crud-service';
+import { getSubscribeTemplateList, WechatApiError } from '../../lib/wechat';
+import { deliverMiniprogramSubscription } from '../../lib/wechat/miniprogram-delivery';
 import { mapWechatError } from '../../lib/wechat-error';
 import type { QueryOutputOf } from '@zenith/shared/core';
 import {
   miniprogramSubscribeSendSchema,
+  miniprogramSubscribeSendListItemSchema,
   miniprogramSubscribeTemplateSchema,
-  type CreateMiniprogramSubscribeTemplateInput,
   type MiniprogramSyncResult,
   type ReportMiniprogramConsentInput,
   type SendMiniprogramSubscribeInput,
   type UpdateMiniprogramSubscribeTemplateInput,
   type miniprogramSubscribeSendContract,
-  type miniprogramSubscribeTemplateContract,
+  miniprogramSubscribeTemplateContract,
 } from '@zenith/shared/miniprogram';
 import { ensureMiniprogramAccountExists } from './miniprogram-account.service';
 
@@ -50,90 +45,48 @@ export function mapMiniprogramSubscribeSend(row: MiniprogramSubscribeSendRow) {
   });
 }
 
-export async function ensureMiniprogramSubscribeTemplateExists(id: number): Promise<MiniprogramSubscribeTemplateRow> {
-  return requireFirstRow(
-    db
-      .select()
-      .from(miniprogramSubscribeTemplates)
-      .where(and(eq(miniprogramSubscribeTemplates.id, id), tenantScope(miniprogramSubscribeTemplates)))
-      .limit(1),
-    '订阅消息模板不存在',
-  );
-}
+const subscribeTemplates = defineCrudService(miniprogramSubscribeTemplateContract, {
+  table: miniprogramSubscribeTemplates,
+  tenant: true,
+  notFound: '订阅消息模板不存在',
+  unique: '该模板 ID 已存在',
+  map: mapMiniprogramSubscribeTemplate,
+  list: (query) => ({
+    where: [
+      eq(miniprogramSubscribeTemplates.accountId, query.accountId),
+      keywordCondition(
+        query.keyword,
+        [miniprogramSubscribeTemplates.title, miniprogramSubscribeTemplates.templateId],
+        'ilike',
+      ),
+      query.type ? eq(miniprogramSubscribeTemplates.type, query.type) : undefined,
+      query.status ? eq(miniprogramSubscribeTemplates.status, query.status) : undefined,
+    ],
+    orderBy: [miniprogramSubscribeTemplates.id],
+  }),
+  create: {
+    toRow: async (data) => ({ ...data, tenantId: (await ensureMiniprogramAccountExists(data.accountId)).tenantId }),
+  },
+});
+
+export const {
+  get: getMiniprogramSubscribeTemplate,
+  create: createMiniprogramSubscribeTemplate,
+  remove: deleteMiniprogramSubscribeTemplate,
+} = subscribeTemplates;
 
 export async function listMiniprogramSubscribeTemplates(
-  q: QueryOutputOf<typeof miniprogramSubscribeTemplateContract.list>,
+  query: QueryOutputOf<typeof miniprogramSubscribeTemplateContract.list>,
 ) {
-  await ensureMiniprogramAccountExists(q.accountId);
-  const where = buildWhere(
-    eq(miniprogramSubscribeTemplates.accountId, q.accountId),
-    tenantScope(miniprogramSubscribeTemplates),
-    keywordCondition(
-      q.keyword,
-      [miniprogramSubscribeTemplates.title, miniprogramSubscribeTemplates.templateId],
-      'ilike',
-    ),
-    q.type ? eq(miniprogramSubscribeTemplates.type, q.type) : undefined,
-    q.status ? eq(miniprogramSubscribeTemplates.status, q.status) : undefined,
-  );
-  return listRows({
-    page: q.page,
-    pageSize: q.pageSize,
-    table: miniprogramSubscribeTemplates,
-    where,
-    orderBy: [miniprogramSubscribeTemplates.id],
-    map: mapMiniprogramSubscribeTemplate,
-  });
+  await ensureMiniprogramAccountExists(query.accountId);
+  return subscribeTemplates.list(query);
 }
 
-export async function getMiniprogramSubscribeTemplate(id: number) {
-  return mapMiniprogramSubscribeTemplate(await ensureMiniprogramSubscribeTemplateExists(id));
+export function updateMiniprogramSubscribeTemplate(id: number, data: UpdateMiniprogramSubscribeTemplateInput) {
+  return Object.values(data).some((value) => value !== undefined)
+    ? subscribeTemplates.update(id, data)
+    : subscribeTemplates.get(id);
 }
-
-export async function createMiniprogramSubscribeTemplate(data: CreateMiniprogramSubscribeTemplateInput) {
-  const account = await ensureMiniprogramAccountExists(data.accountId);
-  try {
-    const [row] = await db
-      .insert(miniprogramSubscribeTemplates)
-      .values({
-        accountId: data.accountId,
-        templateId: data.templateId,
-        title: data.title,
-        type: data.type,
-        fields: data.fields ?? [],
-        status: data.status,
-        remark: data.remark ?? null,
-        tenantId: account.tenantId,
-      })
-      .returning();
-    return mapMiniprogramSubscribeTemplate(row);
-  } catch (err) {
-    rethrowPgUniqueViolation(err, '该模板 ID 已存在');
-  }
-}
-
-export async function updateMiniprogramSubscribeTemplate(id: number, data: UpdateMiniprogramSubscribeTemplateInput) {
-  const existing = await ensureMiniprogramSubscribeTemplateExists(id);
-  const patch: Partial<typeof miniprogramSubscribeTemplates.$inferInsert> = {};
-  if (data.title !== undefined) patch.title = data.title;
-  if (data.type !== undefined) patch.type = data.type;
-  if (data.fields !== undefined) patch.fields = data.fields;
-  if (data.status !== undefined) patch.status = data.status;
-  if (data.remark !== undefined) patch.remark = data.remark;
-  if (Object.keys(patch).length === 0) return mapMiniprogramSubscribeTemplate(existing);
-  const [row] = await db
-    .update(miniprogramSubscribeTemplates)
-    .set(patch)
-    .where(and(eq(miniprogramSubscribeTemplates.id, id), tenantScope(miniprogramSubscribeTemplates)))
-    .returning();
-  return mapMiniprogramSubscribeTemplate(requireRow(row, '订阅消息模板不存在'));
-}
-
-export async function deleteMiniprogramSubscribeTemplate(id: number) {
-  await ensureMiniprogramSubscribeTemplateExists(id);
-  await db.delete(miniprogramSubscribeTemplates).where(eq(miniprogramSubscribeTemplates.id, id));
-}
-
 function parseTemplateFields(content: string): MiniprogramTemplateField[] {
   const fields: MiniprogramTemplateField[] = [];
   const seen = new Set<string>();
@@ -255,13 +208,14 @@ export async function sendMiniprogramSubscribe(input: SendMiniprogramSubscribeIn
   if (user.status === 'blacklisted') throw new HTTPException(400, { message: '该用户已被拉黑，无法发送' });
 
   try {
+    const { page: messagePage } = input;
     const sent = await deliverMiniprogramSubscription(
       { id: account.id, appId: account.appId, appSecret: account.appSecret, scope: 'miniprogram' },
       {
         accountId: account.id,
         templateId: input.templateId,
         openid: input.openid,
-        page: input.page ?? null,
+        page: messagePage ?? null,
         data: normalizeSubscribeData(input.data),
         tenantId: account.tenantId,
         dispatchKey,
@@ -274,78 +228,6 @@ export async function sendMiniprogramSubscribe(input: SendMiniprogramSubscribeIn
   }
 }
 
-/** 先落投递意图。微信无稳定发送幂等键，结果不明时保留待确认记录。 */
-export async function deliverMiniprogramSubscription(
-  credential: WechatCredential,
-  values: Omit<NewMiniprogramSubscribeSend, 'id' | 'status'> & { dispatchKey: string; tenantId: number | null },
-  state?: Parameters<typeof sendSubscribeMessage>[1]['miniprogramState'],
-): Promise<MiniprogramSubscribeSendRow> {
-  const [attempt] = await db
-    .insert(miniprogramSubscribeSends)
-    .values({ ...values, status: 'pending' })
-    .onConflictDoNothing({ target: miniprogramSubscribeSends.dispatchKey })
-    .returning();
-  const where = and(
-    eq(miniprogramSubscribeSends.dispatchKey, values.dispatchKey),
-    exactTenantCondition(miniprogramSubscribeSends.tenantId, values.tenantId),
-  );
-  if (!attempt) {
-    const existing = await requireFirstRow(
-      db.select().from(miniprogramSubscribeSends).where(where).limit(1),
-      '发送记录不存在',
-    );
-    if (existing.status === 'success') return existing;
-    throw new HTTPException(409, {
-      message: existing.status === 'pending' ? '已有发送记录待确认' : '已有失败发送记录',
-    });
-  }
-
-  try {
-    await sendSubscribeMessage(credential, {
-      openid: values.openid,
-      templateId: values.templateId,
-      page: values.page ?? undefined,
-      data: values.data ?? {},
-      miniprogramState: state,
-    });
-  } catch (err) {
-    if (err instanceof WechatApiError) {
-      await db
-        .update(miniprogramSubscribeSends)
-        .set({
-          status: 'failed',
-          errcode: err.errcode,
-          errMsg: err.message.slice(0, 500),
-        })
-        .where(where);
-      throw err;
-    }
-    throw new HTTPException(502, { message: '微信发送结果待确认，请核查发送记录' });
-  }
-
-  try {
-    return await db.transaction(async (tx) => {
-      const [sent] = await tx.update(miniprogramSubscribeSends).set({ status: 'success' }).where(where).returning();
-      await tx
-        .update(miniprogramSubscribeConsents)
-        .set({
-          remainingCount: sql`greatest(${miniprogramSubscribeConsents.remainingCount} - 1, 0)`,
-          lastUsedAt: new Date(),
-        })
-        .where(
-          and(
-            eq(miniprogramSubscribeConsents.accountId, values.accountId),
-            eq(miniprogramSubscribeConsents.openid, values.openid),
-            eq(miniprogramSubscribeConsents.templateId, values.templateId),
-            exactTenantCondition(miniprogramSubscribeConsents.tenantId, values.tenantId),
-          ),
-        );
-      return requireRow(sent, '发送记录不存在');
-    });
-  } catch (cause) {
-    throw new HTTPException(500, { message: '微信已接收消息，本地发送记录待确认', cause });
-  }
-}
 export async function listMiniprogramSubscribeSends(q: QueryOutputOf<typeof miniprogramSubscribeSendContract.list>) {
   await ensureMiniprogramAccountExists(q.accountId);
   const where = buildWhere(
@@ -355,13 +237,27 @@ export async function listMiniprogramSubscribeSends(q: QueryOutputOf<typeof mini
     q.status ? eq(miniprogramSubscribeSends.status, q.status) : undefined,
     ...dateRangeConditions(miniprogramSubscribeSends.createdAt, q.startTime, q.endTime),
   );
-  return listRows({
+  return buildListResult({
     page: q.page,
     pageSize: q.pageSize,
-    table: miniprogramSubscribeSends,
-    where,
-    orderBy: [desc(miniprogramSubscribeSends.id)],
-    map: mapMiniprogramSubscribeSend,
+    count: () => db.$count(miniprogramSubscribeSends, where),
+    rows: () => {
+      const { data: _data, dispatchKey: _dispatchKey, ...columns } = getTableColumns(miniprogramSubscribeSends);
+      const order = listOrderBy(q.sortBy ? miniprogramSubscribeSends[q.sortBy] : undefined, q.sortOrder, [
+        desc(miniprogramSubscribeSends.id),
+      ]);
+      return withPagination(
+        db
+          .select(columns)
+          .from(miniprogramSubscribeSends)
+          .where(where)
+          .orderBy(...order)
+          .$dynamic(),
+        q.page,
+        q.pageSize,
+      );
+    },
+    map: (row) => pickEntity(miniprogramSubscribeSendListItemSchema, row),
   });
 }
 

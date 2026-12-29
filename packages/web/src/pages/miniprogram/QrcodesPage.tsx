@@ -1,3 +1,5 @@
+import { miniprogramQrcodeSortFields } from '@zenith/shared/miniprogram';
+import { useServerTableSort } from '@/utils/table-columns';
 import { useState } from 'react';
 import { AppModal } from '@/components/AppModal';
 import { deleteAction, ListSearchToolbar } from '@/components/list-page';
@@ -33,7 +35,9 @@ type QrcodeFormValues = Pick<CreateMiniprogramQrcodeInput, 'name' | 'scene' | 'p
 export default function QrcodesPage() {
   const { hasPermission: can } = usePermission();
   const { accounts, currentId, setCurrentId, loading: accountsLoading } = useMiniprogramAccounts();
+  const { sort, sortColumn, changeSort } = useServerTableSort(miniprogramQrcodeSortFields, { urlKey: 'list' });
   const page = useListPage({
+    extraQuery: sort,
     urlKey: 'list',
     contract: miniprogramQrcodeContract,
     resetKey: currentId,
@@ -65,7 +69,7 @@ export default function QrcodesPage() {
   });
 
   const columns = [
-    { title: '名称', dataIndex: 'name', minWidth: 160, render: renderEllipsis },
+    { title: '名称', dataIndex: 'name', minWidth: 160, render: renderEllipsis, ...sortColumn('name') },
     { title: '场景值', dataIndex: 'scene', width: 230, render: renderCodeEllipsis },
     { title: '页面', dataIndex: 'page', width: 220, render: renderEllipsis },
     {
@@ -117,7 +121,7 @@ export default function QrcodesPage() {
 
       <MiniprogramAccountRequiredBanner loading={accountsLoading} accountCount={accounts.length} />
 
-      <ConfigurableTable columns={columns} {...tableProps} />
+      <ConfigurableTable columns={columns} onChange={(change) => changeSort(change, page.resetPage)} {...tableProps} />
 
       <AppModal
         title="生成小程序码"

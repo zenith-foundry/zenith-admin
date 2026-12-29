@@ -35,7 +35,11 @@ export type MiniprogramContentCheck = z.infer<typeof miniprogramContentCheckSche
 
 // ─── 查询参数 ─────────────────────────────────────────────────────────────────
 
+export const miniprogramContentCheckSortFields = ['createdAt'] as const;
+
 export const miniprogramContentCheckQuery = paginationQuery.extend({
+  sortBy: z.enum(miniprogramContentCheckSortFields).optional(),
+  sortOrder: z.enum(['asc', 'desc']).optional(),
   ...miniprogramAccountIdQuery.shape,
   keyword: keywordQuery('openid / 内容 / traceId'),
   targetType: queryEnum(MINIPROGRAM_CONTENT_CHECK_TARGET_TYPES, {

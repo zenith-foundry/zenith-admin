@@ -1,3 +1,5 @@
+import { miniprogramContentCheckSortFields } from '@zenith/shared/miniprogram';
+import { useServerTableSort } from '@/utils/table-columns';
 import { Button, Form, Tag } from '@douyinfe/semi-ui';
 import {
   MINIPROGRAM_CONTENT_CHECK_RESULT_LABELS,
@@ -46,7 +48,9 @@ type MediaFormValues = { openid: string; mediaUrl: string; mediaType: number; sc
 export default function ContentChecksPage() {
   const { hasPermission: can } = usePermission();
   const { accounts, currentId, setCurrentId, loading: accountsLoading } = useMiniprogramAccounts();
+  const { sort, sortColumn, changeSort } = useServerTableSort(miniprogramContentCheckSortFields, { urlKey: 'list' });
   const page = useListPage({
+    extraQuery: sort,
     urlKey: 'list',
     contract: miniprogramContentCheckContract,
     resetKey: currentId,
@@ -123,7 +127,7 @@ export default function ContentChecksPage() {
       render: (v: number | null) => (v == null ? EMPTY_PLACEHOLDER : String(v)),
     },
     { title: 'Trace ID', dataIndex: 'traceId', width: 200, render: renderEllipsis },
-    dateTimeColumn('创建时间', 'createdAt'),
+    { ...dateTimeColumn('创建时间', 'createdAt'), ...sortColumn('createdAt') },
   ];
 
   return (
@@ -158,7 +162,7 @@ export default function ContentChecksPage() {
 
       <MiniprogramAccountRequiredBanner loading={accountsLoading} accountCount={accounts.length} />
 
-      <ConfigurableTable columns={columns} {...tableProps} />
+      <ConfigurableTable columns={columns} onChange={(change) => changeSort(change, page.resetPage)} {...tableProps} />
 
       <EditFormModal modal={textModal} width={620}>
         <Form.Input

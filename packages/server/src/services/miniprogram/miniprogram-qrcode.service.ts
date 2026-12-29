@@ -1,3 +1,4 @@
+import { listOrderBy } from '../../lib/list-order';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { HTTPException } from 'hono/http-exception';
 import { db } from '../../db';
@@ -46,7 +47,9 @@ export async function listMiniprogramQrcodes(q: QueryOutputOf<typeof miniprogram
     pageSize: q.pageSize,
     table: miniprogramQrcodes,
     where,
-    orderBy: [desc(miniprogramQrcodes.id)],
+    orderBy: listOrderBy(q.sortBy ? miniprogramQrcodes[q.sortBy] : undefined, q.sortOrder, [
+      desc(miniprogramQrcodes.id),
+    ]),
     map: mapMiniprogramQrcode,
   });
 }

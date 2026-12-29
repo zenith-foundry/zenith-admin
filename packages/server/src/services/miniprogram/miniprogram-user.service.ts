@@ -1,3 +1,4 @@
+import { listOrderBy } from '../../lib/list-order';
 import { and, eq, isNull } from 'drizzle-orm';
 import { HTTPException } from 'hono/http-exception';
 import { db } from '../../db';
@@ -9,6 +10,7 @@ import { buildWhere, keywordCondition, dateRangeConditions } from '../../lib/whe
 import { exactTenantCondition, tenantScope } from '../../lib/tenant';
 import { isSandboxAccount } from '../../lib/wechat/sandbox';
 import { pickEntity } from '../../lib/entity-map';
+import { registerRevealSource } from '../../lib/data-mask/reveal';
 import type { QueryOutputOf } from '@zenith/shared/core';
 import {
   miniprogramUserSchema,
@@ -47,7 +49,7 @@ export async function listMiniprogramUsers(q: QueryOutputOf<typeof miniprogramUs
     pageSize: q.pageSize,
     table: miniprogramUsers,
     where,
-    orderBy: [miniprogramUsers.id],
+    orderBy: listOrderBy(q.sortBy ? miniprogramUsers[q.sortBy] : undefined, q.sortOrder, [miniprogramUsers.id]),
     map: mapMiniprogramUser,
   });
 }
@@ -55,6 +57,8 @@ export async function listMiniprogramUsers(q: QueryOutputOf<typeof miniprogramUs
 export async function getMiniprogramUser(id: number) {
   return mapMiniprogramUser(await ensureMiniprogramUserExists(id));
 }
+
+registerRevealSource('MiniprogramUser', getMiniprogramUser);
 
 export async function updateMiniprogramUser(id: number, data: UpdateMiniprogramUserInput) {
   const existing = await ensureMiniprogramUserExists(id);

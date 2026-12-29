@@ -237,11 +237,17 @@ export type UpdateMiniprogramNotifyBindingInput = z.infer<typeof updateMiniprogr
 
 // ─── 官方数据统计 ─────────────────────────────────────────────────────────────
 
+export function normalizeMiniprogramStatsDate(value: string): string {
+  return value.replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3');
+}
+
+const miniprogramStatsDateSchema = z.string().transform(normalizeMiniprogramStatsDate).pipe(z.iso.date());
+
 export const syncMiniprogramStatsSchema = z
   .object({
     accountId: z.number().int().positive(),
-    startDate: z.string().regex(/^\d{8}$/, '开始日期格式应为 YYYYMMDD'),
-    endDate: z.string().regex(/^\d{8}$/, '结束日期格式应为 YYYYMMDD'),
+    startDate: miniprogramStatsDateSchema,
+    endDate: miniprogramStatsDateSchema,
   })
   .refine((v) => v.startDate <= v.endDate, { message: '开始日期不能晚于结束日期', path: ['endDate'] });
 

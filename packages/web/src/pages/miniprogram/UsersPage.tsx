@@ -1,3 +1,6 @@
+import { miniprogramUserSortFields } from '@zenith/shared/miniprogram';
+import { useServerTableSort } from '@/utils/table-columns';
+import { SensitiveText } from '@/components/sensitive';
 import { useState } from 'react';
 import { AppModal } from '@/components/AppModal';
 import { ModalFooter } from '@/components/ModalFooter';
@@ -35,7 +38,9 @@ const USER_STATUS_TAG_COLOR: Record<MiniprogramUserStatus, 'green' | 'red'> = {
 export default function UsersPage() {
   const { hasPermission: can } = usePermission();
   const { accounts, currentId, setCurrentId, loading: accountsLoading } = useMiniprogramAccounts();
+  const { sort, sortColumn, changeSort } = useServerTableSort(miniprogramUserSortFields, { urlKey: 'list' });
   const page = useListPage({
+    extraQuery: sort,
     urlKey: 'list',
     contract: miniprogramUserContract,
     resetKey: currentId,
@@ -93,6 +98,7 @@ export default function UsersPage() {
     {
       title: '用户',
       dataIndex: 'nickname',
+      ...sortColumn('nickname'),
       minWidth: 160,
       render: (v: string | null) => v || '（未命名）',
     },
@@ -101,7 +107,9 @@ export default function UsersPage() {
       title: '手机号',
       dataIndex: 'phone',
       width: 130,
-      render: (v: string | null) => v || EMPTY_PLACEHOLDER,
+      render: (v: string | null, record: MiniprogramUser) => (
+        <SensitiveText entity="MiniprogramUser" id={record.id} field="phone" value={v} />
+      ),
     },
     {
       title: '会员 ID',
@@ -143,7 +151,7 @@ export default function UsersPage() {
 
       <MiniprogramAccountRequiredBanner loading={accountsLoading} accountCount={accounts.length} />
 
-      <ConfigurableTable columns={columns} {...tableProps} />
+      <ConfigurableTable columns={columns} onChange={(change) => changeSort(change, page.resetPage)} {...tableProps} />
 
       <EditFormModal modal={modal} width={520}>
         <Form.Select

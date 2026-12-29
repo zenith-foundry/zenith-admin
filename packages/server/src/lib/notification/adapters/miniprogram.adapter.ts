@@ -11,7 +11,7 @@ import {
 import { formatDateTime } from '../../datetime';
 import { exactTenantCondition, inheritedTenantCondition } from '../../tenant';
 import { renderTemplate } from '../../sms-sender';
-import { deliverMiniprogramSubscription } from '../../../services/miniprogram/miniprogram-subscribe.service';
+import { deliverMiniprogramSubscription } from '../../wechat/miniprogram-delivery';
 
 type SubscribeState = 'developer' | 'trial' | 'formal';
 

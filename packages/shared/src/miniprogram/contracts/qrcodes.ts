@@ -44,7 +44,11 @@ export type MiniprogramQrcodeImage = z.infer<typeof miniprogramQrcodeImageSchema
 
 // ─── 查询参数 ─────────────────────────────────────────────────────────────────
 
+export const miniprogramQrcodeSortFields = ['name'] as const;
+
 export const miniprogramQrcodeQuery = paginationQuery.extend({
+  sortBy: z.enum(miniprogramQrcodeSortFields).optional(),
+  sortOrder: z.enum(['asc', 'desc']).optional(),
   ...miniprogramAccountIdQuery.shape,
   keyword: keywordQuery('名称 / 场景值'),
   envVersion: queryEnum(MINIPROGRAM_QRCODE_ENVS, {

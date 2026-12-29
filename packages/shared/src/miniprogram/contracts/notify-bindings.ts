@@ -2,6 +2,7 @@ import * as z from 'zod';
 import {
   auditFieldsSchema,
   entityStatusQuery,
+  entityStatusSchema,
   idParam,
   keywordQuery,
   paginated,
@@ -23,7 +24,7 @@ export const miniprogramNotifyBindingSchema = z
     page: z.string().nullable().meta({ description: '订阅消息跳转页面' }),
     miniprogramState: z.enum(MINIPROGRAM_SUBSCRIBE_STATES),
     dataMapping: z.record(z.string(), z.string()).meta({ description: '模板字段 key → 值模板（支持 {{事件变量}}）' }),
-    status: z.enum(['enabled', 'disabled']),
+    status: entityStatusSchema,
     remark: z.string().nullable(),
     ...auditFieldsSchema,
     createdAt: z.string(),
@@ -35,7 +36,11 @@ export type MiniprogramNotifyBinding = z.infer<typeof miniprogramNotifyBindingSc
 
 // ─── 查询参数 ─────────────────────────────────────────────────────────────────
 
+export const miniprogramNotifyBindingSortFields = ['eventKey'] as const;
+
 export const miniprogramNotifyBindingQuery = paginationQuery.extend({
+  sortBy: z.enum(miniprogramNotifyBindingSortFields).optional(),
+  sortOrder: z.enum(['asc', 'desc']).optional(),
   ...miniprogramAccountIdQuery.shape,
   keyword: keywordQuery('事件标识 / 模板 ID'),
   status: entityStatusQuery,

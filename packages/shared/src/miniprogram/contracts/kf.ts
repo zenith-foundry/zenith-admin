@@ -56,7 +56,11 @@ export type MiniprogramMessage = z.infer<typeof miniprogramMessageSchema>;
 
 // ─── 查询参数 ─────────────────────────────────────────────────────────────────
 
+export const miniprogramKfSessionSortFields = ['lastMessageAt'] as const;
+
 export const miniprogramKfSessionQuery = paginationQuery.extend({
+  sortBy: z.enum(miniprogramKfSessionSortFields).optional(),
+  sortOrder: z.enum(['asc', 'desc']).optional(),
   ...miniprogramAccountIdQuery.shape,
   keyword: keywordQuery('openid'),
   status: queryEnum(MINIPROGRAM_KF_SESSION_STATUSES, {

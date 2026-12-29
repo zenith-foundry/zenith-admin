@@ -3,6 +3,7 @@ import {
   auditFieldsSchema,
   dateRangeQuery,
   entityStatusQuery,
+  entityStatusSchema,
   idParam,
   keywordQuery,
   paginated,
@@ -28,7 +29,7 @@ export const miniprogramAccountSchema = z
     isDefault: z.boolean(),
     autoCreateMember: z.boolean(),
     contentCheckEnabled: z.boolean(),
-    status: z.enum(['enabled', 'disabled']),
+    status: entityStatusSchema,
     remark: z.string().nullable(),
     ...auditFieldsSchema,
     createdAt: z.string(),
@@ -80,7 +81,11 @@ export type MiniprogramPaymentBinding = z.infer<typeof miniprogramPaymentBinding
 
 // ─── 查询参数 ─────────────────────────────────────────────────────────────────
 
+export const miniprogramAccountSortFields = ['name'] as const;
+
 export const miniprogramAccountQuery = paginationQuery.extend({
+  sortBy: z.enum(miniprogramAccountSortFields).optional(),
+  sortOrder: z.enum(['asc', 'desc']).optional(),
   keyword: keywordQuery('名称 / AppID / 原始 ID'),
   status: entityStatusQuery,
   ...dateRangeQuery('创建时间'),
@@ -134,7 +139,7 @@ export const miniprogramAccountContract = defineContract(
         maxExecutionMs: 2000,
       },
       access: { permission: 'miniprogram:account:create' },
-      audit: '创建小程序账号',
+      audit: { description: '创建小程序账号', recordBody: false },
       body: createMiniprogramAccountSchema,
       response: miniprogramAccountSchema,
       summary: '创建小程序账号',
@@ -147,7 +152,7 @@ export const miniprogramAccountContract = defineContract(
         maxExecutionMs: 2000,
       },
       access: { permission: 'miniprogram:account:update' },
-      audit: '更新小程序账号',
+      audit: { description: '更新小程序账号', recordBody: false },
       params: idParam,
       body: updateMiniprogramAccountSchema,
       response: miniprogramAccountSchema,
@@ -163,7 +168,9 @@ export const miniprogramAccountContract = defineContract(
       access: { permission: 'miniprogram:account:default' },
       audit: '设为默认小程序账号',
       params: idParam,
-      response: miniprogramAccountSchema,
+      response: miniprogramAccountSchema
+        .extend({ affectedAccountIds: z.array(z.int()) })
+        .meta({ id: 'MiniprogramSetDefaultResult' }),
       summary: '设为默认小程序账号',
     }),
     testConnection: op.post('/{id}/test', {

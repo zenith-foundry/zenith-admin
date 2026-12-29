@@ -58,7 +58,11 @@ export type MiniprogramVersion = z.infer<typeof miniprogramVersionSchema>;
 
 // ─── 查询参数 ─────────────────────────────────────────────────────────────────
 
+export const miniprogramVersionSortFields = ['createdAt'] as const;
+
 export const miniprogramVersionQuery = paginationQuery.extend({
+  sortBy: z.enum(miniprogramVersionSortFields).optional(),
+  sortOrder: z.enum(['asc', 'desc']).optional(),
   ...miniprogramAccountIdQuery.shape,
   keyword: keywordQuery('版本号 / 描述'),
   auditStatus: queryEnum(MINIPROGRAM_AUDIT_STATUSES, {

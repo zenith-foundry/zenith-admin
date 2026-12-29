@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import redis from '../redis';
 import { config } from '../../config';
 import { httpGet } from '../http-client';
@@ -43,6 +44,15 @@ function tokenKey(accountId: number, scope?: WechatCredentialScope): string {
   return `${TOKEN_KEY_PREFIX}${scopePrefix(scope)}:access_token:${accountId}`;
 }
 
+function credentialTokenKey(account: WechatCredential): string {
+  const key = tokenKey(account.id, account.scope);
+  if (account.scope !== 'miniprogram') return key;
+  const revision = createHash('sha256')
+    .update(JSON.stringify([account.appId, account.appSecret]))
+    .digest('hex');
+  return `${key}:${revision}`;
+}
+
 /** 强制向微信服务器拉取新的 access_token 并写入 Redis 缓存。 */
 export async function refreshMpAccessToken(account: WechatCredential): Promise<string> {
   if (isSandboxAccount(account)) return 'sandbox-access-token';
@@ -57,14 +67,14 @@ export async function refreshMpAccessToken(account: WechatCredential): Promise<s
     throw new WechatApiError(data.errcode ?? -1, data.errmsg ?? '获取 access_token 失败');
   }
   const ttl = Math.max((data.expires_in ?? 7200) - TOKEN_EXPIRY_BUFFER, 60);
-  await redis.set(tokenKey(account.id, account.scope), data.access_token, 'EX', ttl);
+  await redis.set(credentialTokenKey(account), data.access_token, 'EX', ttl);
   return data.access_token;
 }
 
 /** 获取 access_token：优先读 Redis 缓存，未命中则向微信拉取。 */
 export async function getMpAccessToken(account: WechatCredential): Promise<string> {
   if (isSandboxAccount(account)) return 'sandbox-access-token';
-  const cached = await redis.get(tokenKey(account.id, account.scope));
+  const cached = await redis.get(credentialTokenKey(account));
   if (cached) return cached;
   return refreshMpAccessToken(account);
 }

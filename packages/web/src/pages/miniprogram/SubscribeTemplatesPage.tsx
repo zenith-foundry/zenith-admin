@@ -1,3 +1,6 @@
+import { FormStatusRadioGroup } from '@/components/FormStatusRadioGroup';
+import { miniprogramSubscribeTemplateSortFields } from '@zenith/shared/miniprogram';
+import { overflowTagColumn, useServerTableSort } from '@/utils/table-columns';
 import { Button, Form, Tag, Toast } from '@douyinfe/semi-ui';
 import {
   MINIPROGRAM_SUBSCRIBE_TEMPLATE_TYPE_LABELS,
@@ -14,7 +17,7 @@ import { EditFormModal } from '@/components/EditFormModal';
 import { ListSearchToolbar, useCrudOperationColumn, useStatusToggle } from '@/components/list-page';
 import { CreateButton } from '@/components/toolbar-controls';
 import ConfigurableTable from '@/components/ConfigurableTable';
-import { EMPTY_PLACEHOLDER, createdAtColumn, renderEllipsis } from '@/utils/table-columns';
+import { createdAtColumn, renderEllipsis } from '@/utils/table-columns';
 import { abortSubmit } from '@/lib/abort-submit';
 import {
   useDeleteMiniprogramSubscribeTemplates,
@@ -56,7 +59,11 @@ function parseFieldsText(text: string): { key: string; label: string }[] {
 export default function SubscribeTemplatesPage() {
   const { hasPermission: can } = usePermission();
   const { accounts, currentId, setCurrentId, loading: accountsLoading } = useMiniprogramAccounts();
+  const { sort, sortColumn, changeSort } = useServerTableSort(miniprogramSubscribeTemplateSortFields, {
+    urlKey: 'list',
+  });
   const page = useListPage({
+    extraQuery: sort,
     urlKey: 'list',
     contract: miniprogramSubscribeTemplateContract,
     resetKey: currentId,
@@ -131,7 +138,7 @@ export default function SubscribeTemplatesPage() {
   });
 
   const columns = [
-    { title: '模板标题', dataIndex: 'title', minWidth: 180, render: renderEllipsis },
+    { title: '模板标题', dataIndex: 'title', minWidth: 180, render: renderEllipsis, ...sortColumn('title') },
     { title: '模板 ID', dataIndex: 'templateId', width: 230, render: renderEllipsis },
     {
       title: '类型',
@@ -143,13 +150,13 @@ export default function SubscribeTemplatesPage() {
         </Tag>
       ),
     },
-    {
+    overflowTagColumn<MiniprogramSubscribeTemplate>({
       title: '字段映射',
       dataIndex: 'fields',
       width: 240,
-      render: (_: unknown, record: MiniprogramSubscribeTemplate) =>
-        record.fields.map((f) => f.label).join('、') || EMPTY_PLACEHOLDER,
-    },
+      contentWidth: '100%',
+      getItems: (_value, record) => record.fields.map(({ key, label }) => ({ key, label })),
+    }),
     createdAtColumn,
     status.column(),
     operationColumn,
@@ -187,7 +194,7 @@ export default function SubscribeTemplatesPage() {
 
       <MiniprogramAccountRequiredBanner loading={accountsLoading} accountCount={accounts.length} />
 
-      <ConfigurableTable columns={columns} {...tableProps} />
+      <ConfigurableTable columns={columns} onChange={(change) => changeSort(change, page.resetPage)} {...tableProps} />
 
       <EditFormModal modal={modal} width={620}>
         <Form.Input
@@ -210,16 +217,7 @@ export default function SubscribeTemplatesPage() {
           optionList={MINIPROGRAM_SUBSCRIBE_TEMPLATE_TYPE_OPTIONS}
           placeholder="请选择模板类型"
         />
-        <Form.Select
-          field="status"
-          label="状态"
-          style={{ width: '100%' }}
-          optionList={[
-            { value: 'enabled', label: '启用' },
-            { value: 'disabled', label: '停用' },
-          ]}
-          placeholder="请选择状态"
-        />
+        <FormStatusRadioGroup />
         <Form.TextArea
           field="fieldsText"
           label="字段映射"

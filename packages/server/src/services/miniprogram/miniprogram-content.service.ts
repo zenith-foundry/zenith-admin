@@ -1,3 +1,4 @@
+import { listOrderBy } from '../../lib/list-order';
 import { and, desc, eq, isNull } from 'drizzle-orm';
 import { HTTPException } from 'hono/http-exception';
 import { db } from '../../db';
@@ -53,7 +54,9 @@ export async function listMiniprogramContentChecks(q: QueryOutputOf<typeof minip
     pageSize: q.pageSize,
     table: miniprogramContentChecks,
     where,
-    orderBy: [desc(miniprogramContentChecks.id)],
+    orderBy: listOrderBy(q.sortBy ? miniprogramContentChecks[q.sortBy] : undefined, q.sortOrder, [
+      desc(miniprogramContentChecks.id),
+    ]),
     map: mapMiniprogramContentCheck,
   });
 }

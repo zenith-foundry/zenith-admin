@@ -1,8 +1,10 @@
+import { miniprogramPrivacyGuideSortFields } from '@zenith/shared/miniprogram';
+import { useServerTableSort } from '@/utils/table-columns';
 import { Form, Tag, Toast } from '@douyinfe/semi-ui';
 import {
   miniprogramPrivacyGuideContract,
   type CreateMiniprogramPrivacyGuideInput,
-  type MiniprogramPrivacyGuide,
+  type MiniprogramPrivacyGuideListItem,
 } from '@zenith/shared/miniprogram';
 import { usePermission } from '@/hooks/usePermission';
 import { useEditModal } from '@/hooks/useEditModal';
@@ -11,7 +13,7 @@ import { EditFormModal } from '@/components/EditFormModal';
 import { ListSearchToolbar, useCrudOperationColumn } from '@/components/list-page';
 import { CreateButton } from '@/components/toolbar-controls';
 import ConfigurableTable from '@/components/ConfigurableTable';
-import { createdAtColumn, renderEllipsis } from '@/utils/table-columns';
+import { createdAtColumn, overflowTagColumn, renderEllipsis } from '@/utils/table-columns';
 import { abortSubmit } from '@/lib/abort-submit';
 import {
   useDeleteMiniprogramPrivacyGuides,
@@ -55,7 +57,9 @@ function formatCollectedText(items: CollectedItem[]): string {
 export default function PrivacyGuidesPage() {
   const { hasPermission: can } = usePermission();
   const { accounts, currentId, setCurrentId, loading: accountsLoading } = useMiniprogramAccounts();
+  const { sort, sortColumn, changeSort } = useServerTableSort(miniprogramPrivacyGuideSortFields, { urlKey: 'list' });
   const page = useListPage({
+    extraQuery: sort,
     urlKey: 'list',
     contract: miniprogramPrivacyGuideContract,
     resetKey: currentId,
@@ -67,7 +71,7 @@ export default function PrivacyGuidesPage() {
 
   const saveMutation = useSaveMiniprogramPrivacyGuide();
   const modal = useEditModal<
-    MiniprogramPrivacyGuide,
+    MiniprogramPrivacyGuideListItem & { content?: string },
     PrivacyGuideFormValues,
     Partial<CreateMiniprogramPrivacyGuideInput>
   >({
@@ -77,7 +81,7 @@ export default function PrivacyGuidesPage() {
     defaults: { title: '', content: '', collectedText: '', contactInfo: '' },
     toValues: (record) => ({
       title: record.title,
-      content: record.content,
+      content: record.content ?? '',
       collectedText: formatCollectedText(record.collectedItems),
       contactInfo: record.contactInfo ?? '',
     }),
@@ -95,12 +99,12 @@ export default function PrivacyGuidesPage() {
   const deleteMutation = useDeleteMiniprogramPrivacyGuides();
   const publishMutation = usePublishMiniprogramPrivacyGuide();
 
-  const handlePublish = async (record: MiniprogramPrivacyGuide) => {
+  const handlePublish = async (record: MiniprogramPrivacyGuideListItem) => {
     const data = await publishMutation.mutateAsync({ params: { id: record.id } });
     Toast.success(`隐私指引 v${data.version} 已发布`);
   };
 
-  const operationColumn = useCrudOperationColumn<MiniprogramPrivacyGuide>({
+  const operationColumn = useCrudOperationColumn<MiniprogramPrivacyGuideListItem>({
     permission: 'miniprogram:privacy',
     edit: modal,
     remove: deleteMutation,
@@ -124,7 +128,7 @@ export default function PrivacyGuidesPage() {
   });
 
   const columns = [
-    { title: '版本', dataIndex: 'version', width: 80, render: (v: number) => `v${v}` },
+    { title: '版本', dataIndex: 'version', width: 80, render: (v: number) => `v${v}`, ...sortColumn('version') },
     { title: '标题', dataIndex: 'title', minWidth: 180, render: renderEllipsis },
     {
       title: '状态',
@@ -136,13 +140,13 @@ export default function PrivacyGuidesPage() {
         </Tag>
       ),
     },
-    {
+    overflowTagColumn<MiniprogramPrivacyGuideListItem>({
       title: '收集信息项',
       dataIndex: 'collectedItems',
       width: 220,
-      render: (_: unknown, record: MiniprogramPrivacyGuide) =>
-        record.collectedItems.map((item) => item.label).join('、') || '-',
-    },
+      contentWidth: '100%',
+      getItems: (_value, record) => record.collectedItems.map(({ key, label }) => ({ key, label })),
+    }),
     { title: '联系方式', dataIndex: 'contactInfo', width: 180, render: renderEllipsis },
     createdAtColumn,
     operationColumn,
@@ -169,7 +173,7 @@ export default function PrivacyGuidesPage() {
 
       <MiniprogramAccountRequiredBanner loading={accountsLoading} accountCount={accounts.length} />
 
-      <ConfigurableTable columns={columns} {...tableProps} />
+      <ConfigurableTable columns={columns} onChange={(change) => changeSort(change, page.resetPage)} {...tableProps} />
 
       <EditFormModal modal={modal} width={640}>
         <Form.Input

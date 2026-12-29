@@ -1,3 +1,6 @@
+import { FormStatusRadioGroup } from '@/components/FormStatusRadioGroup';
+import { miniprogramNotifyBindingSortFields } from '@zenith/shared/miniprogram';
+import { overflowTagColumn, useServerTableSort } from '@/utils/table-columns';
 import { Form, Tag, Toast } from '@douyinfe/semi-ui';
 import {
   MINIPROGRAM_SUBSCRIBE_STATE_LABELS,
@@ -14,7 +17,7 @@ import { EditFormModal } from '@/components/EditFormModal';
 import { ListSearchToolbar, useCrudOperationColumn, useStatusToggle } from '@/components/list-page';
 import { CreateButton } from '@/components/toolbar-controls';
 import ConfigurableTable from '@/components/ConfigurableTable';
-import { EMPTY_PLACEHOLDER, createdAtColumn, renderCodeEllipsis } from '@/utils/table-columns';
+import { createdAtColumn, EMPTY_PLACEHOLDER, renderCodeEllipsis } from '@/utils/table-columns';
 import { abortSubmit } from '@/lib/abort-submit';
 import {
   useDeleteMiniprogramNotifyBindings,
@@ -64,7 +67,9 @@ const STATE_OPTIONS = MINIPROGRAM_SUBSCRIBE_STATE_OPTIONS;
 export default function NotifyBindingsPage() {
   const { hasPermission: can } = usePermission();
   const { accounts, currentId, setCurrentId, loading: accountsLoading } = useMiniprogramAccounts();
+  const { sort, sortColumn, changeSort } = useServerTableSort(miniprogramNotifyBindingSortFields, { urlKey: 'list' });
   const page = useListPage({
+    extraQuery: sort,
     urlKey: 'list',
     contract: miniprogramNotifyBindingContract,
     resetKey: currentId,
@@ -137,7 +142,7 @@ export default function NotifyBindingsPage() {
   });
 
   const columns = [
-    { title: '通知事件', dataIndex: 'eventKey', minWidth: 220, render: renderCodeEllipsis },
+    { title: '通知事件', dataIndex: 'eventKey', minWidth: 220, render: renderCodeEllipsis, ...sortColumn('eventKey') },
     { title: '订阅模板 ID', dataIndex: 'templateId', width: 220, render: renderCodeEllipsis },
     {
       title: '跳转页面',
@@ -155,12 +160,13 @@ export default function NotifyBindingsPage() {
         </Tag>
       ),
     },
-    {
+    overflowTagColumn<MiniprogramNotifyBinding>({
       title: '字段映射',
       dataIndex: 'dataMapping',
       width: 220,
-      render: (value: Record<string, string>) => Object.keys(value).join('、') || EMPTY_PLACEHOLDER,
-    },
+      contentWidth: '100%',
+      getItems: (_value, record) => Object.keys(record.dataMapping).map((key) => ({ key, label: key })),
+    }),
     createdAtColumn,
     status.column(),
     operationColumn,
@@ -191,7 +197,7 @@ export default function NotifyBindingsPage() {
 
       <MiniprogramAccountRequiredBanner loading={accountsLoading} accountCount={accounts.length} />
 
-      <ConfigurableTable columns={columns} {...tableProps} />
+      <ConfigurableTable columns={columns} onChange={(change) => changeSort(change, page.resetPage)} {...tableProps} />
 
       <EditFormModal modal={modal} width={640}>
         <Form.Input
@@ -220,15 +226,7 @@ export default function NotifyBindingsPage() {
           rows={5}
           placeholder={'每行一个：模板字段=值模板\nthing1={{campaignName}}\nphrase2={{prizeName}}\ntime3={{now}}'}
         />
-        <Form.Select
-          field="status"
-          label="状态"
-          style={{ width: '100%' }}
-          optionList={[
-            { value: 'enabled', label: '启用' },
-            { value: 'disabled', label: '停用' },
-          ]}
-        />
+        <FormStatusRadioGroup />
         <Form.TextArea field="remark" label="备注" rows={2} placeholder="请输入备注" />
       </EditFormModal>
     </div>

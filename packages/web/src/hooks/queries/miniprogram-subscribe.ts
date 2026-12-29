@@ -4,7 +4,7 @@ import {
   miniprogramSubscribeTemplateContract,
   type SendMiniprogramSubscribeInput,
 } from '@zenith/shared/miniprogram';
-import { useApiMutation, createResourceQueries } from '@/lib/contract-query';
+import { contractKey, useApiMutation, createResourceQueries } from '@/lib/contract-query';
 
 export const {
   keys: miniprogramSubscribeTemplateKeys,
@@ -17,9 +17,14 @@ export const {
 /** 从微信同步模板：成功后列表与详情都可能变化，精确失效两类前缀 */
 export function useSyncMiniprogramSubscribeTemplates() {
   return useApiMutation(miniprogramSubscribeTemplateContract.sync, {
-    invalidate: (qc) => {
-      void qc.invalidateQueries({ queryKey: miniprogramSubscribeTemplateKeys.lists });
-      void qc.invalidateQueries({ queryKey: [...miniprogramSubscribeTemplateKeys.all, 'detail'] });
+    invalidate: (qc, _result, { body }) => {
+      void qc.invalidateQueries({
+        queryKey: contractKey(miniprogramSubscribeTemplateContract.list, { query: { accountId: body.accountId } }),
+      });
+      void qc.invalidateQueries({
+        queryKey: contractKey(miniprogramSubscribeTemplateContract.detail),
+        predicate: (query) => (query.state.data as { accountId?: number } | undefined)?.accountId === body.accountId,
+      });
     },
   });
 }

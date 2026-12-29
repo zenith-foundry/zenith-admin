@@ -29,10 +29,14 @@ const optionsRoute = defineContractRoute(miniprogramAccountContract.all, {
 const setDefaultRoute = defineContractRoute(miniprogramAccountContract.setDefault, {
   handler: async (c) => {
     const { id } = c.req.valid('param');
-    setAuditBeforeData(c, await getMiniprogramAccountDefaultAudit(id));
+    const before = await getMiniprogramAccountDefaultAudit(id);
+    setAuditBeforeData(c, before);
     const updated = await setMiniprogramAccountDefault(id);
     setAuditAfterData(c, await getMiniprogramAccountDefaultAudit(id));
-    return c.json(okBody(updated, '操作成功'), 200);
+    return c.json(
+      okBody({ ...updated, affectedAccountIds: before.accounts.map((account) => account.id) }, '操作成功'),
+      200,
+    );
   },
 });
 
