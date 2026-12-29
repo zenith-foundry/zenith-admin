@@ -182,8 +182,11 @@ export async function miniProgramMsgSecCheck(
     openid: input.openid,
   });
   const suggest = data.result?.suggest;
+  if (suggest !== 'pass' && suggest !== 'risky' && suggest !== 'review') {
+    throw new WechatApiError(-1, '内容安全接口未返回有效检测结果');
+  }
   return {
-    suggest: suggest === 'risky' || suggest === 'review' ? suggest : 'pass',
+    suggest,
     label: data.result?.label ?? 100,
   };
 }

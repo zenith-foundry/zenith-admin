@@ -1,5 +1,5 @@
 import { listOrderBy } from '../../lib/list-order';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { HTTPException } from 'hono/http-exception';
 import { db } from '../../db';
 import { members, miniprogramUsers } from '../../db/schema';
@@ -62,13 +62,17 @@ registerRevealSource('MiniprogramUser', getMiniprogramUser);
 
 export async function updateMiniprogramUser(id: number, data: UpdateMiniprogramUserInput) {
   const existing = await ensureMiniprogramUserExists(id);
-  const patch: Partial<typeof miniprogramUsers.$inferInsert> = {};
-  if (data.status !== undefined) patch.status = data.status;
-  if (data.remark !== undefined) patch.remark = data.remark;
-  if (Object.keys(patch).length === 0) return mapMiniprogramUser(existing);
+  if (data.status === undefined && data.remark === undefined) return mapMiniprogramUser(existing);
   const [updated] = await db
     .update(miniprogramUsers)
-    .set(patch)
+    .set({
+      ...data,
+      ...(data.status === 'blacklisted'
+        ? {
+            sessionVersion: sql`${miniprogramUsers.sessionVersion} + case when ${miniprogramUsers.status} = 'blacklisted' then 0 else 1 end`,
+          }
+        : {}),
+    })
     .where(and(eq(miniprogramUsers.id, id), tenantScope(miniprogramUsers)))
     .returning();
   return mapMiniprogramUser(requireRow(updated, '小程序用户不存在'));
@@ -93,7 +97,10 @@ export async function bindMiniprogramUserMember(id: number, data: BindMiniprogra
   assertMiniprogramMemberMode(isSandboxAccount(account), member.registerSource);
   const [updated] = await db
     .update(miniprogramUsers)
-    .set({ memberId: data.memberId })
+    .set({
+      memberId: data.memberId,
+      sessionVersion: sql`${miniprogramUsers.sessionVersion} + case when ${miniprogramUsers.memberId} is distinct from ${data.memberId} then 1 else 0 end`,
+    })
     .where(and(eq(miniprogramUsers.id, id), tenantScope(miniprogramUsers)))
     .returning();
   if (!updated) throw new HTTPException(404, { message: '小程序用户不存在' });

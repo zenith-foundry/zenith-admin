@@ -33,7 +33,7 @@ import {
   type miniprogramSubscribeSendContract,
   miniprogramSubscribeTemplateContract,
 } from '@zenith/shared/miniprogram';
-import { ensureMiniprogramAccountExists } from './miniprogram-account.service';
+import { ensureMiniprogramAccountExists, requireEnabledMiniprogramAccount } from './miniprogram-account.service';
 
 export function mapMiniprogramSubscribeTemplate(row: MiniprogramSubscribeTemplateRow) {
   return pickEntity(miniprogramSubscribeTemplateSchema, row, { fields: row.fields ?? [] });
@@ -104,7 +104,7 @@ function parseTemplateFields(content: string): MiniprogramTemplateField[] {
 
 /** 从微信同步订阅消息模板：新增缺失模板，更新标题 / 类型；已配置的字段映射不覆盖 */
 export async function syncMiniprogramSubscribeTemplates(accountId: number): Promise<MiniprogramSyncResult> {
-  const account = await ensureMiniprogramAccountExists(accountId);
+  const account = await requireEnabledMiniprogramAccount(accountId);
   let templates;
   try {
     templates = await getSubscribeTemplateList({
@@ -178,8 +178,7 @@ function normalizeSubscribeData(input: Record<string, unknown>): Record<string, 
 }
 
 export async function sendMiniprogramSubscribe(input: SendMiniprogramSubscribeInput, dispatchKey: string) {
-  const account = await ensureMiniprogramAccountExists(input.accountId);
-  if (account.status === 'disabled') throw new HTTPException(400, { message: '小程序账号已停用，无法发送消息' });
+  const account = await requireEnabledMiniprogramAccount(input.accountId);
   const [template] = await db
     .select()
     .from(miniprogramSubscribeTemplates)
@@ -210,7 +209,7 @@ export async function sendMiniprogramSubscribe(input: SendMiniprogramSubscribeIn
   try {
     const { page: messagePage } = input;
     const sent = await deliverMiniprogramSubscription(
-      { id: account.id, appId: account.appId, appSecret: account.appSecret, scope: 'miniprogram' },
+      { ...account, scope: 'miniprogram' },
       {
         accountId: account.id,
         templateId: input.templateId,

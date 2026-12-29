@@ -76,8 +76,11 @@ export function sandboxCall<T>(path: string, body?: Record<string, unknown> | un
   if (path === '/cgi-bin/ticket/getticket') {
     return { ...ok, ticket: `sandbox-jsapi-${nextId()}`, expires_in: 7200 } as T;
   }
-  // 内容安全：一律通过
+  // 沙箱用固定文本回归拦截分支。
   if (path === '/wxa/msg_sec_check') {
+    if (typeof b.content === 'string' && b.content.includes('[sandbox:risky]')) {
+      return { ...ok, result: { suggest: 'risky', label: 20001 } } as T;
+    }
     return { ...ok, result: { suggest: 'pass', label: 100 } } as T;
   }
   if (path === '/wxa/media_check_async') {

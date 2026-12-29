@@ -9,7 +9,7 @@ import { listRows } from '../../lib/list-query';
 import { buildWhere, keywordCondition, dateRangeConditions } from '../../lib/where-helpers';
 import { exactTenantCondition, tenantScope } from '../../lib/tenant';
 import { pickEntity } from '../../lib/entity-map';
-import { mediaCheckAsync, miniProgramMsgSecCheck, WechatApiError } from '../../lib/wechat';
+import { mediaCheckAsync, WechatApiError } from '../../lib/wechat';
 import type { QueryOutputOf } from '@zenith/shared/core';
 import {
   miniprogramContentCheckSchema,
@@ -18,7 +18,8 @@ import {
   type TextCheckMiniprogramContentInput,
   type miniprogramContentCheckContract,
 } from '@zenith/shared/miniprogram';
-import { ensureMiniprogramAccountExists } from './miniprogram-account.service';
+import { checkMiniprogramText } from '../../lib/wechat/miniprogram-content-check';
+import { ensureMiniprogramAccountExists, requireEnabledMiniprogramAccount } from './miniprogram-account.service';
 
 export function mapMiniprogramContentCheck(row: MiniprogramContentCheckRow) {
   return pickEntity(miniprogramContentCheckSchema, row);
@@ -72,54 +73,14 @@ function wechatErrorToHttp(err: unknown): never {
 
 /** 文本内容安全检测（v2 同步返回结果），成功 / 失败均落库 */
 export async function textCheckMiniprogramContent(input: TextCheckMiniprogramContentInput) {
-  const account = await ensureMiniprogramAccountExists(input.accountId);
-  const credential = {
-    id: account.id,
-    appId: account.appId,
-    appSecret: account.appSecret,
-    scope: 'miniprogram' as const,
-  };
-  try {
-    const checked = await miniProgramMsgSecCheck(credential, {
-      content: input.content,
-      openid: input.openid,
-      scene: input.scene,
-    });
-    const [row] = await db
-      .insert(miniprogramContentChecks)
-      .values({
-        accountId: input.accountId,
-        openid: input.openid,
-        scene: input.scene,
-        targetType: 'text',
-        content: input.content,
-        result: checked.suggest,
-        label: checked.label,
-        tenantId: account.tenantId,
-      })
-      .returning();
-    return mapMiniprogramContentCheck(row);
-  } catch (err) {
-    const message = err instanceof WechatApiError ? err.message : '调用微信接口失败，请检查网络或稍后重试';
-    await db.insert(miniprogramContentChecks).values({
-      accountId: input.accountId,
-      openid: input.openid,
-      scene: input.scene,
-      targetType: 'text',
-      content: input.content,
-      result: 'failed',
-      errMsg: message.slice(0, 500),
-      tenantId: account.tenantId,
-    });
-    return wechatErrorToHttp(err);
-  }
+  const account = await requireEnabledMiniprogramAccount(input.accountId);
+  return mapMiniprogramContentCheck(await checkMiniprogramText(account, input.openid, input.content, input.scene));
 }
-
 const MEDIA_TYPE_TARGET = { 1: 'image', 2: 'audio', 3: 'video' } as const;
 
 /** 媒体内容安全异步检测：拿到 trace_id 后落库，结果由消息推送回调回写 */
 export async function mediaCheckMiniprogramContent(input: MediaCheckMiniprogramContentInput) {
-  const account = await ensureMiniprogramAccountExists(input.accountId);
+  const account = await requireEnabledMiniprogramAccount(input.accountId);
   const credential = {
     id: account.id,
     appId: account.appId,

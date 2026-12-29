@@ -283,7 +283,10 @@ async function completeMiniprogramLogin(
 
   const identifier = memberIdentifier(member);
   const tenantId = member.tenantId ?? null;
-  const { accessToken, refreshToken, tokenId } = await issueMemberTokens({ id: member.id, identifier, tenantId });
+  const { accessToken, refreshToken, tokenId } = await issueMemberTokens(
+    { id: member.id, identifier, tenantId },
+    { userId: user.id, version: user.sessionVersion },
+  );
   const now = new Date();
   await Promise.all([
     registerMemberSession({

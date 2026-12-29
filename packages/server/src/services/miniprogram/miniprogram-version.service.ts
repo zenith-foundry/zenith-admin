@@ -41,7 +41,7 @@ import {
   type miniprogramTesterContract,
   type miniprogramVersionContract,
 } from '@zenith/shared/miniprogram';
-import { ensureMiniprogramAccountExists } from './miniprogram-account.service';
+import { ensureMiniprogramAccountExists, requireEnabledMiniprogramAccount } from './miniprogram-account.service';
 
 export function mapMiniprogramVersion(row: MiniprogramVersionRow, onlineVersion: string | null = null) {
   return pickEntity(miniprogramVersionSchema, row, {
@@ -230,7 +230,7 @@ export async function submitMiniprogramVersionAudit(id: number) {
   if (row.releaseStatus === 'released' || row.releaseStatus === 'gray') {
     throw new HTTPException(400, { message: '该版本已发布，无需重复提审' });
   }
-  const account = await ensureMiniprogramAccountExists(row.accountId);
+  const account = await requireEnabledMiniprogramAccount(row.accountId);
   let auditId: string;
   try {
     auditId = await wechatSubmitAudit(credential(account), { versionDesc: row.description ?? undefined });
@@ -299,7 +299,7 @@ export async function releaseMiniprogramVersion(id: number) {
   const row = await ensureMiniprogramVersionExists(id);
   if (row.auditStatus !== 'pass') throw new HTTPException(400, { message: '版本需审核通过后才能发布' });
   if (row.releaseStatus === 'released') throw new HTTPException(400, { message: '该版本已发布' });
-  const account = await ensureMiniprogramAccountExists(row.accountId);
+  const account = await requireEnabledMiniprogramAccount(row.accountId);
   try {
     await wechatReleaseCode(credential(account));
   } catch (err) {
@@ -314,7 +314,7 @@ export async function grayReleaseMiniprogramVersion(id: number, input: GrayRelea
   const row = await ensureMiniprogramVersionExists(id);
   if (row.auditStatus !== 'pass') throw new HTTPException(400, { message: '版本需审核通过后才能灰度发布' });
   if (row.releaseStatus === 'released') throw new HTTPException(400, { message: '该版本已全量发布' });
-  const account = await ensureMiniprogramAccountExists(row.accountId);
+  const account = await requireEnabledMiniprogramAccount(row.accountId);
   try {
     await wechatGrayRelease(credential(account), {
       grayPercentage: input.grayPercentage,
@@ -429,7 +429,7 @@ export async function getMiniprogramTester(id: number) {
 }
 
 export async function bindMiniprogramTester(data: CreateMiniprogramTesterInput) {
-  const account = await ensureMiniprogramAccountExists(data.accountId);
+  const account = await requireEnabledMiniprogramAccount(data.accountId);
   const [dup] = await db
     .select({ id: miniprogramTesters.id })
     .from(miniprogramTesters)

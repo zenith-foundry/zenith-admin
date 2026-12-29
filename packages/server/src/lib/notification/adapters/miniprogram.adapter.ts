@@ -138,6 +138,7 @@ export const miniprogramAdapter: NotificationChannelAdapter = {
           id: miniprogramAccounts.id,
           appId: miniprogramAccounts.appId,
           appSecret: miniprogramAccounts.appSecret,
+          contentCheckEnabled: miniprogramAccounts.contentCheckEnabled,
         })
         .from(miniprogramAccounts)
         .where(
@@ -174,7 +175,7 @@ export const miniprogramAdapter: NotificationChannelAdapter = {
     if (!template) return { suppressed: 'source_unavailable' };
 
     const log = await deliverMiniprogramSubscription(
-      { id: account.id, appId: account.appId, appSecret: account.appSecret, scope: 'miniprogram' },
+      { ...account, scope: 'miniprogram' },
       {
         accountId: account.id,
         templateId: config.templateId,

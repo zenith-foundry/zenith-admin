@@ -17,7 +17,8 @@ import {
   type ReplyMiniprogramKfInput,
   type miniprogramKfSessionContract,
 } from '@zenith/shared/miniprogram';
-import { ensureMiniprogramAccountExists } from './miniprogram-account.service';
+import { ensureMiniprogramAccountExists, requireEnabledMiniprogramAccount } from './miniprogram-account.service';
+import { requireSafeMiniprogramText } from '../../lib/wechat/miniprogram-content-check';
 
 export function mapMiniprogramKfSession(row: MiniprogramKfSessionRow) {
   return pickEntity(miniprogramKfSessionSchema, row);
@@ -82,7 +83,8 @@ export async function listMiniprogramKfMessages(
 export async function replyMiniprogramKfSession(sessionId: number, input: ReplyMiniprogramKfInput) {
   const session = await ensureMiniprogramKfSessionExists(sessionId);
   if (session.status === 'closed') throw new HTTPException(400, { message: '会话已关闭，无法回复' });
-  const account = await ensureMiniprogramAccountExists(session.accountId);
+  const account = await requireEnabledMiniprogramAccount(session.accountId);
+  await requireSafeMiniprogramText(account, session.openid, input.content, 2);
   try {
     await sendCustomMessage(
       { id: account.id, appId: account.appId, appSecret: account.appSecret, scope: 'miniprogram' },

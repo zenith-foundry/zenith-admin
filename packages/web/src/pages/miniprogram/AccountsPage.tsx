@@ -294,7 +294,7 @@ export default function AccountsPage() {
               <Form.Switch
                 field="contentCheckEnabled"
                 label="内容安全校验"
-                extraText="开启后，发送内容前自动做敏感内容校验"
+                extraText="发送客服回复或订阅消息前校验文本。检测不通过或接口异常时停止发送。"
               />
             </Col>
           </Row>

@@ -29,6 +29,7 @@ import {
   clearMemberLoginAttempts,
 } from '../../lib/member-session-manager';
 import type { MemberJwtPayload } from '../../middleware/member-auth';
+import { isMiniprogramMemberSessionCurrent, type MiniprogramMemberSession } from '../../lib/member-miniprogram-session';
 import { currentMember } from '../../lib/member-context';
 import { formatDateTime } from '../../lib/datetime';
 import { normalizeClientLabel, resolveReportedClient } from '../../lib/request-helpers';
@@ -77,15 +78,25 @@ export function mapMember(
 }
 
 // ─── Token 签发 ───────────────────────────────────────────────────────────────
-export async function issueMemberTokens(member: { id: number; identifier: string; tenantId?: number | null }) {
+export async function issueMemberTokens(
+  member: { id: number; identifier: string; tenantId?: number | null },
+  miniprogramSession: MiniprogramMemberSession | null = null,
+) {
   const tokenId = generateMemberTokenId();
   const tenantId = member.tenantId ?? null;
   const accessToken = await signToken<MemberJwtPayload>(
-    { memberId: member.id, identifier: member.identifier, type: 'member', tenantId, jti: tokenId },
+    { memberId: member.id, identifier: member.identifier, type: 'member', tenantId, jti: tokenId, miniprogramSession },
     '2h',
   );
   const refreshToken = await signToken(
-    { memberId: member.id, identifier: member.identifier, type: 'member-refresh', tenantId, jti: tokenId },
+    {
+      memberId: member.id,
+      identifier: member.identifier,
+      type: 'member-refresh',
+      tenantId,
+      jti: tokenId,
+      miniprogramSession,
+    },
     '30d',
   );
   return { accessToken, refreshToken, tokenId };
@@ -498,6 +509,7 @@ interface MemberRefreshPayload {
   type: string;
   tenantId?: number | null;
   jti?: string;
+  miniprogramSession?: MiniprogramMemberSession | null;
 }
 
 /**
@@ -564,8 +576,15 @@ export async function refreshMemberToken(refreshToken: string): Promise<{ access
     }
   }
 
+  if (!(await isMiniprogramMemberSessionCurrent(payload))) {
+    await revokePrevious();
+    throw new HTTPException(401, { message: '小程序登录状态已失效，请重新登录' });
+  }
   const identifier = memberIdentifier(member);
-  const tokens = await issueMemberTokens({ id: member.id, identifier, tenantId: dbTenantId });
+  const tokens = await issueMemberTokens(
+    { id: member.id, identifier, tenantId: dbTenantId },
+    payload.miniprogramSession,
+  );
   const existing = await getMemberSession(previousTokenId);
   await Promise.all([
     registerMemberSession({

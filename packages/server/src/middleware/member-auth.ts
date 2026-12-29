@@ -19,6 +19,7 @@ import { isTenantActive } from '../lib/tenant';
 import { TtlCache } from '../lib/ttl-cache';
 import { onInvalidate, onInvalidationReset } from '../lib/invalidation-bus';
 import { tagMiddleware } from '../lib/route-facts';
+import { isMiniprogramMemberSessionCurrent, type MiniprogramMemberSession } from '../lib/member-miniprogram-session';
 
 export interface MemberJwtPayload {
   memberId: number;
@@ -28,6 +29,7 @@ export interface MemberJwtPayload {
   type: 'member';
   tenantId: number | null;
   jti?: string;
+  miniprogramSession?: MiniprogramMemberSession | null;
 }
 
 /** Hono Env 类型——声明 Variables 中的 member 字段类型 */
@@ -117,6 +119,9 @@ export async function checkMemberJwtSubject(payload: MemberJwtPayload): Promise<
   }
   if (dbTenantId !== null && !isTenantActive({ status: row.tenantStatus })) {
     return { ok: false, status: 403, message: '租户已被禁用或过期' };
+  }
+  if (!(await isMiniprogramMemberSessionCurrent(payload))) {
+    return { ok: false, status: 401, message: '小程序登录状态已失效，请重新登录' };
   }
 
   const identifier = row.phone || row.username || row.email || `member-${row.id}`;

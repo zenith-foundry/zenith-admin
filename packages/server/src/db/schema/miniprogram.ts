@@ -123,6 +123,7 @@ export const miniprogramUsers = pgTable(
     country: varchar({ length: 64 }),
     language: varchar({ length: 16 }),
     status: miniprogramUserStatusEnum().notNull().default('active'),
+    sessionVersion: integer().notNull().default(0),
     remark: remarkColumn(),
     lastLoginAt: timestamptz(),
     lastActiveAt: timestamptz(),

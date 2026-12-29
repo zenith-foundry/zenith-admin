@@ -7,9 +7,10 @@ import { requireFirstRow, requireRow } from '../db-assert';
 import { exactTenantCondition } from '../tenant';
 import { WechatApiError, type WechatCredential } from './access-token';
 import { sendSubscribeMessage } from './miniprogram';
+import { requireSafeMiniprogramText } from './miniprogram-content-check';
 /** 先落投递意图。微信无稳定发送幂等键，结果不明时保留待确认记录。 */
 export async function deliverMiniprogramSubscription(
-  credential: WechatCredential,
+  credential: WechatCredential & { contentCheckEnabled: boolean },
   values: Omit<NewMiniprogramSubscribeSend, 'id' | 'status'> & { dispatchKey: string; tenantId: number | null },
   state?: Parameters<typeof sendSubscribeMessage>[1]['miniprogramState'],
 ): Promise<MiniprogramSubscribeSendRow> {
@@ -31,6 +32,27 @@ export async function deliverMiniprogramSubscription(
     throw new HTTPException(409, {
       message: existing.status === 'pending' ? '已有发送记录待确认' : '已有失败发送记录',
     });
+  }
+
+  try {
+    const content = Object.values(values.data ?? {})
+      .flatMap((entry) => {
+        if (typeof entry === 'string') return [entry];
+        if (entry && typeof entry === 'object' && 'value' in entry && typeof entry.value === 'string')
+          return [entry.value];
+        return [];
+      })
+      .join('\n');
+    await requireSafeMiniprogramText({ ...credential, tenantId: values.tenantId }, values.openid, content, 2);
+  } catch (err) {
+    await db
+      .update(miniprogramSubscribeSends)
+      .set({
+        status: 'failed',
+        errMsg: (err instanceof HTTPException ? err.message : '内容安全检查未完成').slice(0, 500),
+      })
+      .where(where);
+    throw err;
   }
 
   try {

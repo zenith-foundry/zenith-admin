@@ -17,7 +17,7 @@ import {
   type CreateMiniprogramQrcodeInput,
   type miniprogramQrcodeContract,
 } from '@zenith/shared/miniprogram';
-import { ensureMiniprogramAccountExists } from './miniprogram-account.service';
+import { ensureMiniprogramAccountExists, requireEnabledMiniprogramAccount } from './miniprogram-account.service';
 
 export function mapMiniprogramQrcode(row: MiniprogramQrcodeRow) {
   return pickEntity(miniprogramQrcodeSchema, row);
@@ -60,7 +60,7 @@ export async function getMiniprogramQrcode(id: number) {
 
 /** 生成小程序码（durable 命令 effect 内调用）：调微信 getwxacodeunlimit 并保存图片 */
 export async function createMiniprogramQrcode(data: CreateMiniprogramQrcodeInput) {
-  const account = await ensureMiniprogramAccountExists(data.accountId);
+  const account = await requireEnabledMiniprogramAccount(data.accountId);
   const [dup] = await db
     .select({ id: miniprogramQrcodes.id })
     .from(miniprogramQrcodes)

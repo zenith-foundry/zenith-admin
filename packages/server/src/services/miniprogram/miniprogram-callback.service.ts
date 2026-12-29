@@ -70,7 +70,7 @@ export async function receiveMiniprogramCallback(accountId: number, query: Query
   } catch {
     return denied;
   }
-  if (account.status === 'disabled') return success;
+  if (account.status === 'disabled' && fields.Event !== 'wxa_media_check') return success;
   if (!fields.MsgType && !fields.Event) return denied;
   try {
     await withDbScope(

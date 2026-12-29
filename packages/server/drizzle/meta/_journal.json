@@ -127,6 +127,13 @@
       "when": 1798572106361,
       "tag": "0017_miniprogram_online_version",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798572424664,
+      "tag": "0018_miniprogram_member_session",
+      "breakpoints": true
     }
   ]
 }

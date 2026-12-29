@@ -16,7 +16,7 @@ import {
   normalizeMiniprogramStatsDate,
   type SyncMiniprogramStatsInput,
 } from '@zenith/shared/miniprogram';
-import { ensureMiniprogramAccountExists } from './miniprogram-account.service';
+import { ensureMiniprogramAccountExists, requireEnabledMiniprogramAccount } from './miniprogram-account.service';
 
 export function mapMiniprogramStatsSnapshot(row: MiniprogramStatsSnapshotRow) {
   return pickEntity(miniprogramStatsSnapshotSchema, row, {
@@ -90,7 +90,7 @@ export async function getLatestMiniprogramStats(accountId: number) {
 
 /** 同步官方 datacube：访问趋势 / 留存 / 页面访问，落库快照 */
 export async function syncMiniprogramStats(input: SyncMiniprogramStatsInput) {
-  const account = await ensureMiniprogramAccountExists(input.accountId);
+  const account = await requireEnabledMiniprogramAccount(input.accountId);
   const credential = {
     id: account.id,
     appId: account.appId,

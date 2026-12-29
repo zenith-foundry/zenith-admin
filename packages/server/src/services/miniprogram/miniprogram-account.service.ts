@@ -60,6 +60,12 @@ export async function ensureMiniprogramAccountExists(id: number): Promise<Minipr
   );
 }
 
+export async function requireEnabledMiniprogramAccount(id: number): Promise<MiniprogramAccountRow> {
+  const account = await ensureMiniprogramAccountExists(id);
+  if (account.status !== 'enabled') throw new HTTPException(400, { message: '小程序账号已停用' });
+  return account;
+}
+
 /** 公开回调 / 登录专用：按账号 id 读取凭证与配置（不做租户过滤，调用方无登录上下文） */
 export async function getMiniprogramAccountForPublic(id: number): Promise<MiniprogramAccountRow | null> {
   const [row] = await db.select().from(miniprogramAccounts).where(eq(miniprogramAccounts.id, id)).limit(1);
