@@ -6,7 +6,7 @@ import ConfigurableTable from '@/components/ConfigurableTable';
 import { createOperationColumn } from '@/components/ResponsiveTableActions';
 import { formatDurationMs } from '@/utils/format';
 import { formatRelativeTime } from '@/utils/date';
-import { EMPTY_PLACEHOLDER } from '@/utils/table-columns';
+import { dateTimeColumn, EMPTY_PLACEHOLDER } from '@/utils/table-columns';
 import {
   DurationSparkline,
   FAIL_COLOR,
@@ -29,6 +29,11 @@ interface Props {
   readonly onRun: (jobId: number, jobName: string) => void;
   readonly onToggleStatus: (job: CronJobStatsPerJob) => void;
 }
+
+const nextRunAtColumn = dateTimeColumn<CronJobStatsPerJob>('下次执行', 'nextRunAt', {
+  sorter: (a?: CronJobStatsPerJob, b?: CronJobStatsPerJob) =>
+    a && b ? (a.nextRunAt ?? '9').localeCompare(b.nextRunAt ?? '9') : 0,
+});
 
 function rateColor(rate: number | null): string {
   if (rate == null) return 'var(--semi-color-text-3)';
@@ -246,21 +251,11 @@ export function CronJobHealthTable({
       },
     },
     {
-      title: '下次执行',
-      dataIndex: 'nextRunAt',
-      width: 180,
-      sorter: (a?: CronJobStatsPerJob, b?: CronJobStatsPerJob) =>
-        a && b ? (a.nextRunAt ?? '9').localeCompare(b.nextRunAt ?? '9') : 0,
-      render: (v: string | null, r: CronJobStatsPerJob) => {
-        if (!r.enabled) return <span style={{ color: 'var(--semi-color-text-3)' }}>已停用</span>;
-        if (!v) return <span style={{ color: 'var(--semi-color-text-3)' }}>表达式无效</span>;
-        return (
-          <Tooltip content={formatRelativeTime(v, now)} position="top">
-            <div className="cron-cell">
-              <span className="cron-cell__sub">{v}</span>
-            </div>
-          </Tooltip>
-        );
+      ...nextRunAtColumn,
+      render: (value: CronJobStatsPerJob['nextRunAt'], record, index) => {
+        if (!record.enabled) return <span style={{ color: 'var(--semi-color-text-3)' }}>已停用</span>;
+        if (!value) return <span style={{ color: 'var(--semi-color-text-3)' }}>表达式无效</span>;
+        return nextRunAtColumn.render?.(value, record, index);
       },
     },
     createOperationColumn<CronJobStatsPerJob>({

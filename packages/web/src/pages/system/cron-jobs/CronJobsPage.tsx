@@ -66,6 +66,7 @@ const runStatusColor: Record<string, import('@douyinfe/semi-ui/lib/es/tag/interf
 };
 
 const runStatusLabel: Record<string, string> = CRON_RUN_STATUS_LABELS;
+const nextRunAtColumn = dateTimeColumn<CronJob>('下次执行', 'nextRunAt');
 
 /** 执行日志表格公共列（两个日志抽屉共用） */
 const buildRunLogColumns = (outputWidth: number) => [
@@ -399,13 +400,11 @@ export default function CronJobsPage() {
       },
     },
     {
-      title: '下次执行',
-      dataIndex: 'nextRunAt',
-      width: 170,
-      render: (_: unknown, record: CronJob) => {
+      ...nextRunAtColumn,
+      render: (value: CronJob['nextRunAt'], record, index) => {
         if (record.status !== 'enabled')
           return <span style={{ color: 'var(--semi-color-text-2)', fontSize: 12 }}>已停用</span>;
-        if (record.nextRunAt) return <DateTimeText value={record.nextRunAt} />;
+        if (value) return nextRunAtColumn.render?.(value, record, index);
         if (isRecurrenceRule(record.cronExpression))
           return <span style={{ color: 'var(--semi-color-text-2)', fontSize: 12 }}>由调度器计算</span>;
         try {
@@ -414,7 +413,7 @@ export default function CronJobsPage() {
           )
             .next()
             .toDate();
-          return <DateTimeText value={dayjs(next).format('YYYY-MM-DD HH:mm:ss')} />;
+          return nextRunAtColumn.render?.(next, record, index);
         } catch {
           return <span style={{ color: 'var(--semi-color-text-2)', fontSize: 12 }}>表达式无效</span>;
         }
