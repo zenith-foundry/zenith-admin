@@ -11,3 +11,4 @@ export const PaymentLinkPublicPage = lazy(() => import('@/pages/payment/PaymentL
 export const PublicDashboardPage = lazy(() => import('@/pages/report/PublicDashboardPage'));
 export const PublicAiChatPage = lazy(() => import('@/pages/public-ai-chat/PublicAiChatPage'));
 export const PublicDriveSharePage = lazy(() => import('@/pages/drive/public/PublicSharePage'));
+export const SignupPage = lazy(() => import('@/pages/signup/SignupPage'));

@@ -1,31 +1,33 @@
-import { FormPasswordInput } from '@/components/PasswordInput';
 import { useRef, useState } from 'react';
-import { Button, Modal, Form, Row, Col, Divider } from '@douyinfe/semi-ui';
+import { Button, Col, Divider, Form, Modal, Row, Tag } from '@douyinfe/semi-ui';
 import { tenantContract, type CreateTenantInput, type Tenant } from '@zenith/shared/identity';
+import {
+  BILLING_INTERVAL_OPTIONS,
+  BILLING_SUBSCRIPTION_STATUS_LABELS,
+  type BillingSubscriptionStatus,
+} from '@zenith/shared/billing';
 import ExportButton from '@/components/ExportButton';
 import ConfigurableTable from '@/components/ConfigurableTable';
-import { formatDateTimeForApi } from '@/utils/date';
 import { usePermission } from '@/hooks/usePermission';
 import { useEditModal } from '@/hooks/useEditModal';
 import { useSensitiveFormFields } from '@/hooks/useSensitiveFormFields';
 import { SensitiveFormInput, SensitiveText } from '@/components/sensitive';
 import type { ColumnProps } from '@douyinfe/semi-ui/lib/es/table';
-import { createdAtColumn, dateTimeColumn, renderEllipsis } from '../../../utils/table-columns';
+import { createdAtColumn, dateTimeColumn, renderEllipsis } from '@/utils/table-columns';
 import { useDictItems } from '@/hooks/useDictItems';
-import { useAllTenantPackages } from '@/hooks/queries/tenant-packages';
 import { useDeleteTenants, useSaveTenant, useTenantDetail, useTenantList } from '@/hooks/queries/tenants';
+import { usePublicBillingPlans } from '@/hooks/queries/billing';
 import { CreateButton } from '@/components/toolbar-controls';
 import { ListSearchToolbar, useStatusToggle, useCrudOperationColumn } from '@/components/list-page';
 import { copyTextWithToast } from '@/utils/clipboard';
 import { useListPage } from '@/hooks/useListPage';
 import { EditFormSheet } from '@/components/EditFormModal';
+import { FormPasswordInput } from '@/components/PasswordInput';
 import TenantOverviewSheet from './TenantOverviewSheet';
 
-/** 租户表单值：`expireAt` 在表单里是 Date，提交前由 beforeSave 转成接口格式；记录里的 null 在提交时归一为未填 */
 interface TenantFormValues extends Partial<
-  Omit<CreateTenantInput, 'expireAt' | 'contactName' | 'contactPhone' | 'logo' | 'remark'>
+  Omit<CreateTenantInput, 'contactName' | 'contactPhone' | 'logo' | 'remark'>
 > {
-  expireAt?: Date | string | null;
   contactName?: string | null;
   contactPhone?: string | null;
   logo?: string | null;
@@ -39,32 +41,37 @@ export default function TenantsPage() {
   const { tableProps, filterQuery } = page;
 
   const saveMutation = useSaveTenant();
-  // 联系电话是契约敏感字段：对非豁免用户是掩码，编辑时锁定、未修改则不提交
   const sensitiveFieldsRef = useRef<ReturnType<typeof useSensitiveFormFields<Tenant>> | null>(null);
   const tenantModal = useEditModal<Tenant, TenantFormValues, Partial<CreateTenantInput>>({
     entityName: '租户',
     save: saveMutation,
     useDetail: useTenantDetail,
-    defaults: { status: 'enabled' },
+    defaults: { status: 'enabled', interval: 'month', planCode: 'professional' },
     beforeSave: (rawValues) => {
       const control = sensitiveFieldsRef.current;
       const values = (
         control ? control.strip(rawValues as unknown as Record<string, unknown>) : rawValues
       ) as TenantFormValues;
       const payload: Partial<CreateTenantInput> = {
-        ...values,
+        name: values.name,
+        code: values.code,
         contactName: values.contactName ?? undefined,
         contactPhone: values.contactPhone ?? undefined,
         logo: values.logo ?? undefined,
         remark: values.remark ?? undefined,
-        expireAt: values.expireAt ? formatDateTimeForApi(values.expireAt) : null,
-        packageId: values.packageId ?? null,
+        status: values.status,
+        planCode: values.planCode ?? undefined,
+        interval: values.interval ?? 'month',
+        trialDays: values.trialDays ?? undefined,
+        adminUsername: values.adminUsername ?? undefined,
+        adminPassword: values.adminPassword ?? undefined,
+        adminNickname: values.adminNickname ?? undefined,
+        adminEmail: values.adminEmail ?? undefined,
       };
       if (!('contactPhone' in values)) delete payload.contactPhone;
       return payload;
     },
     onSaved: (saved, { isEdit }) => {
-      // 初始密码仅此一次可见，必须在保存成功后立刻展示
       if (!isEdit && saved?.initialAdmin) showInitialAdminModal(saved.name, saved.initialAdmin);
     },
   });
@@ -76,8 +83,11 @@ export default function TenantsPage() {
   });
   sensitiveFieldsRef.current = sensitiveFields;
 
-  const packageOptionsQuery = useAllTenantPackages();
-  const packageOptions = (packageOptionsQuery.data ?? []).map((p) => ({ value: p.id, label: p.name }));
+  const plansQuery = usePublicBillingPlans();
+  const planOptions = (plansQuery.data ?? []).map((plan) => ({
+    value: plan.code,
+    label: `${plan.name}（${plan.code}）`,
+  }));
   const [statsVisible, setStatsVisible] = useState(false);
   const [statsTenant, setStatsTenant] = useState<Tenant | null>(null);
 
@@ -95,7 +105,6 @@ export default function TenantsPage() {
     disabled: !hasPermission('system:tenant:update'),
   });
 
-  /** 展示自动初始化的管理员账号（初始密码仅此一次可见） */
   function showInitialAdminModal(tenantName: string, admin: { username: string; email: string; password: string }) {
     Modal.success({
       title: `租户「${tenantName}」管理员已初始化`,
@@ -122,9 +131,7 @@ export default function TenantsPage() {
               复制
             </Button>
           </div>
-          <div style={{ color: 'var(--semi-color-warning)', marginTop: 8 }}>
-            初始密码仅此一次展示，请妥善保存并及时修改。
-          </div>
+          <div style={{ color: 'var(--semi-color-warning)', marginTop: 8 }}>初始密码仅展示一次，请尽快登录并修改。</div>
         </div>
       ),
     });
@@ -141,8 +148,8 @@ export default function TenantsPage() {
       tenantModal.openEdit(row);
     },
     remove: deleteMutation,
-    title: '确认删除此租户？',
-    content: '删除后该租户下的所有数据将不可访问',
+    title: '确认删除租户？',
+    content: '删除后租户下的所有数据将被级联清理',
     extra: (row) => [
       {
         key: 'stats',
@@ -169,13 +176,13 @@ export default function TenantsPage() {
       ),
     },
     {
-      title: '用户数',
+      title: '席位',
       dataIndex: 'userCount',
       width: 120,
       align: 'right',
       render: (v: number | undefined, record: Tenant) => {
         const used = v ?? 0;
-        const max = record.effectiveMaxUsers ?? record.maxUsers;
+        const max = record.seatLimit;
         if (max == null) return <span>{used} / 不限</span>;
         return (
           <span>
@@ -184,8 +191,15 @@ export default function TenantsPage() {
         );
       },
     },
-    { title: '套餐', dataIndex: 'packageName', width: 140, render: (v) => renderEllipsis(v || '未分配') },
-    dateTimeColumn('到期时间', 'expireAt', { empty: '永不过期' }),
+    { title: '当前套餐', dataIndex: 'planName', width: 140, render: (v) => renderEllipsis(v || '未订阅') },
+    {
+      title: '订阅状态',
+      dataIndex: 'subscriptionStatus',
+      width: 110,
+      render: (value: string | null | undefined) =>
+        value ? <Tag>{BILLING_SUBSCRIPTION_STATUS_LABELS[value as BillingSubscriptionStatus] ?? value}</Tag> : '—',
+    },
+    dateTimeColumn('当前周期结束', 'currentPeriodEnd', { empty: '—' }),
     createdAtColumn,
     status.column(),
     operationColumn,
@@ -239,15 +253,6 @@ export default function TenantsPage() {
         </Row>
         <Row gutter={16}>
           <Col span={12}>
-            <Form.InputNumber
-              field="maxUsers"
-              label="最大用户数"
-              min={1}
-              placeholder="不填则不限"
-              style={{ width: '100%' }}
-            />
-          </Col>
-          <Col span={12}>
             <Form.Select
               field="status"
               label="状态"
@@ -256,45 +261,53 @@ export default function TenantsPage() {
               placeholder="请选择状态"
             />
           </Col>
-        </Row>
-        <Row gutter={16}>
-          <Col span={12}>
-            <Form.DatePicker
-              field="expireAt"
-              label="到期时间"
-              type="dateTime"
-              placeholder="不填则永不过期"
-              style={{ width: '100%' }}
-            />
-          </Col>
           <Col span={12}>
             <Form.Select
-              field="packageId"
-              label="租户套餐"
+              field="interval"
+              label="计费周期"
               style={{ width: '100%' }}
-              placeholder="不绑定则不限制功能"
-              optionList={packageOptions}
-              showClear
-              filter
+              optionList={BILLING_INTERVAL_OPTIONS}
+              disabled={!!editingTenant}
             />
-          </Col>
-        </Row>
-        <Row gutter={16}>
-          <Col span={24}>
-            <Form.TextArea field="remark" label="备注" placeholder="请输入备注" rows={3} />
           </Col>
         </Row>
         {!editingTenant && (
           <>
             <Divider margin={12} align="left">
+              初始订阅
+            </Divider>
+            <Row gutter={16}>
+              <Col span={12}>
+                <Form.Select
+                  field="planCode"
+                  label="订阅套餐"
+                  style={{ width: '100%' }}
+                  optionList={planOptions}
+                  loading={plansQuery.isFetching}
+                  placeholder="请选择初始套餐"
+                  filter
+                />
+              </Col>
+              <Col span={12}>
+                <Form.InputNumber
+                  field="trialDays"
+                  label="试用天数（可选）"
+                  min={0}
+                  max={3650}
+                  placeholder="默认使用套餐配置"
+                  style={{ width: '100%' }}
+                />
+              </Col>
+            </Row>
+            <Divider margin={12} align="left">
               初始管理员（选填）
             </Divider>
             <Row gutter={16}>
               <Col span={12}>
-                <Form.Input field="adminUsername" label="管理员账号" placeholder="不填则跳过初始化" />
+                <Form.Input field="adminUsername" label="管理员账号" placeholder="不填则不自动初始化" />
               </Col>
               <Col span={12}>
-                <FormPasswordInput field="adminPassword" label="初始密码" placeholder="不填则自动生成" />
+                <FormPasswordInput field="adminPassword" label="初始密码" placeholder="留空自动生成" />
               </Col>
             </Row>
             <Row gutter={16}>
@@ -302,11 +315,16 @@ export default function TenantsPage() {
                 <Form.Input field="adminNickname" label="管理员昵称" placeholder="默认：租户管理员" />
               </Col>
               <Col span={12}>
-                <Form.Input field="adminEmail" label="管理员邮箱" placeholder="不填则自动生成" />
+                <Form.Input field="adminEmail" label="管理员邮箱" placeholder="不填自动生成" />
               </Col>
             </Row>
           </>
         )}
+        <Row gutter={16}>
+          <Col span={24}>
+            <Form.TextArea field="remark" label="备注" placeholder="请输入备注" rows={3} />
+          </Col>
+        </Row>
       </EditFormSheet>
 
       <TenantOverviewSheet tenant={statsTenant} visible={statsVisible} onClose={() => setStatsVisible(false)} />

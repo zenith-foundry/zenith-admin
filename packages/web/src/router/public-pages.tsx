@@ -14,6 +14,7 @@ import {
   ResetPasswordPage,
   SamlAuthorizePage,
   SamlLogoutPage,
+  SignupPage,
 } from '@/lib/lazy-public-pages';
 
 const routeFallback = <PageLoading inline />;
@@ -23,6 +24,14 @@ export function LoginFormRoute() {
   return (
     <Suspense fallback={routeFallback}>
       <LoginPage onLogin={login} onVerifyMfa={verifyMfaLogin} onRegister={register} />
+    </Suspense>
+  );
+}
+
+export function SignupRoute() {
+  return (
+    <Suspense fallback={routeFallback}>
+      <SignupPage />
     </Suspense>
   );
 }

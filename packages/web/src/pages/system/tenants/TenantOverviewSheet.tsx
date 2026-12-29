@@ -1,5 +1,6 @@
 import { Button, Descriptions, Divider, Empty, Tag, Typography } from '@douyinfe/semi-ui';
 import type { Tenant } from '@zenith/shared/identity';
+import { BILLING_SUBSCRIPTION_STATUS_LABELS, type BillingSubscriptionStatus } from '@zenith/shared/billing';
 import AppSideSheet from '@/components/AppSideSheet';
 import PageLoading from '@/components/PageLoading';
 import { MetricMeter } from '@/components/data-viz/MetricMeter';
@@ -13,35 +14,28 @@ interface TenantOverviewSheetProps {
   readonly onClose: () => void;
 }
 
-function renderExpiry(days: number | null, expireAt: string | null) {
-  if (days === null) return '永不过期';
-  if (days < 0) return <Tag color="red">已过期 {-days} 天</Tag>;
-  if (days <= 7) return <Tag color="orange">剩 {days} 天</Tag>;
-  return (
-    <span>
-      剩 {days} 天{expireAt ? `（${expireAt}）` : ''}
-    </span>
-  );
-}
-
-/** 租户概览抽屉：用户配额 + 资源统计 + 基础信息。 */
+/** 租户概览抽屉：用户席位 + 资源统计 + 订阅信息 */
 export default function TenantOverviewSheet({ tenant, visible, onClose }: TenantOverviewSheetProps) {
   const statsQuery = useTenantStats(tenant?.id, visible);
   const stats = statsQuery.data ?? null;
-  const userLimit = stats ? (stats.effectiveMaxUsers ?? stats.maxUsers ?? null) : null;
+  const userLimit = stats?.seatLimit ?? null;
   const userPercent =
     stats && userLimit && userLimit > 0 ? Math.min(100, Math.round((stats.userCount / userLimit) * 100)) : 0;
   const meterTone = userPercent >= 100 ? 'danger' : userPercent >= 80 ? 'warning' : 'primary';
+  const subscriptionLabel = stats?.subscriptionStatus
+    ? (BILLING_SUBSCRIPTION_STATUS_LABELS[stats.subscriptionStatus as BillingSubscriptionStatus] ??
+      stats.subscriptionStatus)
+    : '未订阅';
 
   return (
-    <AppSideSheet title={`租户概览 — ${tenant?.name ?? ''}`} visible={visible} onCancel={onClose} width={460}>
+    <AppSideSheet title={`租户概览 · ${tenant?.name ?? ''}`} visible={visible} onCancel={onClose} width={460}>
       {statsQuery.isFetching && !stats ? (
         <PageLoading inline />
       ) : stats ? (
         <div className="tenant-overview">
-          <section className="tenant-overview__usage" aria-label="用户用量">
+          <section className="tenant-overview__usage" aria-label="用户席位">
             <div className="tenant-overview__usage-head">
-              <span className="tenant-overview__section-title">用户用量</span>
+              <span className="tenant-overview__section-title">用户席位</span>
               {userLimit != null && (
                 <span className={`tenant-overview__usage-percent tenant-overview__usage-percent--${meterTone}`}>
                   {userPercent}%
@@ -55,16 +49,16 @@ export default function TenantOverviewSheet({ tenant, visible, onClose }: Tenant
             {userLimit != null && (
               <MetricMeter
                 value={userPercent}
-                label="用户用量"
-                valueText={`${stats.userCount} / ${userLimit}，${userPercent}%`}
+                label="用户席位"
+                valueText={`${stats.userCount} / ${userLimit}（${userPercent}%）`}
                 tone={meterTone}
                 height={8}
               />
             )}
             <div className="tenant-overview__usage-meta">
-              <span>已使用 {stats.userCount} 人</span>
+              <span>已使用 {stats.userCount} 个</span>
               <span>
-                {userLimit == null ? '未设置用户数上限' : `剩余 ${Math.max(0, userLimit - stats.userCount)} 人`}
+                {userLimit == null ? '当前订阅未限制用户席位' : `剩余 ${Math.max(0, userLimit - stats.userCount)} 个`}
               </span>
             </div>
           </section>
@@ -77,7 +71,7 @@ export default function TenantOverviewSheet({ tenant, visible, onClose }: Tenant
               <StatCard title="部门数" value={stats.departmentCount} />
               <StatCard title="角色数" value={stats.roleCount} />
               <StatCard title="岗位数" value={stats.positionCount} />
-              <StatCard title="套餐功能数" value={stats.packageFeatureCount} />
+              <StatCard title="套餐功能数" value={stats.featureCount} />
             </StatGrid>
           </section>
 
@@ -92,15 +86,21 @@ export default function TenantOverviewSheet({ tenant, visible, onClose }: Tenant
                 {
                   key: '状态',
                   value: (
-                    // oxlint-disable-next-line eslint-js/no-restricted-syntax -- 租户状态文案为「正常 / 停用」，与通用启用 / 禁用语义不同
+                    // oxlint-disable-next-line eslint-js/no-restricted-syntax -- 租户状态标签为启用 / 停用语义，非通用字典枚举
                     <Tag color={stats.status === 'enabled' ? 'green' : 'grey'}>
-                      {stats.status === 'enabled' ? '正常' : '停用'}
+                      {stats.status === 'enabled' ? '启用' : '停用'}
                     </Tag>
                   ),
                 },
                 { key: '租户编码', value: <Typography.Text code>{stats.code}</Typography.Text> },
-                { key: '所用套餐', value: stats.packageName ?? '未分配' },
-                { key: '到期时间', value: renderExpiry(stats.daysToExpire, stats.expireAt) },
+                { key: '当前套餐', value: stats.planName ?? '未订阅' },
+                {
+                  key: '订阅状态',
+                  value: (
+                    <Tag color={stats.subscriptionStatus === 'suspended' ? 'red' : 'blue'}>{subscriptionLabel}</Tag>
+                  ),
+                },
+                { key: '周期结束', value: stats.currentPeriodEnd ?? '—' },
               ]}
             />
           </section>

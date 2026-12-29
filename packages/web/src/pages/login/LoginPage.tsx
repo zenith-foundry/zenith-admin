@@ -805,6 +805,11 @@ export default function LoginPage({ onLogin, onVerifyMfa, onRegister }: Readonly
             </div>
           )}
           {renderCardBody()}
+          {config.multiTenantMode && !mfaChallenge && tab === 'login' && (
+            <Button theme="borderless" block onClick={() => void navigate({ href: '/signup' }).catch(() => {})}>
+              没有账号？创建工作区并开始试用
+            </Button>
+          )}
           {addAccountMode && authStatus === 'authenticated' && !mfaChallenge && (
             <Button
               theme="borderless"

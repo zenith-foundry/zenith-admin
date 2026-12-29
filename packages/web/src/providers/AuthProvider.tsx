@@ -10,7 +10,7 @@ import {
   TABS_STORAGE_KEY,
   TOKEN_KEY,
 } from '@zenith/shared/core';
-import { authContract, impersonationContract, type LoginResponse } from '@zenith/shared/identity';
+import { authContract, impersonationContract, type LoginResponse, type LoginResult } from '@zenith/shared/identity';
 import {
   clearAccessToken,
   clearAllStoredRefreshTokens,
@@ -25,7 +25,13 @@ import {
   storeRotatedSessionToken,
 } from '@/utils/auth-session';
 import { apiRaw } from '@/lib/contract-query';
-import { AuthContext, type AuthContextValue, type AuthStatus } from '@/hooks/useAuth';
+import {
+  AuthContext,
+  type AuthContextValue,
+  type AuthResponse,
+  type AuthStatus,
+  type LoginOptions,
+} from '@/hooks/useAuth';
 import { PermissionContext } from '@/hooks/usePermission';
 import {
   AuthRejectedError,
@@ -65,6 +71,26 @@ import { parseDateTimeParam } from '@/utils/date';
 const AUTH_PUBLIC_QUERY_ROOT = 'auth-public';
 const SESSION_HINT_KEY = `zenith_session_hint:${TOKEN_KEY}`;
 const ADD_ACCOUNT_HEADER = 'x-zenith-account-add';
+
+function loginRequestOptions(options?: LoginOptions) {
+  return {
+    silent: true,
+    ...(options?.addAccount ? { headers: { [ADD_ACCOUNT_HEADER]: '1' } } : {}),
+  };
+}
+
+async function activateLoginResponse<T extends LoginResponse | LoginResult>(
+  res: AuthResponse<T>,
+  options: LoginOptions | undefined,
+  activateAddedAccount: (data: LoginResponse) => void,
+  activateSession: (token: LoginResponse['token']) => Promise<void>,
+): Promise<AuthResponse<T>> {
+  if (res.code === 0 && isLoginResponse(res.data)) {
+    if (options?.addAccount) activateAddedAccount(res.data);
+    else await activateSession(res.data.token);
+  }
+  return res;
+}
 
 /** 清除跟随账号的本地状态（偏好缓存、多标签页、锁屏凭证），账号切换与退出共用 */
 function clearAccountScopedData(): void {
@@ -593,54 +619,33 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
       const res = await apiRaw(
         authContract.mfaVerify,
         { body: { challengeId, code, rememberDevice } },
-        {
-          silent: true,
-          ...(options?.addAccount ? { headers: { [ADD_ACCOUNT_HEADER]: '1' } } : {}),
-        },
+        loginRequestOptions(options),
       );
-      if (res.code === 0) {
-        if (options?.addAccount) activateAddedAccount(res.data);
-        else await activateSession(res.data.token);
-      }
-      return res;
+      return activateLoginResponse(res, options, activateAddedAccount, activateSession);
     },
     [activateAddedAccount, activateSession],
   );
 
   const resolveSessionConflict = useCallback<AuthContextValue['resolveSessionConflict']>(
     async (ticket, options) => {
-      const res = await apiRaw(
-        authContract.resolveSessionConflict,
-        { body: { ticket } },
-        {
-          silent: true,
-          ...(options?.addAccount ? { headers: { [ADD_ACCOUNT_HEADER]: '1' } } : {}),
-        },
-      );
-      if (res.code === 0 && isLoginResponse(res.data)) {
-        if (options?.addAccount) activateAddedAccount(res.data);
-        else await activateSession(res.data.token);
-      }
-      return res;
+      const res = await apiRaw(authContract.resolveSessionConflict, { body: { ticket } }, loginRequestOptions(options));
+      return activateLoginResponse(res, options, activateAddedAccount, activateSession);
     },
     [activateAddedAccount, activateSession],
   );
 
   const register = useCallback<AuthContextValue['register']>(
     async (data, options) => {
-      const res = await apiRaw(
-        authContract.register,
-        { body: data },
-        {
-          silent: true,
-          ...(options?.addAccount ? { headers: { [ADD_ACCOUNT_HEADER]: '1' } } : {}),
-        },
-      );
-      if (res.code === 0) {
-        if (options?.addAccount) activateAddedAccount(res.data);
-        else await activateSession(res.data.token);
-      }
-      return res;
+      const res = await apiRaw(authContract.register, { body: data }, loginRequestOptions(options));
+      return activateLoginResponse(res, options, activateAddedAccount, activateSession);
+    },
+    [activateAddedAccount, activateSession],
+  );
+
+  const registerWorkspace = useCallback<AuthContextValue['registerWorkspace']>(
+    async (data, options) => {
+      const res = await apiRaw(authContract.registerWorkspace, { body: data }, loginRequestOptions(options));
+      return activateLoginResponse(res, options, activateAddedAccount, activateSession);
     },
     [activateAddedAccount, activateSession],
   );
@@ -747,6 +752,7 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
       verifyMfaLogin,
       resolveSessionConflict,
       register,
+      registerWorkspace,
       completeLogin,
       logout,
       refresh,
@@ -767,6 +773,7 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
       parkedAccounts,
       refresh,
       register,
+      registerWorkspace,
       completeLogin,
       removeAccount,
       resolveSessionConflict,

@@ -39,6 +39,7 @@ import {
   ResetPasswordRoute,
   SamlAuthorizeRoute,
   SamlLogoutRoute,
+  SignupRoute,
 } from './public-pages';
 const AdminAppGate = lazyRouteComponent(() => import('@/AdminApp'));
 const loadAdminShellModule = () => import('./AdminRouteShell');
@@ -116,6 +117,15 @@ const resetPasswordRoute = createRoute({
     if (context.auth?.user) throw redirect({ to: '/', replace: true });
   },
   component: ResetPasswordPageRoute,
+});
+
+const signupRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/signup',
+  beforeLoad: ({ context }) => {
+    if (context.auth?.user) throw redirect({ to: '/', replace: true });
+  },
+  component: SignupRoute,
 });
 
 const oauthCallbackRoute = createRoute({
@@ -328,6 +338,7 @@ const adminDynamicRoute = createRoute({
 
 const routeTree = rootRoute.addChildren([
   loginRoute,
+  signupRoute,
   resetPasswordRoute,
   oauthCallbackRoute,
   enterpriseCallbackRoute,
