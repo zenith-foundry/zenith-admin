@@ -51,7 +51,6 @@ import { mapInstanceTransfersByTask } from './transfers';
 import { mapInstance, mapInstanceListItem, mapTask } from './mapping';
 import { queryTaskJoinedInstancePage, selectPendingTaskJoinedInstanceRows } from './task-list-queries';
 import { loadActiveNodeKeysByInstance, priorityRankOrder } from './my-list-query';
-import { buildListResult } from '../../../lib/list-query';
 import { requireRow } from '../../../lib/db-assert';
 import { resolveUserNames } from '../../../lib/user-nicknames';
 import { flowUsesStarterConditions } from './initiator-select';
