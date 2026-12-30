@@ -170,7 +170,9 @@ export default function QrcodesPage() {
               height={260}
               alt="小程序码"
             />
-            <Typography.Text type="tertiary">沙箱账号返回占位图片；真实账号将展示微信生成的小程序码</Typography.Text>
+            <Typography.Text type="tertiary">
+              沙箱账号返回演示小程序码；真实账号将展示微信生成的小程序码
+            </Typography.Text>
           </div>
         ) : (
           <div style={{ padding: 24, textAlign: 'center', color: 'var(--semi-color-text-2)' }}>加载中…</div>
