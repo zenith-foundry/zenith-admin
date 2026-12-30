@@ -86,6 +86,7 @@
   "GET /api/log-files/locate",
   "GET /api/log-viewer/content",
   "GET /api/log-viewer/download",
+  "GET /api/log-viewer/roots",
   "GET /api/log-viewer/tail",
   "GET /api/maintenance",
   "GET /api/maintenance/access",
