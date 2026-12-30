@@ -5,16 +5,16 @@
 
 | 分类 | 数量 | 含义 | 隔离规则 |
 | --- | ---: | --- | --- |
-| `tenantDirect`（直接带 `tenant_id`） | 401 | 业务根表 / 聚合根 / 租户业务子表 / 租户级配置表 / 有独立写路径的表 | 全部启用 `ENABLE + FORCE RLS` 且具备 `tenant_isolation` 策略；33 张继承读取表额外具备 `tenant_isolation_read` |
+| `tenantDirect`（直接带 `tenant_id`） | 416 | 业务根表 / 聚合根 / 租户业务子表 / 租户级配置表 / 有独立写路径的表 | 全部启用 `ENABLE + FORCE RLS` 且具备 `tenant_isolation` 策略；33 张继承读取表额外具备 `tenant_isolation_read` |
 | `tenantChildTables`（无 `tenant_id`，经父表可追溯） | 0 | 当前不存在无 `tenant_id` 的租户子表 | 保持为空；新增无 `tenant_id` 子表必须显式补租户列或登记为平台全局表 |
 | `platformGlobalTables`（平台级全局表） | 170 | 不属于某一租户的平台配置、目录、运维、监控、审计或明确按平台级设计的模块数据；含 7 张平台级 `channels` 子表 | 不启用租户 RLS；平台共享配置与平台运维接口必须限制为平台管理员写 |
 
-当前 schema 表总数：**571 张**，包含 `commands`、`command_results`、`command_effects` 三张命令表、任务中心结构与计费域 14 张表。
+当前 schema 表总数：**586 张**，包含 `commands`、`command_results`、`command_effects` 三张命令表、任务中心结构、计费域 14 张表与小程序域 15 张表。
 
-## 一、直接带 `tenant_id` 的表（401）
+## 一、直接带 `tenant_id` 的表（416）
 
-全部由 Drizzle 原生 RLS DSL 声明：`0001_baseline.sql`（drizzle-kit 从 schema 元数据生成）为基线租户表启用 `ENABLE ROW LEVEL SECURITY` 并创建静态策略；计费租户表在 `0009_smart_vargas.sql` 创建并带 `tenant_isolation` 策略，`0010_opposite_gorilla_man.sql` 补齐 `FORCE ROW LEVEL SECURITY`。当前 401 张租户表共 436 条静态策略（401 条 `tenant_isolation` + 33 条 `tenant_isolation_read` + 1 条 `tenant_self_update` + 1 条 `tenant_platform_global_counter`），包含 `commands`、`command_results`、`command_effects` 三张严格租户命令表与 10 张严格租户 `billing_*` 表；后续增量迁移中的新租户表由 `db:generate` 自动追加 `FORCE ROW LEVEL SECURITY`，并由 `migrate.ts` 和动态迁移链门禁校验。
-完整严格 / 继承分类见 `rls-table-classification.json`（strict 368 / inherited 33 / noTenant 170），由 `schema/rls.ts` / `schema/pg-core.ts` 与 `rls-baseline.test.ts` 校验一致性。
+全部由 Drizzle 原生 RLS DSL 声明：`0001_baseline.sql`（drizzle-kit 从 schema 元数据生成）为当前全部租户表启用 `ENABLE ROW LEVEL SECURITY` 并创建静态策略（包含计费域 10 张严格租户 `billing_*` 表与小程序域 15 张租户表）；`0003_rls-enforcement.sql` 为全部租户表补齐 `FORCE ROW LEVEL SECURITY`。当前 416 张租户表共 451 条静态策略（416 条 `tenant_isolation` + 33 条 `tenant_isolation_read` + 1 条 `tenant_self_update` + 1 条 `tenant_platform_global_counter`），包含 `commands`、`command_results`、`command_effects` 三张严格租户命令表；后续增量迁移中的新租户表由 `db:generate` 自动追加 `FORCE ROW LEVEL SECURITY`，并由 `migrate.ts` 和动态迁移链门禁校验。
+完整严格 / 继承分类见 `rls-table-classification.json`（strict 383 / inherited 33 / noTenant 170），由 `schema/rls.ts` / `schema/pg-core.ts` 与 `rls-baseline.test.ts` 校验一致性。
 
 ### 1. 平台继承只读表（33 张）
 

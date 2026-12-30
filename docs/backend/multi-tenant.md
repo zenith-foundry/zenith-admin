@@ -60,7 +60,7 @@ Service、导出定义和后台任务应优先复用这些工具，避免手写 
 60s TTL、关闭 stale-while-revalidate、单飞）供权限加载、`getMySettings` 的模块门控与菜单 / 角色 / 用户校验共用；
 失效由 `tenants` / `billing_subscriptions`（按租户键）、`billing_plans` / `billing_plan_versions` /
 `billing_plan_version_features`（整段清空）表上的 `notify_cache_invalidate` 触发器经 `invalidation-bus` 广播到全部实例
-（`0011_billing_cache_invalidation.sql`），TTL 只是 NOTIFY 不可用时的兜底。返回的集合在调用方之间共享，只读。
+（定义于 `0002_integrity-triggers.sql`），TTL 只是 NOTIFY 不可用时的兜底。返回的集合在调用方之间共享，只读。
 
 除菜单 / 权限裁剪外，契约路由还会通过 `middleware/tenant-feature.ts` 在认证之后按路由挂载前缀校验租户订阅套餐功能：
 平台超管与无租户主体不受限；单租户模式跳过；多租户模式下按租户最新订阅功能集校验，无订阅、订阅非有效状态或套餐禁用时
@@ -99,7 +99,7 @@ WebSocket 等白名单外返回 403。平台管理员全局视角与单租户模
 
 静态 RLS 策略的唯一来源是 Drizzle 原生 RLS DSL：`schema/rls.ts` 用 `pgPolicy` / `pgRole(...).existing()` 声明策略，`schema/pg-core.ts` 将 `drizzle-orm/pg-core` 的 `pgTable` 包装为按 `tenant_id` 自动 `enableRLS()` 的工厂（每次读取元数据都生成新的 `PgPolicy` 实例，不跨表共享可变对象）。`schema/` 下所有业务表文件都从 `./pg-core`（`payment/` 下为 `../pg-core`）导入 `pgTable`；严格 / 继承分类以 `rls-table-classification.json` 为准，全量表归属与平台全局登记以 `tenant-table-audit.json` 为准，校验见 `src/db/rls-baseline.test.ts` 与 `src/db/tenant-table-audit.test.ts`。
 
-迁移链按依赖顺序由 `0000_security-bootstrap.sql`（`app_security` 函数、角色校验与授权、基础设施 schema，先于策略创建）、`0001_baseline.sql`（drizzle-kit 从 schema 生成基线结构、租户表 `ENABLE ROW LEVEL SECURITY` 与静态策略，包含命令账本 `commands` / `command_results` / `command_effects` 与任务中心结构）、`0002_integrity-triggers.sql`（扩展、初始分区、触发器与租户一致性）、`0003_rls-enforcement.sql`（`FORCE ROW LEVEL SECURITY`、分区子表动态策略与 `pg_stat_statements` 授权）及后续增量迁移组成；增量迁移包含计费表结构、计费租户表 RLS 强制与 `0011_billing_cache_invalidation.sql` 计费缓存失效触发器。当前 schema 共 571 张表：401 张直接带 `tenant_id` 的租户表（368 严格独占 + 33 张平台继承只读）、0 张无 `tenant_id` 租户子表、170 张平台全局表；租户表静态策略共 436 条（401 条 `tenant_isolation` + 33 条 `tenant_isolation_read` + 1 条 `tenant_self_update` + 1 条 `tenant_platform_global_counter`）：
+迁移链按依赖顺序由 `0000_security-bootstrap.sql`（`app_security` 函数、角色校验与授权、基础设施 schema，先于策略创建）、`0001_baseline.sql`（drizzle-kit 从 schema 生成基线结构、租户表 `ENABLE ROW LEVEL SECURITY` 与静态策略，包含命令账本 `commands` / `command_results` / `command_effects` 与任务中心结构）、`0002_integrity-triggers.sql`（扩展、初始分区、触发器与租户一致性）、`0003_rls-enforcement.sql`（`FORCE ROW LEVEL SECURITY`、全部租户表强制 RLS、分区子表动态策略与 `pg_stat_statements` 授权）组成，计费与小程序表的静态策略、缓存失效触发器和 `FORCE ROW LEVEL SECURITY` 已收敛到对应基线文件。当前 schema 共 586 张表：416 张直接带 `tenant_id` 的租户表（383 严格独占 + 33 张平台继承只读）、0 张无 `tenant_id` 租户子表、170 张平台全局表；租户表静态策略共 451 条（416 条 `tenant_isolation` + 33 条 `tenant_isolation_read` + 1 条 `tenant_self_update` + 1 条 `tenant_platform_global_counter`）：
 
 - 严格独占表：`is_exempt() OR tenant_id = tenant_id() OR (is_tenantless() AND tenant_id IS NULL)`；
 - 平台共享 / 默认值继承表（33 张：`channels`、`coupons`、`dict_items`、`dicts`、`identity_permission_policies`、`identity_role_versions`、`notification_event_overrides`、`numbering_bindings`、`numbering_rules`、`numbering_versions`、`payment_risk_rules`、`report_print_templates`、`role_menus`、`roles`、`rule_decision_flows`、`rule_decision_table_versions`、`rule_decision_tables`、`rule_list_items`、`rule_lists`、`rule_scorecards`、`sms_configs`、`sms_templates`、`system_settings`、`system_settings_revisions`、`user_events`、`user_roles`、`users`、`wiki_tags`、`wiki_templates`、`workflow_connectors`、`workflow_definitions`、`workflow_event_subscriptions`、`workflow_forms`）：额外挂一条 `FOR SELECT` 的 `tenant_isolation_read` 策略允许租户读取 `tenant_id IS NULL` 的平台行，`FOR ALL` 的写入策略仍只允许自身租户；字典按「租户覆盖优先、平台默认回退」解析；`users` 另允许 `tenant` 作用域在 `app.actor_user_id` 与行 `id` 一致时更新自身平台账号行；`user_events` 仅允许租户额外读取 `tenant_id IS NULL AND properties->>'trustedCms' = 'true'` 的可信 CMS 事实；
