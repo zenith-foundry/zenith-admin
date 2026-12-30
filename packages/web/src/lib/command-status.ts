@@ -1,3 +1,4 @@
+import type { QueryClient } from '@tanstack/react-query';
 import { MEMBER_TOKEN_KEY, TOKEN_KEY, type AnyOperation } from '@zenith/shared/core';
 import { getAccessToken } from '@/utils/auth-session';
 import { isCommandAccepted, type CommandAccepted } from '@zenith/shared/platform';
@@ -8,6 +9,8 @@ export interface StoredCommandRecord {
   readonly commandId: string;
   readonly commandType: string;
   readonly operationKey: string;
+  /** 契约资源键（`resourceKeyOf(op.basePath)`），终态恢复时定向失效该资源；旧账本记录无此字段 */
+  readonly resourceKey?: string;
   readonly clientKey: CommandClientKey;
   readonly accountKey: string;
   readonly createdAt: number;
@@ -75,6 +78,7 @@ function isRecord(value: unknown): value is StoredCommandRecord {
     record.commandId.length > 0 &&
     typeof record.commandType === 'string' &&
     typeof record.operationKey === 'string' &&
+    (record.resourceKey === undefined || typeof record.resourceKey === 'string') &&
     isCommandClientKey(record.clientKey) &&
     typeof record.accountKey === 'string' &&
     typeof record.createdAt === 'number' &&
@@ -187,7 +191,20 @@ export function commandStorageKey(): string {
   return COMMAND_RECORDS_STORAGE_KEY;
 }
 
-/** 兼容旧调用：按 scope（通常是 commandType）记录一条命令；新代码使用 rememberCommandRecord。 */
+/**
+ * durable 命令成功后的定向失效：按记录落盘的资源键只失效该资源。
+ * 旧账本记录（无 resourceKey）无法定位资源前缀，只能全量失效兜底。
+ */
+export function invalidateQueriesAfterCommand(qc: QueryClient, record: Pick<StoredCommandRecord, 'resourceKey'>): void {
+  if (record.resourceKey) {
+    void qc.invalidateQueries({ queryKey: [record.resourceKey] });
+    return;
+  }
+  // 无资源键的旧记录无法定位失效范围，全量失效兜底（仅存量账本，新增记录均落盘 resourceKey）
+  void qc.invalidateQueries();
+}
+
+/** 兼容旧调用：按 scope（通常是 commandType）记录一条命令；新代码使用 rememberCommandRecord。此路径不落盘 resourceKey，恢复时全量失效兜底。 */
 export function rememberCommandId(scope: string, commandId: string, storage?: CommandStorage): void {
   rememberCommandRecord(
     {

@@ -4,7 +4,7 @@ import { Modal, Spin } from '@douyinfe/semi-ui';
 import { useAppHotkeyList, useFormatForDisplay } from '@tanstack/react-hotkeys';
 import CommandPaletteHotkeys from './CommandPaletteHotkeys';
 import { ExclusiveHotkeyScope } from './ExclusiveHotkeyScope';
-import { textMatches } from '@/utils/pinyin';
+import { ensurePinyinLoaded, textMatches } from '@/utils/pinyin';
 import { Search, Clock, Hash, X, Command } from 'lucide-react';
 import { renderLucideIcon } from '@/utils/icons';
 import { useIsMobile } from '@/hooks/useMediaQuery';
@@ -479,6 +479,7 @@ export default function MenuCommandPalette({
               <input
                 ref={inputRef}
                 value={query}
+                onFocus={() => void ensurePinyinLoaded()}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={handleKeyDown}
                 placeholder="全局搜索"

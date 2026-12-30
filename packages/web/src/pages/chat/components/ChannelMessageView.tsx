@@ -62,6 +62,9 @@ const noop = () => {
   /* 频道气泡：禁用交互 */
 };
 
+/** 频道气泡无引用回复：模块级稳定引用，避免逐条消息重建内联函数 */
+const noopGetReplyMessage = () => undefined;
+
 export function ChannelMessageView({
   channel,
   currentUserId,
@@ -355,7 +358,7 @@ export function ChannelMessageView({
                   onReply={noop}
                   onRecall={noop}
                   onOpenImage={noop}
-                  getReplyMessage={() => undefined}
+                  getReplyMessage={noopGetReplyMessage}
                   onScrollToMessage={noop}
                   onToggleFavorite={noop}
                   onTogglePin={noop}

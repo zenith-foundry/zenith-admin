@@ -1,4 +1,4 @@
-import { useMemo, type RefObject } from 'react';
+import { memo, useMemo, type RefObject } from 'react';
 import { Badge, ConfigProvider, Nav, Tooltip } from '@douyinfe/semi-ui';
 import AppLogo from '@/components/AppLogo';
 import type { DoubleRailStyle, DoubleSubStyle } from '@/hooks/usePreferences';
@@ -7,7 +7,8 @@ import { decorateNavItemsWithBadges, type NavItem } from './utils';
 const EMPTY_OPEN_KEYS: string[] = [];
 
 // 双列侧边栏（double 布局）：左侧第一列（见偏好 doubleRailStyle）+ 右侧第二列（见偏好 doubleSubStyle）
-export function DoubleSidebar({
+// props 在 AdminLayout 侧均已 memo / useCallback 稳定，memo 可命中
+export const DoubleSidebar = memo(function DoubleSidebar({
   sidebarRef,
   doubleSubItems,
   stickyNavClass,
@@ -139,4 +140,4 @@ export function DoubleSidebar({
       </ConfigProvider>
     </aside>
   );
-}
+});

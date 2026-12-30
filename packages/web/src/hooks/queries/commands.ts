@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { isCommandTerminal, type AnyOperation } from '@zenith/shared/core';
+import { isCommandTerminal, resourceKeyOf, type AnyOperation } from '@zenith/shared/core';
 import { commandContract } from '@zenith/shared/platform';
 import { resolveCommandClientKey, useApiQuery, type ApiCallOptions } from '@/lib/contract-query';
 import { ApiError } from '@/lib/query';
@@ -9,6 +9,7 @@ import {
   commandAccountKey,
   commandOperationKeyOf,
   getCommandRecordsSnapshot,
+  invalidateQueriesAfterCommand,
   removeCommandRecord,
   subscribeCommandRecords,
 } from '@/lib/command-status';
@@ -62,16 +63,18 @@ export function useRecoverableCommand(op: AnyOperation, options?: RecoverableCom
   const commandType = op.command?.type;
   const clientKey = resolveCommandClientKey(options?.requestOptions?.client, options?.requestOptions);
   const accountKey = commandAccountKey(clientKey);
-  const commandId = useMemo(
+  const matchedRecord = useMemo(
     () =>
       records.find(
         (record) =>
           record.clientKey === clientKey &&
           record.accountKey === accountKey &&
           (record.operationKey === operationKey || (commandType !== undefined && record.commandType === commandType)),
-      )?.commandId ?? null,
+      ) ?? null,
     [accountKey, clientKey, commandType, operationKey, records],
   );
+  const commandId = matchedRecord?.commandId ?? null;
+  const matchedResourceKey = matchedRecord?.resourceKey;
   const query = useCommandStatus(commandId, {
     enabled: options?.enabled,
     pollIntervalMs: options?.pollIntervalMs,
@@ -87,8 +90,11 @@ export function useRecoverableCommand(op: AnyOperation, options?: RecoverableCom
     }
     if (!status || !isCommandTerminal(status.status)) return;
     removeCommandRecord(commandId);
-    if (status.status === 'succeeded') void qc.invalidateQueries();
-  }, [commandId, query.error, query.isError, qc, status]);
+    if (status.status === 'succeeded') {
+      // 记录落盘了资源键时定向失效；旧账本记录无资源键则由当前 op 派生（页面 op 与命令同源）
+      invalidateQueriesAfterCommand(qc, { resourceKey: matchedResourceKey ?? resourceKeyOf(op.basePath) });
+    }
+  }, [commandId, matchedResourceKey, op, query.error, query.isError, qc, status]);
 
   return {
     commandId,

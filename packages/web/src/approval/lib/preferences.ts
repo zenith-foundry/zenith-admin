@@ -10,8 +10,6 @@ const queryOptions = {
   // 离开登录后的路由即移除个人数据，避免同一轻页切换账号时复用前一个人的偏好。
   gcTime: 0,
   retry: false,
-  refetchOnWindowFocus: 'always',
-  refetchOnReconnect: 'always',
   requestOptions: { client: approvalRequest, silent: true },
 } as const;
 

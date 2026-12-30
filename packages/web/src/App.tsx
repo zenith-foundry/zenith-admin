@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RouterProvider } from '@tanstack/react-router';
 import { useAuth } from '@/hooks/useAuth';
 import { PageErrorBoundary } from '@/components/PageErrorBoundary';
@@ -81,6 +81,16 @@ export default function App() {
     if (user) handleLogout();
   }, [user, handleLogout]);
 
+  // Context 值 memo：避免 App 每次渲染都唤醒全部消费者（壳层 / 路由上下文）
+  const appShellContextValue = useMemo(
+    () => ({
+      maintenance: maintenance ?? null,
+      onMaintenanceAdminLogin: handleMaintenanceAdminLogin,
+    }),
+    [handleMaintenanceAdminLogin, maintenance],
+  );
+  const routerContext = useMemo(() => ({ auth, queryClient }), [auth, queryClient]);
+
   // 维护页“管理员登录”会从遮罩切入路由；等登出状态落入 Router context 后再跳登录页，
   // 避免登录路由守卫仍看到旧的已登录上下文而再次跳走。
   useEffect(() => {
@@ -138,19 +148,8 @@ export default function App() {
     <PageErrorBoundary>
       <ElectronTitleBar />
       <ThemeProvider>
-        <AppShellContext.Provider
-          value={{
-            maintenance: maintenance ?? null,
-            onMaintenanceAdminLogin: handleMaintenanceAdminLogin,
-          }}
-        >
-          <RouterProvider
-            router={appRouter}
-            context={{
-              auth,
-              queryClient,
-            }}
-          />
+        <AppShellContext.Provider value={appShellContextValue}>
+          <RouterProvider router={appRouter} context={routerContext} />
         </AppShellContext.Provider>
       </ThemeProvider>
     </PageErrorBoundary>

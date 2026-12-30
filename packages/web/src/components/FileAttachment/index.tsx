@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
+import { Suspense, lazy, useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { Upload, Button, Space, Typography, ImagePreview, Toast, Progress } from '@douyinfe/semi-ui';
 import type { CSSProperties } from 'react';
 import type { FileItem, RenderFileItemProps } from '@douyinfe/semi-ui/lib/es/upload';
@@ -17,8 +17,10 @@ import {
   resolveFileMimeType,
 } from '@/utils/file-utils';
 import { createDisplayableImageUrl } from '@/utils/image-decode';
-import FilePreviewModal from '@/components/FilePreviewModal';
 import { formatBytes } from '@zenith/shared/core';
+
+// 预览弹窗按需加载：仅 PDF/音频/视频预览时才下载该 chunk
+const FilePreviewModal = lazy(() => import('@/components/FilePreviewModal'));
 
 const { Text } = Typography;
 const UPLOAD_PENDING_STATUSES = new Set(['wait', 'validating', 'uploading']);
@@ -596,21 +598,23 @@ export default function FileAttachment({
 
       {/* 文件预览弹窗（PDF/音频/视频） */}
       {previewFile && (
-        <FilePreviewModal
-          visible={previewVisible}
-          fileUrl={previewFile.url}
-          fileName={previewFile.name}
-          mimeType={previewFile.mimeType}
-          presentation={previewPresentation}
-          onClose={() => {
-            setPreviewVisible(false);
-            setPreviewFile(null);
-          }}
-          onFallback={() => {
-            setPreviewVisible(false);
-            setPreviewFile(null);
-          }}
-        />
+        <Suspense fallback={null}>
+          <FilePreviewModal
+            visible={previewVisible}
+            fileUrl={previewFile.url}
+            fileName={previewFile.name}
+            mimeType={previewFile.mimeType}
+            presentation={previewPresentation}
+            onClose={() => {
+              setPreviewVisible(false);
+              setPreviewFile(null);
+            }}
+            onFallback={() => {
+              setPreviewVisible(false);
+              setPreviewFile(null);
+            }}
+          />
+        </Suspense>
       )}
 
       {/* 图片预览 */}

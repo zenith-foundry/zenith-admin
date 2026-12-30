@@ -1,9 +1,10 @@
 /**
  * pinyin-pro 异步加载封装：把 ~290KB 的拼音词典移出首屏关键路径。
  *
- * 未就绪时 pinyinMatch 返回 null 并自动触发后台加载；
- * 所有调用方均需（且现均已）叠加普通子串匹配兜底，因此加载完成前仅拼音搜索暂不可用。
- * 需要在词典就绪后刷新结果的组件用 `hooks/usePinyinReady`。
+ * 词典不再随订阅 / 挂载预加载：仅在真实搜索交互时触发——搜索框聚焦时调用方显式
+ * 调 `ensurePinyinLoaded()`，或 `textMatches` 子串未命中时 `pinyinMatch` 顺带触发。
+ * 所有调用方均需（且现均已）叠加普通子串匹配兜底，词典就绪前仅拼音搜索暂不可用；
+ * 需要在词典就绪后刷新结果的组件用 `hooks/usePinyinReady`（订阅本身不加载）。
  */
 type MatchFn = typeof import('pinyin-pro').match;
 type MatchOptions = NonNullable<Parameters<MatchFn>[2]>;
@@ -12,7 +13,12 @@ let matchFn: MatchFn | null = null;
 let loadPromise: Promise<void> | null = null;
 const readyListeners = new Set<() => void>();
 
-/** 触发（幂等）pinyin-pro 动态加载；可在空闲时机预热 */
+/** 触发（幂等）pinyin-pro 动态加载；搜索交互（聚焦 / 首次输入）时调用，就绪后订阅者收到通知 */
+export function ensurePinyinLoaded(): Promise<void> {
+  return ensurePinyin();
+}
+
+/** 触发（幂等）pinyin-pro 动态加载 */
 export function ensurePinyin(): Promise<void> {
   loadPromise ??= import('pinyin-pro').then((m) => {
     matchFn = m.match;
@@ -25,16 +31,15 @@ export function isPinyinReady(): boolean {
   return matchFn !== null;
 }
 
-/** 词典就绪时通知（已就绪则不再回调）；返回取消订阅函数。订阅即触发加载 */
+/** 词典就绪时通知（已就绪则不再回调）；返回取消订阅函数。订阅本身不触发加载，加载由搜索交互触发（见文件头） */
 export function subscribePinyinReady(listener: () => void): () => void {
   readyListeners.add(listener);
-  void ensurePinyin();
   return () => {
     readyListeners.delete(listener);
   };
 }
 
-/** 与 pinyin-pro 的 match 同签名；词典未就绪时返回 null 并触发加载 */
+/** 与 pinyin-pro 的 match 同签名；词典未就绪时返回 null 并触发加载（经 textMatches 调用时即首次真实搜索） */
 export function pinyinMatch(...args: Parameters<MatchFn>): ReturnType<MatchFn> | null {
   if (!matchFn) {
     void ensurePinyin();

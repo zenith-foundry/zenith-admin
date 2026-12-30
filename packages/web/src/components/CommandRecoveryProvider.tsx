@@ -8,6 +8,7 @@ import { isTransientCommandCode } from '@/lib/command-idempotency';
 import {
   commandAccountKey,
   getCommandRecordsSnapshot,
+  invalidateQueriesAfterCommand,
   removeCommandRecord,
   subscribeCommandRecords,
   type CommandClientKey,
@@ -31,16 +32,17 @@ function RecoveredCommandWatcher({ record, client }: Readonly<{ record: StoredCo
   );
   const query = useCommandStatus(record.commandId, { requestOptions });
   const status = query.data ?? null;
+  const { commandId, resourceKey } = record;
 
   useEffect(() => {
     if (query.isError && !isTransientCommandError(query.error)) {
-      removeCommandRecord(record.commandId);
+      removeCommandRecord(commandId);
       return;
     }
     if (!status || !isCommandTerminal(status.status)) return;
-    removeCommandRecord(record.commandId);
-    if (status.status === 'succeeded') void qc.invalidateQueries();
-  }, [query.error, query.isError, qc, record.commandId, status]);
+    removeCommandRecord(commandId);
+    if (status.status === 'succeeded') invalidateQueriesAfterCommand(qc, { resourceKey });
+  }, [commandId, query.error, query.isError, qc, resourceKey, status]);
 
   return null;
 }

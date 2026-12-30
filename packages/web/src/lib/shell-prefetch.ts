@@ -104,9 +104,12 @@ function prefetchShellResources(
 ): void {
   warmMenuIcons();
   void preloadAdminApp().catch(() => {});
-  void adminShellRoutes.layout.preload().catch(() => {});
+  // 登录页不预加载后台布局 / 首页 chunk：无会话或会话将失效时纯浪费下载；菜单 / 设置预取保留
+  if (path !== '/login') {
+    void adminShellRoutes.layout.preload().catch(() => {});
+  }
   if (path === '/' || path === '/login') {
-    void adminShellRoutes.dashboard.preload().catch(() => {});
+    if (path === '/') void adminShellRoutes.dashboard.preload().catch(() => {});
     void queryClient.prefetchQuery(userMenuTreeQueryOptions());
     if (path === '/' && !hasPostLoginHome() && session) {
       void session

@@ -9,7 +9,7 @@ import { useState, useRef, useCallback, useEffect } from 'react';
 import { Button, Input, List, Popover, Typography } from '@douyinfe/semi-ui';
 import { useAppHotkeys, useFormatForAria, useFormatForDisplay, useHotkey } from '@tanstack/react-hotkeys';
 import { ChevronDown, Search, X } from 'lucide-react';
-import { textMatches } from '@/utils/pinyin';
+import { ensurePinyinLoaded, textMatches } from '@/utils/pinyin';
 import { usePinyinReady } from '@/hooks/usePinyinReady';
 import { renderLucideIcon, useLucideIconVersion } from '@/utils/icons';
 import { useOptionalPreferences } from '@/hooks/usePreferences';
@@ -263,6 +263,7 @@ function TabSwitcherPanel({
           }
           placeholder="搜索标签页"
           value={search}
+          onFocus={() => void ensurePinyinLoaded()}
           onChange={setSearch}
           showClear
           onKeyDown={handleKeyDown}

@@ -409,7 +409,15 @@ export function DriveBrowser({ spaceId, folderId, onNavigate, onOpenDetail, onUp
   };
 
   const usage = data ? usagePercent(data.space) : null;
-  const selectedNodes = useMemo(() => list.filter((n) => selectedIds.includes(n.id)), [list, selectedIds]);
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const selectedNodes = useMemo(() => list.filter((n) => selectedSet.has(n.id)), [list, selectedSet]);
+  // 网格卡片已 memo：选择 / 右键回调必须稳定引用，选中判断走 Set
+  const handleCardSelect = useCallback((id: number, checked: boolean) => {
+    setSelectedIds((prev) => (checked ? [...prev, id] : prev.filter((x) => x !== id)));
+  }, []);
+  const handleCardContextMenu = useCallback((node: DriveNode, point: CursorPoint) => {
+    setCtx({ node, point });
+  }, []);
   const toggleView = (mode: ViewMode) => {
     setViewMode(mode);
     localStorage.setItem(VIEW_MODE_KEY, mode);
@@ -662,12 +670,10 @@ export function DriveBrowser({ spaceId, folderId, onNavigate, onOpenDetail, onUp
                     <DriveNodeCard
                       key={node.id}
                       node={node}
-                      selected={selectedIds.includes(node.id)}
-                      onSelect={(id, checked) =>
-                        setSelectedIds((prev) => (checked ? [...prev, id] : prev.filter((x) => x !== id)))
-                      }
+                      selected={selectedSet.has(node.id)}
+                      onSelect={handleCardSelect}
                       onOpen={openNode}
-                      onContextMenu={(n, point) => setCtx({ node: n, point })}
+                      onContextMenu={handleCardContextMenu}
                     />
                   ))}
                 </div>

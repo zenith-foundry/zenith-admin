@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Select } from '@douyinfe/semi-ui';
 import type { CSSProperties } from 'react';
 import { usePinyinReady } from '@/hooks/usePinyinReady';
-import { textMatches } from '@/utils/pinyin';
+import { ensurePinyinLoaded, textMatches } from '@/utils/pinyin';
 import { useAllUsers } from '@/hooks/queries/users';
 
 export interface UserSelectProps {
@@ -76,6 +76,7 @@ export function UserSelectBase({
       multiple={multiple}
       remote
       filter
+      onFocus={() => void ensurePinyinLoaded()}
       onSearch={(next) => setSearchText(next)}
       onDropdownVisibleChange={(visible) => {
         if (!visible) setSearchText('');

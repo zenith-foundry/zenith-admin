@@ -2,9 +2,11 @@ import '@wangeditor/editor/dist/css/style.css';
 import './RichTextEditor.css';
 import { Editor, Toolbar } from '@wangeditor/editor-for-react';
 import type { IDomEditor, IEditorConfig, IToolbarConfig } from '@wangeditor/editor';
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
+import { useDebouncer } from '@tanstack/react-pacer';
 import { fileContract, type ManagedFile } from '@zenith/shared/platform';
 import { config as appConfig } from '@/config';
+import { useEventCallback } from '@/hooks/useEventCallback';
 import { urlOf } from '@/lib/contract-query';
 import { request } from '@/utils/request';
 
@@ -21,7 +23,7 @@ export interface RichTextEditorProps {
   enablePageBreak?: boolean;
 }
 
-export default function RichTextEditor({
+export default memo(function RichTextEditor({
   value = '',
   onChange,
   placeholder = '请输入内容...',
@@ -32,6 +34,14 @@ export default function RichTextEditor({
   enablePageBreak = false,
 }: Readonly<RichTextEditorProps>) {
   const [editor, setEditor] = useState<IDomEditor | null>(null);
+
+  // onChange 上行节流：父组件 setState 不再逐键触发；失焦 / 卸载时 flush，避免最后一键丢失。
+  // wangEditor 的 value 同步有「与编辑器当前 HTML 相等则跳过 setHtml」守卫，上行值相等时不会重置光标。
+  const emitChange = useEventCallback((html: string) => onChange?.(html));
+  const changeDebouncer = useDebouncer(emitChange, {
+    wait: 300,
+    onUnmount: (debouncer) => debouncer.flush(),
+  });
 
   useEffect(() => {
     return () => {
@@ -50,46 +60,56 @@ export default function RichTextEditor({
     }
   }, [editor, readOnly]);
 
-  const toolbarConfig: Partial<IToolbarConfig> = {
-    excludeKeys: ['uploadVideo', 'group-video', 'insertVideo', ...(disableFullscreen ? ['fullScreen'] : [])],
-  };
+  // 配置对象 memo：wangEditor 仅在创建实例时读 defaultConfig，逐渲染重建纯属性能浪费
+  const toolbarConfig = useMemo<Partial<IToolbarConfig>>(
+    () => ({
+      excludeKeys: ['uploadVideo', 'group-video', 'insertVideo', ...(disableFullscreen ? ['fullScreen'] : [])],
+    }),
+    [disableFullscreen],
+  );
 
-  const editorConfig: Partial<IEditorConfig> = {
-    placeholder,
-    onChange(e: IDomEditor) {
-      onChange?.(e.getHtml());
-    },
-    // 默认粘贴管线会丢弃 <ul>/<ol> 列表结构（实测整段被吞或降级为纯文本段落）。
-    // 改走官方 HTML 解析入口 dangerouslyInsertHtml，保留标题/列表/引用/图片等语义；
-    // 内容安全由服务端白名单净化与渲染端 DOMPurify 兜底。
-    customPaste(e: IDomEditor, event: ClipboardEvent): boolean {
-      const html = event.clipboardData?.getData('text/html');
-      if (html?.trim()) {
-        e.dangerouslyInsertHtml(html);
-        event.preventDefault();
-        return false;
-      }
-      return true;
-    },
-    MENU_CONF: {
-      uploadImage: {
-        server: uploadServer ?? `${appConfig.apiBaseUrl}${urlOf(fileContract.upload)}`,
-        fieldName: 'file',
-        headers: request.authHeaders(),
-        // 通用上传接口返回文件数组（每次只传一张图），专用接口返回单个文件
-        customInsert(
-          res: { code: number; data: Pick<ManagedFile, 'url'> | Pick<ManagedFile, 'url'>[] },
-          insertFn: (url: string, alt: string, href: string) => void,
-        ) {
-          const file = Array.isArray(res.data) ? res.data[0] : res.data;
-          if (res.code === 0 && file) {
-            const url = file.url.startsWith('http') ? file.url : `${appConfig.apiBaseUrl}${file.url}`;
-            insertFn(url, '', '');
-          }
+  const editorConfig = useMemo<Partial<IEditorConfig>>(
+    () => ({
+      placeholder,
+      onChange(e: IDomEditor) {
+        changeDebouncer.maybeExecute(e.getHtml());
+      },
+      onBlur() {
+        changeDebouncer.flush();
+      },
+      // 默认粘贴管线会丢弃 <ul>/<ol> 列表结构（实测整段被吞或降级为纯文本段落）。
+      // 改走官方 HTML 解析入口 dangerouslyInsertHtml，保留标题/列表/引用/图片等语义；
+      // 内容安全由服务端白名单净化与渲染端 DOMPurify 兜底。
+      customPaste(e: IDomEditor, event: ClipboardEvent): boolean {
+        const html = event.clipboardData?.getData('text/html');
+        if (html?.trim()) {
+          e.dangerouslyInsertHtml(html);
+          event.preventDefault();
+          return false;
+        }
+        return true;
+      },
+      MENU_CONF: {
+        uploadImage: {
+          server: uploadServer ?? `${appConfig.apiBaseUrl}${urlOf(fileContract.upload)}`,
+          fieldName: 'file',
+          headers: request.authHeaders(),
+          // 通用上传接口返回文件数组（每次只传一张图），专用接口返回单个文件
+          customInsert(
+            res: { code: number; data: Pick<ManagedFile, 'url'> | Pick<ManagedFile, 'url'>[] },
+            insertFn: (url: string, alt: string, href: string) => void,
+          ) {
+            const file = Array.isArray(res.data) ? res.data[0] : res.data;
+            if (res.code === 0 && file) {
+              const url = file.url.startsWith('http') ? file.url : `${appConfig.apiBaseUrl}${file.url}`;
+              insertFn(url, '', '');
+            }
+          },
         },
       },
-    },
-  };
+    }),
+    [changeDebouncer, placeholder, uploadServer],
+  );
 
   return (
     <div
@@ -150,4 +170,4 @@ export default function RichTextEditor({
       />
     </div>
   );
-}
+});

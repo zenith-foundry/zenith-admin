@@ -332,6 +332,17 @@ function rateAccent(rate: number | null): string | undefined {
   return 'var(--semi-color-success)';
 }
 
+/** 「更新于 x 秒前」标签自带 5 秒 tick，避免整盘（图表）每 5 秒重渲染 */
+function UpdatedAgoLabel({ dataUpdatedAt, isFetching }: Readonly<{ dataUpdatedAt: number; isFetching: boolean }>) {
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setTick((v) => v + 1), 5_000);
+    return () => clearInterval(timer);
+  }, []);
+  const text = isFetching ? '刷新中…' : dataUpdatedAt ? `更新于 ${formatRelativeTime(new Date(dataUpdatedAt))}` : '';
+  return <span className="cron-scheduler__meta">{text}</span>;
+}
+
 export default function CronJobDashboard({ onViewLogs }: Readonly<Props>) {
   const palette = useChartPalette();
   const { hasPermission } = usePermission();
@@ -347,14 +358,7 @@ export default function CronJobDashboard({ onViewLogs }: Readonly<Props>) {
   const logsPanelRef = useRef<HTMLDivElement>(null);
   const [detailJob, setDetailJob] = useState<{ id: number; name: string } | null>(null);
   const [detailVisible, setDetailVisible] = useState(false);
-  // 「更新于 x 秒前」每 5 秒触发一次重渲染重算；数据到达时刻本身由 dataUpdatedAt 驱动
-  const [, bumpClock] = useState(0);
-  useEffect(() => {
-    const timer = setInterval(() => bumpClock((v) => v + 1), 5_000);
-    return () => clearInterval(timer);
-  }, []);
-
-  // 相对时间以本次数据到达时刻为基准，随刷新一起推进
+  // 相对时间以本次数据到达时刻为基准，随刷新一起推进；「更新于」文案的周期刷新由 UpdatedAgoLabel 自带 tick
   const dataUpdatedAt = statsQuery.dataUpdatedAt;
   const now = useMemo(() => new Date(dataUpdatedAt || Date.now()), [dataUpdatedAt]);
   // 图表只在首次出现时播放入场动画；之后的自动刷新直接换数据，不再重播柱子生长
@@ -365,7 +369,6 @@ export default function CronJobDashboard({ onViewLogs }: Readonly<Props>) {
     const timer = setTimeout(() => setChartAnimation(false), 1500);
     return () => clearTimeout(timer);
   }, [hasStats]);
-  const updatedAgo = dataUpdatedAt ? formatRelativeTime(new Date(dataUpdatedAt)) : '';
 
   const openDetail = (jobId: number, jobName: string) => {
     setDetailJob({ id: jobId, name: jobName });
@@ -536,9 +539,7 @@ export default function CronJobDashboard({ onViewLogs }: Readonly<Props>) {
             content={`每 ${CRON_STATS_REFETCH_INTERVAL_MS / 1000} 秒自动刷新（页面后台时暂停）`}
             position="bottom"
           >
-            <span className="cron-scheduler__meta">
-              {statsQuery.isFetching ? '刷新中…' : updatedAgo ? `更新于 ${updatedAgo}` : ''}
-            </span>
+            <UpdatedAgoLabel dataUpdatedAt={dataUpdatedAt} isFetching={statsQuery.isFetching} />
           </Tooltip>
           <Button
             type="tertiary"
