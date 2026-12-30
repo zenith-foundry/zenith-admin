@@ -185,7 +185,7 @@ export default function VersionsPage() {
   };
 
   const columns = [
-    { title: '版本号', dataIndex: 'version', width: 140 },
+    { title: '版本号', dataIndex: 'version', width: 200, render: renderEllipsis },
     { title: '版本描述', dataIndex: 'description', minWidth: 220, render: renderEllipsis },
     {
       title: '审核状态',
