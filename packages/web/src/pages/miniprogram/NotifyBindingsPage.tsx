@@ -118,7 +118,7 @@ export default function NotifyBindingsPage() {
       status: values.status,
       remark: values.remark?.trim() || undefined,
     }),
-    labelWidth: 100,
+    labelWidth: 130,
   });
 
   const deleteMutation = useDeleteMiniprogramNotifyBindings();
