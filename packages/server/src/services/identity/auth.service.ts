@@ -1,17 +1,9 @@
-import { buildListResult, listRows } from '../../lib/list-query';
+import { listRows } from '../../lib/list-query';
 import { requireRow } from '../../lib/db-assert';
 import { exactTenantCondition } from '../../lib/tenant';
-import { and, desc, eq, gt, gte, isNotNull, isNull, lte, or } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, or } from 'drizzle-orm';
 import { db } from '../../db';
-import {
-  users,
-  loginLogs,
-  tenants,
-  operationLogs,
-  operationLogListColumns,
-  passwordResetTokens,
-  type UserRow,
-} from '../../db/schema';
+import { users, loginLogs, tenants, passwordResetTokens, type UserRow } from '../../db/schema';
 import { reserveTenantSeats } from '../../lib/tenant-quota';
 import { signToken, verifyToken } from '../../lib/jwt';
 import {
@@ -35,7 +27,7 @@ import { SessionRevokedException } from '../../lib/session-liveness';
 import type { JwtPayload } from '../../middleware/auth';
 import { formatDateTime, formatTimestamps } from '../../lib/datetime';
 import { parseUserAgent, resolveReportedClient } from '../../lib/request-helpers';
-import { buildWhere, dateRangeConditions, keywordCondition, withPagination } from '../../lib/where-helpers';
+import { buildWhere, dateRangeConditions } from '../../lib/where-helpers';
 import { lookupIpLocation } from '../../lib/ip-location';
 import { getSettings } from '../../lib/settings';
 import {
@@ -67,6 +59,7 @@ import {
   issueSessionConflict,
 } from './session-policy.service';
 import { recordLoginLog, type LoginAuditInfo, type LoginLogParams } from './login-log.service';
+export { listMyOperationLogs, getMyOperationLog } from './auth-operation-logs.service';
 export { recordLoginLog };
 export type { LoginAuditInfo, LoginLogParams };
 
@@ -950,53 +943,6 @@ export async function listMyLoginLogs(query: QueryOutputOf<typeof authContract.m
       createdAt: formatDateTime(r.createdAt),
     }),
   });
-}
-
-export async function listMyOperationLogs(query: QueryOutputOf<typeof authContract.myOperationLogs>) {
-  const userId = currentUser().userId;
-  const { page, pageSize, module, description, method, path, ip, status, content, impersonated, startTime, endTime } =
-    query;
-  const where = buildWhere(
-    eq(operationLogs.userId, userId),
-    keywordCondition(module, [operationLogs.module]),
-    keywordCondition(description, [operationLogs.description]),
-    method ? eq(operationLogs.method, method) : undefined,
-    keywordCondition(path, [operationLogs.path]),
-    keywordCondition(ip, [operationLogs.ip]),
-    keywordCondition(content, [operationLogs.beforeData, operationLogs.afterData, operationLogs.requestBody], 'ilike'),
-    status === 'success' ? and(gte(operationLogs.responseCode, 200), lte(operationLogs.responseCode, 399)) : undefined,
-    status === 'fail' ? gte(operationLogs.responseCode, 400) : undefined,
-    impersonated === true ? isNotNull(operationLogs.impersonatorId) : undefined,
-    impersonated === false ? isNull(operationLogs.impersonatorId) : undefined,
-    ...dateRangeConditions(operationLogs.createdAt, startTime, endTime),
-  );
-  return buildListResult({
-    page,
-    pageSize,
-    count: () => db.$count(operationLogs, where),
-    rows: () =>
-      withPagination(
-        db
-          .select(operationLogListColumns)
-          .from(operationLogs)
-          .where(where)
-          .orderBy(desc(operationLogs.createdAt), desc(operationLogs.id))
-          .$dynamic(),
-        page,
-        pageSize,
-      ),
-    map: (r) => ({ ...r, createdAt: formatDateTime(r.createdAt) }),
-  });
-}
-
-export async function getMyOperationLog(id: number) {
-  const [row] = await db
-    .select()
-    .from(operationLogs)
-    .where(and(eq(operationLogs.id, id), eq(operationLogs.userId, currentUser().userId)))
-    .limit(1);
-  const log = requireRow(row, '操作日志不存在');
-  return { ...log, createdAt: formatDateTime(log.createdAt) };
 }
 
 export async function listMySessions() {
