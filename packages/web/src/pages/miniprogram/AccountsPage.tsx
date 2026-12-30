@@ -169,8 +169,8 @@ export default function AccountsPage() {
     {
       title: '原始 ID',
       dataIndex: 'originalId',
-      width: 160,
-      render: (v: string | null) => v || EMPTY_PLACEHOLDER,
+      width: 200,
+      render: renderEllipsis,
     },
     {
       title: '类目',
