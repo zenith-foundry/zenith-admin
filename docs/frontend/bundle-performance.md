@@ -41,7 +41,7 @@ VITE_DEPLOYMENT_ID=bundle-check pnpm --filter @zenith/web run build
 | `analytics-pages`、`payment-data` | 后台的数据分析页面与支付查询、契约分组 |
 | `entity-primitives`、`entity-discovery` | 共享实体元数据与按需打开的搜索、关联、时间线及关注界面 |
 | `vendor-member-icons`、`vendor-approval-icons` | 会员和移动审批静态闭包之外的图标 |
-| `vendor` 微 chunk 合并 | `entriesAwareMergeThreshold: 768` 合并小于 768B 的动态图标/辅助子组，减少请求数 |
+| `vendor` 微 chunk 合并 | 管理后台按 1024 B 合并，会员和移动审批按 768 B 合并，主要减少动态图标和辅助模块的小分包 |
 | `vendor-approval-query`、`vendor-approval-pacer`、`vendor-approval-hotkeys` | 移动审批入口的查询、调度和快捷键库 |
 | `approval-file-preview`、`approval-ui`、`approval-workflow-runtime` | 移动审批入口的文件面板、轻量展示组件和工作流工具 |
 | `vendor-common`、`shared-common`、`app-shared` | 高复用第三方模块、Shared 契约与工具、Web 公共逻辑 |
@@ -120,3 +120,5 @@ v4.21.0 全量依赖升级（Univer 1.7 / html-to-image 2 / Semi 2.106 等）后
 2026-12 首屏优化后，按 CI 同一配置构建实测：`index.html` 关键路径 JS 321.4 KB gz、`AdminLayout` 增量 30 个文件 / 396.6 KB gz、`DashboardPage` 增量 14 个文件 / 337.1 KB gz、认证首屏 40 个文件 / 725.1 KB gz（较优化前 1,060 KB gz 降低约 31%），`approval.html` 关键路径 243.6 KB gz、全量 JS 1,099 个 chunk。预算收紧为上述当前预算表数值，基线实测值与过期例外同步更新到 `packages/web/bundle-budget.baseline.json`。
 
 v4.30.0 安全修复与变更合入后，按 CI 同一配置构建实测：`index.html` 全部 JS 49.7 MB（仍在 50 MB 硬预算内）；基线例外校准为 49.7 MB，同步更新到 `packages/web/bundle-budget.baseline.json`。
+
+v4.34.0 新增小程序管理。合并管理页的按需分包后，统计看板仍单独加载图表。管理后台全部 JS 为 857 个分包、49.8 MB，登录关键路径为 320.9 KB gz。管理后台的全量 JS 基线例外调整为 49.8 MB，有效期仍为 2027-06-30，硬预算为 50 MB。

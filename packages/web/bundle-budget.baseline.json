@@ -42,11 +42,11 @@
   "exceptions": [
     {
       "metric": "index.html.maxTotalJsMB",
-      "value": 49.7,
+      "value": 49.8,
       "owner": "@frontend",
-      "reason": "v4.23.0 全量构建实测 index 总 JS 49.6 MB；v4.29.0 安全修复与 v4.30.0 变更后按 CI 同配置实测 49.7 MB（仍在 50 MB 硬预算内）",
+      "reason": "v4.30.0 实测管理后台全部 JS 49.7 MB；v4.34.0 新增小程序管理，合并按需分包后按 CI 同配置实测 49.8 MB，低于 50 MB 硬预算",
       "expires": "2027-06-30",
-      "tracking": "React Compiler 全量接入 / v4.14.0 Command Kernel 客户端 / v4.21.0 全量依赖升级 / v4.30.0 安全修复"
+      "tracking": "React Compiler 全量接入 / v4.14.0 Command Kernel 客户端 / v4.21.0 全量依赖升级 / v4.30.0 安全修复 / v4.34.0 小程序管理"
     },
     {
       "metric": "approval.html.maxCriticalGzKB",

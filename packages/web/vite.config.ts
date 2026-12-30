@@ -500,6 +500,12 @@ export default defineConfig(({ command, mode }) => {
                       priority: 13,
                     },
                     {
+                      // 小程序管理页共享表格和表单依赖，统计看板独立加载图表。
+                      name: 'miniprogram-pages',
+                      test: /[\\/]packages[\\/]web[\\/]src[\\/](?:pages[\\/]miniprogram[\\/](?!StatsPage\.tsx$)|hooks[\\/]queries[\\/]miniprogram-(?!stats\.ts$)[^\\/]+\.ts$)/,
+                      priority: 13,
+                    },
+                    {
                       // Reuse the header and menu helpers after the admin layout loads.
                       name: 'admin-navigation',
                       test: /[\\/]packages[\\/]web[\\/]src[\\/]layouts[\\/]admin[\\/](?:useMenuDerived|useTenantSwitch|utils)\.tsx?$/,
@@ -668,13 +674,13 @@ export default defineConfig(({ command, mode }) => {
               { name: 'vendor-common', test: /node_modules/, priority: 10, minShareCount: 10 },
               { name: 'shared-common', test: /[\\/]packages[\\/]shared[\\/]src[\\/]/, priority: 8, minShareCount: 10 },
               { name: 'app-shared', test: APP_SHARED_LOGIC, priority: 8, minShareCount: 10 },
-              // 小于 768B 的 entriesAware 子组（主要是按页面组合拆出的 lucide 图标/辅助模块）合并到最近邻子组，减少请求数；体积预算仍由 check:bundle 守护。
+              // 将图标和辅助模块的小分包合并到相邻子组，减少请求数。
               {
                 name: 'vendor',
                 test: /node_modules/,
                 priority: 5,
                 entriesAware: true,
-                entriesAwareMergeThreshold: 768,
+                entriesAwareMergeThreshold: entry === 'main' ? 1024 : 768,
               },
             ],
           },
