@@ -140,10 +140,12 @@ export function ResponsiveTableActions({
   }
 
   const inlineKeySet = desktopInlineKeys ? new Set(desktopInlineKeys) : null;
-  const inlineActions = inlineKeySet
+  // 只有一个可见动作时直接内联，避免「更多」菜单里只有一个选项
+  const collapseToMenu = inlineKeySet !== null && filteredActions.length > 1;
+  const inlineActions = collapseToMenu
     ? filteredActions.filter((action) => inlineKeySet.has(action.key))
     : filteredActions;
-  const menuActions = inlineKeySet ? filteredActions.filter((action) => !inlineKeySet.has(action.key)) : [];
+  const menuActions = collapseToMenu ? filteredActions.filter((action) => !inlineKeySet.has(action.key)) : [];
 
   return (
     <Space className="responsive-table-actions" spacing={4}>
