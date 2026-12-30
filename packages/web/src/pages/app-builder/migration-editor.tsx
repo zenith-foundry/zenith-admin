@@ -1,14 +1,29 @@
 import { Button, Input, Select, Typography } from '@douyinfe/semi-ui';
 import type { AppBuilderBackfill, AppBuilderDefinition, AppBuilderMigrationPlan } from '@zenith/shared/app-builder';
 
-export function MigrationSteps({ plan }: Readonly<{ plan: AppBuilderMigrationPlan }>) {
+export function MigrationSteps({
+  plan,
+  backfills = [],
+}: Readonly<{
+  plan: AppBuilderMigrationPlan;
+  backfills?: readonly AppBuilderBackfill[];
+}>) {
+  const values = new Map(backfills.map((fill) => [`${fill.model}.${fill.field}`, fill.value]));
   return (
     <ul>
-      {plan.steps.map((step) => (
-        <li key={`${step.kind}.${step.model}.${step.field ?? ''}`}>
-          {step.description}（模型共有 {step.affectedRows} 条记录）
-        </li>
-      ))}
+      {plan.steps.map((step) => {
+        const fill = values.get(`${step.model}.${step.field ?? ''}`);
+        return (
+          <li key={`${step.kind}.${step.model}.${step.field ?? ''}`}>
+            {step.description}（模型共有 {step.affectedRows} 条记录）
+            {fill !== undefined && (
+              <div>
+                回填值 <Typography.Text code>{fill === null ? '空值' : String(fill)}</Typography.Text>
+              </div>
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -96,7 +111,7 @@ export default function MigrationEditor({
           </div>
         );
       })}
-      {plan && <MigrationSteps plan={plan} />}
+      {plan && <MigrationSteps plan={plan} backfills={backfills} />}
     </div>
   );
 }

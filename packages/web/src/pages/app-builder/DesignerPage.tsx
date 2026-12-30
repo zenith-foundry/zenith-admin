@@ -154,7 +154,7 @@ export default function AppBuilderDesignerPage() {
         migration ? (
           <>
             <Typography.Text>发布后将执行以下变更。删除或替换的数据无法通过切换版本恢复。</Typography.Text>
-            <MigrationSteps plan={migration} />
+            <MigrationSteps plan={migration} backfills={migrationBackfills} />
           </>
         ) : (
           `将基于当前草稿发布新版本，运行时页面会立即使用新版本。当前修订号 #${app.revision}。`
@@ -178,6 +178,7 @@ export default function AppBuilderDesignerPage() {
           });
           applySavedApp(published);
           setMigrationBackfills([]);
+          setServerValidation({ checked: false });
           Toast.success(`已发布 v${published.activeVersion ?? ''}`);
         } catch {
           // 请求层已提示错误

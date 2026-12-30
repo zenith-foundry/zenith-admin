@@ -73,6 +73,9 @@ function validateBackfills(backfills: readonly AppBuilderBackfill[], plan: Prepa
     try {
       if (value === null && (change.field.required || !replace))
         throw new HTTPException(400, { message: '此回填需要非空值' });
+      if (typeof value === 'string' && !value.trim()) {
+        throw new HTTPException(400, { message: '请填写非空回填值。需要清空时请选择清空方式' });
+      }
       change.fill = { value: coerceFieldWriteValue(change.field, value), replace: !!replace };
     } catch (error) {
       if (!(error instanceof HTTPException)) throw error;
@@ -129,6 +132,7 @@ async function validateFieldData(tx: DbTransaction, plan: PreparedAppBuilderMigr
       }
       const expression = convertedExpression(change);
       const validity = [field.required ? sql`value IS NULL` : sql`FALSE`];
+      if (field.required && field.type === 'text') validity.push(sql`value ~ '^[[:space:]]*$'`);
       if (field.type === 'enum') {
         const options = sql.join(
           (field.options ?? []).map((value) => sql`${value}`),

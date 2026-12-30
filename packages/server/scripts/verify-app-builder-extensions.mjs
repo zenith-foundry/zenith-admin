@@ -157,6 +157,11 @@ export async function verifyAppBuilderExtensions({
     !noFill.ok && noFill.issues.some(({ code }) => code === 'migration_constraint_violation'),
     'preflight rejects missing required backfill',
   );
+  const blankFill = await write(`${appPath}/validate`, { migrationBackfills: [{ ...backfills[0], value: '   ' }] });
+  check(
+    !blankFill.ok && blankFill.issues.some(({ code }) => code === 'invalid_backfill_value'),
+    'preflight rejects blank text backfill',
+  );
   const plan = await write(`${appPath}/validate`, { migrationBackfills: backfills });
   check(
     plan.ok && plan.migration.steps.length === 4,
