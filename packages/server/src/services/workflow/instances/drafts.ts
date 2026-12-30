@@ -328,36 +328,41 @@ export async function submitDraftInstance(id: number, input: BodyOf<typeof workf
       await cancelJobs({ instanceId: id, jobTypes: WORKFLOW_ADVANCING_JOB_TYPES }, tx);
     }
     const draftCc = uniquePositiveInts(inst.draftIntent?.ccUserIds);
-    for (const uid of draftCc) {
-      const [valid] = await tx
+    if (draftCc.length > 0) {
+      const validUsers = await tx
         .select({ id: users.id })
         .from(users)
-        .where(buildWhere(eq(users.id, uid), tenantCondition(users, user), eq(users.status, 'enabled')))
-        .limit(1);
-      if (!valid) throw new HTTPException(400, { message: '抄送人已停用或不属于当前租户' });
-      const [existingCc] = await tx
-        .select({ id: workflowTasks.id })
+        .where(buildWhere(inArray(users.id, draftCc), tenantCondition(users, user), eq(users.status, 'enabled')));
+      const validIds = new Set(validUsers.map((row) => row.id));
+      if (draftCc.some((uid) => !validIds.has(uid)))
+        throw new HTTPException(400, { message: '抄送人已停用或不属于当前租户' });
+      const existingCc = await tx
+        .select({ assigneeId: workflowTasks.assigneeId })
         .from(workflowTasks)
         .where(
           buildWhere(
             eq(workflowTasks.instanceId, id),
-            eq(workflowTasks.assigneeId, uid),
+            inArray(workflowTasks.assigneeId, draftCc),
             eq(workflowTasks.nodeKey, '__initiator_cc__'),
           ),
-        )
-        .limit(1);
-      if (existingCc) continue;
-      await tx.insert(workflowTasks).values({
-        instanceId: id,
-        nodeKey: '__initiator_cc__',
-        nodeName: '发起抄送',
-        nodeType: 'ccNode',
-        taskKind: 'cc',
-        assigneeId: uid,
-        status: 'skipped',
-        activationId: null,
-        comment: '发起人指定抄送',
-      });
+        );
+      const existingCcIds = new Set(existingCc.map((row) => row.assigneeId));
+      const newCc = draftCc.filter((uid) => !existingCcIds.has(uid));
+      if (newCc.length > 0) {
+        await tx.insert(workflowTasks).values(
+          newCc.map((uid) => ({
+            instanceId: id,
+            nodeKey: '__initiator_cc__',
+            nodeName: '发起抄送',
+            nodeType: 'ccNode' as const,
+            taskKind: 'cc' as const,
+            assigneeId: uid,
+            status: 'skipped' as const,
+            activationId: null,
+            comment: '发起人指定抄送',
+          })),
+        );
+      }
     }
     const materialized = await advanceAndMaterialize(
       { kind: 'seed' },

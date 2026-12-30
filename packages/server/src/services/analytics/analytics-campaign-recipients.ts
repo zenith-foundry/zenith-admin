@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { analyticsCampaignDeliveries, analyticsSegmentMembers, members, users } from '../../db/schema';
 import type { AnalyticsSegmentCampaignRow } from '../../db/schema';
 import type { DbExecutor } from '../../db/types';
@@ -87,4 +87,56 @@ export async function loadCampaignRecipient(
     return member && { recipient: { type: 'member' as const, id: row.memberId }, ...member };
   }
   return undefined;
+}
+
+export type CampaignRecipient = NonNullable<Awaited<ReturnType<typeof loadCampaignRecipient>>>;
+
+/**
+ * 批量预加载投递名单的收件人（与 loadCampaignRecipient 同口径：租户匹配 + 启用/有效 + 未删除）。
+ * 调用方以 `user:{userId}` / `member:{memberId}` 为键取用，缺失即按不存在收件人处理。
+ */
+export async function loadCampaignRecipients(
+  executor: DbExecutor,
+  campaign: CampaignRecipientScope,
+  rows: readonly (typeof analyticsCampaignDeliveries.$inferSelect)[],
+): Promise<Map<string, CampaignRecipient>> {
+  const userIds = [...new Set(rows.filter((r) => r.identityType === 'admin' && r.userId).map((r) => r.userId!))];
+  const memberIds = [...new Set(rows.filter((r) => r.identityType === 'member' && r.memberId).map((r) => r.memberId!))];
+  const [userRows, memberRows] = await Promise.all([
+    userIds.length > 0
+      ? executor
+          .select({ id: users.id, name: users.nickname, email: users.email, phone: users.phone })
+          .from(users)
+          .where(
+            and(
+              inArray(users.id, userIds),
+              exactTenantCondition(users.tenantId, campaign.tenantId),
+              eq(users.status, 'enabled'),
+            ),
+          )
+      : Promise.resolve([]),
+    memberIds.length > 0
+      ? executor
+          .select({ id: members.id, name: members.nickname, email: members.email, phone: members.phone })
+          .from(members)
+          .where(
+            and(
+              inArray(members.id, memberIds),
+              exactTenantCondition(members.tenantId, campaign.tenantId),
+              eq(members.status, 'active'),
+              isNull(members.deletedAt),
+            ),
+          )
+      : Promise.resolve([]),
+  ]);
+  const map = new Map<string, CampaignRecipient>();
+  for (const user of userRows) {
+    const { id, ...rest } = user;
+    map.set(`user:${id}`, { recipient: { type: 'user' as const, id }, ...rest });
+  }
+  for (const member of memberRows) {
+    const { id, ...rest } = member;
+    map.set(`member:${id}`, { recipient: { type: 'member' as const, id }, ...rest });
+  }
+  return map;
 }

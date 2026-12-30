@@ -3,7 +3,7 @@ import { bindWorkflowAttachments } from '../workflow-attachments.service';
 import { workflowTransaction } from '../../../lib/workflow-jobs/lease';
 import { enqueueSubprocessJoin } from './async-jobs';
 // ─── 任务流转：转办/委派/加签/减签/退回（拆分自 workflow-instances.service.ts）───
-import { eq, and, inArray } from 'drizzle-orm';
+import { eq, and, inArray, sql } from 'drizzle-orm';
 import { db } from '../../../db';
 import type { DbTransaction } from '../../../db/types';
 import {
@@ -35,7 +35,7 @@ import { getInstanceDetail } from './queries';
 import { armTaskAsyncJobs } from './async-jobs';
 import { loadTaskHandledUserIds, recordTaskTransfer, assertAssigneesNotActiveOnNode } from './transfers';
 import { requireRow } from '../../../lib/db-assert';
-import { findEnabledUserInTenant, requireTenantUser } from '../../../lib/user-nicknames';
+import { findEnabledUserInTenant, requireTenantUser, requireTenantUsers } from '../../../lib/user-nicknames';
 import { exactTenantCondition, tenantCondition } from '../../../lib/tenant';
 import { nullableEq } from '../../../lib/where-helpers';
 
@@ -312,7 +312,7 @@ export async function addSignTask(
   if (targetUserIds.length === 0 || new Set(targetUserIds).size !== targetUserIds.length)
     throw new HTTPException(400, { message: '请选择不重复的加签人' });
   if (targetUserIds.includes(task.assigneeId!)) throw new HTTPException(400, { message: '不能给自己加签' });
-  for (const userId of targetUserIds) await requireTenantUser(userId, '加签人不存在', { enabledOnly: true });
+  await requireTenantUsers(targetUserIds, '加签人不存在', { enabledOnly: true });
   const result = await workflowTransaction(async (tx) => {
     await lockInstanceExpecting(tx, inst.id, 'running', '流程状态已变化，无法加签');
     const [fresh] = await tx
@@ -349,38 +349,47 @@ export async function addSignTask(
         tenantId: inst.tenantId,
       })
       .returning();
-    const created: (typeof workflowTasks.$inferSelect)[] = [];
-    for (const assigneeId of targetUserIds) {
-      const [slot] = await tx
-        .insert(workflowApprovalSlots)
-        .values({
+    // 席位与任务均按加签人批量插入（加签人已校验不重复，按 assigneeId 对齐 returning 行，
+    // 不依赖多行 INSERT 的返回顺序）；附件按任务来源逐条绑定、作业按任务逐条武装保持原样。
+    const slots = await tx
+      .insert(workflowApprovalSlots)
+      .values(
+        targetUserIds.map((assigneeId) => ({
           activationId: task.activationId,
-          origin: 'addSign',
+          origin: 'addSign' as const,
           groupId: group.id,
           originalAssigneeId: assigneeId,
           currentAssigneeId: assigneeId,
           tenantId: inst.tenantId,
-        })
-        .returning();
-      const [row] = await tx
-        .insert(workflowTasks)
-        .values({
+        })),
+      )
+      .returning();
+    const slotByAssignee = new Map(slots.map((slot) => [slot.originalAssigneeId, slot]));
+    const taskRows = await tx
+      .insert(workflowTasks)
+      .values(
+        targetUserIds.map((assigneeId) => ({
           instanceId: inst.id,
           nodeKey: task.nodeKey,
           nodeName: task.nodeName,
           nodeType: task.nodeType,
           activationId: task.activationId,
-          slotId: slot.id,
-          taskKind: 'approval',
+          slotId: slotByAssignee.get(assigneeId)!.id,
+          taskKind: 'approval' as const,
           assigneeId,
           originalAssigneeId: assigneeId,
-          status: position === 'after' ? 'waiting' : 'pending',
-          waitReason: position === 'after' ? 'afterSign' : null,
+          status: position === 'after' ? ('waiting' as const) : ('pending' as const),
+          waitReason: position === 'after' ? ('afterSign' as const) : null,
           activatedAt: position === 'after' ? null : new Date(),
           comment: comment ?? null,
           attachments: [],
-        })
-        .returning();
+        })),
+      )
+      .returning();
+    const taskByAssignee = new Map(taskRows.map((row) => [row.assigneeId, row]));
+    const created: (typeof workflowTasks.$inferSelect)[] = [];
+    for (const assigneeId of targetUserIds) {
+      const row = taskByAssignee.get(assigneeId)!;
       row.attachments = await bindWorkflowAttachments(
         tx,
         inst,
@@ -390,10 +399,6 @@ export async function addSignTask(
       );
       if (row.attachments.length)
         await tx.update(workflowTasks).set({ attachments: row.attachments }).where(eq(workflowTasks.id, row.id));
-      await tx
-        .update(workflowApprovalSlots)
-        .set({ currentTaskId: row.id })
-        .where(eq(workflowApprovalSlots.id, slot.id));
       if (row.status === 'pending')
         await armTaskAsyncJobs(
           row,
@@ -407,6 +412,20 @@ export async function addSignTask(
         );
       created.push(row);
     }
+    await tx
+      .update(workflowApprovalSlots)
+      .set({
+        currentTaskId: sql`CASE ${workflowApprovalSlots.id} ${sql.join(
+          created.map((row) => sql`WHEN ${row.slotId} THEN ${row.id}`),
+          sql` `,
+        )} END`,
+      })
+      .where(
+        inArray(
+          workflowApprovalSlots.id,
+          created.map((row) => row.slotId!),
+        ),
+      );
     await reconcileApprovalActivation(tx, inst, task.activationId, actor);
     const meta = { definitionId: inst.definitionId, tenantId: inst.tenantId, actor };
     await emitTasksEnteredEvents(inst.id, created, meta, tx);

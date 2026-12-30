@@ -255,14 +255,15 @@ export function registerImportTaskHandler(): void {
                       batchKeys.push(...duplicateKeys);
                     }
                   } else {
+                    // 单行写入仍逐行开事务（失败隔离 + 行级错误口径不变），但行级报告与游标
+                    // 不再随每行落库：攒入 pending，由 IMPORT_REPORT_BATCH_SIZE 批界统一 persistRows。
                     writing = true;
                     await ctx.transaction((tx) =>
                       withDbExecutor(tx, async () => {
                         await def.insertRow(row, prepared);
-                        await persistRows(tx, [...pending, report], i + 1, succeeded + 1);
                       }),
                     );
-                    pending.length = 0;
+                    pending.push(report);
                   }
                   succeeded += 1;
                   duplicateKeys.forEach((key) => seenKeys.add(key));

@@ -126,6 +126,30 @@ export function registerIotDevicesImport(): void {
       });
       prepared.snSet.add(row.sn);
     },
+    async insertRows(rows, prepared) {
+      const created = await db
+        .insert(iotDevices)
+        .values(
+          rows.map((row) => ({
+            sn: row.sn,
+            secret: generateDeviceSecret(),
+            productId: row.productId,
+            name: row.name,
+            status: row.status,
+            firmwareVersion: row.firmwareVersion,
+            remark: row.remark,
+            tenantId: prepared.tenantId,
+          })),
+        )
+        .returning({ id: iotDevices.id, sn: iotDevices.sn });
+      const idBySn = new Map(created.map((row) => [row.sn, row.id]));
+      await db.insert(iotDeviceState).values(rows.map((row) => ({ deviceId: idBySn.get(row.sn)! })));
+      const groupMembers = rows.flatMap((row) =>
+        row.groupIds.map((groupId) => ({ groupId, deviceId: idBySn.get(row.sn)! })),
+      );
+      if (groupMembers.length > 0) await db.insert(iotDeviceGroupMembers).values(groupMembers);
+      for (const row of rows) prepared.snSet.add(row.sn);
+    },
     rowLabel: (row) => `${row.name}（${row.sn}）`,
   });
 }

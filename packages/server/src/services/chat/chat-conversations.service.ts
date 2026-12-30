@@ -90,7 +90,14 @@ export async function listConversations(): Promise<ChatConversation[]> {
     )
     .as('unread_agg');
 
-  const [convRows, latestMsgRows, unreadRows] = await Promise.all([
+  // direct 会话对方用户只依赖「我的会话集合」，以子查询圈定本人的会话后与 convRows 在首轮并行发起，
+  // 返回后在 JS 内与 directConvIds 求交集（剔除已隐藏的单聊）；部门/岗位依赖对方用户行，保持第二轮。
+  const myConversationIds = db
+    .select({ id: chatConversationMembers.conversationId })
+    .from(chatConversationMembers)
+    .where(eq(chatConversationMembers.userId, me.userId));
+
+  const [convRows, latestMsgRows, unreadRows, allDirectTargetRows] = await Promise.all([
     db.select().from(chatConversations).where(inArray(chatConversations.id, convIds)),
     db
       .select({ msg: chatMessages, nickname: users.nickname, avatar: users.avatar })
@@ -106,33 +113,34 @@ export async function listConversations(): Promise<ChatConversation[]> {
       .from(chatConversationMembers)
       .crossJoinLateral(unreadAgg)
       .where(eq(chatConversationMembers.userId, me.userId)),
+    db
+      .select({
+        conversationId: chatConversationMembers.conversationId,
+        id: users.id,
+        nickname: users.nickname,
+        avatar: users.avatar,
+        phone: users.phone,
+        email: users.email,
+        departmentId: users.departmentId,
+      })
+      .from(chatConversationMembers)
+      .innerJoin(users, eq(chatConversationMembers.userId, users.id))
+      .where(
+        and(
+          inArray(chatConversationMembers.conversationId, myConversationIds),
+          ne(chatConversationMembers.userId, me.userId),
+          inArray(
+            chatConversationMembers.conversationId,
+            db.select({ id: chatConversations.id }).from(chatConversations).where(eq(chatConversations.type, 'direct')),
+          ),
+        ),
+      ),
   ]);
 
   const latestMsgMap = new Map(latestMsgRows.map((r) => [r.msg.conversationId, mapChatMessage(r.msg, rowSender(r))]));
 
-  // 批量拉取 direct 会话的对方用户
-  const directConvIds = convRows.filter((c) => c.type === 'direct').map((c) => c.id);
-  const directTargetRows =
-    directConvIds.length > 0
-      ? await db
-          .select({
-            conversationId: chatConversationMembers.conversationId,
-            id: users.id,
-            nickname: users.nickname,
-            avatar: users.avatar,
-            phone: users.phone,
-            email: users.email,
-            departmentId: users.departmentId,
-          })
-          .from(chatConversationMembers)
-          .innerJoin(users, eq(chatConversationMembers.userId, users.id))
-          .where(
-            and(
-              inArray(chatConversationMembers.conversationId, directConvIds),
-              ne(chatConversationMembers.userId, me.userId),
-            ),
-          )
-      : [];
+  const directConvIdSet = new Set(convRows.filter((c) => c.type === 'direct').map((c) => c.id));
+  const directTargetRows = allDirectTargetRows.filter((r) => directConvIdSet.has(r.conversationId));
 
   // 批量查部门名称 & 岗位名称（并行执行）
   const deptIds = [...new Set(directTargetRows.map((r) => r.departmentId).filter((id): id is number => id != null))];

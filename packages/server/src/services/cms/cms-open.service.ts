@@ -401,49 +401,55 @@ function mapOpenContent(
   return out as CmsOpenContentOutput;
 }
 
-async function buildMapOptions(
-  siteId: number,
-  rows: readonly CmsOpenContentSourceRow[],
-  includes: Set<string>,
-): Promise<MapOpenContentOptions> {
-  const channels = await db
-    .select({
-      id: cmsChannels.id,
-      code: cmsChannels.code,
-      path: cmsChannels.path,
-      detailPathRule: cmsChannels.detailPathRule,
-      status: cmsChannels.status,
-    })
-    .from(cmsChannels)
-    .where(eq(cmsChannels.siteId, siteId));
-  const enabledIds = await getEffectivelyEnabledCmsChannelIds(siteId);
-  const channelMap = new Map(
+/** 栏目映射只依赖 siteId，可在内容行查询之前提前发起、与取行并行。 */
+async function loadOpenChannelMap(siteId: number): Promise<MapOpenContentOptions['channelMap']> {
+  const [channels, enabledIds] = await Promise.all([
+    db
+      .select({
+        id: cmsChannels.id,
+        code: cmsChannels.code,
+        path: cmsChannels.path,
+        detailPathRule: cmsChannels.detailPathRule,
+        status: cmsChannels.status,
+      })
+      .from(cmsChannels)
+      .where(eq(cmsChannels.siteId, siteId)),
+    getEffectivelyEnabledCmsChannelIds(siteId),
+  ]);
+  return new Map(
     channels
       .filter((row) => enabledIds.has(row.id))
       .map((row) => [row.id, { code: row.code, path: row.path, detailPathRule: row.detailPathRule as never }]),
   );
+}
 
+async function buildMapOptions(
+  siteId: number,
+  rows: readonly CmsOpenContentSourceRow[],
+  includes: Set<string>,
+  channelMapPromise: Promise<MapOpenContentOptions['channelMap']> = loadOpenChannelMap(siteId),
+): Promise<MapOpenContentOptions> {
+  const ids = rows.map((row) => row.id);
   const modelIds = [...new Set(rows.map((row) => row.modelId).filter((id): id is number => id != null))];
-  const models =
+
+  // 栏目 / 模型 / 链接解析 / 标签 / 关联五路互不依赖，并行发起；
+  // 关联内部「关联行 → 被关联内容可见性」与有效栏目集合同样并行。
+  const modelsPromise =
     modelIds.length > 0
-      ? await db
+      ? db
           .select({ id: cmsModels.id, code: cmsModels.code })
           .from(cmsModels)
           .where(
             and(inArray(cmsModels.id, modelIds), or(isNull(cmsModels.ownerSiteId), eq(cmsModels.ownerSiteId, siteId))),
           )
-      : [];
-  const modelMap = new Map(models.map((row) => [row.id, row.code]));
-
-  const ids = rows.map((row) => row.id);
-  const linkResolver = await buildCmsLinkResolver(
+      : Promise.resolve([]);
+  const linkResolverPromise = buildCmsLinkResolver(
     siteId,
     '',
     rows.flatMap((row) => [row.externalLink, row.sourceUrl]),
   );
-  const opts: MapOpenContentOptions = { channelMap, modelMap, includes, linkResolver };
-
-  if (includes.has('tags') && ids.length > 0) {
+  const tagsPromise = (async () => {
+    if (!includes.has('tags') || ids.length === 0) return undefined;
     const rowsTags = await db
       .select({ contentId: cmsContentTags.contentId, name: cmsTags.name, slug: cmsTags.slug })
       .from(cmsContentTags)
@@ -455,19 +461,20 @@ async function buildMapOptions(
       list.push({ name: row.name, slug: row.slug });
       map.set(row.contentId, list);
     }
-    opts.tags = map;
-  }
-
-  if (includes.has('relations') && ids.length > 0) {
+    return map;
+  })();
+  const relationsPromise = (async () => {
+    if (!includes.has('relations') || ids.length === 0) return undefined;
+    const effectiveChannelsPromise = getEffectivelyEnabledCmsChannelIds(siteId);
     const rowsRel = await db
       .select({ contentId: cmsContentRelations.contentId, relatedId: cmsContentRelations.relatedId })
       .from(cmsContentRelations)
       .where(inArray(cmsContentRelations.contentId, ids))
       .orderBy(asc(cmsContentRelations.sort));
     const relatedIds = [...new Set(rowsRel.map((row) => row.relatedId))];
-    const relatedRows =
+    const [relatedRows, effectiveChannels] = await Promise.all([
       relatedIds.length > 0
-        ? await db
+        ? db
             .select({
               id: cmsContents.id,
               channelId: cmsContents.channelId,
@@ -478,8 +485,9 @@ async function buildMapOptions(
             })
             .from(cmsContents)
             .where(and(inArray(cmsContents.id, relatedIds), eq(cmsContents.siteId, siteId)))
-        : [];
-    const effectiveChannels = await getEffectivelyEnabledCmsChannelIds(siteId);
+        : Promise.resolve([]),
+      effectiveChannelsPromise,
+    ]);
     const visibleRelatedIds = new Set(
       relatedRows
         .filter((row) => isCmsContentPubliclyVisible(row) && effectiveChannels.has(row.channelId))
@@ -492,8 +500,24 @@ async function buildMapOptions(
       list.push(row.relatedId);
       map.set(row.contentId, list);
     }
-    opts.relations = map;
-  }
+    return map;
+  })();
+
+  const [channelMap, models, linkResolver, tags, relations] = await Promise.all([
+    channelMapPromise,
+    modelsPromise,
+    linkResolverPromise,
+    tagsPromise,
+    relationsPromise,
+  ]);
+  const opts: MapOpenContentOptions = {
+    channelMap,
+    modelMap: new Map(models.map((row) => [row.id, row.code])),
+    includes,
+    linkResolver,
+    ...(tags ? { tags } : {}),
+    ...(relations ? { relations } : {}),
+  };
   return opts;
 }
 
@@ -508,6 +532,8 @@ export async function listOpenCmsContents(site: CmsSiteRow, query: ParsedCmsOpen
     pageSize: query.pageSize,
     count: () => db.$count(cmsContents, baseWhere),
     rows: async () => {
+      const channelMapPromise = loadOpenChannelMap(site.id);
+      void channelMapPromise.catch(() => undefined);
       const rows = await withPagination(
         db
           .select(openContentColumns(query.includes))
@@ -518,8 +544,10 @@ export async function listOpenCmsContents(site: CmsSiteRow, query: ParsedCmsOpen
         query.page,
         query.pageSize,
       );
-      const resolved = await resolveCmsContentRows(rows, site.id);
-      const opts = await buildMapOptions(site.id, rows, query.includes);
+      const [resolved, opts] = await Promise.all([
+        resolveCmsContentRows(rows, site.id),
+        buildMapOptions(site.id, rows, query.includes, channelMapPromise),
+      ]);
       return resolved.map((row) => pickCmsOpenFields(mapOpenContent(row, opts), query.fields));
     },
   });
@@ -539,6 +567,8 @@ export async function listOpenCmsContentsByCursor(site: CmsSiteRow, query: Parse
   const primaryField = query.sort[0].field;
   const isTimeSort = TIME_SORT_FIELDS.has(primaryField);
   // 时间列的游标值必须取 PG 的微秒原值：JS Date 只有毫秒，回写的边界永远小于真实值
+  const channelMapPromise = loadOpenChannelMap(site.id);
+  void channelMapPromise.catch(() => undefined);
   const rows = await db
     .select({
       ...openContentColumns(query.includes),
@@ -551,8 +581,10 @@ export async function listOpenCmsContentsByCursor(site: CmsSiteRow, query: Parse
   const hasMore = rows.length > query.pageSize;
   const pageRows = rows.slice(0, query.pageSize);
   const page: CmsOpenContentSourceRow[] = pageRows.map(({ micros: _micros, ...row }) => row);
-  const resolved = await resolveCmsContentRows(page, site.id);
-  const opts = await buildMapOptions(site.id, page, query.includes);
+  const [resolved, opts] = await Promise.all([
+    resolveCmsContentRows(page, site.id),
+    buildMapOptions(site.id, page, query.includes, channelMapPromise),
+  ]);
   const last = pageRows.at(-1);
   const lastValue = last
     ? isTimeSort
@@ -586,8 +618,10 @@ export async function getOpenCmsContent(site: CmsSiteRow, idOrSlug: string, quer
           .limit(1)
       : [];
   requireRow(row, '内容不存在或未发布');
-  const [resolved] = await resolveCmsContentRows([row], site.id);
-  const opts = await buildMapOptions(site.id, [row], includes);
+  const [[resolved], opts] = await Promise.all([
+    resolveCmsContentRows([row], site.id),
+    buildMapOptions(site.id, [row], includes),
+  ]);
   return pickCmsOpenFields(mapOpenContent(resolved, opts), query.fields);
 }
 
@@ -683,8 +717,10 @@ export async function syncOpenCmsContents(
       (row): row is CmsOpenContentSourceRow =>
         !!row && isCmsContentPubliclyVisible(row, now) && enabledChannelIds.has(row.channelId),
     );
-  const resolved = await resolveCmsContentRows(visible, site.id);
-  const opts = await buildMapOptions(site.id, visible, input.includes);
+  const [resolved, opts] = await Promise.all([
+    resolveCmsContentRows(visible, site.id),
+    buildMapOptions(site.id, visible, input.includes),
+  ]);
   const byId = new Map(resolved.map((row) => [row.id, row]));
 
   const changes = page.map(

@@ -27,9 +27,9 @@ import { hasPermission } from '../../lib/context';
 import { renderTemplate } from '../../lib/sms-sender';
 import { type TaskRunContext } from '../../lib/task-center/types';
 import { mapWithConcurrency } from '../../lib/concurrency';
-import { notifyWithin, processNotificationOutbox } from '../messaging/notification-outbox.service';
+import { notifyWithin, processNotificationOutbox, type NotifyInput } from '../messaging/notification-outbox.service';
 import { ensureShortLink } from '../short-link/short-link.service';
-import { loadCampaignRecipient } from './analytics-campaign-recipients';
+import { loadCampaignRecipients, type CampaignRecipient } from './analytics-campaign-recipients';
 
 export function campaignDeliveryOutcome() {
   return sql<AnalyticsCampaignDelivery['status']>`CASE WHEN ${deliveries.status} = 'queued' THEN coalesce(
@@ -134,24 +134,29 @@ export function resolveCampaignTemplateValues(
   return Object.fromEntries(required.map((name) => [name, values[name]]));
 }
 
-async function queueDelivery(
-  tx: DbExecutor,
+type PreparedDelivery =
+  | { skipped: true }
+  | {
+      skipped: false;
+      input: NotifyInput<'analytics.segment.campaign'>;
+    };
+
+/** 按预加载收件人组装单条投递的通知入参；收件人缺失/渠道字段不满足返回 skipped，落库由批次循环统一处理。 */
+function prepareDelivery(
   campaign: AnalyticsSegmentCampaignRow,
   delivery: AnalyticsCampaignDeliveryRow,
+  account: CampaignRecipient | undefined,
   message: Awaited<ReturnType<typeof loadMessage>>,
   templateValues: Record<string, string>,
   shortUrl?: string,
-): Promise<number | null> {
-  const scope = and(eq(deliveries.id, delivery.id), eq(deliveries.campaignId, campaign.id));
+): PreparedDelivery {
   const requiresAccount = message.kind !== 'webhook' || delivery.identityType === 'member';
-  const account = requiresAccount ? await loadCampaignRecipient(tx, campaign, delivery) : undefined;
   if (
     (requiresAccount && !account) ||
     (message.kind === 'email' && !account?.email) ||
     (message.kind === 'sms' && !account?.phone)
   ) {
-    await tx.update(deliveries).set({ status: 'skipped', reason: '收件人已不满足渠道条件' }).where(scope);
-    return null;
+    return { skipped: true };
   }
   const key = `analytics-campaign:${campaign.id}:${delivery.id}:${delivery.attempts + 1}`;
   const recipient: NotificationRecipient =
@@ -197,20 +202,17 @@ async function queueDelivery(
       },
     };
   }
-  const outboxId = await notifyWithin(tx, 'analytics.segment.campaign', {
-    recipients: [recipient],
-    vars,
-    tenantId: campaign.tenantId,
-    dedupeKey: key,
-    channelPolicy: { only: [message.kind] },
-    channelOptions: options,
-  });
-  if (!outboxId) throw new Error('触达通知未登记');
-  await tx
-    .update(deliveries)
-    .set({ status: 'queued', outboxId, attempts: delivery.attempts + 1, reason: null })
-    .where(scope);
-  return outboxId;
+  return {
+    skipped: false,
+    input: {
+      recipients: [recipient],
+      vars,
+      tenantId: campaign.tenantId,
+      dedupeKey: key,
+      channelPolicy: { only: [message.kind] },
+      channelOptions: options,
+    },
+  };
 }
 
 export async function runCampaignDeliveries(ctx: TaskRunContext) {
@@ -263,10 +265,52 @@ export async function runCampaignDeliveries(ctx: TaskRunContext) {
         .orderBy(deliveries.id)
         .limit(50)
         .for('update');
+      const accounts = await loadCampaignRecipients(tx, campaign, rows);
+      const skippedIds: number[] = [];
+      const queued: { id: number; outboxId: number }[] = [];
       const outboxIds: number[] = [];
       for (const row of rows) {
-        const id = await queueDelivery(tx, campaign, row, message, templateValues, shortUrl);
-        if (id) outboxIds.push(id);
+        const requiresAccount = message.kind !== 'webhook' || row.identityType === 'member';
+        const account = requiresAccount
+          ? accounts.get(row.identityType === 'member' ? `member:${row.memberId}` : `user:${row.userId}`)
+          : undefined;
+        const prepared = prepareDelivery(campaign, row, account, message, templateValues, shortUrl);
+        if (prepared.skipped) {
+          skippedIds.push(row.id);
+          continue;
+        }
+        const outboxId = await notifyWithin(tx, 'analytics.segment.campaign', prepared.input);
+        if (!outboxId) throw new Error('触达通知未登记');
+        queued.push({ id: row.id, outboxId });
+        outboxIds.push(outboxId);
+      }
+      if (skippedIds.length > 0) {
+        await tx
+          .update(deliveries)
+          .set({ status: 'skipped', reason: '收件人已不满足渠道条件' })
+          .where(and(inArray(deliveries.id, skippedIds), eq(deliveries.campaignId, campaign.id)));
+      }
+      if (queued.length > 0) {
+        await tx
+          .update(deliveries)
+          .set({
+            status: 'queued',
+            outboxId: sql`CASE ${deliveries.id} ${sql.join(
+              queued.map((q) => sql`WHEN ${q.id} THEN ${q.outboxId}`),
+              sql` `,
+            )} END`,
+            attempts: sql`${deliveries.attempts} + 1`,
+            reason: null,
+          })
+          .where(
+            and(
+              inArray(
+                deliveries.id,
+                queued.map((q) => q.id),
+              ),
+              eq(deliveries.campaignId, campaign.id),
+            ),
+          );
       }
       return { rows, outboxIds };
     });

@@ -43,6 +43,29 @@ export async function requireTenantUser(
   return user;
 }
 
+/**
+ * requireTenantUser 的批量版：一次 IN 查询校验全部目标用户均在当前租户可见范围内
+ * （enabledOnly 时停用账号按不存在处理），任一不满足即抛错；返回 id → 用户引用。
+ */
+export async function requireTenantUsers(
+  ids: readonly number[],
+  message: string,
+  options: { enabledOnly?: boolean; status?: 400 | 404 } = {},
+): Promise<Map<number, TenantUserRef>> {
+  if (ids.length === 0) return new Map();
+  const rows = await db
+    .select({ id: users.id, username: users.username, nickname: users.nickname, status: users.status })
+    .from(users)
+    .where(buildWhere(inArray(users.id, ids), tenantScope(users)));
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  for (const id of ids) {
+    const user = byId.get(id);
+    if (!user || (options.enabledOnly && user.status !== 'enabled'))
+      throw new HTTPException(options.status ?? 400, { message });
+  }
+  return byId;
+}
+
 /** 查找指定业务租户的启用账号，供无请求用户的事务和后台投递调用。 */
 export async function findEnabledUserInTenant(
   executor: DbExecutor,

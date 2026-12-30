@@ -1,4 +1,4 @@
-import { initializeCmsContentWorkingCopy, requireCmsWorkingCopy } from './cms-content-revisions.service';
+import { initializeCmsContentWorkingCopy } from './cms-content-revisions.service';
 /**
  * 采集中心：列表页翻页 + CSS 选择器抽取 → 清洗 → 可选图片本地化 → 入库（草稿或直接发布）。
  * 执行走任务中心（进度/取消/行级明细）；URL 级去重防重复采集；全程 http-client SSRF 防护。
@@ -21,6 +21,7 @@ import { assertSiteAccess, ensureCmsSiteExists } from './cms-sites.service';
 import { assertChannelAccess, getAccessibleChannelIds } from './cms-channels.service';
 import { hasPermission } from '../../lib/context';
 import { sanitizeCmsHtml } from './cms-html-sanitizer';
+import { mapWithConcurrency } from '../../lib/concurrency';
 
 // 惰性加载：cheerio 模块图大（实测 ~3s），仅在执行采集任务时加载
 const require = createRequire(import.meta.url);
@@ -395,20 +396,23 @@ export function registerCmsCollectTaskHandler(): void {
       let skipped = 0;
       let failed = 0;
 
-      for (const url of links) {
-        processed += 1;
-        // URL 级去重
-        const [dup] = await db
-          .select({ id: cmsCollectItems.id })
+      // URL 级去重：一次预加载该规则已采集的 URL 集合，替代逐条查库判重
+      const existingUrls = new Set<string>();
+      if (links.length > 0) {
+        const existing = await db
+          .select({ url: cmsCollectItems.url })
           .from(cmsCollectItems)
-          .where(and(eq(cmsCollectItems.ruleId, rule.id), eq(cmsCollectItems.url, url)))
-          .limit(1);
-        if (dup) {
-          skipped += 1;
-          const { cancelRequested } = await ctx.progress({ processed, total, note: `跳过重复 ${skipped} 条` });
-          if (cancelRequested) break;
-          continue;
-        }
+          .where(and(eq(cmsCollectItems.ruleId, rule.id), inArray(cmsCollectItems.url, links)));
+        for (const row of existing) existingUrls.add(row.url);
+      }
+
+      type PreparedItem =
+        | { kind: 'existing' }
+        | { kind: 'failed'; error: unknown }
+        | { kind: 'ready'; article: ExtractedArticle; bodyHtml: string };
+      const FETCH_CONCURRENCY = 5;
+      const prepareItem = async (url: string): Promise<PreparedItem> => {
+        if (existingUrls.has(url)) return { kind: 'existing' };
         try {
           const html = await fetchHtml(url);
           const article = extractArticle(html, url, rule);
@@ -416,75 +420,107 @@ export function registerCmsCollectTaskHandler(): void {
           if (rule.localizeImages) {
             bodyHtml = await localizeArticleImages(bodyHtml, operatorId);
           }
-          bodyHtml = sanitizeCmsHtml(bodyHtml);
-          // 图片本地化后地址落在文件中心，这里连同封面一起归一为素材句柄并登记引用，
-          // 否则采集入库的图片对素材治理不可见
-          const content = await db.transaction(async (tx) => {
-            const canonical = await canonicalizeCmsResourceFields(
-              tx,
-              rule.siteId,
-              { body: bodyHtml, coverImage: article.coverImage },
-              'content',
-            );
-            const [row] = await tx
-              .insert(cmsContents)
-              .values({
-                siteId: rule.siteId,
-                channelId: rule.channelId,
-                modelId: channel.modelId ?? null,
-                title: article.title,
-                summary: article.summary,
-                coverImage: canonical.coverImage,
-                body: canonical.body,
-                source: '采集',
-                status: 'draft',
-                searchVector: contentSearchVector(rule.siteId, {
+          return { kind: 'ready', article, bodyHtml: sanitizeCmsHtml(bodyHtml) };
+        } catch (error) {
+          return { kind: 'failed', error };
+        }
+      };
+
+      // 按 FETCH_CONCURRENCY 分窗：窗内并行抓取/抽取/图片本地化，窗内按原链接顺序逐条入库，
+      // 行级进度、取消判定与失败落条口径与逐条串行时一致
+      let cancelled = false;
+      for (let start = 0; start < links.length && !cancelled; start += FETCH_CONCURRENCY) {
+        const chunk = links.slice(start, start + FETCH_CONCURRENCY);
+        const preparedChunk = await mapWithConcurrency(chunk, FETCH_CONCURRENCY, prepareItem);
+        for (let offset = 0; offset < chunk.length; offset++) {
+          const url = chunk[offset];
+          const prepared = preparedChunk[offset];
+          processed += 1;
+          if (prepared.kind === 'existing') {
+            skipped += 1;
+            const { cancelRequested } = await ctx.progress({ processed, total, note: `跳过重复 ${skipped} 条` });
+            if (cancelRequested) {
+              cancelled = true;
+              break;
+            }
+            continue;
+          }
+          try {
+            if (prepared.kind === 'failed') throw prepared.error;
+            const { article } = prepared;
+            const bodyHtml = prepared.bodyHtml;
+            // 图片本地化后地址落在文件中心，这里连同封面一起归一为素材句柄并登记引用，
+            // 否则采集入库的图片对素材治理不可见
+            const content = await db.transaction(async (tx) => {
+              const canonical = await canonicalizeCmsResourceFields(
+                tx,
+                rule.siteId,
+                { body: bodyHtml, coverImage: article.coverImage },
+                'content',
+              );
+              const [row] = await tx
+                .insert(cmsContents)
+                .values({
+                  siteId: rule.siteId,
+                  channelId: rule.channelId,
+                  modelId: channel.modelId ?? null,
                   title: article.title,
                   summary: article.summary,
-                  body: bodyHtml,
-                }),
-              })
-              .returning();
-            await initializeCmsContentWorkingCopy(tx, row);
-            await syncCmsResourceRefs(tx, 'content', row.id, row.siteId, row);
-            return row;
-          });
-          if (rule.autoPublish)
-            await publishCmsContent(content.id, {
-              expectedVersion: (await requireCmsWorkingCopy(db, content.id)).version,
+                  coverImage: canonical.coverImage,
+                  body: canonical.body,
+                  source: '采集',
+                  status: 'draft',
+                  searchVector: contentSearchVector(rule.siteId, {
+                    title: article.title,
+                    summary: article.summary,
+                    body: bodyHtml,
+                  }),
+                })
+                .returning();
+              const working = await initializeCmsContentWorkingCopy(tx, row);
+              await syncCmsResourceRefs(tx, 'content', row.id, row.siteId, row);
+              return { row, version: working.version };
             });
-          await db
-            .insert(cmsCollectItems)
-            .values({
-              ruleId: rule.id,
-              url,
-              title: article.title,
-              status: 'success',
-              contentId: content.id,
-            })
-            .onConflictDoNothing();
-          success += 1;
-          await ctx.reportItems([{ key: url.slice(0, 200), label: article.title, status: 'success' }]);
-        } catch (err) {
-          failed += 1;
-          const message = err instanceof Error ? err.message.slice(0, 500) : '采集失败';
-          await db
-            .insert(cmsCollectItems)
-            .values({
-              ruleId: rule.id,
-              url,
-              status: 'failed',
-              error: message,
-            })
-            .onConflictDoNothing();
-          await ctx.reportItems([{ key: url.slice(0, 200), label: url, status: 'failed', message }]);
+            if (rule.autoPublish)
+              await publishCmsContent(content.row.id, {
+                expectedVersion: content.version,
+              });
+            await db
+              .insert(cmsCollectItems)
+              .values({
+                ruleId: rule.id,
+                url,
+                title: article.title,
+                status: 'success',
+                contentId: content.row.id,
+              })
+              .onConflictDoNothing();
+            success += 1;
+            await ctx.reportItems([{ key: url.slice(0, 200), label: article.title, status: 'success' }]);
+          } catch (err) {
+            failed += 1;
+            const message = err instanceof Error ? err.message.slice(0, 500) : '采集失败';
+            await db
+              .insert(cmsCollectItems)
+              .values({
+                ruleId: rule.id,
+                url,
+                status: 'failed',
+                error: message,
+              })
+              .onConflictDoNothing();
+            await ctx.reportItems([{ key: url.slice(0, 200), label: url, status: 'failed', message }]);
+          }
+          const { cancelRequested } = await ctx.progress({
+            processed,
+            total,
+            note: `成功 ${success} / 跳过 ${skipped} / 失败 ${failed}`,
+          });
+          if (cancelRequested) {
+            cancelled = true;
+            break;
+          }
         }
-        const { cancelRequested } = await ctx.progress({
-          processed,
-          total,
-          note: `成功 ${success} / 跳过 ${skipped} / 失败 ${failed}`,
-        });
-        if (cancelRequested) break;
       }
 
       await db
