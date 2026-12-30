@@ -11,7 +11,7 @@ import {
   CMS_WIDGET_STATUS_OPTIONS,
   CMS_WIDGET_TYPE_OPTIONS,
 } from '@zenith/shared/cms';
-import type { CmsWidget, CmsWidgetRef, CmsWidgetStatus, CmsWidgetType } from '@zenith/shared/cms';
+import type { CmsWidgetListItem, CmsWidgetRef, CmsWidgetStatus, CmsWidgetType } from '@zenith/shared/cms';
 import ConfigurableTable from '@/components/ConfigurableTable';
 import AsyncTaskProgress from '@/components/AsyncTaskProgress';
 import { usePermission } from '@/hooks/usePermission';
@@ -54,7 +54,7 @@ export default function WidgetsPage() {
   const { hasPermission } = usePermission();
   const [siteId, setSiteId] = useListScope('siteId');
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
-  const [selectedRecords, setSelectedRecords] = useState<Record<number, CmsWidget>>({});
+  const [selectedRecords, setSelectedRecords] = useState<Record<number, CmsWidgetListItem>>({});
   const clearSelection = () => {
     setSelectedIds([]);
     setSelectedRecords({});
@@ -76,7 +76,7 @@ export default function WidgetsPage() {
     onSearch: clearSelection,
     onReset: clearSelection,
   });
-  const [refsWidget, setRefsWidget] = useState<CmsWidget | null>(null);
+  const [refsWidget, setRefsWidget] = useState<CmsWidgetListItem | null>(null);
 
   // 已提交筛选 → 契约查询参数：只映射一次
   const filterQuery = useFilterQuery({
@@ -112,7 +112,7 @@ export default function WidgetsPage() {
     if (batchCompleted) invalidateAfterCmsWidgetStatusChange(queryClient);
   }, [queryClient, tasks]);
 
-  function runSingle(action: 'publish' | 'offline', widget: CmsWidget) {
+  function runSingle(action: 'publish' | 'offline', widget: CmsWidgetListItem) {
     const execute = async () => {
       if (action === 'publish') {
         await publishMutation.mutateAsync({ params: { id: widget.id } });
@@ -162,7 +162,7 @@ export default function WidgetsPage() {
     });
   }
 
-  const operationColumn = useCrudOperationColumn<CmsWidget>({
+  const operationColumn = useCrudOperationColumn<CmsWidgetListItem>({
     permission: 'cms:widget',
     edit: (record) => void navigate({ href: `/cms/widgets/edit?id=${record.id}&siteId=${record.siteId}` }),
     remove: (record) => deleteMutation.mutateAsync({ params: { id: record.id } }),
@@ -198,7 +198,7 @@ export default function WidgetsPage() {
     desktopInlineKeys: ['edit', 'publish'],
   });
 
-  const columns: ColumnProps<CmsWidget>[] = [
+  const columns: ColumnProps<CmsWidgetListItem>[] = [
     { title: '部件名称', dataIndex: 'name', minWidth: 190, render: renderEllipsis },
     { title: '编码', dataIndex: 'code', width: 180, render: renderEllipsis },
     {
@@ -310,7 +310,7 @@ export default function WidgetsPage() {
         filterTitle="页面部件筛选"
       />
 
-      <ConfigurableTable<CmsWidget>
+      <ConfigurableTable<CmsWidgetListItem>
         columns={columns}
         {...listTableProps(listQuery, {
           rowKey: (record) => String(record?.id ?? ''),
@@ -325,7 +325,7 @@ export default function WidgetsPage() {
               setSelectedRecords((current) => {
                 const next = Object.fromEntries(
                   Object.entries(current).filter(([id]) => selected.has(Number(id))),
-                ) as Record<number, CmsWidget>;
+                ) as Record<number, CmsWidgetListItem>;
                 for (const widget of listQuery.data?.list ?? []) {
                   if (selected.has(widget.id)) next[widget.id] = widget;
                 }

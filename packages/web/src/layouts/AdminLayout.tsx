@@ -68,6 +68,7 @@ import { useAutoHideHeader } from './admin/useAutoHideHeader';
 import { useMaintenanceBanner } from './admin/useMaintenanceBanner';
 import { useTenantSwitch } from './admin/useTenantSwitch';
 import { useInAppNotifications, useChatUnread } from './admin/useInAppNotifications';
+import { useMyAnnouncementDetail } from '@/hooks/queries/announcements';
 import { useLayoutWs } from './admin/useLayoutWs';
 import { useSidebarOpenKeys } from './admin/useSidebarOpenKeys';
 import { useLayoutShortcuts } from './admin/useLayoutShortcuts';
@@ -313,6 +314,18 @@ export default function AdminLayout({ user, onLogout, menus: menuTree }: AdminLa
     applyAnnouncementEvent,
     refetchAfterReconnect,
   } = useInAppNotifications();
+
+  // 顶栏公告气泡只带导语：打开详情时拉全文（失败静默回退导语充作正文）
+  const announcementDetailQuery = useMyAnnouncementDetail(
+    selectedAnnouncement?.id,
+    selectedAnnouncement !== null,
+    true,
+  );
+  const selectedAnnouncementForModal = selectedAnnouncement
+    ? announcementDetailQuery.data
+      ? { ...announcementDetailQuery.data, isRead: selectedAnnouncement.isRead }
+      : { ...selectedAnnouncement, content: selectedAnnouncement.excerpt }
+    : null;
 
   // ─── 聊天未读数 ────────────────────────────────────────────────────────────
   const { chatUnreadCount, setChatUnreadCount } = useChatUnread();
@@ -1181,7 +1194,7 @@ export default function AdminLayout({ user, onLogout, menus: menuTree }: AdminLa
       {selectedAnnouncement !== null && (
         <Suspense fallback={null}>
           <AnnouncementDetailModal
-            announcement={selectedAnnouncement}
+            announcement={selectedAnnouncementForModal}
             visible
             onClose={() => setSelectedAnnouncement(null)}
           />

@@ -426,7 +426,7 @@ const setJoinApprovalRoute = defineContractRoute(chatContract.setJoinApproval, {
 
 const orgUsersRoute = defineContractRoute(chatContract.orgUsers, {
   handler: async (c) => {
-    const data = await getChatOrgData();
+    const data = await getChatOrgData(c.req.valid('query'));
     return c.json(okBody(data), 200);
   },
 });

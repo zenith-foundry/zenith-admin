@@ -2,6 +2,9 @@
 // 本文件仅负责聚合注册；⚠️ 三段 openapiRoutes 的注册顺序不可调整
 // （RegExpRouter 按注册顺序解析，静态路径必须先于同前缀的参数化路径）。
 import { OpenAPIHono } from '@hono/zod-openapi';
+import { workflowInstanceContract } from '@zenith/shared/workflow';
+import { defineContractRoute } from '../../lib/contract-route';
+import { getTaskSignatureImage } from '../../services/workflow/instances/mapping';
 import { batchSkipPreviewRoute } from './instances/admin-ops';
 import { validationHook } from '../../lib/openapi-schemas';
 import {
@@ -80,6 +83,16 @@ import {
   compensationResumeRoute,
 } from './instances/compensation';
 
+const taskSignatureRoute = defineContractRoute(workflowInstanceContract.taskSignature, {
+  handler: async (c) => {
+    const { id, taskId } = c.req.valid('param');
+    const buffer = await getTaskSignatureImage(id, taskId);
+    return new Response(new Uint8Array(buffer), {
+      headers: { 'Content-Type': 'image/png', 'Cache-Control': 'private, no-store' },
+    });
+  },
+});
+
 const router = new OpenAPIHono({ defaultHook: validationHook });
 router.openapiRoutes([batchSkipPreviewRoute] as const);
 router.openapiRoutes([ownDraftsRoute, draftEditorRoute, deleteOwnDraftRoute] as const);
@@ -110,6 +123,7 @@ router.openapiRoutes([
   tokensRoute,
   diagnosticBundleRoute,
   detailRoute,
+  taskSignatureRoute,
   printRoute,
   printVerifyRoute,
   listCommentsRoute,

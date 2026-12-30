@@ -14,6 +14,7 @@ import {
   batchMarkAsRead,
   batchDeleteInAppMessages,
   listAllInAppMessages,
+  getAdminInAppMessage,
   adminDeleteInAppMessage,
   adminMarkAsRead,
   adminMarkAllAsRead,
@@ -40,7 +41,11 @@ const sendRoute = defineContractRoute(inAppMessageContract.send, {
 });
 
 const recipientOptionsRoute = defineContractRoute(inAppMessageContract.recipients, {
-  handler: async (c) => c.json(okBody(await listManualInAppRecipients()), 200),
+  handler: async (c) => c.json(okBody(await listManualInAppRecipients(c.req.valid('query'))), 200),
+});
+
+const adminDetailRoute = defineContractRoute(inAppMessageContract.adminDetail, {
+  handler: async (c) => c.json(okBody(await getAdminInAppMessage(c.req.valid('param').id)), 200),
 });
 
 const markReadRoute = defineContractRoute(inAppMessageContract.markRead, {
@@ -111,6 +116,7 @@ const adminDeleteRoute = defineContractRoute(inAppMessageContract.adminRemove, {
 inAppMessagesRouter.openapiRoutes([
   listRoute,
   adminListRoute,
+  adminDetailRoute,
   adminMarkAllReadRoute,
   adminMarkReadRoute,
   adminDeleteRoute,

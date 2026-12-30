@@ -71,7 +71,10 @@ describe.runIf(process.env.RUN_IN_APP_SCOPE_INTEGRATION === '1')('manual in-app 
     const body = { title: `通知-${nonce}`, content: '正文', type: 'info' as const };
     try {
       await runWithCurrentUser(actor, async () => {
-        expect((await service.listManualInAppRecipients()).map(({ id }) => id)).toEqual([sender.id, recipient.id]);
+        expect((await service.listManualInAppRecipients({ limit: 500 })).map(({ id }) => id)).toEqual([
+          sender.id,
+          recipient.id,
+        ]);
         for (const id of [colleague.id, foreign.id, disabled.id]) {
           await expect(service.sendInApp({ ...body, userIds: [recipient.id, id] })).rejects.toMatchObject({
             status: 404,
@@ -130,10 +133,10 @@ describe.runIf(process.env.RUN_IN_APP_SCOPE_INTEGRATION === '1')('manual in-app 
       };
       await runWithCurrentUser(platformActor, async () => {
         await expect(service.sendInApp({ ...body, userIds: [recipient.id] })).rejects.toMatchObject({ status: 404 });
-        expect((await service.listManualInAppRecipients()).map(({ id }) => id)).toContain(platform.id);
+        expect((await service.listManualInAppRecipients({ limit: 500 })).map(({ id }) => id)).toContain(platform.id);
       });
       await runWithCurrentUser({ ...platformActor, viewingTenantId: tenant.id }, async () => {
-        expect((await service.listManualInAppRecipients()).map(({ id }) => id)).toEqual([
+        expect((await service.listManualInAppRecipients({ limit: 500 })).map(({ id }) => id)).toEqual([
           sender.id,
           recipient.id,
           colleague.id,

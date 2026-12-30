@@ -42,7 +42,11 @@ export const announcementReads = pgTable(
     readAt: timestamptz().notNull().defaultNow(),
     tenantId: tenantIdColumn(),
   },
-  (t) => [unique('uniq_announcement_user').on(t.announcementId, t.userId)],
+  (t) => [
+    unique('uniq_announcement_user').on(t.announcementId, t.userId),
+    // 按用户查已读/未读（userId 前导，现有唯一索引为公告前导无法覆盖）
+    index('announcement_reads_user_announcement_idx').on(t.userId, t.announcementId),
+  ],
 );
 
 export type AnnouncementReadRow = typeof announcementReads.$inferSelect;

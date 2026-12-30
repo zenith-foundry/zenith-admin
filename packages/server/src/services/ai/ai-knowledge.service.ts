@@ -135,18 +135,20 @@ export async function deleteKnowledgeBase(id: number) {
   }
 }
 
-export async function listKbDocuments(kbId: number) {
+export async function listKbDocuments(kbId: number, limit: number, offset: number) {
   await ensureKbOwner(kbId);
   const rows = await db
     .select()
     .from(aiKbDocuments)
     .where(eq(aiKbDocuments.kbId, kbId))
-    .orderBy(desc(aiKbDocuments.createdAt));
+    .orderBy(desc(aiKbDocuments.createdAt))
+    .limit(limit)
+    .offset(offset);
   return rows.map(mapDoc);
 }
 
-/** 文档分块内容（回看原文）：按分块顺序返回 */
-export async function listKbChunks(kbId: number, docId: number) {
+/** 文档分块内容（回看原文）：按分块顺序返回（limit / offset 上限保护，缺省覆盖回看 UI 的展示规模） */
+export async function listKbChunks(kbId: number, docId: number, limit: number, offset: number) {
   await ensureKbOwner(kbId);
   const [doc] = await db
     .select()
@@ -157,7 +159,9 @@ export async function listKbChunks(kbId: number, docId: number) {
     .select({ id: aiKbChunks.id, content: aiKbChunks.content, tokenCount: aiKbChunks.tokenCount })
     .from(aiKbChunks)
     .where(and(eq(aiKbChunks.kbId, kbId), eq(aiKbChunks.docId, docId)))
-    .orderBy(aiKbChunks.id);
+    .orderBy(aiKbChunks.id)
+    .limit(limit)
+    .offset(offset);
   return rows;
 }
 

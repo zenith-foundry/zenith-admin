@@ -37,6 +37,16 @@ export const workflowFormSchema = z
 
 export type WorkflowForm = z.infer<typeof workflowFormSchema>;
 
+/** 列表 / 启用下拉条目：不承载表单结构 schema，字段数由服务端按 fields 数组长度派生；编辑 / 预览按 id 拉详情。 */
+export const workflowFormListItemSchema = workflowFormSchema
+  .omit({ schema: true })
+  .extend({
+    fieldCount: z.int().optional().meta({ description: '表单字段数（列表派生；保存回包无此字段）' }),
+  })
+  .meta({ id: 'WorkflowFormListItem' });
+
+export type WorkflowFormListItem = z.infer<typeof workflowFormListItemSchema>;
+
 // ─── 契约 ────────────────────────────────────────────────────────────────────
 
 export const workflowFormSortFields = ['name', 'createdAt', 'updatedAt'] as const;
@@ -55,12 +65,12 @@ export const workflowFormContract = defineContract(
     list: op.get('/', {
       access: { permission: 'workflow:form:list' },
       query: workflowFormListQuery,
-      response: paginated(workflowFormSchema),
+      response: paginated(workflowFormListItemSchema),
       summary: '表单分页列表',
     }),
     enabled: op.get('/enabled', {
       access: { permission: 'workflow:form:list' },
-      response: z.array(workflowFormSchema),
+      response: z.array(workflowFormListItemSchema),
       summary: '全部启用表单（流程设计选用）',
     }),
     detail: op.get('/{id}', {

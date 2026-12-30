@@ -18,7 +18,6 @@ import { count, eq, and, asc, desc, min, or, inArray, lte, sql } from 'drizzle-o
 import { alias } from 'drizzle-orm/pg-core';
 import { keywordCondition, withPagination, dateRangeConditions, buildWhere } from '../../../lib/where-helpers';
 import { db } from '../../../db';
-import { pageOffset } from '../../../lib/pagination';
 import {
   workflowComments,
   workflowInstances,
@@ -51,14 +50,15 @@ import { mapInstanceConsults } from '../workflow-consults.service';
 import { mapInstanceTransfersByTask } from './transfers';
 import { mapInstance, mapInstanceListItem, mapTask } from './mapping';
 import { queryTaskJoinedInstancePage, selectPendingTaskJoinedInstanceRows } from './task-list-queries';
+import { loadActiveNodeKeysByInstance, priorityRankOrder } from './my-list-query';
 import { buildListResult } from '../../../lib/list-query';
 import { requireRow } from '../../../lib/db-assert';
 import { resolveUserNames } from '../../../lib/user-nicknames';
 import { flowUsesStarterConditions } from './initiator-select';
 import { workflowOperationPhase } from './launch-timing';
 
-/** 优先级排序：urgent > high > normal > low（用于审批/申请列表置顶加急） */
-const priorityRankOrder = sql`CASE ${workflowInstances.priority} WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END`;
+export { listMyInstances } from './my-list-query';
+
 /** 优先级数值（low=1 … urgent=4）：表头排序时升序为低→高、降序为高→低，与数值字段语义一致 */
 const priorityValueOrder = sql`CASE ${workflowInstances.priority} WHEN 'urgent' THEN 4 WHEN 'high' THEN 3 WHEN 'normal' THEN 2 ELSE 1 END`;
 
@@ -69,86 +69,6 @@ function titleOrDefinitionNameLike(keyword: string) {
     [workflowInstances.title, workflowInstances.serialNo, workflowDefinitions.name],
     'ilike',
   )!;
-}
-
-async function loadActiveNodeKeysByInstance(instanceIds: number[]): Promise<Map<number, string[]>> {
-  if (instanceIds.length === 0) return new Map();
-  const rows = await db
-    .select({
-      instanceId: workflowTasks.instanceId,
-      nodeKey: workflowTasks.nodeKey,
-    })
-    .from(workflowTasks)
-    .where(
-      and(
-        inArray(workflowTasks.instanceId, [...new Set(instanceIds)]),
-        inArray(workflowTasks.status, ['pending', 'waiting']),
-      ),
-    )
-    .orderBy(workflowTasks.id);
-  const map = new Map<number, string[]>();
-  for (const row of rows) {
-    const keys = map.get(row.instanceId) ?? [];
-    if (!keys.includes(row.nodeKey)) keys.push(row.nodeKey);
-    map.set(row.instanceId, keys);
-  }
-  return map;
-}
-
-export async function listMyInstances(query: QueryOutputOf<typeof workflowInstanceContract.list>) {
-  const user = currentUser();
-  const { page, pageSize, status, priority, definitionId, keyword } = query;
-  const where = buildWhere(
-    eq(workflowInstances.initiatorId, user.userId),
-    tenantCondition(workflowInstances, user),
-    status ? eq(workflowInstances.status, status) : undefined,
-    priority ? eq(workflowInstances.priority, priority) : undefined,
-    definitionId !== undefined ? eq(workflowInstances.definitionId, definitionId) : undefined,
-    keyword
-      ? or(
-          keywordCondition(keyword, [workflowInstances.title, workflowInstances.serialNo], 'ilike'),
-          // Keep the subquery independent of the outer table alias used by relational queries.
-          inArray(
-            workflowInstances.definitionId,
-            db
-              .select({ id: workflowDefinitions.id })
-              .from(workflowDefinitions)
-              .where(keywordCondition(keyword, [workflowDefinitions.name], 'ilike')),
-          ),
-        )
-      : undefined,
-  );
-  return buildListResult({
-    page,
-    pageSize,
-    count: () => db.$count(workflowInstances, where),
-    rows: async () => {
-      const rows = await db.query.workflowInstances.findMany({
-        where,
-        with: {
-          definition: { columns: { name: true } },
-          initiator: { columns: { nickname: true, avatar: true } },
-        },
-        orderBy: [
-          ...(query.sortBy
-            ? [query.sortOrder === 'asc' ? asc(workflowInstances.createdAt) : desc(workflowInstances.createdAt)]
-            : [priorityRankOrder]),
-          desc(workflowInstances.id),
-        ],
-        limit: pageSize,
-        offset: pageOffset(page, pageSize),
-      });
-      const activeNodeKeys = await loadActiveNodeKeysByInstance(rows.map((row) => row.id));
-      return rows.map((r) =>
-        mapInstance(r, {
-          definitionName: r.definition?.name ?? null,
-          initiatorName: r.initiator?.nickname ?? null,
-          initiatorAvatar: r.initiator?.avatar ?? null,
-          currentNodeKeys: activeNodeKeys.get(r.id),
-        }),
-      );
-    },
-  });
 }
 
 /** Frozen SLA deadline, shared by reminders, analytics and the mobile inbox. */
@@ -325,18 +245,28 @@ export async function listMyCc(query: QueryOutputOf<typeof workflowInstanceContr
   });
   const activeNodeKeys = await loadActiveNodeKeysByInstance(rows.map((row) => row.inst.id));
   return {
-    list: rows.map((r) =>
-      mapInstance(r.inst, {
-        definitionName: r.definitionName,
-        initiatorName: r.initiatorName,
-        initiatorAvatar: r.initiatorAvatar,
-        currentNodeKeys: activeNodeKeys.get(r.inst.id),
-        ccTaskId: r.task.id,
-        ccReadAt: r.task.ccReadAt,
-        // 按 CC 任务创建时间表示送达时间，以涵盖运行中补抄送。
-        ccDeliveredAt: r.task.createdAt,
-      }),
-    ),
+    list: rows.map((r) => ({
+      ...mapInstanceListItem(
+        { ...r.inst, flowData: r.flowData },
+        {
+          definitionName: r.definitionName,
+          initiatorName: r.initiatorName,
+          initiatorAvatar: r.initiatorAvatar,
+          currentNodeKeys: activeNodeKeys.get(r.inst.id),
+          ccTaskId: r.task.id,
+          ccReadAt: r.task.ccReadAt,
+          // 按 CC 任务创建时间表示送达时间，以涵盖运行中补抄送。
+          ccDeliveredAt: r.task.createdAt,
+        },
+      ),
+      // 抄送契约同实例全量形状：重型 jsonb 不再随列表返回（详情按需加载）
+      formData: null,
+      draftIntent: null,
+      formSnapshot: null,
+      tasks: null,
+      comments: undefined,
+      consults: undefined,
+    })),
     total,
     page,
     pageSize,
@@ -522,14 +452,17 @@ export async function listMyHandled(query: QueryOutputOf<typeof workflowInstance
   const rounds = workflowTaskActivationRounds(activations);
   return {
     list: rows.map((r): WorkflowHandledInstanceItem => ({
-      ...mapInstance(r.inst, {
-        definitionName: r.definitionName,
-        initiatorName: r.initiatorName,
-        initiatorAvatar: r.initiatorAvatar,
-        currentNodeKeys: activeNodeKeys.get(r.inst.id),
-        myTaskStatus: r.task.status,
-        myActionAt: r.task.actionAt,
-      }),
+      ...mapInstanceListItem(
+        { ...r.inst, flowData: r.flowData },
+        {
+          definitionName: r.definitionName,
+          initiatorName: r.initiatorName,
+          initiatorAvatar: r.initiatorAvatar,
+          currentNodeKeys: activeNodeKeys.get(r.inst.id),
+          myTaskStatus: r.task.status,
+          myActionAt: r.task.actionAt,
+        },
+      ),
       handledTask: {
         id: r.task.id,
         nodeKey: r.task.nodeKey,

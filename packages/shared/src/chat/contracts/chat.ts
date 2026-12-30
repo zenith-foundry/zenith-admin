@@ -504,8 +504,18 @@ export const chatContract = defineContract(
     // 组织架构选人 / 群成员
     orgUsers: op.get('/org-users', {
       access: 'authenticated',
+      query: z.object({
+        keyword: keywordQuery('昵称 / 用户名'),
+        limit: z.coerce
+          .number()
+          .int()
+          .min(1)
+          .max(500)
+          .default(50)
+          .meta({ description: '用户返回条数上限（部门结构全量返回）；缺省 50，搜索时按关键词收窄' }),
+      }),
       response: chatOrgDataSchema,
-      summary: '获取组织架构选人数据（部门+用户）',
+      summary: '获取组织架构选人数据（部门+用户，用户按关键词与上限截断）',
     }),
     groupMembers: op.get('/conversations/{id}/members', {
       access: 'authenticated',

@@ -1,4 +1,4 @@
-import { asc, eq, desc, and, or, exists, inArray, isNotNull, gt, lte, sql, arrayContains } from 'drizzle-orm';
+import { asc, eq, desc, and, or, exists, inArray, gt, lte, sql, arrayContains } from 'drizzle-orm';
 import { buildListResult } from '../../lib/list-query';
 import { requireRow } from '../../lib/db-assert';
 import { db } from '../../db';
@@ -22,6 +22,14 @@ import {
   type AiFeedbackStatus,
   type BranchTreeNode,
 } from '@zenith/shared/ai';
+import {
+  feedbackConds,
+  feedbackListMessageColumns,
+  mapFeedbackListMessage,
+  type AiFeedbackFilterQuery,
+} from './ai-feedback-list.service';
+
+export { listFeedbackMessages } from './ai-feedback-list.service';
 
 function mapConversation(row: typeof aiConversations.$inferSelect) {
   return {
@@ -523,7 +531,7 @@ export async function listAuditMessages(params: QueryOutputOf<typeof aiAuditCont
 
   const baseQuery = db
     .select({
-      message: aiMessages,
+      message: feedbackListMessageColumns,
       conversationTitle: aiConversations.title,
       userId: aiConversations.userId,
       username: users.username,
@@ -554,7 +562,7 @@ export async function listAuditMessages(params: QueryOutputOf<typeof aiAuditCont
     count: () => countQuery.then((rows) => rows[0]?.count ?? 0),
     rows: () => withPagination(baseQuery.$dynamic(), page, pageSize),
     map: (row) => ({
-      ...mapMessage(row.message),
+      ...mapFeedbackListMessage(row.message),
       conversationTitle: row.conversationTitle ?? null,
       userId: row.userId ?? null,
       username: row.username ?? null,
@@ -611,25 +619,6 @@ export async function updateFeedbackStatus(messageId: number, status: AiFeedback
     .where(eq(aiMessages.id, messageId));
 }
 
-/**
- * 管理员：列出所有有反馈的 assistant 消息（分页，支持按反馈类型/处理状态/模型/时间范围筛选），
- * 附带反馈人、所属会话标题与该回复之前最近一条用户提问。
- */
-type AiFeedbackFilterQuery = QueryOutputOf<typeof aiConversationContract.feedbackExport>;
-
-export async function listFeedbackMessages(params: QueryOutputOf<typeof aiConversationContract.feedbackList>) {
-  const { page, pageSize } = params;
-  const where = feedbackConds(params);
-  const listQuery = feedbackSelect().where(where).orderBy(desc(aiMessages.createdAt), desc(aiMessages.id));
-  return buildListResult({
-    page: page,
-    pageSize: pageSize,
-    count: () => db.$count(aiMessages, where),
-    rows: () => withPagination(listQuery.$dynamic(), page, pageSize),
-    map: mapFeedbackRow,
-  });
-}
-
 /** 该 assistant 消息之前最近一条 user 提问（相关子查询） */
 const QUESTION_EXPR = sql<string | null>`(
   select um.content from ai_messages um
@@ -639,19 +628,6 @@ const QUESTION_EXPR = sql<string | null>`(
   order by um.id desc
   limit 1
 )`;
-
-function feedbackConds(params: AiFeedbackFilterQuery) {
-  const model = params.model?.trim();
-  const feedback = params.feedback ? (Number(params.feedback) as 1 | -1) : undefined;
-  return buildWhere(
-    isNotNull(aiMessages.feedback),
-    eq(aiMessages.role, 'assistant'),
-    feedback ? eq(aiMessages.feedback, feedback) : undefined,
-    params.status ? eq(aiMessages.feedbackStatus, params.status) : undefined,
-    model ? eq(aiMessages.model, model) : undefined,
-    ...dateRangeConditions(aiMessages.createdAt, params.startDate, params.endDate),
-  );
-}
 
 function feedbackSelect() {
   return db

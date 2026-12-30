@@ -30,7 +30,7 @@ import {
   useApprovalMe,
   useApprovalUsers,
   useLaunchInstance,
-  usePublishedDefinitions,
+  usePublishedDefinitionDetail,
   useSubmitApprovalDraft,
   useUpdateApprovalDraft,
 } from '../lib/queries';
@@ -230,7 +230,7 @@ function LaunchFormContent({
   const navigate = useApprovalNavigate();
   const router = useApprovalRouterInstance();
   const draftInstanceId = draftInstanceIdParam ? Number(draftInstanceIdParam) : null;
-  const defsQuery = usePublishedDefinitions();
+  const defsQuery = usePublishedDefinitionDetail(Number.isFinite(Number(definitionId)) ? Number(definitionId) : null);
   const editorQuery = useApprovalDraftEditor(Number.isFinite(draftInstanceId) ? draftInstanceId : null);
   const draftQuery = { ...editorQuery, data: editorQuery.data?.instance };
   const meQuery = useApprovalMe();
@@ -246,8 +246,8 @@ function LaunchFormContent({
   const isEditingDraft = draftInstanceId != null;
   const def = useMemo(() => {
     if (editorQuery.data) return editorQuery.data.definition;
-    return (defsQuery.data ?? []).find((d) => d.id === Number(definitionId)) ?? null;
-  }, [defsQuery.data, definitionId, editorQuery.data]);
+    return defsQuery.data ?? null;
+  }, [defsQuery.data, editorQuery.data]);
 
   const defaultTitle = useMemo(() => {
     const who = meQuery.data?.nickname || meQuery.data?.username || '';

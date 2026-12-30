@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { Button, Typography, Tag, Skeleton, Empty, List } from '@douyinfe/semi-ui';
 import type { TagColor } from '@douyinfe/semi-ui/lib/es/tag';
-import type { Announcement } from '@zenith/shared/messaging';
+import type { MyAnnouncementListItem } from '@zenith/shared/messaging';
 import type { MonitorAlertOverview } from '@zenith/shared/platform';
 import { Megaphone, Siren, Users, Wifi, LogIn, Activity, MapPin, Clock, CalendarDays } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
@@ -11,7 +11,7 @@ import { useAuth } from '@/hooks/useAuth';
 // 首页主体（欢迎区/统计概览/公告）先渲染，图表 chunk 就绪后补齐
 const DashboardChartsRow = lazy(() => import('./DashboardCharts'));
 
-import { formatDate, stripHtml } from '@/utils/date';
+import { formatDate } from '@/utils/date';
 import DateTimeText from '@/components/DateTimeText';
 import { EMPTY_PLACEHOLDER } from '@/utils/table-columns';
 import { usePermission } from '@/hooks/usePermission';
@@ -30,7 +30,7 @@ import './DashboardPage.css';
 
 const { Text } = Typography;
 
-type AnnouncementWithRead = Announcement & { isRead: boolean };
+type AnnouncementWithRead = MyAnnouncementListItem;
 
 const chartPlaceholder = (
   <div className="dashboard-charts-row">
@@ -148,10 +148,11 @@ export default function DashboardPage() {
   const notices = noticesQuery.data ?? [];
   const stats: DashboardStats | null = statsQuery.data ?? null;
   const charts: DashboardCharts | null = chartsQuery.data ?? null;
+  // 详情到达前回退导语充作正文，避免弹窗空白；到达后以全文为准
   const selectedNoticeDetail = selectedNotice
     ? detailQuery.data
       ? { ...detailQuery.data, isRead: true }
-      : selectedNotice
+      : { ...selectedNotice, content: selectedNotice.excerpt }
     : null;
   const loading = noticesQuery.isLoading;
   const statsLoading = statsQuery.isLoading;
@@ -241,7 +242,7 @@ export default function DashboardPage() {
                       {priInfo.label}
                     </Tag>
                   </span>
-                  <span className="notice-summary">{stripHtml(n.content || '', 200)}</span>
+                  <span className="notice-summary">{n.excerpt}</span>
                   <span className="notice-item-footer">
                     <Text type="tertiary" size="small">
                       {n.createByName ?? EMPTY_PLACEHOLDER} · <DateTimeText value={n.publishTime} />

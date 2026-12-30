@@ -14,7 +14,7 @@ import {
   WORKFLOW_FORM_TYPE_LABELS,
   WORKFLOW_FORM_TYPE_OPTIONS,
   WORKFLOW_FORM_TYPES,
-  type WorkflowDefinition,
+  type WorkflowDefinitionListItem,
   type WorkflowFormType,
   type WorkflowVersionDiff as WorkflowVersionDiffData,
 } from '@zenith/shared/workflow';
@@ -125,12 +125,12 @@ export default function WorkflowDefinitionsPage() {
     }),
     table: { rowSelection: canBatchOperate ? rowSelection : undefined },
   });
-  const [historyTarget, setHistoryTarget] = useState<WorkflowDefinition | null>(null);
+  const [historyTarget, setHistoryTarget] = useState<WorkflowDefinitionListItem | null>(null);
   const [templateGalleryVisible, setTemplateGalleryVisible] = useState(false);
-  const [saveAsTarget, setSaveAsTarget] = useState<WorkflowDefinition | null>(null);
+  const [saveAsTarget, setSaveAsTarget] = useState<WorkflowDefinitionListItem | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const [importing, setImporting] = useState(false);
-  const [diffTarget, setDiffTarget] = useState<WorkflowDefinition | null>(null);
+  const [diffTarget, setDiffTarget] = useState<WorkflowDefinitionListItem | null>(null);
   const [leftVersionId, setLeftVersionId] = useState(0);
   const [rightVersionId, setRightVersionId] = useState(0);
   const [diffData, setDiffData] = useState<WorkflowVersionDiffData | null>(null);
@@ -168,17 +168,17 @@ export default function WorkflowDefinitionsPage() {
     setShowCategorySidebar(false);
   };
 
-  const handlePublish = async (record: WorkflowDefinition) => {
+  const handlePublish = async (record: WorkflowDefinitionListItem) => {
     await publishMutation.mutateAsync({ params: { id: record.id } });
     Toast.success('发布成功');
   };
 
-  const handleDisable = async (record: WorkflowDefinition) => {
+  const handleDisable = async (record: WorkflowDefinitionListItem) => {
     await disableMutation.mutateAsync({ params: { id: record.id } });
     Toast.success('已禁用');
   };
 
-  const handleEnable = async (record: WorkflowDefinition) => {
+  const handleEnable = async (record: WorkflowDefinitionListItem) => {
     await enableMutation.mutateAsync({ params: { id: record.id } });
     Toast.success('已启用');
   };
@@ -212,12 +212,12 @@ export default function WorkflowDefinitionsPage() {
     });
   };
 
-  const handleDuplicate = async (record: WorkflowDefinition) => {
+  const handleDuplicate = async (record: WorkflowDefinitionListItem) => {
     await duplicateMutation.mutateAsync({ params: { id: record.id } });
     Toast.success('已复制为新草稿');
   };
 
-  const handleExport = async (record: WorkflowDefinition) => {
+  const handleExport = async (record: WorkflowDefinitionListItem) => {
     const exported = await api(workflowDefinitionContract.export, { params: { id: record.id } });
     const blob = new Blob([JSON.stringify(exported, null, 2)], { type: 'application/json;charset=utf-8' });
     downloadBlob(blob, `${record.name}.workflow.json`);
@@ -251,7 +251,7 @@ export default function WorkflowDefinitionsPage() {
     }
   };
 
-  const openDiffModal = (record: WorkflowDefinition) => {
+  const openDiffModal = (record: WorkflowDefinitionListItem) => {
     setDiffTarget(record);
     setDiffData(null);
     setLeftVersionId(0);
@@ -285,7 +285,7 @@ export default function WorkflowDefinitionsPage() {
     setSaveAsTarget(null);
   };
 
-  const columns: ColumnProps<WorkflowDefinition>[] = [
+  const columns: ColumnProps<WorkflowDefinitionListItem>[] = [
     {
       title: '流程名称',
       dataIndex: 'name',
@@ -297,7 +297,7 @@ export default function WorkflowDefinitionsPage() {
       title: '分类',
       dataIndex: 'categoryName',
       width: 210,
-      render: (_v: unknown, record: WorkflowDefinition) => {
+      render: (_v: unknown, record: WorkflowDefinitionListItem) => {
         if (!record.categoryName) return <span style={{ color: 'var(--semi-color-text-2)' }}>—</span>;
         const color = record.categoryColor ?? undefined;
         return (
@@ -356,7 +356,7 @@ export default function WorkflowDefinitionsPage() {
         return <Tag color={s?.color ?? 'grey'}>{s?.text ?? v}</Tag>;
       },
     },
-    createOperationColumn<WorkflowDefinition>({
+    createOperationColumn<WorkflowDefinitionListItem>({
       width: 180,
       desktopInlineKeys: ['design', 'publish', 'disable', 'enable'],
       actions: (record) => {
@@ -563,7 +563,7 @@ export default function WorkflowDefinitionsPage() {
               }
               filterTitle="流程定义筛选"
             />
-            <ConfigurableTable<WorkflowDefinition>
+            <ConfigurableTable<WorkflowDefinitionListItem>
               columns={columns}
               onChange={(change) => changeSort(change, resetPage)}
               {...tableProps}

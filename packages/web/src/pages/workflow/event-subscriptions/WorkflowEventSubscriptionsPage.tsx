@@ -23,7 +23,7 @@ import {
   isWorkflowSubscriptionConnector,
   isWorkflowSubscriptionUrl,
   type CreateWorkflowEventSubscriptionInput,
-  type WorkflowDefinition,
+  type WorkflowDefinitionListItem,
   type WorkflowEventDelivery,
   type WorkflowEventDeliveryStatus,
   type WorkflowEventSubscription,
@@ -110,7 +110,7 @@ export default function WorkflowEventSubscriptionsPage() {
   const { tableProps } = page;
 
   const definitionsQuery = useWorkflowDefinitionList({ page: 1, pageSize: 200 });
-  const defs: WorkflowDefinition[] = definitionsQuery.data?.list ?? [];
+  const defs: WorkflowDefinitionListItem[] = definitionsQuery.data?.list ?? [];
   const connectorsQuery = useWorkflowConnectorList({ page: 1, pageSize: 100 });
   const connectorOptions = (connectorsQuery.data?.list ?? [])
     .filter((cn) => isWorkflowSubscriptionConnector(cn.type))

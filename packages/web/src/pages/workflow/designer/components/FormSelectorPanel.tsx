@@ -6,10 +6,12 @@ import { useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button, Select, Typography, Empty } from '@douyinfe/semi-ui';
 import { RefreshCw, Pencil } from 'lucide-react';
-import type { WorkflowForm } from '@zenith/shared/workflow';
+import { workflowFormContract, type WorkflowForm } from '@zenith/shared/workflow';
 import WorkflowFormRenderer from './WorkflowFormRenderer';
 import WorkflowFormInlineEditor from '../../forms/WorkflowFormInlineEditor';
 import { useWorkflowDesignerFormOptions, workflowDesignerKeys } from '@/hooks/queries/workflow-designer';
+import { useWorkflowFormDetail } from '@/hooks/queries/workflow-forms';
+import { api } from '@/lib/contract-query';
 import { CreateButton } from '@/components/toolbar-controls';
 import { emptyIllustration } from '@/components/EmptyIllustration';
 import PageLoading from '@/components/PageLoading';
@@ -37,11 +39,26 @@ export default function FormSelectorPanel({
   const loading = formsQuery.isFetching;
 
   const selected = forms.find((f) => f.id === formId) ?? null;
-  const fields = selected?.schema?.fields ?? [];
+  // 启用列表不带表单结构：预览按 id 拉详情，选中时拉完整表单回传设计器
+  const detailQuery = useWorkflowFormDetail(formId);
+  const selectedSchema = detailQuery.data?.schema ?? null;
+  const fields = selectedSchema?.fields ?? [];
 
-  const handleSelect = (value: unknown) => {
-    const next = forms.find((f) => f.id === value) ?? null;
-    onSelect(next);
+  const handleSelect = async (value: unknown) => {
+    if (value == null) {
+      onSelect(null);
+      return;
+    }
+    const id = Number(value);
+    if (!Number.isFinite(id)) {
+      onSelect(null);
+      return;
+    }
+    try {
+      onSelect(await api(workflowFormContract.detail, { params: { id } }));
+    } catch {
+      // request 层已提示错误；选择失败时保持当前绑定不变
+    }
   };
 
   const openEditor = (id: number | null) => {
@@ -167,7 +184,7 @@ export default function FormSelectorPanel({
               <WorkflowFormRenderer
                 fields={fields}
                 readOnly
-                settings={selected.schema?.settings}
+                settings={selectedSchema?.settings}
                 style={{ padding: '8px 4px' }}
               />
             </div>

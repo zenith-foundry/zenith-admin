@@ -4,7 +4,7 @@ import { Space, Tag, Toast } from '@douyinfe/semi-ui';
 import type { ColumnProps } from '@douyinfe/semi-ui/lib/es/table';
 import { LayoutTemplate } from 'lucide-react';
 import { useNavigate } from '@tanstack/react-router';
-import type { WorkflowTemplate } from '@zenith/shared/workflow';
+import type { WorkflowTemplateListItem } from '@zenith/shared/workflow';
 import ConfigurableTable from '@/components/ConfigurableTable';
 import AppModal from '@/components/AppModal';
 import ModalFooter from '@/components/ModalFooter';
@@ -41,8 +41,8 @@ export default function WorkflowTemplatesPage() {
   });
 
   const [modalVisible, setModalVisible] = useState(false);
-  const [editing, setEditing] = useState<WorkflowTemplate | null>(null);
-  const [previewing, setPreviewing] = useState<WorkflowTemplate | null>(null);
+  const [editing, setEditing] = useState<WorkflowTemplateListItem | null>(null);
+  const [previewing, setPreviewing] = useState<WorkflowTemplateListItem | null>(null);
   const templatesQuery = useWorkflowTemplates();
   const updateMutation = useUpdateWorkflowTemplate();
   const deleteMutation = useDeleteWorkflowTemplate();
@@ -62,7 +62,7 @@ export default function WorkflowTemplatesPage() {
     // oxlint-disable-next-line react/exhaustive-deps
   }, [templates, submittedParams.keyword, pinyinReady]);
 
-  const openEdit = (record: WorkflowTemplate) => {
+  const openEdit = (record: WorkflowTemplateListItem) => {
     setEditing(record);
     setModalVisible(true);
   };
@@ -90,14 +90,14 @@ export default function WorkflowTemplatesPage() {
     closeModal();
   };
 
-  const handleCloneToDefinition = async (record: WorkflowTemplate) => {
+  const handleCloneToDefinition = async (record: WorkflowTemplateListItem) => {
     const res = await cloneMutation.mutateAsync({ params: { id: record.id }, body: {} });
     Toast.success('已从模板创建流程');
     setPreviewing(null);
     void navigate({ href: `/workflow/designer/${res.id}` });
   };
 
-  const operationColumn = useCrudOperationColumn<WorkflowTemplate>({
+  const operationColumn = useCrudOperationColumn<WorkflowTemplateListItem>({
     edit: openEdit,
     remove: (record) => deleteMutation.mutateAsync({ params: { id: record.id } }),
     allow: { edit: canEdit, remove: canEdit },
@@ -123,13 +123,13 @@ export default function WorkflowTemplatesPage() {
     desktopInlineKeys: ['preview', 'clone'],
   });
 
-  const columns: ColumnProps<WorkflowTemplate>[] = [
+  const columns: ColumnProps<WorkflowTemplateListItem>[] = [
     {
       title: '模板名称',
       dataIndex: 'name',
-      sorter: textSorter((row: WorkflowTemplate) => row.name),
+      sorter: textSorter((row: WorkflowTemplateListItem) => row.name),
       width: 220,
-      render: (name: string, record: WorkflowTemplate) => (
+      render: (name: string, record: WorkflowTemplateListItem) => (
         <Space spacing={8} align="center">
           {record.color ? (
             <span style={{ width: 10, height: 10, borderRadius: '50%', background: record.color, flexShrink: 0 }} />
@@ -181,7 +181,7 @@ export default function WorkflowTemplatesPage() {
         onReset={handleReset}
       />
 
-      <ConfigurableTable<WorkflowTemplate>
+      <ConfigurableTable<WorkflowTemplateListItem>
         clientSortKey="list"
         columns={columns}
         {...listTableProps({ ...templatesQuery, data: filtered })}

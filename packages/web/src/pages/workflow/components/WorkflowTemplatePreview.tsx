@@ -5,8 +5,10 @@ import {
   WORKFLOW_SIGNATURE_POLICY_OPTIONS,
   type WorkflowEdgeCondition,
   type WorkflowFormField,
-  type WorkflowTemplate,
+  type WorkflowTemplateListItem,
 } from '@zenith/shared/workflow';
+import { useWorkflowTemplateDetail } from '@/hooks/queries/workflow-templates';
+import PageLoading from '@/components/PageLoading';
 import WorkflowGraphView from '@/components/workflow/WorkflowGraphView';
 import WorkflowFormRenderer from '../designer/components/WorkflowFormRenderer';
 import { flattenFields } from '../designer/components/form-renderer/field-utils';
@@ -22,11 +24,13 @@ import {
 
 const EMPTY_FIELDS: WorkflowFormField[] = [];
 
-/** 直接预览模板携带的结构，不创建临时流程定义或表单。 */
-export default function WorkflowTemplatePreview({ template }: Readonly<{ template: WorkflowTemplate }>) {
-  const fields = template.formSchema?.fields ?? EMPTY_FIELDS;
+/** 直接预览模板携带的结构，不创建临时流程定义或表单；列表只带条目，全文在挂载（选中预览）时按 id 拉取。 */
+export default function WorkflowTemplatePreview({ template }: Readonly<{ template: WorkflowTemplateListItem }>) {
+  const detailQuery = useWorkflowTemplateDetail(template.id);
+  const full = detailQuery.data;
+  const fields = full?.formSchema?.fields ?? EMPTY_FIELDS;
   const allFields = useMemo(() => flattenFields(fields), [fields]);
-  const flow = template.flowData;
+  const flow = full?.flowData ?? null;
   const fieldLabel = (key: string) => allFields.find((field) => field.key === key)?.label ?? key;
   const nodeLabel = (id: string) => flow?.nodes.find((node) => node.id === id)?.data.label ?? id;
   const conditionText = (rule: WorkflowEdgeCondition) => {
@@ -48,7 +52,9 @@ export default function WorkflowTemplatePreview({ template }: Readonly<{ templat
     ) ?? [];
   const branchEdges =
     flow?.edges.filter((edge) => edge.isDefault || edge.condition || edge.conditions?.length || edge.isException) ?? [];
-  const settings = template.formSchema?.settings;
+  const settings = full?.formSchema?.settings;
+
+  if (!full) return <PageLoading inline />;
 
   return (
     <Tabs collapsible="auto" type="line">

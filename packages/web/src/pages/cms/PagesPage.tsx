@@ -55,7 +55,14 @@ import {
   cmsCustomPagePath,
   CMS_PAGE_BLOCK_AUDIENCE_OPTIONS,
 } from '@zenith/shared/cms';
-import type { CmsChannel, CmsPage, CmsPageBlock, CmsPageBlockAudience, CmsPageBlockType } from '@zenith/shared/cms';
+import type {
+  CmsChannel,
+  CmsPage,
+  CmsPageBlock,
+  CmsPageBlockAudience,
+  CmsPageBlockType,
+  CmsPageListItem,
+} from '@zenith/shared/cms';
 import { CmsSiteSelect } from './CmsSiteSelect';
 import CmsWorkbenchPreview from './CmsWorkbenchPreview';
 import CmsConfigurationNotice from './CmsConfigurationNotice';
@@ -125,7 +132,8 @@ export default function PagesPage() {
   // （siteId 仅新增注入、无 cms:page:update 权限时裁掉 base 字段）。
   // 但「详情到达必须重挂载表单」这条契约同样适用，故 key 直接复用 formRemountKey。
   const [builderVisible, setBuilderVisible] = useState(false);
-  const [editingPage, setEditingPage] = useState<CmsPage | null>(null);
+  // 列表行是派生条目（无 blocks）：editingPage 可为列表条目或详情，区块工作区只认详情（detailQuery）
+  const [editingPage, setEditingPage] = useState<CmsPageListItem | CmsPage | null>(null);
   const [linkedPageId, setLinkedPageId] = useState<number>();
   const [locateBlockId, setLocateBlockId] = useState<string>();
   const [selectedBlockIds, setSelectedBlockIds] = useState<string[]>([]);
@@ -136,7 +144,7 @@ export default function PagesPage() {
     editSequence.current++;
     setDirty(true);
   };
-  const [formSeed, setFormSeed] = useState<CmsPage | null>(null);
+  const [formSeed, setFormSeed] = useState<CmsPageListItem | CmsPage | null>(null);
   useListDeepLink(['page', 'block'], (picked) => {
     const id = Number(picked.page);
     if (Number.isSafeInteger(id) && id > 0) {
@@ -153,7 +161,7 @@ export default function PagesPage() {
     setBlocksState(next);
   };
   const detailQuery = useCmsPageDetail(linkedPageId ?? editingPage?.id);
-  const editablePage = detailQuery.data ?? editingPage;
+  const editablePage = detailQuery.data ?? null;
   const quality = useCmsPageQuality(editingPage?.id, builderVisible && !dirty);
   // useEditModal 例外：搭建器工作区表单（理由见上方注释），key 用 formRemountKey 跟随详情重挂载
   const baseFormApi = useRef<FormApi | null>(null);
@@ -163,7 +171,7 @@ export default function PagesPage() {
   // 拖拽排序 + 内嵌预览
   const dragIndexRef = useRef<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
-  const [previewPage, setPreviewPage] = useState<CmsPage>();
+  const [previewPage, setPreviewPage] = useState<CmsPageListItem | CmsPage>();
   const [aclBlock, setAclBlock] = useState<CmsPageBlock | null>(null);
   const [aclUserIds, setAclUserIds] = useState<number[]>([]);
   const [aclRoleIds, setAclRoleIds] = useState<number[]>([]);
@@ -207,11 +215,12 @@ export default function PagesPage() {
     setAclRoleIds(grants.filter((grant) => grant.subjectType === 'role').map((grant) => grant.subjectId));
   }, [aclBlock, aclQuery.data]);
 
-  function openBuilder(record: CmsPage | null) {
+  function openBuilder(record: CmsPageListItem | CmsPage | null) {
     baseTouched.current = false;
     setDirty(false);
     setSelectedBlockIds([]);
-    setBlocksState(record?.blocks ?? []);
+    // 列表行不带 blocks：详情由 detailQuery 拉齐后经上面的 effect 回填工作区
+    setBlocksState(record && 'blocks' in record ? record.blocks : []);
     setFormSeed(record);
     setEditingPage(record);
     setBuilderVisible(true);
@@ -388,7 +397,7 @@ export default function PagesPage() {
   const issues = dirty ? inspectCmsPageBlocks(blocks) : (quality.data?.issues ?? inspectCmsPageBlocks(blocks));
   const currentSite = (sitesPage?.list ?? []).find((s) => s.id === siteId);
 
-  const columns: ColumnProps<CmsPage>[] = [
+  const columns: ColumnProps<CmsPageListItem>[] = [
     {
       title: '页面名称',
       dataIndex: 'name',
@@ -408,9 +417,9 @@ export default function PagesPage() {
       title: '访问路径',
       dataIndex: 'slug',
       width: 240,
-      render: (_v: string, record: CmsPage) => renderCodeEllipsis(cmsCustomPagePath(record)),
+      render: (_v: string, record: CmsPageListItem) => renderCodeEllipsis(cmsCustomPagePath(record)),
     },
-    { title: '区块数', width: 80, render: (_: unknown, r) => r.blocks.length },
+    { title: '区块数', width: 80, render: (_: unknown, r: CmsPageListItem) => r.blockCount },
     {
       title: '渲染策略',
       width: 110,
@@ -423,13 +432,13 @@ export default function PagesPage() {
           <Tag size="small">可静态化</Tag>
         ),
     },
-    overflowTagColumn<CmsPage>({
+    overflowTagColumn<CmsPageListItem>({
       title: '区块构成',
-      dataIndex: 'blocks',
+      dataIndex: 'blockTypes',
       width: 240,
       contentWidth: BLOCK_TAG_CONTENT_WIDTH,
       getItems: (_blocks, record) =>
-        [...new Set(record.blocks.map((block) => block.type))].map((type) => ({
+        record.blockTypes.map((type) => ({
           key: type,
           label: BLOCK_TYPE_LABEL[type] ?? type,
         })),
@@ -439,11 +448,11 @@ export default function PagesPage() {
     }),
     dateTimeColumn('更新时间', 'updatedAt'),
     enabledStatusColumn(),
-    createOperationColumn<CmsPage>({
+    createOperationColumn<CmsPageListItem>({
       width: 180,
       desktopInlineKeys: ['builder', 'preview'],
       actions: (record) => [
-        ...(canEditPage || record.blocks.some((block) => block.canManage)
+        ...(canEditPage || record.hasManageableBlock
           ? [
               {
                 key: 'builder',
@@ -627,7 +636,7 @@ export default function PagesPage() {
         create={<CreateButton permission="cms:page:create" onClick={() => openBuilder(null)} />}
       />
 
-      <ConfigurableTable<CmsPage> columns={columns} {...tableProps} />
+      <ConfigurableTable<CmsPageListItem> columns={columns} {...tableProps} />
 
       {/* 搭建器 */}
       <SideSheet

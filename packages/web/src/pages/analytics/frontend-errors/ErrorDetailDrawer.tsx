@@ -27,7 +27,7 @@ import { formatDateTime } from '@/utils/date';
 import { EMPTY_PLACEHOLDER } from '@/utils/table-columns';
 import type { ErrorLevel, ErrorStatus } from '@zenith/shared/analytics';
 import { ERROR_LEVEL_OPTIONS, ERROR_STATUS_OPTIONS } from '@zenith/shared/analytics';
-import type { useFrontendErrorGroupDetail } from '@/hooks/queries/analytics';
+import { useFrontendErrorEventDetail, type useFrontendErrorGroupDetail } from '@/hooks/queries/analytics';
 import type { toUserOptions } from '@/hooks/queries/users';
 import { BreadcrumbTimeline, ReplayJumpButton, SmallDistribution, TraceJumpButton, toNumberOrNull } from './shared';
 
@@ -61,6 +61,34 @@ interface ErrorDetailDrawerProps {
 }
 
 /** 错误详情抽屉（原 FrontendErrorsPage 内嵌 SideSheet）。 */
+/**
+ * 最近事件面板的全文区：面板展开时才挂载并按 id 拉事件详情（context / breadcrumbs），
+ * 收起后卸载即停（Collapse 默认不保活子内容）。
+ */
+function RecentEventFullDetail({ eventId, replayId }: Readonly<{ eventId: number; replayId: string | null }>) {
+  const detailQuery = useFrontendErrorEventDetail(eventId);
+  const full = detailQuery.data;
+  return (
+    <>
+      <Title heading={6} style={{ margin: '12px 0 8px' }}>
+        Context {full && <TraceJumpButton event={full} />}
+        <ReplayJumpButton replayId={replayId} />
+      </Title>
+      {full ? (
+        <JsonBlock maxHeight={180} value={full.context} />
+      ) : (
+        <Text type="tertiary" size="small">
+          加载中…
+        </Text>
+      )}
+      <Title heading={6} style={{ margin: '12px 0 8px' }}>
+        Breadcrumbs
+      </Title>
+      <BreadcrumbTimeline breadcrumbs={full?.breadcrumbs ?? null} />
+    </>
+  );
+}
+
 export function ErrorDetailDrawer({
   visible,
   onClose,
@@ -203,15 +231,7 @@ export function ErrorDetailDrawer({
                         { key: '会话', value: event.sessionId || EMPTY_PLACEHOLDER },
                       ]}
                     />
-                    <Title heading={6} style={{ margin: '12px 0 8px' }}>
-                      Context <TraceJumpButton event={event} />
-                      <ReplayJumpButton replayId={event.replayId} />
-                    </Title>
-                    <JsonBlock maxHeight={180} value={event.context} />
-                    <Title heading={6} style={{ margin: '12px 0 8px' }}>
-                      Breadcrumbs
-                    </Title>
-                    <BreadcrumbTimeline breadcrumbs={event.breadcrumbs} />
+                    <RecentEventFullDetail eventId={event.id} replayId={event.replayId} />
                   </Collapse.Panel>
                 ))}
               </Collapse>

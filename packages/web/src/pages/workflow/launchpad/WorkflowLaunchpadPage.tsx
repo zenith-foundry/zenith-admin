@@ -4,7 +4,7 @@ import { Button, Card, Empty, List, Space, Toast, Typography } from '@douyinfe/s
 import { useNavigate } from '@tanstack/react-router';
 import { toHistoryState } from '@/lib/router-core';
 import { ExternalLink, Send } from 'lucide-react';
-import type { WorkflowDefinition } from '@zenith/shared/workflow';
+import type { WorkflowPublishedDefinition } from '@zenith/shared/workflow';
 import { ListSearchToolbar } from '@/components/list-page';
 import { KeywordInput } from '@/components/search-filters';
 import WorkflowLaunchForm, { type WorkflowLaunchFormHandle } from '@/components/workflow/WorkflowLaunchForm';
@@ -17,7 +17,10 @@ import { usePinyinReady } from '@/hooks/usePinyinReady';
 import { textMatches } from '@/utils/pinyin';
 import { usePermission } from '@/hooks/usePermission';
 import { useLaunchWorkflowInstance } from '@/hooks/queries/workflow-launch';
-import { usePublishedWorkflowDefinitions } from '@/hooks/queries/workflow-definitions';
+import {
+  usePublishedWorkflowDefinitionDetail,
+  usePublishedWorkflowDefinitions,
+} from '@/hooks/queries/workflow-definitions';
 import { ApiError } from '@/lib/query';
 import { workflowDefinitionKeys } from '@/hooks/queries/workflow-definitions';
 
@@ -43,7 +46,10 @@ export default function WorkflowLaunchpadPage() {
 
   const launchFormRef = useRef<WorkflowLaunchFormHandle>(null);
   const [applyVisible, setApplyVisible] = useState(false);
-  const [selectedDef, setSelectedDef] = useState<WorkflowDefinition | null>(null);
+  const [selectedDef, setSelectedDef] = useState<WorkflowPublishedDefinition | null>(null);
+  // 发起表单需要完整定义（表单结构 / 流程图），选中卡片后再按 id 拉详情，列表本身只带卡片字段
+  const selectedDetailQuery = usePublishedWorkflowDefinitionDetail(selectedDef?.id, applyVisible && !!selectedDef);
+  const selectedFullDef = selectedDetailQuery.data ?? null;
   const leaveGuard = useLaunchLeaveGuard(() => launchFormRef.current?.hasUnsavedChanges() ?? false, applyVisible);
   const definitionsQuery = usePublishedWorkflowDefinitions();
   const launchMutation = useLaunchWorkflowInstance();
@@ -72,7 +78,7 @@ export default function WorkflowLaunchpadPage() {
     const filtered = kw
       ? definitions.filter((d) => textMatches(d.name, kw) || textMatches(d.description ?? '', kw))
       : definitions;
-    const groups = new Map<number, WorkflowDefinition[]>();
+    const groups = new Map<number, WorkflowPublishedDefinition[]>();
     for (const d of filtered) {
       const cid = d.categoryId ?? UNCATEGORIZED;
       if (!groups.has(cid)) groups.set(cid, []);
@@ -87,7 +93,7 @@ export default function WorkflowLaunchpadPage() {
     // oxlint-disable-next-line react/exhaustive-deps
   }, [definitions, activeKeyword, categoryName, categoryColor, pinyinReady]);
 
-  const openApply = (def: WorkflowDefinition) => {
+  const openApply = (def: WorkflowPublishedDefinition) => {
     if (def.formType === 'external') {
       Toast.warning('业务系统主导流程请从对应业务模块发起');
       return;
@@ -103,10 +109,10 @@ export default function WorkflowLaunchpadPage() {
   const requestCloseApply = () => leaveGuard.confirmLeave(closeApply);
 
   const openFullPage = () => {
-    if (!selectedDef) return;
+    if (!selectedDef || !selectedFullDef) return;
     const launchSnapshot = launchFormRef.current?.getSnapshot();
     if (!launchSnapshot) return;
-    const icon = selectedDef.customForm?.icon ?? selectedDef.categoryIcon ?? 'Send';
+    const icon = selectedFullDef.customForm?.icon ?? selectedDef.categoryIcon ?? 'Send';
     leaveGuard.allowNavigation(
       () =>
         void navigate({
@@ -147,7 +153,7 @@ export default function WorkflowLaunchpadPage() {
     closeApply();
   };
 
-  const renderDefinitionCard = (def: WorkflowDefinition) => (
+  const renderDefinitionCard = (def: WorkflowPublishedDefinition) => (
     <button
       type="button"
       onClick={() => openApply(def)}
@@ -298,7 +304,11 @@ export default function WorkflowLaunchpadPage() {
           </Space>
         }
       >
-        {selectedDef && <WorkflowLaunchForm ref={launchFormRef} def={selectedDef} container="sheet" />}
+        {selectedDef && selectedFullDef ? (
+          <WorkflowLaunchForm ref={launchFormRef} def={selectedFullDef} container="sheet" />
+        ) : selectedDef ? (
+          <PageLoading inline />
+        ) : null}
       </WorkflowSideSheet>
     </div>
   );

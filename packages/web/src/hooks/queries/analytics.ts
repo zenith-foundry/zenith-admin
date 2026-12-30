@@ -721,6 +721,11 @@ export function useFrontendErrorEvents(params: FrontendErrorEventParams, enabled
   return useApiQuery(frontendErrorContract.events, { query: params }, { placeholderData: keepPreviousData, enabled });
 }
 
+/** 单个事件全文（stack / breadcrumbs / context）：列表 / 分组详情只带条目，打开时按 id 拉取 */
+export function useFrontendErrorEventDetail(id: number | null | undefined, enabled = true) {
+  return useApiQuery(frontendErrorContract.eventDetail, { params: { id: id ?? 0 } }, { enabled: enabled && !!id });
+}
+
 export function useFrontendSourceMaps(params: FrontendSourceMapParams, enabled = true) {
   return useApiQuery(
     frontendErrorContract.sourceMaps,

@@ -112,6 +112,34 @@ export const workflowDefinitionOptionSchema = workflowDefinitionSchema
 
 export type WorkflowDefinitionOption = z.infer<typeof workflowDefinitionOptionSchema>;
 
+/** 管理列表条目：不承载流程图 / 表单结构等重型字段，编辑时按 id 拉详情。 */
+export const workflowDefinitionListItemSchema = workflowDefinitionSchema
+  .omit({ flowData: true, formFields: true, formSettings: true, customForm: true, designPolicy: true })
+  .meta({ id: 'WorkflowDefinitionListItem' });
+
+export type WorkflowDefinitionListItem = z.infer<typeof workflowDefinitionListItemSchema>;
+
+/** 可发起流程卡片：发起工作台展示与分组所需字段，不含表单 / 流程图结构（发起时拉 publishedDetail）。 */
+export const workflowPublishedDefinitionSchema = workflowDefinitionSchema
+  .pick({
+    id: true,
+    name: true,
+    description: true,
+    categoryId: true,
+    categoryName: true,
+    categoryColor: true,
+    categoryIcon: true,
+    formType: true,
+    status: true,
+  })
+  .extend({
+    // 移动端发起卡片判定用：只回自定义表单的创建组件名，不回完整 customForm
+    customCreateComponent: z.string().nullable().optional(),
+  })
+  .meta({ id: 'WorkflowPublishedDefinition' });
+
+export type WorkflowPublishedDefinition = z.infer<typeof workflowPublishedDefinitionSchema>;
+
 export const workflowDefinitionVersionSchema = z
   .object({
     id: z.int(),
@@ -475,6 +503,17 @@ export const workflowDefinitionListQuery = paginationQuery.extend({
   categoryId: idQuery(),
 });
 
+export const workflowPublishedDefinitionQuery = z.object({
+  keyword: keywordQuery('名称'),
+  limit: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(1000)
+    .default(500)
+    .meta({ description: '返回条数上限；缺省 500，发起工作台按名称在客户端过滤' }),
+});
+
 export const workflowDefinitionVersionParam = z.object({
   id: z.coerce.number().int().positive().meta({ description: '流程定义 ID', example: 1 }),
   versionId: z.coerce.number().int().positive().meta({ description: '历史版本记录 ID', example: 1 }),
@@ -491,7 +530,7 @@ export const workflowDefinitionContract = defineContract(
     list: op.get('/', {
       access: { permission: 'workflow:definition:list' },
       query: workflowDefinitionListQuery,
-      response: paginated(workflowDefinitionSchema),
+      response: paginated(workflowDefinitionListItemSchema),
       summary: '流程定义列表',
     }),
     all: op.get('/all', {
@@ -508,8 +547,15 @@ export const workflowDefinitionContract = defineContract(
     }),
     published: op.get('/published', {
       access: { permission: 'workflow:instance:create' },
-      response: z.array(workflowDefinitionSchema),
-      summary: '当前用户可发起的已发布流程（不含业务系统主导）',
+      query: workflowPublishedDefinitionQuery,
+      response: z.array(workflowPublishedDefinitionSchema),
+      summary: '当前用户可发起的已发布流程卡片（不含业务系统主导与表单/流程图结构）',
+    }),
+    publishedDetail: op.get('/published/{id}', {
+      access: { permission: 'workflow:instance:create' },
+      params: idParam,
+      response: workflowDefinitionSchema,
+      summary: '当前用户可发起的已发布流程详情（发起表单结构）',
     }),
     import: op.post('/import', {
       command: {

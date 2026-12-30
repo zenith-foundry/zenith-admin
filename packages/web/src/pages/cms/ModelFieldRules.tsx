@@ -1,4 +1,4 @@
-import { Fragment, useState, type CSSProperties } from 'react';
+import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
   ArrayField,
   Banner,
@@ -24,7 +24,11 @@ import {
   type CmsNestedFieldDefinition,
 } from '@zenith/shared/cms';
 import { useAllCmsModels } from '@/hooks/queries/cms-models';
-import { useAllCmsComponents, useCmsComponentVersions } from '@/hooks/queries/cms-components';
+import {
+  useAllCmsComponents,
+  useCmsComponentVersionDetail,
+  useCmsComponentVersions,
+} from '@/hooks/queries/cms-components';
 import { useDictList } from '@/hooks/queries/dicts';
 import { useDictItems } from '@/hooks/useDictItems';
 import { CmsModelFieldControl } from './model-field-renderer';
@@ -296,6 +300,15 @@ function ComponentVersionPicker({
       ? selection.componentId
       : components.data?.find((component) => component.publishedVersionId === versionId)?.id;
   const versions = useCmsComponentVersions(componentId, siteId);
+  // 版本列表不带展开字段：选中版本后按 id 拉版本详情回填字段编辑值（appliedRef 防重复回填）
+  const versionDetailQuery = useCmsComponentVersionDetail(selection?.componentId, selection?.versionId, siteId);
+  const appliedVersionRef = useRef<number | null>(null);
+  useEffect(() => {
+    const detail = versionDetailQuery.data;
+    if (!detail || selection?.versionId !== detail.id || appliedVersionRef.current === detail.id) return;
+    appliedVersionRef.current = detail.id;
+    api.setValue(fieldsPath, toCmsFieldEditorValues(detail.fields));
+  }, [versionDetailQuery.data, selection, api, fieldsPath]);
   return (
     <Space vertical align="start" style={{ width: '100%', marginBottom: 12 }}>
       <Typography.Text strong>复用组件版本</Typography.Text>
@@ -321,16 +334,16 @@ function ComponentVersionPicker({
             placeholder="选择固定版本"
             loading={versions.isFetching}
             style={{ minWidth: 160 }}
-            optionList={(versions.data ?? []).map((version) => ({
+            optionList={(versions.data?.list ?? []).map((version) => ({
               value: version.id,
               label: `版本 ${version.version}`,
             }))}
             onChange={(next) => {
-              const version = versions.data?.find((item) => item.id === next);
+              const version = versions.data?.list.find((item) => item.id === next);
               if (version) {
                 setSelection({ componentId: version.componentId, versionId: version.id });
                 api.setValue(field, version.id);
-                api.setValue(fieldsPath, toCmsFieldEditorValues(version.fields));
+                // 展开字段由上面的版本详情 effect 回填
               }
             }}
           />

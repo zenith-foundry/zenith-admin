@@ -12,7 +12,9 @@ import {
   WORKFLOW_TASK_WAIT_REASON_LABELS,
   WORKFLOW_PATH_STATUS_LABELS,
   workflowExternalCallbackContract,
+  workflowInstanceContract,
 } from '@zenith/shared/workflow';
+import { config } from '@/config';
 import {
   Bot,
   CheckCircle2,
@@ -431,13 +433,13 @@ export default function ApprovalTimeline({
                 </div>
               )}
 
-              {task.signature && (
+              {task.hasSignature && (
                 <div style={{ marginTop: 6 }}>
                   <Typography.Text size="small" type="tertiary" style={{ display: 'block', marginBottom: 2 }}>
                     手写签名
                   </Typography.Text>
                   <img
-                    src={task.signature}
+                    src={`${config.apiBaseUrl}${urlOf(workflowInstanceContract.taskSignature, { params: { id: task.instanceId, taskId: task.id } })}`}
                     alt="签名"
                     style={{
                       maxHeight: 80,

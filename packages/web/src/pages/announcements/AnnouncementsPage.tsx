@@ -14,7 +14,7 @@ import { SearchToolbar } from '@/components/SearchToolbar';
 import { ListPagination } from '@/components/ListPagination';
 import {
   invalidateMyAnnouncements,
-  type MyAnnouncement,
+  type MyAnnouncementListItem,
   useMarkAllMyAnnouncementsRead,
   useMarkMyAnnouncementRead,
   useMyAnnouncementDetail,
@@ -23,7 +23,7 @@ import {
 } from '@/hooks/queries/announcements';
 
 import { useUrlTabState } from '@/hooks/useUrlTabState';
-type AnnouncementWithRead = MyAnnouncement;
+type AnnouncementWithRead = MyAnnouncementListItem;
 
 function priorityLabel(priority: string): string {
   const value = enumValueOf(ANNOUNCEMENT_PRIORITIES, priority);
@@ -59,7 +59,12 @@ export default function AnnouncementsPage() {
   const list = listQuery.data?.list ?? [];
   const total = listQuery.data?.total ?? 0;
   const detailQuery = useMyAnnouncementDetail(selected?.id, modalVisible);
-  const selectedAnnouncement = selected ? (detailQuery.data ? { ...detailQuery.data, isRead: true } : selected) : null;
+  // 详情到达前回退导语充作正文，避免弹窗空白；到达后以全文为准
+  const selectedAnnouncement = selected
+    ? detailQuery.data
+      ? { ...detailQuery.data, isRead: true }
+      : { ...selected, content: selected.excerpt }
+    : null;
   const markReadMutation = useMarkMyAnnouncementRead();
   const markAllReadMutation = useMarkAllMyAnnouncementsRead();
   const loading = listQuery.isFetching;
@@ -144,7 +149,7 @@ export default function AnnouncementsPage() {
               loading={loading}
               dataSource={list}
               renderItem={(item: AnnouncementWithRead, index: number) => {
-                const preview = item.content.replace(/<[^>]*>/g, '');
+                const preview = item.excerpt;
                 return (
                   <List.Item
                     key={item.id}

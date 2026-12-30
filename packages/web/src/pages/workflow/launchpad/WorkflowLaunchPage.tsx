@@ -14,7 +14,7 @@ import WorkflowLaunchForm, { type WorkflowLaunchFormHandle } from '@/components/
 import { launchSnapshotFromState } from '@/components/workflow/launch-snapshot';
 import { useLaunchLeaveGuard } from '@/components/workflow/useLaunchLeaveGuard';
 import { useTabMeta, TabsMetaContext } from '@/hooks/useTabMeta';
-import { usePublishedWorkflowDefinitions } from '@/hooks/queries/workflow-definitions';
+import { usePublishedWorkflowDefinitionDetail } from '@/hooks/queries/workflow-definitions';
 import { useLaunchWorkflowInstance } from '@/hooks/queries/workflow-launch';
 import { ApiError } from '@/lib/query';
 
@@ -45,12 +45,15 @@ export default function WorkflowLaunchPage() {
       state: toHistoryState(remainingState),
     });
   }, [defId, location.hash, location.pathname, location.search, location.state, navigate]);
-  // 深链发起页从「已发布定义」取数：与发起工作台同源，仅需发起权限
+  // 深链发起页按 id 拉「已发布定义详情」：与发起工作台同源，仅需发起权限
   //（管理端定义详情接口要求 workflow:definition:list，普通发起人无权限会 403）
-  const definitionsQuery = usePublishedWorkflowDefinitions({ enabled: Number.isFinite(defId) });
+  const definitionsQuery = usePublishedWorkflowDefinitionDetail(
+    Number.isFinite(defId) ? defId : null,
+    Number.isFinite(defId),
+  );
   const submitMutation = useLaunchWorkflowInstance();
   const saveDraftMutation = useLaunchWorkflowInstance();
-  const def = definitionsQuery.data?.find((d) => d.id === defId) ?? null;
+  const def = definitionsQuery.data ?? null;
   const loading = definitionsQuery.isFetching;
   const submitting = submitMutation.isPending;
   const savingDraft = saveDraftMutation.isPending;

@@ -115,14 +115,18 @@ export function useDeleteAiKnowledgeBase() {
 }
 
 export function useAiKbDocuments(kbId: number | null) {
-  return useApiQuery(aiKnowledgeBaseContract.documents, { params: { id: kbId ?? 0 } }, { enabled: kbId !== null });
+  return useApiQuery(
+    aiKnowledgeBaseContract.documents,
+    { params: { id: kbId ?? 0 }, query: {} },
+    { enabled: kbId !== null },
+  );
 }
 
 /** 文档分块内容（回看原文） */
 export function useAiKbChunks(kbId: number | null, docId: number | null) {
   return useApiQuery(
     aiKnowledgeBaseContract.chunks,
-    { params: { id: kbId ?? 0, docId: docId ?? 0 } },
+    { params: { id: kbId ?? 0, docId: docId ?? 0 }, query: {} },
     {
       enabled: kbId !== null && docId !== null,
     },

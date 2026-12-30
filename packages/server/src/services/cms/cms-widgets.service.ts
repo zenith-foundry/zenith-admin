@@ -1,14 +1,8 @@
 import { cmsGenerationNow } from './cms-generation-context';
 import { requireFirstRow, requireRow } from '../../lib/db-assert';
-import { buildListResult } from '../../lib/list-query';
-import { and, desc, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
 import { HTTPException } from 'hono/http-exception';
-import {
-  CMS_WIDGET_HIGH_FANOUT_THRESHOLD,
-  CMS_WIDGET_RENDERER_KEYS,
-  cmsWidgetDataSchema,
-  cmsWidgetSchema,
-} from '@zenith/shared/cms';
+import { CMS_WIDGET_HIGH_FANOUT_THRESHOLD, cmsWidgetDataSchema, cmsWidgetSchema } from '@zenith/shared/cms';
 import type {
   CmsPageBlock,
   CmsResolvedWidget,
@@ -38,7 +32,7 @@ import {
 import type { DbExecutor } from '../../db/types';
 import { formatNullableDateTime, formatTimestamps } from '../../lib/datetime';
 import { rethrowPgUniqueViolation } from '../../lib/db-errors';
-import { buildWhere, withPagination, keywordCondition } from '../../lib/where-helpers';
+import { buildWhere } from '../../lib/where-helpers';
 import { getThemeWidgetSlots, listThemeWidgetRenderers, resolveThemeWidgetRenderer } from '../../cms/themes/registry';
 import { renderCmsWidgetHtml } from '../../cms/themes/widgets';
 import { assertSiteAccess, ensureCmsSiteExists } from './cms-sites.service';
@@ -61,9 +55,15 @@ import {
   resolveEffectivelyEnabledChannelIds,
 } from './cms-channel-visibility.service';
 import { pickEntity } from '../../lib/entity-map';
+import { referenceStats, rendererKey, type CmsWidgetReferenceStats } from './cms-widgets-list.service';
+export {
+  listCmsWidgets,
+  listPublishedCmsWidgets,
+  mapCmsWidgetListItem,
+  mapCmsWidgetOption,
+} from './cms-widgets-list.service';
 
 const WIDGET_SCHEMA_VERSION = 1;
-const rendererKeys = new Set<string>(CMS_WIDGET_RENDERER_KEYS);
 
 function normalizeWidgetData(value: unknown): CmsWidgetData {
   const data = cmsWidgetDataSchema.parse(value) as CmsWidgetData;
@@ -73,15 +73,6 @@ function normalizeWidgetData(value: unknown): CmsWidgetData {
     ids.add(item.id);
   }
   return data;
-}
-
-function rendererKey(value: unknown, fallback: CmsWidgetRendererKey = 'list-sidebar'): CmsWidgetRendererKey {
-  return typeof value === 'string' && rendererKeys.has(value) ? (value as CmsWidgetRendererKey) : fallback;
-}
-
-interface CmsWidgetReferenceStats {
-  referenceCount: number;
-  impactCount: number;
 }
 
 export function mapCmsWidget(
@@ -95,76 +86,6 @@ export function mapCmsWidget(
     highFanout: stats.impactCount >= CMS_WIDGET_HIGH_FANOUT_THRESHOLD,
     hasUnpublishedChanges: row.draftRevision !== row.publishedRevision,
   });
-}
-
-async function referenceStats(widgetIds: number[]): Promise<Map<number, CmsWidgetReferenceStats>> {
-  if (widgetIds.length === 0) return new Map();
-  const rows = await db
-    .select({
-      widgetId: cmsWidgetRefs.widgetId,
-      referenceCount: sql<number>`count(*)::int`,
-      impactCount: sql<number>`count(distinct (${cmsWidgetRefs.ownerType}::text || ':' || ${cmsWidgetRefs.ownerId}::text))::int`,
-    })
-    .from(cmsWidgetRefs)
-    .where(inArray(cmsWidgetRefs.widgetId, widgetIds))
-    .groupBy(cmsWidgetRefs.widgetId);
-  return new Map(
-    rows.map((row) => [
-      row.widgetId,
-      {
-        referenceCount: row.referenceCount,
-        impactCount: row.impactCount,
-      },
-    ]),
-  );
-}
-
-export async function listCmsWidgets(params: {
-  page: number;
-  pageSize: number;
-  siteId: number;
-  keyword?: string;
-  status?: CmsWidgetRow['status'];
-  type?: CmsWidgetRow['type'];
-}) {
-  await ensureCmsSiteExists(params.siteId);
-  await assertSiteAccess(params.siteId);
-  const where = buildWhere(
-    eq(cmsWidgets.siteId, params.siteId),
-    keywordCondition(params.keyword, [cmsWidgets.name, cmsWidgets.code], 'ilike'),
-    params.status ? eq(cmsWidgets.status, params.status) : undefined,
-    params.type ? eq(cmsWidgets.type, params.type) : undefined,
-  );
-  const result = await buildListResult({
-    page: params.page,
-    pageSize: params.pageSize,
-    count: () => db.$count(cmsWidgets, where),
-    rows: async () => {
-      const rows = await withPagination(
-        db.select().from(cmsWidgets).where(where).orderBy(desc(cmsWidgets.id)).$dynamic(),
-        params.page,
-        params.pageSize,
-      );
-      const stats = await referenceStats(rows.map((row) => row.id));
-      return rows.map((row) => mapCmsWidget(row, stats.get(row.id)));
-    },
-  });
-  return resolveCmsResourcePayload(result, params.siteId);
-}
-
-export async function listPublishedCmsWidgets(siteId: number) {
-  await ensureCmsSiteExists(siteId);
-  await assertSiteAccess(siteId);
-  const rows = await db
-    .select()
-    .from(cmsWidgets)
-    .where(and(eq(cmsWidgets.siteId, siteId), eq(cmsWidgets.status, 'published')))
-    .orderBy(cmsWidgets.name, cmsWidgets.id);
-  const stats = await referenceStats(rows.map((row) => row.id));
-  return resolveCmsResourcePayload(
-    rows.map((row) => mapCmsWidget(row, stats.get(row.id))),
-    siteId,
-  );
 }
 
 export async function listCmsWidgetRenderersForSite(siteId: number, type: CmsWidgetRow['type']) {

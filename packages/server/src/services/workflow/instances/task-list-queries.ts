@@ -11,7 +11,10 @@ const {
   draftIntent: _draftIntent,
   ...pendingInstanceColumns
 } = getTableColumns(workflowInstances);
-const pendingFlow = sql<WorkflowFlowData | null>`(${definitionSnapshot}->'flowData')`;
+/** 实例列表窄投影（剔除 definitionSnapshot/formSnapshot/formData/draftIntent 重型 jsonb），flowData 单独以子字段提取 */
+export const workflowInstanceListColumns = pendingInstanceColumns;
+export const workflowInstanceFlowData = sql<WorkflowFlowData | null>`(${definitionSnapshot}->'flowData')`;
+const pendingFlow = workflowInstanceFlowData;
 const pendingNeedsForm = sql`jsonb_path_exists(${pendingFlow}, '$.nodes[*].data ? (@.assigneeType == "approverSelect")')`;
 const summaryKeys = sql`(${pendingFlow}#>'{settings,summaryFields}')`;
 const pendingHasSummary = sql`jsonb_typeof(${summaryKeys}) = 'array' AND ${summaryKeys} <> '[]'::jsonb`;
@@ -69,7 +72,25 @@ export async function queryTaskJoinedInstancePage(opts: {
       .where(opts.where),
     withPagination(
       db
-        .select({ inst: workflowInstances, ...nameColumns, task: workflowTasks })
+        .select({
+          inst: pendingInstanceColumns,
+          flowData: pendingFlow,
+          ...nameColumns,
+          // 已办/抄送消费者仅需以下任务字段（签名/附件/意见等重字段不拉取）
+          task: {
+            id: workflowTasks.id,
+            instanceId: workflowTasks.instanceId,
+            nodeKey: workflowTasks.nodeKey,
+            nodeName: workflowTasks.nodeName,
+            nodeType: workflowTasks.nodeType,
+            activationId: workflowTasks.activationId,
+            status: workflowTasks.status,
+            actionAt: workflowTasks.actionAt,
+            decision: workflowTasks.decision,
+            ccReadAt: workflowTasks.ccReadAt,
+            createdAt: workflowTasks.createdAt,
+          },
+        })
         .from(workflowTasks)
         .innerJoin(workflowInstances, eq(workflowTasks.instanceId, workflowInstances.id))
         .leftJoin(workflowDefinitions, eq(workflowInstances.definitionId, workflowDefinitions.id))

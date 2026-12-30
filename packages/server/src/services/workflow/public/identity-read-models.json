@@ -35,6 +35,12 @@
       "users": ["avatar", "departmentId", "id", "nickname", "username"]
     }
   },
+  "services/workflow/instances/my-list-query.ts": {
+    "purpose": "My-applications list joins initiator nickname and avatar.",
+    "tables": {
+      "users": ["avatar", "id", "nickname"]
+    }
+  },
   "services/workflow/instances/task-list-queries.ts": {
     "purpose": "Join the initiator nickname and avatar in workflow task lists.",
     "tables": {
@@ -98,17 +104,29 @@
       "users": ["id", "nickname"]
     }
   },
-  "services/workflow/workflow-definitions.service.ts": {
+  "services/workflow/workflow-definitions-list.service.ts": {
     "purpose": "Published workflow launch scope checks against actor organization membership.",
     "tables": {
       "userRoles": ["roleId", "userId"],
-      "users": ["departmentId", "id", "nickname", "username"]
+      "users": ["departmentId", "id"]
+    }
+  },
+  "services/workflow/workflow-definitions.service.ts": {
+    "purpose": "Workflow definition commands resolve actor display labels.",
+    "tables": {
+      "users": ["id", "nickname", "username"]
     }
   },
   "services/workflow/workflow-engine-introspection.service.ts": {
     "purpose": "Read-only workflow lists and diagnostics join actor labels.",
     "tables": {
       "users": ["avatar", "departmentId", "id", "nickname"]
+    }
+  },
+  "services/workflow/workflow-forms.service.ts": {
+    "purpose": "Form list shows creator display names.",
+    "tables": {
+      "users": ["id", "nickname"]
     }
   },
   "services/workflow/workflow-launch-access.ts": {

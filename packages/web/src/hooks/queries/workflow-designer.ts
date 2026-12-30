@@ -3,7 +3,13 @@ import { useQuery } from '@tanstack/react-query';
 import type { BodyOf, InputOf } from '@zenith/shared/core';
 import { dictContract, numberingRuleContract } from '@zenith/shared/platform';
 import { decisionFlowContract, decisionTableContract, ruleScorecardContract } from '@zenith/shared/rules';
-import type { WorkflowFlowData, WorkflowFormField, WorkflowSimulationDecision } from '@zenith/shared/workflow';
+import type {
+  WorkflowFlowData,
+  WorkflowForm,
+  WorkflowFormField,
+  WorkflowFormListItem,
+  WorkflowSimulationDecision,
+} from '@zenith/shared/workflow';
 import {
   workflowConnectorContract,
   workflowDataSourceContract,
@@ -228,8 +234,8 @@ export function fetchWorkflowDataSourceRecord(
 export function useWorkflowDesignerFormOptions(formId: number | null | undefined) {
   return useQuery({
     queryKey: workflowDesignerKeys.formOptions(formId),
-    queryFn: async () => {
-      let list = await api(workflowFormContract.enabled);
+    queryFn: async (): Promise<Array<WorkflowFormListItem | WorkflowForm>> => {
+      let list: Array<WorkflowFormListItem | WorkflowForm> = await api(workflowFormContract.enabled);
       if (formId && !list.some((f) => f.id === formId)) {
         const detail = await api(workflowFormContract.detail, { params: { id: formId } }, { silent: true });
         list = [detail, ...list];

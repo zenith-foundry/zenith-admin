@@ -49,6 +49,15 @@ export const cmsComponentVersionSchema = z
   })
   .meta({ id: 'CmsComponentVersion' });
 export type CmsComponentVersion = z.infer<typeof cmsComponentVersionSchema>;
+/** 版本列表条目：不带展开字段，选中版本后经版本详情拉字段。 */
+export const cmsComponentVersionListItemSchema = cmsComponentVersionSchema
+  .omit({ fields: true })
+  .meta({ id: 'CmsComponentVersionListItem' });
+export type CmsComponentVersionListItem = z.infer<typeof cmsComponentVersionListItemSchema>;
+export const cmsComponentVersionParam = z.object({
+  id: z.coerce.number().int().positive().meta({ description: '组件 ID', example: 1 }),
+  versionId: z.coerce.number().int().positive().meta({ description: '组件版本记录 ID', example: 1 }),
+});
 export const cmsComponentImpactSchema = z
   .object({
     componentId: z.int(),
@@ -83,9 +92,12 @@ export const cmsComponentContract = defineContract(
     }),
     all: op.get('/all', {
       access: { permission: ['cms:component:list', 'cms:content:create', 'cms:content:update'] },
-      query: scope,
+      query: scope.extend({
+        keyword: keywordQuery('名称 / 编码'),
+        limit: z.coerce.number().int().min(1).max(1000).default(500).meta({ description: '返回条数上限；缺省 500' }),
+      }),
       response: z.array(cmsComponentSchema),
-      summary: '可引用的已发布组件（固定展开字段）',
+      summary: '可引用的已发布组件（固定展开字段，按关键词与上限收窄）',
     }),
     detail: op.get('/{id}', {
       access: { permission: 'cms:component:list' },
@@ -130,9 +142,16 @@ export const cmsComponentContract = defineContract(
     versions: op.get('/{id}/versions', {
       access: { permission: 'cms:component:list' },
       params: idParam,
+      query: paginationQuery.extend(scope.shape),
+      response: paginated(cmsComponentVersionListItemSchema),
+      summary: '组件不可变版本（分页，不带展开字段）',
+    }),
+    versionDetail: op.get('/{id}/versions/{versionId}', {
+      access: { permission: 'cms:component:list' },
+      params: cmsComponentVersionParam,
       query: scope,
-      response: z.array(cmsComponentVersionSchema),
-      summary: '组件不可变版本',
+      response: cmsComponentVersionSchema,
+      summary: '组件不可变版本详情（展开字段）',
     }),
     impact: op.get('/{id}/impact', {
       access: { permission: 'cms:component:list' },

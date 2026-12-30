@@ -28,7 +28,7 @@ export async function listChatUsers(keyword?: string) {
 
 // ─── 组织架构选人数据 ─────────────────────────────────────────────────────────
 
-export async function getChatOrgData() {
+export async function getChatOrgData(query: { keyword?: string; limit: number }) {
   const me = currentUser();
 
   const [deptRows, userRows] = await Promise.all([
@@ -51,9 +51,11 @@ export async function getChatOrgData() {
           ne(users.id, me.userId),
           eq(users.status, 'enabled'),
           exactTenantCondition(users.tenantId, me.tenantId),
+          keywordCondition(query.keyword, [users.nickname, users.username], 'ilike'),
         ),
       )
-      .orderBy(asc(users.id)),
+      .orderBy(asc(users.id))
+      .limit(query.limit),
   ]);
 
   return { departments: deptRows, users: userRows };

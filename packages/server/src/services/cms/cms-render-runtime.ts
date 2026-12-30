@@ -36,6 +36,7 @@ export const CMS_RENDER_RUNTIME_MODULES = new Set([
   'cms-ad-render-proof',
   'cms-forms.service',
   'cms-widgets.service',
+  'cms-widgets-list.service',
   'cms-pages.service',
   'cms-page-blocks',
   'cms-page-vip',

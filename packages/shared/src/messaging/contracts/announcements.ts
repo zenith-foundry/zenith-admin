@@ -83,6 +83,16 @@ export const announcementDetailSchema = announcementSchema
 
 export type AnnouncementDetail = z.infer<typeof announcementDetailSchema>;
 
+/** 管理列表条目：不带全文 content，只回服务端截断的纯文本导语；打开编辑 / 查看时拉详情。 */
+export const announcementListItemSchema = announcementSchema
+  .omit({ content: true })
+  .extend({
+    excerpt: z.string().meta({ description: '正文纯文本导语（服务端去标签截断约 200 字）' }),
+  })
+  .meta({ id: 'AnnouncementListItem' });
+
+export type AnnouncementListItem = z.infer<typeof announcementListItemSchema>;
+
 /** 收件视角的公告：附带本人已读标记 */
 export const myAnnouncementSchema = announcementSchema
   .extend({
@@ -91,6 +101,15 @@ export const myAnnouncementSchema = announcementSchema
   .meta({ id: 'MyAnnouncement' });
 
 export type MyAnnouncement = z.infer<typeof myAnnouncementSchema>;
+
+/** 收件视角列表条目：同 AnnouncementListItem 附本人已读标记，全文经详情接口按需拉取。 */
+export const myAnnouncementListItemSchema = announcementListItemSchema
+  .extend({
+    isRead: z.boolean(),
+  })
+  .meta({ id: 'MyAnnouncementListItem' });
+
+export type MyAnnouncementListItem = z.infer<typeof myAnnouncementListItemSchema>;
 
 export const announcementReadStatsUserSchema = z
   .object({
@@ -149,8 +168,8 @@ export const announcementContract = defineContract(
   {
     published: op.get('/published', {
       access: 'authenticated',
-      response: z.array(myAnnouncementSchema),
-      summary: '最近 20 条已发布公告',
+      response: z.array(myAnnouncementListItemSchema),
+      summary: '最近 20 条已发布公告（导语版）',
     }),
     unreadCount: op.get('/unread-count', {
       access: 'authenticated',
@@ -171,13 +190,13 @@ export const announcementContract = defineContract(
     inbox: op.get('/inbox', {
       access: 'authenticated',
       query: announcementInboxQuery,
-      response: paginated(myAnnouncementSchema),
+      response: paginated(myAnnouncementListItemSchema),
       summary: '收件箱',
     }),
     list: op.get('/', {
       access: { permission: 'system:announcement:list' },
       query: announcementListQuery,
-      response: paginated(announcementSchema),
+      response: paginated(announcementListItemSchema),
       summary: '公告列表（管理）',
     }),
     removeBatch: op.delete('/batch', {

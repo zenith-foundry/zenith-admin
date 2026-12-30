@@ -1,6 +1,5 @@
 import { Badge } from '@douyinfe/semi-ui';
 import type { Menu } from '@zenith/shared/identity';
-import type { InAppMessage, Announcement } from '@zenith/shared/messaging';
 import { renderLucideIcon } from '@/utils/icons';
 import { computeClosableFlags } from '@/utils/tab-list';
 
@@ -19,14 +18,24 @@ function menuTitle(title: string): React.ReactNode {
 }
 
 // 提取为模块级函数，避免组件内嵌套函数超过 4 层
-export const updateMessageRead = (id: number) => (prev: InAppMessage[]) =>
-  prev.map((m) => (m.id === id ? { ...m, isRead: true } : m));
-export const updateMessageReadIfUnread = (id: number) => (prev: InAppMessage[]) =>
-  prev.map((m) => (m.id === id && !m.isRead ? { ...m, isRead: true } : m));
-export const markAllMessagesRead = (prev: InAppMessage[]) => prev.map((m) => (m.isRead ? m : { ...m, isRead: true }));
-export const removeMessageById = (id: number) => (prev: InAppMessage[]) => prev.filter((m) => m.id !== id);
-export const markAnnouncementRead = (id: number) => (prev: (Announcement & { isRead: boolean })[]) =>
-  prev.map((a) => (a.id === id ? { ...a, isRead: true } : a));
+export const updateMessageRead =
+  (id: number) =>
+  <T extends { id: number; isRead: boolean }>(prev: T[]) =>
+    prev.map((m) => (m.id === id ? { ...m, isRead: true } : m));
+export const updateMessageReadIfUnread =
+  (id: number) =>
+  <T extends { id: number; isRead: boolean }>(prev: T[]) =>
+    prev.map((m) => (m.id === id && !m.isRead ? { ...m, isRead: true } : m));
+export const markAllMessagesRead = <T extends { isRead: boolean }>(prev: T[]) =>
+  prev.map((m) => (m.isRead ? m : { ...m, isRead: true }));
+export const removeMessageById =
+  (id: number) =>
+  <T extends { id: number }>(prev: T[]) =>
+    prev.filter((m) => m.id !== id);
+export const markAnnouncementRead =
+  (id: number) =>
+  <T extends { id: number; isRead: boolean }>(prev: T[]) =>
+    prev.map((a) => (a.id === id ? { ...a, isRead: true } : a));
 
 /**
  * WebSocket 推送的新消息写入铃铛列表：按 id 去重（多标签页 / 多进程重复投递），头插并裁到首页大小。

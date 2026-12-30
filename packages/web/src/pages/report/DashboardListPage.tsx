@@ -18,7 +18,7 @@ import { reportDashboardSortFields } from '@zenith/shared/report';
 import { usePermission } from '@/hooks/usePermission';
 import { useEditModal } from '@/hooks/useEditModal';
 import { enumValueOf, USER_STATUSES } from '@zenith/shared/core';
-import type { ReportDashboard, ReportWidget } from '@zenith/shared/report';
+import type { ReportDashboard, ReportDashboardListItem } from '@zenith/shared/report';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   reportDashboardKeys,
@@ -130,7 +130,7 @@ export default function DashboardListPage() {
   const offlineMutation = useOfflineReportDashboard();
   const favTogglingId = favoriteMutation.isPending ? (favoriteMutation.variables?.params.id ?? null) : null;
 
-  const dashboardModal = useEditModal<ReportDashboard, Record<string, unknown>>({
+  const dashboardModal = useEditModal<ReportDashboardListItem, Record<string, unknown>>({
     entityName: '仪表盘',
     save: saveMutation,
     defaults: { status: 'enabled' },
@@ -186,7 +186,7 @@ export default function DashboardListPage() {
     confirm: 'never',
   });
 
-  async function handleClone(record: ReportDashboard) {
+  async function handleClone(record: ReportDashboardListItem) {
     const cloned = await cloneMutation.mutateAsync({ params: { id: record.id }, body: {} });
     Toast.success(`已复制为「${cloned.name}」`);
   }
@@ -202,16 +202,16 @@ export default function DashboardListPage() {
     });
   }
 
-  async function toggleFavorite(record: ReportDashboard) {
+  async function toggleFavorite(record: ReportDashboardListItem) {
     await favoriteMutation.mutateAsync({ params: { id: record.id } });
   }
 
-  async function handlePublish(record: ReportDashboard) {
+  async function handlePublish(record: ReportDashboardListItem) {
     await publishMutation.mutateAsync({ params: { id: record.id }, body: { expectedRevision: record.revision } });
     Toast.success('发布成功');
   }
 
-  async function handleOffline(record: ReportDashboard) {
+  async function handleOffline(record: ReportDashboardListItem) {
     await offlineMutation.mutateAsync({ params: { id: record.id }, body: { expectedRevision: record.revision } });
     Toast.success('下线成功');
   }
@@ -236,13 +236,13 @@ export default function DashboardListPage() {
     );
   }
 
-  const columns: ColumnProps<ReportDashboard>[] = [
+  const columns: ColumnProps<ReportDashboardListItem>[] = [
     {
       title: '',
       dataIndex: '__fav',
       width: 44,
       align: 'center',
-      render: (_: unknown, r: ReportDashboard) => (
+      render: (_: unknown, r: ReportDashboardListItem) => (
         <Star
           size={15}
           style={{
@@ -260,7 +260,7 @@ export default function DashboardListPage() {
       dataIndex: 'name',
       minWidth: 200,
       ...sortColumn('name'),
-      render: (v: string, record: ReportDashboard) => (
+      render: (v: string, record: ReportDashboardListItem) => (
         <Typography.Text
           link
           ellipsis={{ showTooltip: true }}
@@ -290,7 +290,7 @@ export default function DashboardListPage() {
     },
     { title: '负责人', dataIndex: 'ownerName', width: 120, render: (v: string | null) => v || EMPTY_PLACEHOLDER },
     { title: '目录', dataIndex: 'folderName', width: 140, render: (v: string | null) => v || EMPTY_PLACEHOLDER },
-    { title: '组件数', dataIndex: 'widgets', width: 80, render: (w: ReportWidget[]) => w?.length ?? 0 },
+    { title: '组件数', dataIndex: 'widgetCount', width: 80, render: (v: number) => v ?? 0 },
     { title: '备注', dataIndex: 'remark', width: 180, render: renderEllipsis },
     { ...createdAtColumn, ...sortColumn('createdAt') },
     {
@@ -314,7 +314,7 @@ export default function DashboardListPage() {
       render: (value: ReportDashboard['lifecycleStatus']) => lifecycleTag(value),
     },
     enabledStatusColumn(),
-    createOperationColumn<ReportDashboard>({
+    createOperationColumn<ReportDashboardListItem>({
       width: 180,
       desktopInlineKeys: ['design', 'view'],
       actions: (record) => [
@@ -442,7 +442,7 @@ export default function DashboardListPage() {
         filterTitle="仪表盘筛选"
       />
 
-      <ConfigurableTable<ReportDashboard>
+      <ConfigurableTable<ReportDashboardListItem>
         columns={columns}
         onChange={(change) => changeSort(change, resetPage)}
         {...tableProps}

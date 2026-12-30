@@ -761,6 +761,10 @@ export const workflowTasks = pgTable(
     index('workflow_tasks_instance_status_idx').on(t.instanceId, t.status),
     // 待我审批 / 我已办按处理人过滤的高频组合条件
     index('workflow_tasks_assignee_status_idx').on(t.assigneeId, t.status),
+    // 待办排序覆盖：assignee+status 过滤后按 createdAt/id 倒序分页
+    index('workflow_tasks_assignee_status_created_id_idx').on(t.assigneeId, t.status, t.createdAt.desc(), t.id.desc()),
+    // 已办排序覆盖：assignee+status 过滤后按 actionAt 倒序分页
+    index('workflow_tasks_assignee_status_action_idx').on(t.assigneeId, t.status, t.actionAt.desc()),
     // 运行时不变量：同一激活轮内同一节点、同一处理人至多一个活动任务。
     // 物理杜绝「驳回重提 / 转办 / 加签 / 委派回执」等路径残留或重复创建活动任务
     // （抄送等无阻塞语义任务为 skipped，外部审批 / 延时等无处理人任务 assignee 为空，均不在谓词内）

@@ -16,6 +16,11 @@ import {
 } from '@zenith/shared/workflow';
 import { type TaskAction } from '../../../lib/workflow-engine';
 import { HTTPException } from 'hono/http-exception';
+import { and, eq } from 'drizzle-orm';
+import { db } from '../../../db';
+import { requireRow } from '../../../lib/db-assert';
+import { currentUser } from '../../../lib/context';
+import { tenantCondition } from '../../../lib/tenant';
 
 export function findExceptionCatchNode(flowData: WorkflowFlowData, nodeKey: string): TaskAction['nodeConfig'] | null {
   const source = flowData.nodes.find((n) => n.data.key === nodeKey);
@@ -42,11 +47,35 @@ export function mapTask(
     assigneeName: assigneeName ?? null,
     assigneeAvatar: assigneeAvatar ?? null,
     attachments: Array.isArray(row.attachments) ? row.attachments : [],
+    // 签名图片本体不再进 DTO（可达数十 KB base64）：只回 hasSignature，图片经任务签名接口拉取
+    hasSignature: !!row.signature,
     signaturePolicy: signaturePolicy ?? 'none',
     transfers: transfers ?? null,
     signPosition,
     actionButtons: actionButtons ?? null,
   });
+}
+
+/** 任务签名图片字节：实例可见性口径与详情一致；库内 data URL 解码为 PNG 字节返回。 */
+export async function getTaskSignatureImage(instanceId: number, taskId: number): Promise<Buffer> {
+  // shared 反向依赖本模块的 mapTask，静态导入成环；运行期调用时再取可见性守卫
+  const { requireVisibleInstance } = await import('./shared');
+  await requireVisibleInstance(instanceId);
+  const [row] = await db
+    .select({ signature: workflowTasks.signature })
+    .from(workflowTasks)
+    .where(
+      and(
+        eq(workflowTasks.id, taskId),
+        eq(workflowTasks.instanceId, instanceId),
+        tenantCondition(workflowTasks, currentUser()),
+      ),
+    )
+    .limit(1);
+  const signature = requireRow(row, '任务不存在').signature;
+  if (!signature) throw new HTTPException(404, { message: '该任务没有签名图片' });
+  const base64 = signature.startsWith('data:') ? (signature.split(',', 2)[1] ?? '') : signature;
+  return Buffer.from(base64, 'base64');
 }
 
 type WorkflowInstanceRow = typeof workflowInstances.$inferSelect;

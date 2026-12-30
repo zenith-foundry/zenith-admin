@@ -7,8 +7,10 @@ import { currentUser } from '../../lib/context';
 import { tenantCondition, getCreateTenantId } from '../../lib/tenant';
 import { rethrowPgUniqueViolation } from '../../lib/db-errors';
 import {
+  workflowTemplateListItemSchema,
   workflowTemplateSchema,
   type WorkflowTemplate,
+  type WorkflowTemplateListItem,
   type WorkflowFlowData,
   type WorkflowFormSchema,
   type CreateWorkflowTemplateInput,
@@ -30,6 +32,26 @@ export function mapTemplate(row: TemplateRow): WorkflowTemplate {
   });
 }
 
+/** 列表行映射：行的选择集已排除 flowData / formSchema 两列。 */
+export function mapTemplateListItem(
+  row: Pick<
+    TemplateRow,
+    | 'id'
+    | 'name'
+    | 'code'
+    | 'description'
+    | 'categoryName'
+    | 'icon'
+    | 'color'
+    | 'sort'
+    | 'builtin'
+    | 'createdAt'
+    | 'updatedAt'
+  >,
+): WorkflowTemplateListItem {
+  return pickEntity(workflowTemplateListItemSchema, row);
+}
+
 async function ensureTemplate(id: number): Promise<TemplateRow> {
   return requireFirstRow(
     db
@@ -41,14 +63,26 @@ async function ensureTemplate(id: number): Promise<TemplateRow> {
   );
 }
 
-export async function listWorkflowTemplates(): Promise<WorkflowTemplate[]> {
+export async function listWorkflowTemplates(): Promise<WorkflowTemplateListItem[]> {
   const tc = tenantCondition(workflowTemplates, currentUser());
   const rows = await db
-    .select()
+    .select({
+      id: workflowTemplates.id,
+      name: workflowTemplates.name,
+      code: workflowTemplates.code,
+      description: workflowTemplates.description,
+      categoryName: workflowTemplates.categoryName,
+      icon: workflowTemplates.icon,
+      color: workflowTemplates.color,
+      sort: workflowTemplates.sort,
+      builtin: workflowTemplates.builtin,
+      createdAt: workflowTemplates.createdAt,
+      updatedAt: workflowTemplates.updatedAt,
+    })
     .from(workflowTemplates)
     .where(tc)
     .orderBy(desc(workflowTemplates.builtin), asc(workflowTemplates.sort), desc(workflowTemplates.id));
-  return rows.map(mapTemplate);
+  return rows.map(mapTemplateListItem);
 }
 
 /** 当前租户可见的模板；不存在 404 */

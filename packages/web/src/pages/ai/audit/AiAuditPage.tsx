@@ -69,6 +69,9 @@ export default function AiAuditPage() {
   const [contextMsgId, setContextMsgId] = useState<number | null>(null);
   const [traceMsg, setTraceMsg] = useState<AiFeedbackItem | null>(null);
   const contextQuery = useAuditContext(contextMsgId);
+  // 列表不带 trace 全文：打开 Trace 抽屉时经上下文接口拉目标消息的完整 trace
+  const traceContextQuery = useAuditContext(traceMsg?.id ?? null);
+  const traceSteps = traceContextQuery.data?.messages.find((m) => m.id === traceMsg?.id)?.trace ?? [];
 
   const columns: ColumnProps<AiFeedbackItem>[] = [
     {
@@ -116,7 +119,7 @@ export default function AiAuditPage() {
         {
           key: 'trace',
           label: 'Trace',
-          hidden: record.role !== 'assistant' || !record.trace?.length,
+          hidden: record.role !== 'assistant' || !record.hasTrace,
           onClick: () => setTraceMsg(record),
         },
       ],
@@ -157,7 +160,7 @@ export default function AiAuditPage() {
         closeOnEsc
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {(traceMsg?.trace ?? []).map((step, i) => {
+          {traceSteps.map((step, i) => {
             const colors: Record<string, string> = {
               retrieval: 'var(--semi-color-info)',
               tool_call: 'var(--semi-color-warning)',

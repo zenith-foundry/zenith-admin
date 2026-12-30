@@ -148,6 +148,12 @@ export function mapEvent(row: ErrorEventRow) {
   };
 }
 
+/** 列表条目映射：剔除 stack / breadcrumbs / context 三个大字段（全文经事件详情拉取）。 */
+export function mapEventListItem(row: ErrorEventRow) {
+  const { stack: _stack, breadcrumbs: _breadcrumbs, context: _context, ...rest } = mapEvent(row);
+  return rest;
+}
+
 const DAY_MS = 86_400_000;
 
 /**
@@ -454,7 +460,8 @@ export async function getGroupDetail(id: number) {
     trend: axis.map((date) => ({ date, count: trendMap.get(date) ?? 0 })),
     browsers: browserRows.map((r) => ({ name: r.name ?? '未知', value: Number(r.value) })),
     os: osRows.map((r) => ({ name: r.name ?? '未知', value: Number(r.value) })),
-    recentEvents: recent.map(mapEvent),
+    recentEvents: recent.map(mapEventListItem),
+    latestStack: latest?.stack ?? null,
   };
 }
 
@@ -636,8 +643,22 @@ export async function listErrorEvents(q: QueryOutputOf<typeof frontendErrorContr
     table: errorEvents,
     where,
     orderBy: [desc(errorEvents.createdAt)],
-    map: mapEvent,
+    map: mapEventListItem,
   });
+}
+
+/** 单个事件全文（stack / breadcrumbs / context）：与列表同一可见口径（浏览器端 + 租户范围）。 */
+export async function getErrorEvent(id: number) {
+  const row = requireRow(
+    await db
+      .select()
+      .from(errorEvents)
+      .where(buildWhere(eq(errorEvents.id, id), browserEvents(), tenantScope(errorEvents)))
+      .limit(1)
+      .then((rows) => rows[0] as ErrorEventRow | undefined),
+    '错误事件不存在',
+  );
+  return mapEvent(row);
 }
 
 /** 清理结果分开统计事件数与分组数：两条路径口径一致，避免「清除 N 条」不知是事件还是分组 */

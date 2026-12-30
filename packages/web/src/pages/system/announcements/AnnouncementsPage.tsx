@@ -22,6 +22,7 @@ import { enumValueOf } from '@zenith/shared/core';
 import { ANNOUNCEMENT_PUBLISH_STATUSES } from '@zenith/shared/messaging';
 import type {
   Announcement,
+  AnnouncementListItem,
   AnnouncementTargetType,
   AnnouncementReadStats,
   AnnouncementAttachment,
@@ -165,7 +166,7 @@ export default function AnnouncementsPage() {
   const [viewOnly, setViewOnly] = useState(false);
 
   const [statsDrawerVisible, setStatsDrawerVisible] = useState(false);
-  const [statsNotice, setStatsNotice] = useState<Announcement | null>(null);
+  const [statsNotice, setStatsNotice] = useState<AnnouncementListItem | null>(null);
   const [statsTab, setStatsTab] = useState<'read' | 'unread'>('read');
   const {
     page: statsPage,
@@ -291,7 +292,7 @@ export default function AnnouncementsPage() {
     setUserOptions((prev) => mergeUserOptions(prev, userSearchQuery.data ?? [], new Set(currentSelectedIds)));
   }, [selectedUserIds, userSearchQuery.data]);
 
-  const openStatsDrawer = (notice: Announcement) => {
+  const openStatsDrawer = (notice: AnnouncementListItem) => {
     setStatsNotice(notice);
     setStatsTab('read');
     setStatsPage(1);
@@ -321,9 +322,10 @@ export default function AnnouncementsPage() {
     modal.openCreate();
   };
 
-  const openEditModal = async (record: Announcement, readOnly = false) => {
+  const openEditModal = async (record: AnnouncementListItem, readOnly = false) => {
     setViewOnly(readOnly);
-    setContentHtml(record.content ?? '');
+    // 全文 / 收件人 / 附件由 useEditModal 的详情查询回填（见 editingNotice effect），列表行只用于立刻开窗
+    setContentHtml('');
     setEditorKey((k) => k + 1);
     setTargetType('all');
     setSelectedUserIds([]);
@@ -332,10 +334,10 @@ export default function AnnouncementsPage() {
     setUserOptions([]);
     setAttachmentFileIds([]);
     setUploadedAttachments([]);
-    modal.openEdit(record);
+    modal.openEdit(record as unknown as Announcement);
   };
 
-  const openViewModal = async (record: Announcement) => {
+  const openViewModal = async (record: AnnouncementListItem) => {
     await openEditModal(record, true);
   };
 
@@ -471,27 +473,24 @@ export default function AnnouncementsPage() {
     scheduled: 'blue',
   };
 
-  const editAction = (record: Announcement): ResponsiveTableAction => ({
+  const editAction = (record: AnnouncementListItem): ResponsiveTableAction => ({
     key: 'edit',
     label: '编辑',
     hidden: !hasPermission('system:announcement:update'),
     onClick: () => openEditModal(record),
   });
 
-  const publishAction = (record: Announcement, key: string, label: string, title: string): ResponsiveTableAction => ({
+  const publishAction = (id: number, key: string, label: string, title: string): ResponsiveTableAction => ({
     key,
     label,
     type: 'primary',
     hidden: !hasPermission('system:announcement:update'),
     onClick: () => {
-      Modal.confirm({
-        title,
-        onOk: () => handlePublish(record.id),
-      });
+      Modal.confirm({ title, onOk: () => handlePublish(id) });
     },
   });
 
-  const deleteAction = (record: Announcement): ResponsiveTableAction =>
+  const deleteAction = (record: AnnouncementListItem): ResponsiveTableAction =>
     listDeleteAction({
       hidden: !hasPermission('system:announcement:delete'),
       title: '确定要删除该公告吗？',
@@ -499,11 +498,11 @@ export default function AnnouncementsPage() {
       onDeleted: () => setSelectedRowKeys((keys) => keys.filter((k) => k !== record.id)),
     });
 
-  const getAnnouncementActions = (record: Announcement): ResponsiveTableAction[] => {
+  const getAnnouncementActions = (record: AnnouncementListItem): ResponsiveTableAction[] => {
     if (record.publishStatus === 'draft') {
       return [
         editAction(record),
-        publishAction(record, 'publish', '发布', '确定要发布该公告吗？'),
+        publishAction(record.id, 'publish', '发布', '确定要发布该公告吗？'),
         deleteAction(record),
       ];
     }
@@ -537,7 +536,7 @@ export default function AnnouncementsPage() {
     if (record.publishStatus === 'recalled') {
       return [
         editAction(record),
-        publishAction(record, 'republish', '重新发布', '确定要重新发布该公告吗？'),
+        publishAction(record.id, 'republish', '重新发布', '确定要重新发布该公告吗？'),
         deleteAction(record),
       ];
     }
@@ -545,7 +544,7 @@ export default function AnnouncementsPage() {
     if (record.publishStatus === 'scheduled') {
       return [
         editAction(record),
-        publishAction(record, 'publish-now', '立即发布', '确定要立即发布该公告吗？'),
+        publishAction(record.id, 'publish-now', '立即发布', '确定要立即发布该公告吗？'),
         {
           key: 'cancel-schedule',
           label: '取消定时',
@@ -565,7 +564,7 @@ export default function AnnouncementsPage() {
     return [];
   };
 
-  const columns: ColumnProps<Announcement>[] = [
+  const columns: ColumnProps<AnnouncementListItem>[] = [
     { title: 'ID', dataIndex: 'id', width: 70 },
     { title: '标题', dataIndex: 'title', minWidth: 220, render: renderEllipsis },
     {
@@ -600,7 +599,7 @@ export default function AnnouncementsPage() {
       align: 'right',
       dataIndex: 'readCount',
       width: 110,
-      render: (v: number, record: Announcement) => {
+      render: (v: number, record: AnnouncementListItem) => {
         if (record.publishStatus !== 'published') {
           return <span style={{ color: 'var(--semi-color-text-3)' }}>—</span>;
         }
@@ -619,7 +618,7 @@ export default function AnnouncementsPage() {
     { title: '创建人', dataIndex: 'createByName', width: 110 },
     dateTimeColumn('发布时间', 'publishTime'),
     createdAtColumn,
-    createOperationColumn<Announcement>({
+    createOperationColumn<AnnouncementListItem>({
       width: 260,
       desktopInlineKeys: ['edit', 'publish', 'republish', 'publish-now', 'view', 'recall', 'delete'],
       actions: getAnnouncementActions,
@@ -652,9 +651,9 @@ export default function AnnouncementsPage() {
         actionTitle="公告操作"
       />
 
-      <ConfigurableTable<Announcement>
+      <ConfigurableTable<AnnouncementListItem>
         columns={columns}
-        {...listTableProps(listQuery as ListQueryLike<Announcement>, {
+        {...listTableProps(listQuery as ListQueryLike<AnnouncementListItem>, {
           rowSelection,
           pagination: buildPagination,
         })}

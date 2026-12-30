@@ -287,39 +287,55 @@ export const aiKnowledgeBases = pgTable(
 
 export type AiKnowledgeBaseRow = typeof aiKnowledgeBases.$inferSelect;
 
-export const aiKbDocuments = pgTable('ai_kb_documents', {
-  id: idColumn(),
-  kbId: integer()
-    .notNull()
-    .references(() => aiKnowledgeBases.id, { onDelete: 'cascade' }),
-  name: varchar({ length: 200 }).notNull(),
-  /** 网页抓取来源 URL（手工文本 / 文件导入为 null） */
-  sourceUrl: varchar({ length: 500 }),
-  /** ready / processing / failed */
-  status: varchar({ length: 20 }).notNull().default('ready'),
-  chunkCount: integer().notNull().default(0),
-  charCount: integer().notNull().default(0),
-  error: varchar({ length: 500 }),
-  createdAt: timestamptz().defaultNow().notNull(),
-  tenantId: tenantIdColumn(),
-});
+export const aiKbDocuments = pgTable(
+  'ai_kb_documents',
+  {
+    id: idColumn(),
+    kbId: integer()
+      .notNull()
+      .references(() => aiKnowledgeBases.id, { onDelete: 'cascade' }),
+    name: varchar({ length: 200 }).notNull(),
+    /** 网页抓取来源 URL（手工文本 / 文件导入为 null） */
+    sourceUrl: varchar({ length: 500 }),
+    /** ready / processing / failed */
+    status: varchar({ length: 20 }).notNull().default('ready'),
+    chunkCount: integer().notNull().default(0),
+    charCount: integer().notNull().default(0),
+    error: varchar({ length: 500 }),
+    createdAt: timestamptz().defaultNow().notNull(),
+    tenantId: tenantIdColumn(),
+  },
+  (t) => [
+    // 按库列表倒序（listKbDocuments）+ 按库计数子查询
+    index('ai_kb_documents_kb_created_idx').on(t.kbId, t.createdAt.desc()),
+    // Wiki 同步按来源清理（removeKbDocumentsBySource: kbId + sourceUrl）
+    index('ai_kb_documents_kb_source_url_idx').on(t.kbId, t.sourceUrl),
+  ],
+);
 
 export type AiKbDocumentRow = typeof aiKbDocuments.$inferSelect;
 
 /** 知识库分块（embedding 为空时该分块走关键词检索） */
-export const aiKbChunks = pgTable('ai_kb_chunks', {
-  id: idColumn(),
-  kbId: integer()
-    .notNull()
-    .references(() => aiKnowledgeBases.id, { onDelete: 'cascade' }),
-  docId: integer()
-    .notNull()
-    .references(() => aiKbDocuments.id, { onDelete: 'cascade' }),
-  /** 分块文本(关键词兜底检索 + UI 展示);向量归 Mastra PgVector(mastra schema,索引 kb_{kbId}) */
-  content: text().notNull(),
-  tokenCount: integer().notNull().default(0),
-  tenantId: tenantIdColumn(),
-});
+export const aiKbChunks = pgTable(
+  'ai_kb_chunks',
+  {
+    id: idColumn(),
+    kbId: integer()
+      .notNull()
+      .references(() => aiKnowledgeBases.id, { onDelete: 'cascade' }),
+    docId: integer()
+      .notNull()
+      .references(() => aiKbDocuments.id, { onDelete: 'cascade' }),
+    /** 分块文本(关键词兜底检索 + UI 展示);向量归 Mastra PgVector(mastra schema,索引 kb_{kbId}) */
+    content: text().notNull(),
+    tokenCount: integer().notNull().default(0),
+    tenantId: tenantIdColumn(),
+  },
+  (t) => [
+    // 按库计数/关键词检索仅 kbId 过滤（前缀命中），按文档回看 kbId+docId 按 id 序，kbId+docId IN 删向量同覆盖
+    index('ai_kb_chunks_kb_doc_id_idx').on(t.kbId, t.docId, t.id),
+  ],
+);
 
 export type AiKbChunkRow = typeof aiKbChunks.$inferSelect;
 

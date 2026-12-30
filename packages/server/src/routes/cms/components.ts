@@ -12,6 +12,7 @@ const {
   deleteCmsComponent,
   getCmsComponent,
   getCmsComponentImpact,
+  getCmsComponentVersion,
   listCmsComponents,
   listCmsComponentVersions,
   publishCmsComponent,
@@ -32,11 +33,17 @@ mountCrud(
   {},
   [
     defineContractRoute(cmsComponentContract.all, {
-      handler: async (c) => c.json(okBody(await allCmsComponents(c.req.valid('query').siteId)), 200),
+      handler: async (c) => c.json(okBody(await allCmsComponents(c.req.valid('query'))), 200),
     }),
     defineContractRoute(cmsComponentContract.versions, {
       handler: async (c) =>
-        c.json(okBody(await listCmsComponentVersions(c.req.valid('param').id, c.req.valid('query').siteId)), 200),
+        c.json(okBody(await listCmsComponentVersions(c.req.valid('param').id, c.req.valid('query'))), 200),
+    }),
+    defineContractRoute(cmsComponentContract.versionDetail, {
+      handler: async (c) => {
+        const { id, versionId } = c.req.valid('param');
+        return c.json(okBody(await getCmsComponentVersion(id, versionId, c.req.valid('query'))), 200);
+      },
     }),
     defineContractRoute(cmsComponentContract.impact, {
       handler: async (c) =>

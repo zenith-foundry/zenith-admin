@@ -149,7 +149,7 @@ export function useApprovalDefinitionOptions(pending: boolean, canCreate = true)
     queryFn: () =>
       pending
         ? api(workflowInstanceContract.pendingDefinitionOptions, client)
-        : api(workflowDefinitionContract.published, client),
+        : api(workflowDefinitionContract.published, { query: {} }, client),
     enabled: pending || canCreate,
   });
 }
@@ -393,8 +393,18 @@ export function useApprovalQuickPhrases(enabled: boolean) {
 export function usePublishedDefinitions() {
   return useQuery({
     queryKey: approvalKeys.definitions,
-    queryFn: () => api(workflowDefinitionContract.published, client),
+    queryFn: () => api(workflowDefinitionContract.published, { query: {} }, client),
     staleTime: 60_000,
+  });
+}
+
+/** 单个可发起流程的完整定义（移动发起页表单结构），按 id 拉取不再随列表全量下发 */
+export function usePublishedDefinitionDetail(id: number | null) {
+  return useQuery({
+    queryKey: [...approvalKeys.definitions, id ?? 0],
+    queryFn: () => api(workflowDefinitionContract.publishedDetail, { params: { id: id ?? 0 } }, client),
+    staleTime: 60_000,
+    enabled: id !== null && Number.isFinite(id),
   });
 }
 

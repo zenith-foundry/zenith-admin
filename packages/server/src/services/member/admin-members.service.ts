@@ -18,6 +18,7 @@ import {
   memberCoupons,
   memberLoginLogs,
   memberTagBindings,
+  memberTags,
   memberCheckins,
   mpFans,
 } from '../../db/schema';
@@ -26,7 +27,6 @@ import { mapMember } from './member-auth.service';
 import { memberAdminVisibility, requireAdminMemberVisible } from './member-admin-scope';
 import { forceLogoutAllByMember } from '../../lib/member-session-manager';
 import { buildWhere, dateRangeConditions, keywordCondition, withPagination } from '../../lib/where-helpers';
-import { pageOffset } from '../../lib/pagination';
 import { buildListResult } from '../../lib/list-query';
 import { requireRow } from '../../lib/db-assert';
 import { displayClientLabel } from '../../lib/request-helpers';
@@ -84,12 +84,14 @@ const memberRelationSelect = {
 export async function listMembers(q: QueryOutputOf<typeof memberContract.list>) {
   const where = buildWhere(buildMemberWhere(q), await memberAdminVisibility());
   const direction = q.sortOrder === 'asc' ? asc : desc;
-  // 积分/余额不在 members 表上（在账户子表），按子表余额子查询排序；无账户记录按 0 与映射口径一致（子查询为 null 时排最后，实际均有账户行）
+  // 积分/余额不在 members 表上（在账户子表，一会员一账户唯一）：LEFT JOIN 后按余额排序，
+  // 替代逐行相关子查询；无账户记录 balance 为 null 仍排最后（nulls last），与原口径一致。
+  // 等级/账户均为 1-1 联接不放大行数；标签为 1-N，分页后单独按页内 id 批量加载，避免联接重复行影响 limit。
   const orderBy = [
     q.sortBy === 'pointBalance'
-      ? sql`${direction(sql`(select balance from member_point_accounts where member_id = ${members.id})`)} nulls last`
+      ? sql`${direction(memberPointAccounts.balance)} nulls last`
       : q.sortBy === 'walletBalance'
-        ? sql`${direction(sql`(select balance from member_wallets where member_id = ${members.id})`)} nulls last`
+        ? sql`${direction(memberWallets.balance)} nulls last`
         : q.sortBy
           ? sql`${direction(members.createdAt)} nulls last`
           : desc(members.id),
@@ -99,20 +101,52 @@ export async function listMembers(q: QueryOutputOf<typeof memberContract.list>) 
     page: q.page,
     pageSize: q.pageSize,
     count: () => db.$count(members, where),
-    rows: () =>
-      db.query.members.findMany({
-        where,
-        with: memberRelationSelect,
-        orderBy,
-        limit: q.pageSize,
-        offset: pageOffset(q.page, q.pageSize),
-      }),
+    rows: async () => {
+      const pageRows = await withPagination(
+        db
+          .select({
+            member: members,
+            levelName: memberLevels.name,
+            pointBalance: memberPointAccounts.balance,
+            walletBalance: memberWallets.balance,
+          })
+          .from(members)
+          .leftJoin(memberLevels, eq(members.levelId, memberLevels.id))
+          .leftJoin(memberPointAccounts, eq(memberPointAccounts.memberId, members.id))
+          .leftJoin(memberWallets, eq(memberWallets.memberId, members.id))
+          .where(where)
+          .orderBy(...orderBy)
+          .$dynamic(),
+        q.page,
+        q.pageSize,
+      );
+      const memberIds = pageRows.map((r) => r.member.id);
+      const tagRows =
+        memberIds.length === 0
+          ? []
+          : await db
+              .select({
+                memberId: memberTagBindings.memberId,
+                tag: { id: memberTags.id, name: memberTags.name, color: memberTags.color },
+              })
+              .from(memberTagBindings)
+              .innerJoin(memberTags, eq(memberTagBindings.tagId, memberTags.id))
+              .where(inArray(memberTagBindings.memberId, memberIds))
+              .orderBy(asc(memberTagBindings.id));
+      const tagsByMember = new Map<number, TagBindingWithTag[]>();
+      for (const row of tagRows) {
+        const list = tagsByMember.get(row.memberId) ?? [];
+        list.push({ tag: row.tag });
+        tagsByMember.set(row.memberId, list);
+      }
+      return pageRows.map((r) => ({ ...r, tags: mapBoundTags(tagsByMember.get(r.member.id)) }));
+    },
     map: (r) =>
-      mapMember(r, {
-        levelName: r.level?.name ?? null,
-        pointBalance: r.pointAccount?.balance ?? 0,
-        walletBalance: r.wallet?.balance ?? 0,
-        tags: mapBoundTags(r.tagBindings),
+      mapMember(r.member, {
+        levelName: r.levelName ?? null,
+        pointBalance: r.pointBalance ?? 0,
+        walletBalance: r.walletBalance ?? 0,
+        tags: r.tags,
       }),
   });
 }

@@ -137,7 +137,7 @@ const INSTANCE: WorkflowInstance = {
       assigneeName: '李四',
       status: 'approved',
       comment: '同意',
-      signature: 'data:image/png;base64,AAAA',
+      hasSignature: true,
       actionAt: '2026-09-11 10:00:00',
       createdAt: '2026-09-11 09:00:00',
     },
@@ -376,6 +376,7 @@ describe('buildWorkflowPrintDatasets', () => {
     initiatorDeptName: '研发部',
     printerName: '管理员',
     printedAt: '2026-09-11 11:00:00',
+    signatureImages: { 1: 'data:image/png;base64,AAAA' },
   });
 
   it('instance 单行：打印标题、状态文案、抄送人、完成时间、附件数', () => {
@@ -544,6 +545,7 @@ describe('generateWorkflowPrintContent', () => {
       lookups,
       printerName: '管理员',
       printedAt: '2026-09-11 11:00:00',
+      signatureImages: { 1: 'data:image/png;base64,AAAA' },
     });
     const result = renderPrintContent(
       '审批单',

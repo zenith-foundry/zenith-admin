@@ -4,7 +4,7 @@ import { CheckCheck, Plus } from 'lucide-react';
 import {
   SEND_SOURCE_LABELS,
   SEND_SOURCE_OPTIONS,
-  type InAppMessage,
+  type InAppMessageListItem,
   type InAppMessageType,
   type SendSource,
 } from '@zenith/shared/messaging';
@@ -19,6 +19,7 @@ import { useEditModal } from '@/hooks/useEditModal';
 import {
   inAppMessageKeys,
   useDeleteInAppMessage,
+  useAdminInAppMessageDetail,
   useEnabledInAppTemplates,
   useInAppMessageList,
   useManualInAppRecipients,
@@ -114,8 +115,10 @@ export default function InAppMessagesPage() {
   const markReadMutation = useMarkInAppMessageRead();
   const markAllReadMutation = useMarkAllInAppMessagesRead();
   const deleteMutation = useDeleteInAppMessage();
-  /** 详情弹窗当前查看的记录；直接取列表行（按 id 的 detail 接口是「我的站内信」，管理员视角无法用它） */
-  const [detail, setDetail] = useState<InAppMessage | null>(null);
+  /** 详情弹窗当前查看的列表行（导语版）；全文经 adminDetail 按 id 拉取，管理员视角无法用「我的详情」接口 */
+  const [detail, setDetail] = useState<InAppMessageListItem | null>(null);
+  const detailQuery = useAdminInAppMessageDetail(detail?.id, detail !== null);
+  const detailFull = detailQuery.data ?? (detail ? { ...detail, content: detail.excerpt } : null);
 
   const handleMarkRead = async (id: number) => {
     await markReadMutation.mutateAsync({ params: { id } });
@@ -138,7 +141,7 @@ export default function InAppMessagesPage() {
     // 标题是这张表的主列：写 minWidth 作为弹性主列吸收剩余宽度；内容只是摘要预览，必须写固定宽度。
     // 两列都不写宽度时浏览器会把剩余空间平分，标题会与自己的内容摘要一样窄。
     { title: '标题', dataIndex: 'title', minWidth: 260, render: renderEllipsis },
-    { title: '内容', dataIndex: 'content', width: 360, render: renderEllipsis },
+    { title: '内容', dataIndex: 'excerpt', width: 360, render: renderEllipsis },
     {
       title: '类型',
       dataIndex: 'type',
@@ -167,7 +170,7 @@ export default function InAppMessagesPage() {
           </Tag>
         ),
     },
-    createOperationColumn<InAppMessage>({
+    createOperationColumn<InAppMessageListItem>({
       // 详情 / 标记已读 / 删除 = 2 字 + 4 字 + 2 字 → 内容宽 192，列宽 240
       width: 240,
       actions: (record) => [
@@ -231,7 +234,7 @@ export default function InAppMessagesPage() {
         actionTitle="站内信操作"
       />
 
-      <ConfigurableTable<InAppMessage> columns={columns} {...tableProps} />
+      <ConfigurableTable<InAppMessageListItem> columns={columns} {...tableProps} />
 
       <EditFormModal modal={sendModal} title="发送站内信" width={720}>
         <Row gutter={16}>
@@ -333,17 +336,17 @@ export default function InAppMessagesPage() {
         width={640}
         closeOnEsc
       >
-        {detail && (
+        {detailFull && (
           <>
             {/* 元信息分两处：正文上方只留「这是谁发的、发给谁、什么时候」，其余放正文下方，避免头部一大块键值表把正文挤下去 */}
             <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
-              {renderTypeTag(detail.type)}
+              {renderTypeTag(detailFull.type)}
               <Text type="tertiary" size="small">
-                收件人 {detail.username || EMPTY_PLACEHOLDER} · 发送人 {detail.senderName || '系统'} ·{' '}
-                {detail.createdAt}
+                收件人 {detailFull.username || EMPTY_PLACEHOLDER} · 发送人 {detailFull.senderName || '系统'} ·{' '}
+                {detailFull.createdAt}
               </Text>
             </div>
-            <div style={{ lineHeight: 1.7, whiteSpace: 'pre-wrap' }}>{detail.content}</div>
+            <div style={{ lineHeight: 1.7, whiteSpace: 'pre-wrap' }}>{detailFull.content}</div>
             <div
               style={{
                 display: 'flex',
@@ -356,12 +359,12 @@ export default function InAppMessagesPage() {
                 color: 'var(--semi-color-text-3)',
               }}
             >
-              <span>来源：{SEND_SOURCE_LABELS[detail.source]}</span>
-              <span>模板：{detail.templateName || '未使用模板'}</span>
-              <span>{detail.isRead ? `已于 ${detail.readAt ?? '未知时间'} 阅读` : '暂未阅读'}</span>
-              {detail.link && (
+              <span>来源：{SEND_SOURCE_LABELS[detailFull.source]}</span>
+              <span>模板：{detailFull.templateName || '未使用模板'}</span>
+              <span>{detailFull.isRead ? `已于 ${detailFull.readAt ?? '未知时间'} 阅读` : '暂未阅读'}</span>
+              {detailFull.link && (
                 <span>
-                  深链：<Text code>{detail.link}</Text>
+                  深链：<Text code>{detailFull.link}</Text>
                 </span>
               )}
             </div>

@@ -56,6 +56,7 @@ import {
 } from '../constants';
 import ApproverSettingsTab from './tabs/ApproverSettingsTab';
 import { resetAssigneePropsForType } from '../assignee-props';
+import { useSubProcessFormFields } from '@/hooks/queries/workflow-definitions';
 import FormPermissionTab from './tabs/FormPermissionTab';
 import ApprovalRequirementsTab from './tabs/ApprovalRequirementsTab';
 import ActionButtonsTab from './tabs/ActionButtonsTab';
@@ -182,7 +183,7 @@ export default function NodeConfigDrawer({
   const [nodeKeyError, setNodeKeyError] = useState<string>('');
   // 节点属性（临时编辑态）
   const [props, setProps] = useState<Record<string, unknown>>({});
-
+  const subProcessFields = useSubProcessFormFields(props.subProcessId, visible && node?.type === 'subProcess');
   const nodeInfo = node ? ADDABLE_NODE_TYPES.find((n) => n.type === node.type) : null;
   const title =
     node?.type === 'initiator'
@@ -795,8 +796,7 @@ export default function NodeConfigDrawer({
       {/* 子流程配置 */}
       {isSubProcess &&
         (() => {
-          const childOpt = subProcessOptions.find((o) => o.value === props.subProcessId);
-          const childFields = childOpt?.fields ?? [];
+          const childFields = subProcessOptions.find((o) => o.value === props.subProcessId)?.fields ?? subProcessFields;
           const mode = (props.subProcessMode as string) ?? 'single';
           const isMulti = mode === 'multi';
           const waitChild = (props.subProcessWaitChild as boolean | undefined) !== false;

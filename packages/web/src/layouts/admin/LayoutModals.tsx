@@ -1,7 +1,8 @@
 import { PasswordInput } from '@/components/PasswordInput';
 import { Toast } from '@douyinfe/semi-ui';
 import { AppModal } from '@/components/AppModal';
-import type { InAppMessage } from '@zenith/shared/messaging';
+import type { InAppMessageListItem } from '@zenith/shared/messaging';
+import { useMyInAppMessageDetail } from '@/hooks/queries/in-app-messages';
 import type { UserPreferences } from '@/hooks/usePreferences';
 import DateTimeText from '@/components/DateTimeText';
 
@@ -90,9 +91,12 @@ export function MessageDetailModal({
   selectedMessage,
   setSelectedMessage,
 }: Readonly<{
-  selectedMessage: InAppMessage | null;
-  setSelectedMessage: (message: InAppMessage | null) => void;
+  selectedMessage: InAppMessageListItem | null;
+  setSelectedMessage: (message: InAppMessageListItem | null) => void;
 }>) {
+  // 列表只带导语：打开时拉全文，失败回退导语
+  const detailQuery = useMyInAppMessageDetail(selectedMessage?.id, selectedMessage !== null);
+  const content = detailQuery.data?.content ?? selectedMessage?.excerpt ?? '';
   return (
     <AppModal
       title={selectedMessage?.title ?? ''}
@@ -107,7 +111,7 @@ export function MessageDetailModal({
           <div style={{ marginBottom: 12, color: 'var(--semi-color-text-3)', fontSize: 12 }}>
             {selectedMessage.senderName ?? '系统'} · <DateTimeText value={selectedMessage.createdAt} />
           </div>
-          <div style={{ lineHeight: 1.7, whiteSpace: 'pre-wrap' }}>{selectedMessage.content}</div>
+          <div style={{ lineHeight: 1.7, whiteSpace: 'pre-wrap' }}>{content}</div>
         </div>
       )}
     </AppModal>

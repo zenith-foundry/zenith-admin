@@ -17,6 +17,7 @@ const {
   batchUpdateGroupStatus,
   deleteGroups,
   listErrorEvents,
+  getErrorEvent,
   cleanErrors,
   uploadSourceMap,
   listSourceMaps,
@@ -88,6 +89,10 @@ const eventListRoute = defineContractRoute(frontendErrorContract.events, {
   handler: async (c) => c.json(okBody(await listErrorEvents(c.req.valid('query'))), 200),
 });
 
+const eventDetailRoute = defineContractRoute(frontendErrorContract.eventDetail, {
+  handler: async (c) => c.json(okBody(await getErrorEvent(c.req.valid('param').id)), 200),
+});
+
 const cleanRoute = defineContractRoute(frontendErrorContract.clean, {
   handler: async (c) => {
     const { events, groups } = await cleanErrors(c.req.valid('query').days);
@@ -152,6 +157,7 @@ r.openapiRoutes([
   groupDetailRoute,
   groupUpdateRoute,
   eventListRoute,
+  eventDetailRoute,
   cleanRoute,
   sourceMapListRoute,
   sourceMapUploadRoute,

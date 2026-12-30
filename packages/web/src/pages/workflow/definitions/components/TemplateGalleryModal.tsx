@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Button, Form, Spin, Toast } from '@douyinfe/semi-ui';
 import type { FormApi } from '@douyinfe/semi-ui/lib/es/form/interface';
 import { LayoutTemplate, ArrowLeft } from 'lucide-react';
-import type { WorkflowTemplate } from '@zenith/shared/workflow';
+import type { WorkflowTemplateListItem } from '@zenith/shared/workflow';
 import { useCloneWorkflowTemplate, useWorkflowTemplates } from '@/hooks/queries/workflow-templates';
 import ModalFooter from '@/components/ModalFooter';
 import AppModal from '@/components/AppModal';
@@ -26,7 +26,7 @@ interface FlowValues {
 export function TemplateGalleryModal({ visible, onCancel, categoryId = null, onCreated }: Props) {
   const formApi = useRef<FormApi<FlowValues> | null>(null);
   // 参数化步骤：选中模板后填写新流程的名称/描述再创建
-  const [picked, setPicked] = useState<WorkflowTemplate | null>(null);
+  const [picked, setPicked] = useState<WorkflowTemplateListItem | null>(null);
   const templatesQuery = useWorkflowTemplates({ enabled: visible });
   const cloneMutation = useCloneWorkflowTemplate();
   const templates = templatesQuery.data ?? [];

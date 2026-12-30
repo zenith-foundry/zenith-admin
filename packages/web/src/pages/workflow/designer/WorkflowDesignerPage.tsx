@@ -290,15 +290,8 @@ function WorkflowDesigner({
     () =>
       (publishedDefinitionsQuery.data ?? [])
         .filter((d) => d.id !== definitionId)
-        .map((d) => ({
-          value: d.id,
-          label: d.name,
-          fields: Array.isArray(d.formFields)
-            ? (d.formFields as Array<{ key?: string; label?: string; type?: string }>)
-                .filter((f) => f && typeof f.key === 'string' && f.key)
-                .map((f) => ({ key: f.key as string, label: f.label ?? (f.key as string), type: f.type }))
-            : [],
-        })),
+        // 子流程目标字段在 NodeConfigDrawer 选中后按 id 拉详情，不再随已发布列表全量下发
+        .map((d) => ({ value: d.id, label: d.name })),
     [definitionId, publishedDefinitionsQuery.data],
   );
 

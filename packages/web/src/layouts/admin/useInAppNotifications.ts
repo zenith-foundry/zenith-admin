@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { hashKey, useQueryClient } from '@tanstack/react-query';
-import type { InAppMessage, Announcement } from '@zenith/shared/messaging';
+import type { InAppMessage, InAppMessageListItem, MyAnnouncementListItem } from '@zenith/shared/messaging';
 import type { WsMessage } from '@zenith/shared/platform';
 import {
   announcementKeys,
@@ -19,7 +19,7 @@ import {
 import { chatKeys, useChatUnreadCount } from '@/hooks/queries/chat';
 import { markAnnouncementRead, prependUnique } from './utils';
 
-type PublishedAnnouncement = Announcement & { isRead: boolean };
+type PublishedAnnouncement = MyAnnouncementListItem;
 type AnnouncementWsMessage = Extract<WsMessage, { type: `announcement:${string}` }>;
 
 /** 顶栏铃铛最近公告与 listPublishedForUser 同上限 */
@@ -36,9 +36,9 @@ const MINE_KEY_HASH = hashKey(inAppMessageKeys.mine);
 export function useInAppNotifications() {
   const queryClient = useQueryClient();
   const [announcementPopVisible, setAnnouncementPopVisible] = useState(false);
-  const [selectedAnnouncement, setSelectedAnnouncement] = useState<Announcement | null>(null);
+  const [selectedAnnouncement, setSelectedAnnouncement] = useState<MyAnnouncementListItem | null>(null);
   const [messagePopVisible, setMessagePopVisible] = useState(false);
-  const [selectedMessage, setSelectedMessage] = useState<InAppMessage | null>(null);
+  const [selectedMessage, setSelectedMessage] = useState<InAppMessageListItem | null>(null);
   const recentInAppMessageRef = useRef(new Map<string, number>());
 
   // 铃铛徽标只需要未读数；消息 / 公告列表在弹层首次打开时才请求，避免每个页面首屏常驻拉列表。
@@ -83,8 +83,11 @@ export function useInAppNotifications() {
   const prependInAppMessage = useCallback(
     (message: InAppMessage): boolean => {
       let inserted = false;
-      queryClient.setQueryData<{ list: InAppMessage[]; total: number }>(inAppMessageKeys.mine, (prev) => {
-        const next = prependUnique(prev?.list ?? [], message, MINE_PAGE_SIZE);
+      // WS 载荷是全文 DTO：写缓存时转列表条目形状（导语版），与列表接口同形
+      const { content, ...rest } = message;
+      const listItem: InAppMessageListItem = { ...rest, excerpt: content.slice(0, 200) };
+      queryClient.setQueryData<{ list: InAppMessageListItem[]; total: number }>(inAppMessageKeys.mine, (prev) => {
+        const next = prependUnique(prev?.list ?? [], listItem, MINE_PAGE_SIZE);
         if (!next) return prev;
         inserted = true;
         return { list: next, total: (prev?.total ?? 0) + 1 };
@@ -132,7 +135,15 @@ export function useInAppNotifications() {
       };
       switch (msg.type) {
         case 'announcement:new': {
-          if (write((prev) => prependUnique(prev, { ...msg.payload, isRead: false }, PUBLISHED_LIMIT))) {
+          if (
+            write((prev) =>
+              prependUnique(
+                prev,
+                { ...(msg.payload as unknown as MyAnnouncementListItem), isRead: false },
+                PUBLISHED_LIMIT,
+              ),
+            )
+          ) {
             setAnnouncementUnreadCount((c) => c + 1);
           }
           break;
@@ -140,7 +151,11 @@ export function useInAppNotifications() {
         case 'announcement:updated':
           write((prev) =>
             prev.some((a) => a.id === msg.payload.id)
-              ? prev.map((a) => (a.id === msg.payload.id ? { ...msg.payload, isRead: a.isRead } : a))
+              ? prev.map((a) =>
+                  a.id === msg.payload.id
+                    ? { ...(msg.payload as unknown as MyAnnouncementListItem), isRead: a.isRead }
+                    : a,
+                )
               : null,
           );
           break;

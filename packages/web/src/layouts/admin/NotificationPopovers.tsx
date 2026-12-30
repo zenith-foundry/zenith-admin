@@ -2,7 +2,7 @@ import type { Dispatch, ReactNode, SetStateAction } from 'react';
 import { Badge, Button, Empty, List, Popover, Tooltip, Typography } from '@douyinfe/semi-ui';
 import { Bell, Megaphone } from 'lucide-react';
 import type { AdminNavigate } from './navigation';
-import type { InAppMessage, Announcement } from '@zenith/shared/messaging';
+import type { InAppMessageListItem, MyAnnouncementListItem } from '@zenith/shared/messaging';
 import DateTimeText from '@/components/DateTimeText';
 import SemanticStatus from '@/components/SemanticStatus';
 import { emptyIllustration } from '@/components/EmptyIllustration';
@@ -216,11 +216,11 @@ export function AnnouncementPopover({
   announcementPopVisible: boolean;
   setAnnouncementPopVisible: Dispatch<SetStateAction<boolean>>;
   fetchRecentAnnouncements: () => void;
-  recentAnnouncements: (Announcement & { isRead: boolean })[];
+  recentAnnouncements: MyAnnouncementListItem[];
   markAnnouncementAsRead: (id: number) => void;
   markAllAnnouncementsAsRead: () => void;
   markAllReadPending: boolean;
-  setSelectedAnnouncement: Dispatch<SetStateAction<Announcement | null>>;
+  setSelectedAnnouncement: Dispatch<SetStateAction<MyAnnouncementListItem | null>>;
   announcementUnreadCount: number;
   navigate: AdminNavigate;
 }>) {
@@ -232,7 +232,7 @@ export function AnnouncementPopover({
       title="最新公告"
       emptyText="暂无公告"
       items={recentAnnouncements}
-      summaryOf={(item) => item.content.replace(/<[^>]*>/g, '')}
+      summaryOf={(item) => item.excerpt}
       timeOf={(item) => item.publishTime ?? item.createdAt}
       onItemClick={(item) => {
         if (!item.isRead) markAnnouncementAsRead(item.id);
@@ -267,11 +267,11 @@ export function MessagePopover({
   messagePopVisible: boolean;
   setMessagePopVisible: Dispatch<SetStateAction<boolean>>;
   fetchInAppMessages: () => void;
-  inAppMessages: InAppMessage[];
+  inAppMessages: InAppMessageListItem[];
   markAsRead: (id: number) => void;
   markAllAsRead: () => void;
   markAllReadPending: boolean;
-  setSelectedMessage: Dispatch<SetStateAction<InAppMessage | null>>;
+  setSelectedMessage: Dispatch<SetStateAction<InAppMessageListItem | null>>;
   unreadCount: number;
   navigate: AdminNavigate;
 }>) {
@@ -283,7 +283,7 @@ export function MessagePopover({
       title="最新站内信"
       emptyText="暂无站内信"
       items={inAppMessages}
-      summaryOf={(item) => item.content}
+      summaryOf={(item) => item.excerpt}
       labelOf={(item) => <SemanticStatus status={item.type} />}
       timeOf={(item) => item.createdAt}
       onItemClick={(item) => {

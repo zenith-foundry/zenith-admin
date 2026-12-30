@@ -477,8 +477,8 @@ export interface WorkflowPrintDatasetInput {
   printedAt: string;
   /** 验真页地址（服务端按 PUBLIC_BASE_URL 生成）；模板中 `${QRCODE(verifyUrl)}` 生成二维码 */
   verifyUrl?: string;
+  signatureImages?: Record<number, string>; // 任务 id → 签名 dataUrl（契约只回 hasSignature，打印侧注入）
 }
-
 function formatBytes(size: unknown): string {
   const bytes = typeof size === 'number' ? size : Number(size);
   if (!Number.isFinite(bytes) || bytes <= 0) return '';
@@ -494,13 +494,11 @@ const TRANSFER_ACTION_LABELS: Record<string, string> = {
   handover: '交接',
   timeout: '超时升级',
 };
-
 /** 真实审批环节：排除运行时留痕行与抄送节点（与详情面板「流转记录」口径一致） */
 export function selectWorkflowPrintTasks(tasks: WorkflowTask[] | null | undefined): WorkflowTask[] {
   return (tasks ?? []).filter((task) => task.taskKind !== 'excluded' && task.taskKind !== 'cc');
 }
-
-function taskRow(task: WorkflowTask, activations: WorkflowNodeActivation[]): Row {
+function taskRow(task: WorkflowTask, activations: WorkflowNodeActivation[], sig?: Record<number, string>): Row {
   const activation = activations.find((item) => item.id === task.activationId);
   const slot = activation?.slots.find((item) => item.id === task.slotId);
   const group = slot?.groupId == null ? undefined : activation?.signGroups.find((item) => item.id === slot.groupId);
@@ -533,7 +531,7 @@ function taskRow(task: WorkflowTask, activations: WorkflowNodeActivation[]): Row
     createdAt: task.createdAt,
     approveMethodText: method ? WORKFLOW_APPROVE_METHOD_LABELS[method] : '',
     signTypeText: signParts.join('；'),
-    signature: task.signature ?? '',
+    signature: sig?.[task.id] ?? '',
     attachmentNames: (task.attachments ?? []).map((a) => a.name).join('、'),
   };
 }
@@ -652,7 +650,9 @@ export function buildWorkflowPrintDatasets(input: WorkflowPrintDatasetInput): Re
   datasets.instance = [instanceRow];
   datasets.form = [formRow];
   datasets.form_fields = formFieldRows;
-  datasets.tasks = approvalTasks.map((task) => taskRow(task, instance.approvalActivations ?? []));
+  datasets.tasks = approvalTasks.map((task) =>
+    taskRow(task, instance.approvalActivations ?? [], input.signatureImages),
+  );
   datasets.cc = ccTasks.map((task) => ({
     nodeName: task.nodeName,
     assigneeName: task.assigneeName ?? '',

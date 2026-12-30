@@ -123,6 +123,8 @@ export const members = pgTable(
       .on(t.inviteCode)
       .where(sql`${t.inviteCode} is not null`),
     index('members_status_idx').on(t.status),
+    // 后台列表租户+状态+等级过滤后按创建时间排序/分页
+    index('members_tenant_status_level_created_idx').on(t.tenantId, t.status, t.levelId, t.createdAt),
     index('members_invited_by_idx').on(t.invitedBy),
     index('members_deactivation_pending_idx')
       .on(t.deactivationRequestedAt)

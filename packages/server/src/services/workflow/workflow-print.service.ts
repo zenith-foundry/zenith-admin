@@ -34,7 +34,7 @@ import type { ReportPrintContent, ReportPrintPageConfig, ReportPrintRenderResult
 import { applyMask } from '@zenith/shared/core';
 import { config } from '../../config';
 import { db } from '../../db';
-import { departments, users, workflowInstances } from '../../db/schema';
+import { departments, users, workflowInstances, workflowTasks } from '../../db/schema';
 import { currentUser, runWithCurrentUser } from '../../lib/context';
 import { currentDateTime, formatDateTime } from '../../lib/datetime';
 import { resolveMaskDecisions } from '../../lib/data-mask/policies';
@@ -263,7 +263,18 @@ export async function renderWorkflowInstancePrintDocument(
     options.archive ? Promise.resolve(instance.formData) : maskFormDataForViewer(fields, instance.formData),
   ]);
   const printerName = options.archive ? '系统归档' : (printer.get(user.userId)?.name ?? user.username);
+  // 契约只回 hasSignature：打印需要签名图片本体，按任务 id 批量取 dataUrl 注入数据集
+  const signedTaskIds = (instance.tasks ?? []).filter((task) => task.hasSignature).map((task) => task.id);
+  const signatureImages: Record<number, string> = {};
+  if (signedTaskIds.length > 0) {
+    const rows = await db
+      .select({ id: workflowTasks.id, signature: workflowTasks.signature })
+      .from(workflowTasks)
+      .where(and(eq(workflowTasks.instanceId, instance.id), inArray(workflowTasks.id, signedTaskIds)));
+    for (const row of rows) if (row.signature) signatureImages[row.id] = row.signature;
+  }
   const datasets = buildWorkflowPrintDatasets({
+    signatureImages,
     instance: { ...instance, formData },
     fields,
     lookups,

@@ -6,6 +6,7 @@ import {
   cmsComponentContract,
   cmsComponentListItemSchema,
   cmsComponentSchema,
+  cmsComponentVersionListItemSchema,
   cmsComponentVersionSchema,
   diffCmsFieldDefinitions,
   hasBreakingCmsFieldChanges,
@@ -120,15 +121,23 @@ export async function listCmsComponents(q: QueryOutputOf<typeof cmsComponentCont
     },
   });
 }
-export async function allCmsComponents(siteId?: number) {
-  const scope = await resolveScope(siteId);
+export async function allCmsComponents(query: QueryOutputOf<typeof cmsComponentContract.all>) {
+  const scope = await resolveScope(query.siteId);
   const rows = await db
     .select({ ...componentListColumns, ownerSiteName: cmsSites.name, fields: cmsComponentVersions.fields })
     .from(cmsComponents)
     .innerJoin(cmsComponentVersions, eq(cmsComponentVersions.id, cmsComponents.publishedVersionId))
     .leftJoin(cmsSites, eq(cmsSites.id, cmsComponents.ownerSiteId))
-    .where(buildWhere(visible(scope), eq(cmsComponents.status, 'enabled'), isNotNull(cmsComponents.publishedVersionId)))
-    .orderBy(asc(cmsComponents.name), asc(cmsComponents.id));
+    .where(
+      buildWhere(
+        visible(scope),
+        eq(cmsComponents.status, 'enabled'),
+        isNotNull(cmsComponents.publishedVersionId),
+        keywordCondition(query.keyword, [cmsComponents.name, cmsComponents.code]),
+      ),
+    )
+    .orderBy(asc(cmsComponents.name), asc(cmsComponents.id))
+    .limit(query.limit);
   return rows.map((row) => pickEntity(cmsComponentSchema, row));
 }
 export async function createCmsComponent(data: z.output<typeof createCmsComponentSchema>) {
@@ -235,14 +244,52 @@ export async function publishCmsComponent(id: number, expectedVersion: number, s
   });
   return getCmsComponent(id);
 }
-export async function listCmsComponentVersions(id: number, siteId?: number) {
-  await checkScope(await ensureComponent(id), siteId);
-  const rows = await db
-    .select(componentVersionColumns)
-    .from(cmsComponentVersions)
-    .where(eq(cmsComponentVersions.componentId, id))
-    .orderBy(desc(cmsComponentVersions.version));
-  return rows.map((row) => pickEntity(cmsComponentVersionSchema, row));
+export async function listCmsComponentVersions(id: number, query: QueryOutputOf<typeof cmsComponentContract.versions>) {
+  await checkScope(await ensureComponent(id), query.siteId);
+  const where = eq(cmsComponentVersions.componentId, id);
+  return buildListResult({
+    page: query.page,
+    pageSize: query.pageSize,
+    count: () => db.$count(cmsComponentVersions, where),
+    rows: async () => {
+      const rows = await withPagination(
+        db
+          .select({
+            id: cmsComponentVersions.id,
+            componentId: cmsComponentVersions.componentId,
+            version: cmsComponentVersions.version,
+            componentVersionIds: cmsComponentVersions.componentVersionIds,
+            contentHash: cmsComponentVersions.contentHash,
+            createdAt: cmsComponentVersions.createdAt,
+          })
+          .from(cmsComponentVersions)
+          .where(where)
+          .orderBy(desc(cmsComponentVersions.version))
+          .$dynamic(),
+        query.page,
+        query.pageSize,
+      );
+      return rows.map((row) => pickEntity(cmsComponentVersionListItemSchema, row));
+    },
+  });
+}
+
+/** 单个不可变版本全文（展开字段），供模型编辑器选中版本后拉取。 */
+export async function getCmsComponentVersion(
+  id: number,
+  versionId: number,
+  query: QueryOutputOf<typeof cmsComponentContract.versionDetail>,
+) {
+  await checkScope(await ensureComponent(id), query.siteId);
+  const row = await requireFirstRow(
+    db
+      .select(componentVersionColumns)
+      .from(cmsComponentVersions)
+      .where(buildWhere(eq(cmsComponentVersions.id, versionId), eq(cmsComponentVersions.componentId, id)))
+      .limit(1),
+    '组件版本不存在',
+  );
+  return pickEntity(cmsComponentVersionSchema, row);
 }
 export async function deleteCmsComponent(id: number) {
   await ensureComponent(id, true);

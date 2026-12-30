@@ -77,6 +77,12 @@ interface JoinedMessageRow {
   senderName: string | null;
 }
 
+/** 列表条目映射：不带全文 content，只回截断导语（全文经 detail / adminDetail 拉取）。 */
+function mapInAppMessageListItem(r: JoinedMessageRow, username: string | null = null) {
+  const { content, ...dto } = mapInAppMessageRow(r, username);
+  return { ...dto, excerpt: content.slice(0, 200) };
+}
+
 /** 联表行 → 站内信 DTO；username 为收件人展示名（仅管理员列表视角提供） */
 function mapInAppMessageRow(r: JoinedMessageRow, username: string | null = null) {
   return {
@@ -132,7 +138,7 @@ export async function listMyInAppMessages(q: InAppMessageListQuery) {
         q.page,
         q.pageSize,
       ),
-    map: (r) => mapInAppMessageRow(r),
+    map: (r) => mapInAppMessageListItem(r),
   });
 }
 
@@ -197,8 +203,32 @@ export async function listAllInAppMessages(q: InAppMessageAdminListQuery) {
         q.page,
         q.pageSize,
       ),
-    map: (r) => mapInAppMessageRow(r, r.recipientNickname || r.recipientName || null),
+    map: (r) => mapInAppMessageListItem(r, r.recipientNickname || r.recipientName || null),
   });
+}
+
+/** 管理员视角：任意站内信详情（全文），供管理列表打开详情弹窗时拉取（我的详情接口限定收件人本人）。 */
+export async function getAdminInAppMessage(id: number) {
+  const sender = alias(users, 'sender');
+  const recipient = alias(users, 'recipient');
+  const row = await requireFirstRow(
+    db
+      .select({
+        msg: inAppMessages,
+        templateName: inAppTemplates.name,
+        senderName: sender.username,
+        recipientName: recipient.username,
+        recipientNickname: recipient.nickname,
+      })
+      .from(inAppMessages)
+      .leftJoin(inAppTemplates, eq(inAppMessages.templateId, inAppTemplates.id))
+      .leftJoin(sender, eq(inAppMessages.senderId, sender.id))
+      .leftJoin(recipient, eq(inAppMessages.userId, recipient.id))
+      .where(buildWhere(eq(inAppMessages.id, id), tenantScope(inAppMessages), managedRecipientCondition()))
+      .limit(1),
+    '消息不存在',
+  );
+  return mapInAppMessageRow(row, row.recipientNickname || row.recipientName || null);
 }
 
 /** 管理员删除任意站内信 */
@@ -313,7 +343,7 @@ async function manualRecipientCondition(senderId: number, executor: DbExecutor) 
   );
 }
 
-export async function listManualInAppRecipients() {
+export async function listManualInAppRecipients(query: QueryOutputOf<typeof inAppMessageContract.recipients>) {
   const actor = currentUser();
   const tenantId = getEffectiveTenantId(actor);
   const rows = await db
@@ -323,9 +353,11 @@ export async function listManualInAppRecipients() {
       buildWhere(
         config.multiTenantMode ? exactTenantCondition(users.tenantId, tenantId) : undefined,
         await manualRecipientCondition(actor.userId, db),
+        keywordCondition(query.keyword, [users.nickname, users.username], 'ilike'),
       ),
     )
-    .orderBy(users.id);
+    .orderBy(users.id)
+    .limit(query.limit);
   return rows.map(({ id, nickname, username }) => ({ id, label: nickname ? `${nickname} (${username})` : username }));
 }
 

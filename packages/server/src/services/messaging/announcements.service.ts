@@ -1,4 +1,4 @@
-import { count, desc, eq, and, lte, inArray, isNull, isNotNull, sql, or, getTableColumns, type SQL } from 'drizzle-orm';
+import { count, desc, eq, and, lte, inArray, isNull, isNotNull, sql, or, type SQL } from 'drizzle-orm';
 import { buildWhere, dateRangeConditions, withPagination, keywordCondition } from '../../lib/where-helpers';
 import { db } from '../../db';
 import type { DbExecutor } from '../../db/types';
@@ -18,6 +18,8 @@ import { buildListResult, emptyListResult } from '../../lib/list-query';
 import { HTTPException } from 'hono/http-exception';
 import { currentUser } from '../../lib/context';
 import type { AnnouncementAttachment, announcementContract } from '@zenith/shared/messaging';
+import { announcementListItemSchema } from '@zenith/shared/messaging';
+import { pickEntity } from '../../lib/entity-map';
 import type { QueryOutputOf } from '@zenith/shared/core';
 import { listBusinessFiles, saveBusinessFiles } from '../files/business-files.service';
 import { formatNullableDateTime, formatTimestamps, parseDateTimeInput } from '../../lib/datetime';
@@ -39,6 +41,42 @@ export function mapAnnouncement(row: typeof announcements.$inferSelect) {
     publishTime: formatNullableDateTime(row.publishTime),
     ...formatTimestamps(row),
   };
+}
+
+/** 列表导语：去 HTML 标签后的纯文本截断（全文只在详情接口返回）。 */
+export function announcementExcerpt(content: string): string {
+  return content
+    .replace(/<[^>]*>/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 200);
+}
+
+/** 列表投影选择集：排除 content 全文列，导语在 SQL 侧去标签截断（不把全文拉回内存再截断）。 */
+const announcementListSelect = {
+  id: announcements.id,
+  title: announcements.title,
+  type: announcements.type,
+  publishStatus: announcements.publishStatus,
+  priority: announcements.priority,
+  targetType: announcements.targetType,
+  publishTime: announcements.publishTime,
+  createById: announcements.createById,
+  createByName: announcements.createByName,
+  tenantId: announcements.tenantId,
+  createdBy: announcements.createdBy,
+  updatedBy: announcements.updatedBy,
+  createdAt: announcements.createdAt,
+  updatedAt: announcements.updatedAt,
+  excerpt: sql<string>`left(regexp_replace(coalesce(${announcements.content}, ''), '<[^>]*>', '', 'g'), 200)`,
+};
+
+type AnnouncementListRow = Omit<typeof announcements.$inferSelect, 'content'> & { excerpt: string };
+
+export function mapAnnouncementListItem(row: AnnouncementListRow) {
+  return pickEntity(announcementListItemSchema, row, {
+    targetType: row.targetType as 'all' | 'specific',
+  });
 }
 
 // ─── 访问过滤条件（只能看到自己有权限的公告）────────────────────────────────
@@ -146,20 +184,30 @@ function dispatchToAudience(audience: 'all' | Set<number>, message: WsMessage, t
 
 export async function broadcastAnnouncement(announcement: ReturnType<typeof mapAnnouncement>, announcementId: number) {
   const audience = await resolveAnnouncementAudience(announcementId, announcement.targetType, announcement.tenantId);
-  dispatchToAudience(audience, { type: 'announcement:new', payload: announcement }, announcement.tenantId);
+  // 推送载荷与列表同形（导语版，不带全文）：前端气泡缓存与列表接口共用同一条目形状
+  const { content, ...listItem } = announcement;
+  dispatchToAudience(
+    audience,
+    { type: 'announcement:new', payload: { ...listItem, excerpt: announcementExcerpt(content) } },
+    announcement.tenantId,
+  );
 }
 
 // ─── 业务逻辑 ─────────────────────────────────────────────────────────────────
 
 export async function listPublishedForUser() {
   const user = currentUser();
-  const rows = await db.query.announcements.findMany({
-    where: visibleAnnouncementsWhere(user),
-    with: { reads: { where: eq(announcementReads.userId, user.userId), columns: { id: true } } },
-    orderBy: [desc(announcements.publishTime)],
-    limit: 20,
-  });
-  return rows.map(({ reads, ...row }) => ({ ...mapAnnouncement(row), isRead: reads.length > 0 }));
+  const rows = await db
+    .select({ ...announcementListSelect, isRead: isNotNull(announcementReads.id).mapWith(Boolean) })
+    .from(announcements)
+    .leftJoin(
+      announcementReads,
+      and(eq(announcementReads.announcementId, announcements.id), eq(announcementReads.userId, user.userId)),
+    )
+    .where(visibleAnnouncementsWhere(user))
+    .orderBy(desc(announcements.publishTime))
+    .limit(20);
+  return rows.map(({ isRead, ...row }) => ({ ...mapAnnouncementListItem(row), isRead }));
 }
 
 export async function markAnnouncementRead(announcementId: number) {
@@ -228,7 +276,7 @@ export async function getInbox(q: QueryOutputOf<typeof announcementContract.inbo
     rows: () =>
       withPagination(
         db
-          .select({ ...getTableColumns(announcements), isRead: isNotNull(announcementReads.id).mapWith(Boolean) })
+          .select({ ...announcementListSelect, isRead: isNotNull(announcementReads.id).mapWith(Boolean) })
           .from(announcements)
           .leftJoin(announcementReads, joinCond)
           .where(where)
@@ -237,7 +285,7 @@ export async function getInbox(q: QueryOutputOf<typeof announcementContract.inbo
         page,
         pageSize,
       ),
-    map: ({ isRead, ...announcementRow }) => ({ ...mapAnnouncement(announcementRow), isRead }),
+    map: ({ isRead, ...announcementRow }) => ({ ...mapAnnouncementListItem(announcementRow), isRead }),
   });
 }
 
@@ -261,7 +309,12 @@ export async function listAnnouncements(q: QueryOutputOf<typeof announcementCont
     count: () => db.$count(announcements, finalWhere),
     rows: async () => {
       const rows = await withPagination(
-        db.select().from(announcements).where(finalWhere).orderBy(desc(announcements.createdAt)).$dynamic(),
+        db
+          .select(announcementListSelect)
+          .from(announcements)
+          .where(finalWhere)
+          .orderBy(desc(announcements.createdAt))
+          .$dynamic(),
         page,
         pageSize,
       );
@@ -277,7 +330,7 @@ export async function listAnnouncements(q: QueryOutputOf<typeof announcementCont
       const readCountMap = new Map(readCountRows.map((r) => [r.announcementId, r.cnt]));
       return rows.map((r) => ({ row: r, readCount: readCountMap.get(r.id) ?? 0 }));
     },
-    map: ({ row, readCount }) => ({ ...mapAnnouncement(row), readCount }),
+    map: ({ row, readCount }) => ({ ...mapAnnouncementListItem(row), readCount }),
   });
 }
 
@@ -569,7 +622,12 @@ export async function updateAnnouncement(id: number, data: Partial<CreateAnnounc
     await broadcastAnnouncement(announcement, updatedRow.id);
   } else if (data.publishStatus !== 'scheduled') {
     const audience = await resolveAnnouncementAudience(updatedRow.id, announcement.targetType, announcement.tenantId);
-    dispatchToAudience(audience, { type: 'announcement:updated', payload: announcement }, updatedRow.tenantId);
+    const { content, ...listItem } = announcement;
+    dispatchToAudience(
+      audience,
+      { type: 'announcement:updated', payload: { ...listItem, excerpt: announcementExcerpt(content) } },
+      updatedRow.tenantId,
+    );
   }
   return announcement;
 }

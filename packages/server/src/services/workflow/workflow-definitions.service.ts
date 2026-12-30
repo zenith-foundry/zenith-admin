@@ -1,5 +1,7 @@
 import { pinWorkflowNumbering } from './workflow-numbering.service';
 import { workflowDefinitionContract } from '@zenith/shared/workflow';
+import { mapDefinition, normalizeScopeIds } from './workflow-definitions-list.service';
+import type { WorkflowInitiatorScopeType } from './workflow-definitions-list.service';
 import type { QueryOutputOf } from '@zenith/shared/core';
 import { getWorkflowDefinitionBusinessAdapter } from '../../lib/workflow-business';
 import {
@@ -9,61 +11,20 @@ import {
   workflowCategories,
   workflowInstances,
   users,
-  userRoles,
 } from '../../db/schema';
-import { formatDateTime, formatTimestamps } from '../../lib/datetime';
+import { formatDateTime } from '../../lib/datetime';
 import type { WorkflowFormSchema, WorkflowCustomFormConfig, WorkflowFormType } from '@zenith/shared/workflow';
 
-// ─── 数据映射 ─────────────────────────────────────────────────────────────────
+export {
+  getPublishedDefinition,
+  listDefinitions,
+  listPublishedDefinitions,
+  mapDefinition,
+  mapDefinitionListItem,
+  mapPublishedDefinition,
+} from './workflow-definitions-list.service';
 
-export function mapDefinition(
-  row: typeof workflowDefinitions.$inferSelect & {
-    category?: { name: string | null; color: string | null; icon: string | null } | null;
-    form?: { name: string | null; schema: unknown; tenantId: number | null } | null;
-    printTemplate?: { name: string } | null;
-  },
-  createdByName?: string | null,
-) {
-  const design = getWorkflowDefinitionBusinessAdapter({
-    formType: row.formType ?? 'designer',
-    customForm: row.customForm as WorkflowCustomFormConfig | null,
-  })?.definitionDesign;
-  const initiatorScopeIds = Array.isArray(row.initiatorScopeIds)
-    ? row.initiatorScopeIds.map(Number).filter((v) => Number.isInteger(v) && v > 0)
-    : null;
-  const form = row.form?.tenantId === row.tenantId ? row.form : null;
-  const formSchema = (form?.schema ?? null) as WorkflowFormSchema | null;
-  return {
-    id: row.id,
-    name: row.name,
-    description: row.description,
-    categoryId: row.categoryId ?? null,
-    initiatorScopeType: (row.initiatorScopeType ?? 'all') as 'all' | 'users' | 'departments' | 'roles',
-    initiatorScopeIds,
-    categoryName: row.category?.name ?? null,
-    categoryColor: row.category?.color ?? null,
-    categoryIcon: row.category?.icon ?? null,
-    flowData: design
-      ? design.normalizeFlow(sanitizeFlowDataForRead(row.flowData))
-      : sanitizeFlowDataForRead(row.flowData),
-    ...(design ? { designPolicy: { description: design.description, lockedSettings: design.lockedSettings } } : {}),
-    formId: row.formId ?? null,
-    formName: form?.name ?? null,
-    formFields: formSchema?.fields ?? null,
-    formSettings: formSchema?.settings ?? null,
-    formType: (row.formType ?? 'designer') as WorkflowFormType,
-    customForm: (row.customForm ?? null) as WorkflowCustomFormConfig | null,
-    printTemplateId: row.printTemplateId ?? null,
-    printTemplateName: row.printTemplate?.name ?? null,
-    status: row.status,
-    version: row.version,
-    tenantId: row.tenantId,
-    createdBy: row.createdBy ?? null,
-    updatedBy: row.updatedBy ?? null,
-    createdByName: createdByName ?? null,
-    ...formatTimestamps(row),
-  };
-}
+// ─── 数据映射 ─────────────────────────────────────────────────────────────────
 
 export function mapDefinitionVersion(
   row: typeof workflowDefinitionVersions.$inferSelect,
@@ -91,8 +52,8 @@ export function mapDefinitionVersion(
 }
 
 // ─── 业务逻辑 ─────────────────────────────────────────────────────────────────
-import { asc, eq, and, desc, inArray, ne, sql, type SQL } from 'drizzle-orm';
-import { buildWhere, keywordCondition } from '../../lib/where-helpers';
+import { eq, and, desc, inArray, ne, type SQL } from 'drizzle-orm';
+import { buildWhere } from '../../lib/where-helpers';
 import { db } from '../../db';
 import { pageOffset } from '../../lib/pagination';
 import { exactTenantCondition, tenantCondition, getCreateTenantId } from '../../lib/tenant';
@@ -115,7 +76,6 @@ import { loadDefinitionForm } from './workflow-forms.service';
 import { loadEntityPrintTemplate } from '../report/report-print.service';
 
 export type WorkflowDefinitionStatus = 'draft' | 'published' | 'disabled';
-type WorkflowInitiatorScopeType = 'all' | 'users' | 'departments' | 'roles';
 
 function hasBusinessFormConfig(formType: WorkflowFormType): formType is 'custom' | 'external' {
   return formType === 'custom' || formType === 'external';
@@ -135,11 +95,6 @@ function validateBusinessFormConfigForPublish(formType: WorkflowFormType, custom
   }
 }
 
-function normalizeScopeIds(ids: unknown): number[] {
-  if (!Array.isArray(ids)) return [];
-  return ids.map(Number).filter((v) => Number.isInteger(v) && v > 0);
-}
-
 /**
  * 写入 flowData 前的唯一收口：canonical graph 契约校验
  * + 补写指定成员姓名（画布卡片与审批链路只读 assigneeNames，否则会显示「请选择成员」）。
@@ -157,83 +112,6 @@ async function normalizeFlowDataForWrite(flowData: unknown): Promise<WorkflowFlo
     for (const r of rows) nameById.set(r.id, r.nickname || r.username || `用户#${r.id}`);
   }
   return applyFlowAssigneeNames(canonical, nameById) as WorkflowFlowData;
-}
-
-function canUserInitiateByScope(
-  definition: typeof workflowDefinitions.$inferSelect,
-  me: { userId: number; departmentId: number | null; roleIds: number[] },
-): boolean {
-  const scopeType = (definition.initiatorScopeType ?? 'all') as WorkflowInitiatorScopeType;
-  const ids = normalizeScopeIds(definition.initiatorScopeIds);
-  if (scopeType === 'all') return true;
-  if (ids.length === 0) return false;
-  if (scopeType === 'users') return ids.includes(me.userId);
-  if (scopeType === 'departments') return me.departmentId != null && ids.includes(me.departmentId);
-  if (scopeType === 'roles') return me.roleIds.some((id) => ids.includes(id));
-  return false;
-}
-
-export async function listDefinitions(query: QueryOutputOf<typeof workflowDefinitionContract.list>) {
-  const user = currentUser();
-  const { page, pageSize, keyword, status, formType, categoryId } = query;
-  const where = buildWhere(
-    tenantCondition(workflowDefinitions, user),
-    keywordCondition(keyword, [workflowDefinitions.name]),
-    status ? eq(workflowDefinitions.status, status) : undefined,
-    formType ? eq(workflowDefinitions.formType, formType) : undefined,
-    categoryId ? eq(workflowDefinitions.categoryId, categoryId) : undefined,
-  );
-  return buildListResult({
-    page,
-    pageSize,
-    count: () => db.$count(workflowDefinitions, where),
-    rows: () =>
-      db.query.workflowDefinitions.findMany({
-        where,
-        with: {
-          createdByUser: { columns: { nickname: true } },
-          category: { columns: { name: true, color: true, icon: true } },
-          form: { columns: { name: true, schema: true, tenantId: true } },
-        },
-        orderBy: query.sortBy
-          ? [
-              sql`${query.sortOrder === 'asc' ? asc(workflowDefinitions[query.sortBy]) : desc(workflowDefinitions[query.sortBy])} nulls last`,
-              desc(workflowDefinitions.id),
-            ]
-          : desc(workflowDefinitions.id),
-        limit: pageSize,
-        offset: pageOffset(page, pageSize),
-      }),
-    map: (r) => mapDefinition(r, r.createdByUser?.nickname ?? null),
-  });
-}
-
-export async function listPublishedDefinitions() {
-  const user = currentUser();
-  const [rows, me, roleRows] = await Promise.all([
-    db.query.workflowDefinitions.findMany({
-      where: buildWhere(
-        eq(workflowDefinitions.status, 'published'),
-        ne(workflowDefinitions.formType, 'external'),
-        tenantCondition(workflowDefinitions, user),
-      ),
-      with: {
-        category: { columns: { name: true, color: true, icon: true } },
-        form: { columns: { name: true, schema: true, tenantId: true } },
-      },
-      orderBy: desc(workflowDefinitions.updatedAt),
-    }),
-    db.select({ departmentId: users.departmentId }).from(users).where(eq(users.id, user.userId)).limit(1),
-    db.select({ roleId: userRoles.roleId }).from(userRoles).where(eq(userRoles.userId, user.userId)),
-  ]);
-  const roleIds = roleRows.map((r) => r.roleId);
-  const meInfo = {
-    userId: user.userId,
-    departmentId: me[0]?.departmentId ?? null,
-    roleIds,
-  };
-  const filtered = rows.filter((r) => canUserInitiateByScope(r, meInfo));
-  return filtered.map((r) => mapDefinition(r));
 }
 
 /** 管理与设计使用的定义选项；不按发起权限、发布状态或表单类型排除。 */

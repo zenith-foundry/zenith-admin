@@ -22,7 +22,7 @@ import { clearApprovalSession } from '../lib/session';
 import { canViewApprovalStatistics } from '../lib/statistics';
 import { ApiError } from '@/lib/query';
 import type { WorkflowBatchActionResponse, WorkflowInstancePriority } from '@zenith/shared/workflow';
-import type { InAppMessage } from '@zenith/shared/messaging';
+import type { InAppMessageListItem } from '@zenith/shared/messaging';
 import { SignatureClientProvider } from '@/components/signature/SignatureClientContext';
 import WorkflowBatchResults from '@/components/workflow/WorkflowBatchResults';
 import { approvalRequest } from '../lib/approval-request';
@@ -361,7 +361,7 @@ function TaskListContent() {
     else Toast.success('当前已加载的抄送已标记已读');
   };
 
-  const openNotification = async (item: InAppMessage) => {
+  const openNotification = async (item: InAppMessageListItem) => {
     setNotificationsVisible(false);
     const target = mobileApprovalLink(item.link);
     if (target) openDetail(target.instanceId, target.taskId);
@@ -847,7 +847,7 @@ function TaskListContent() {
                   </Tag>
                 )}
               </span>
-              <span className="ap-notification__content">{item.content}</span>
+              <span className="ap-notification__content">{item.excerpt}</span>
               <span className="ap-notification__meta">
                 {item.senderName ?? '系统'} · {formatDateTime(item.createdAt)}
               </span>

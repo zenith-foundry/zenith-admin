@@ -10,6 +10,7 @@ const {
   listDefinitions,
   listDefinitionOptions,
   listPublishedDefinitions,
+  getPublishedDefinition,
   getDefinition,
   createDefinition,
   updateDefinition,
@@ -41,7 +42,10 @@ const optionsRoute = defineContractRoute(workflowDefinitionContract.all, {
 });
 
 const publishedRoute = defineContractRoute(workflowDefinitionContract.published, {
-  handler: async (c) => c.json(okBody(await listPublishedDefinitions()), 200),
+  handler: async (c) => c.json(okBody(await listPublishedDefinitions(c.req.valid('query'))), 200),
+});
+const publishedDetailRoute = defineContractRoute(workflowDefinitionContract.publishedDetail, {
+  handler: async (c) => c.json(okBody(await getPublishedDefinition(c.req.valid('param').id)), 200),
 });
 const publishRoute = defineContractRoute(workflowDefinitionContract.publish, {
   handler: async (c) => {
@@ -172,6 +176,7 @@ mountCrud(
   [
     optionsRoute,
     publishedRoute,
+    publishedDetailRoute,
     importRoute,
     publishRoute,
     disableRoute,

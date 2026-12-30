@@ -1,7 +1,7 @@
 import type { ChatMessage, ChatPresence, ChatReactionGroup, ChatVoteData } from '../chat/contracts';
 import type { RtcIceCandidateInit, RtcInvitePayload, RtcPeerInfo } from '../chat/types';
 import type { SessionClientKind, SessionRevokeReason } from '../identity/constants';
-import type { Announcement, ChannelMessage, InAppMessage } from '../messaging/contracts';
+import type { AnnouncementListItem, ChannelMessage, InAppMessage } from '../messaging/contracts';
 import type { NotificationEventGroup } from '../messaging/constants';
 import type { MpMessageDirection, MpMessageType } from '../mp/constants';
 import type { MpKfSession } from '../mp/contracts';
@@ -49,8 +49,8 @@ export type WsMessage =
   | { type: 'maintenance:changed'; payload: { version: number } }
   | { type: 'identity:permissions-changed'; payload: { userId: number | null } }
   | { type: 'preferences:policy-updated'; payload: { version: number } }
-  | { type: 'announcement:new'; payload: Announcement }
-  | { type: 'announcement:updated'; payload: Announcement }
+  | { type: 'announcement:new'; payload: AnnouncementListItem }
+  | { type: 'announcement:updated'; payload: AnnouncementListItem }
   | { type: 'announcement:deleted'; payload: { id: number } }
   | { type: 'announcement:read'; payload: { id: number } }
   | { type: 'announcement:read-all'; payload: Record<string, never> }

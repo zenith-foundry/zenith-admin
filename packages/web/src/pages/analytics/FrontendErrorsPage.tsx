@@ -80,7 +80,7 @@ import {
 import type {
   ErrorAlertLog,
   ErrorAlertRule,
-  ErrorEvent,
+  ErrorEventListItem,
   ErrorGroup,
   ErrorStatus,
   SourceMapItem,
@@ -113,6 +113,7 @@ import {
   useFrontendAdminUsers,
   useFrontendAlertLogs,
   useFrontendAlerts,
+  useFrontendErrorEventDetail,
   useFrontendErrorEvents,
   useFrontendErrorGroupDetail,
   useFrontendErrorGroups,
@@ -200,7 +201,12 @@ export default function FrontendErrorsPage() {
     note: '',
   });
 
-  const [eventDetail, setEventDetail] = useState<ErrorEvent | null>(null);
+  const [eventDetailRow, setEventDetailRow] = useState<ErrorEventListItem | null>(null);
+  // 列表只带条目：弹窗全文（stack / breadcrumbs / context）按 id 拉详情，失败回退条目骨架
+  const eventDetailQuery = useFrontendErrorEventDetail(eventDetailRow?.id, eventDetailRow !== null);
+  const eventDetail =
+    eventDetailQuery.data ??
+    (eventDetailRow ? { ...eventDetailRow, stack: null, breadcrumbs: null, context: null } : null);
   const {
     page: eventPage,
     pageSize: eventPageSize,
@@ -436,7 +442,7 @@ export default function FrontendErrorsPage() {
     setUploadVisible(true);
   };
 
-  const rawStack = detail?.recentEvents[0]?.stack ?? '暂无堆栈';
+  const rawStack = detail?.latestStack ?? '暂无堆栈';
   const activeStack = showSymbolicated && detail?.symbolicatedStack ? detail.symbolicatedStack : rawStack;
 
   const issueColumns = useMemo<ColumnProps<ErrorGroup>[]>(
@@ -574,7 +580,7 @@ export default function FrontendErrorsPage() {
     ],
   );
 
-  const eventColumns = useMemo<ColumnProps<ErrorEvent>[]>(
+  const eventColumns = useMemo<ColumnProps<ErrorEventListItem>[]>(
     () => [
       {
         title: '类型',
@@ -608,14 +614,14 @@ export default function FrontendErrorsPage() {
         render: (_value, record) => renderEllipsis(record.pageUrl),
       },
       dateTimeColumn('时间', 'createdAt'),
-      createOperationColumn<ErrorEvent>({
+      createOperationColumn<ErrorEventListItem>({
         width: 100,
         desktopInlineKeys: ['detail'],
         actions: (record) => [
           {
             key: 'detail',
             label: '详情',
-            onClick: () => setEventDetail(record),
+            onClick: () => setEventDetailRow(record),
           },
         ],
       }),
@@ -979,7 +985,7 @@ export default function FrontendErrorsPage() {
               }
             />
           )}
-          <ConfigurableTable<ErrorEvent>
+          <ConfigurableTable<ErrorEventListItem>
             columns={eventColumns}
             style={{ width: '100%' }}
             {...listTableProps(eventsQuery, { pagination: buildEventPagination, empty: '暂无错误事件' })}
@@ -1065,7 +1071,7 @@ export default function FrontendErrorsPage() {
       <AppModal
         title={eventDetail ? `事件 #${eventDetail.id}` : '事件详情'}
         visible={!!eventDetail}
-        onCancel={() => setEventDetail(null)}
+        onCancel={() => setEventDetailRow(null)}
         footer={null}
         width={760}
         closeOnEsc

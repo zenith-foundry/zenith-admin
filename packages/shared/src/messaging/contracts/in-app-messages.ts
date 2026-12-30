@@ -38,6 +38,16 @@ export const inAppMessageSchema = z
 
 export type InAppMessage = z.infer<typeof inAppMessageSchema>;
 
+/** 列表条目：不带全文 content，只回服务端截断的导语；打开详情时拉全文（detail / adminDetail）。 */
+export const inAppMessageListItemSchema = inAppMessageSchema
+  .omit({ content: true })
+  .extend({
+    excerpt: z.string().meta({ description: '正文导语（服务端截断约 200 字）' }),
+  })
+  .meta({ id: 'InAppMessageListItem' });
+
+export type InAppMessageListItem = z.infer<typeof inAppMessageListItemSchema>;
+
 export const inAppSendResultSchema = z
   .object({
     sentCount: z.int(),
@@ -75,6 +85,11 @@ export const inAppMessageAdminListQuery = inAppMessageListQuery.extend({
   source: queryEnum(SEND_SOURCES),
 });
 
+export const inAppMessageRecipientsQuery = z.object({
+  keyword: keywordQuery('昵称 / 用户名'),
+  limit: z.coerce.number().int().min(1).max(1000).default(500).meta({ description: '返回条数上限；缺省 500' }),
+});
+
 // ─── 契约 ────────────────────────────────────────────────────────────────────
 
 export const inAppMessageContract = defineContract(
@@ -83,14 +98,20 @@ export const inAppMessageContract = defineContract(
     list: op.get('/', {
       access: 'authenticated',
       query: inAppMessageListQuery,
-      response: paginated(inAppMessageSchema),
+      response: paginated(inAppMessageListItemSchema),
       summary: '我的站内信列表',
     }),
     adminList: op.get('/admin', {
       access: { permission: 'system:in-app-message:list' },
       query: inAppMessageAdminListQuery,
-      response: paginated(inAppMessageSchema),
+      response: paginated(inAppMessageListItemSchema),
       summary: '管理员视角：全部站内信',
+    }),
+    adminDetail: op.get('/admin/{id}', {
+      access: { permission: 'system:in-app-message:list' },
+      params: idParam,
+      response: inAppMessageSchema,
+      summary: '管理员视角：站内信详情（全文）',
     }),
     adminMarkAllRead: op.post('/admin/read-all', {
       access: { permission: 'system:in-app-message:read' },
@@ -125,6 +146,7 @@ export const inAppMessageContract = defineContract(
     }),
     recipients: op.get('/recipients', {
       access: { permission: 'system:in-app-message:send' },
+      query: inAppMessageRecipientsQuery,
       response: z.array(inAppRecipientSchema),
       summary: '可手工发送站内信的收件人',
     }),

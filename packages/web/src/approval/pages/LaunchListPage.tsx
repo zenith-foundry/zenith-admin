@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Button, Empty, Skeleton, Tag } from '@douyinfe/semi-ui';
 import { ChevronLeft, ChevronRight, Clock, Monitor } from 'lucide-react';
-import type { WorkflowDefinition } from '@zenith/shared/workflow';
+import type { WorkflowPublishedDefinition } from '@zenith/shared/workflow';
 import { canLaunchOnMobile } from '../lib/launch';
 import { getRecentDefinitionIds } from '../lib/recent';
 import { usePublishedDefinitions } from '../lib/queries';
@@ -10,7 +10,7 @@ import { usePinyinReady } from '@/hooks/usePinyinReady';
 import { textMatches } from '@/utils/pinyin';
 import { approvalHref, useApprovalNavigate, useApprovalRouterInstance } from '../router';
 
-function DefCard({ def, onOpen }: Readonly<{ def: WorkflowDefinition; onOpen: () => void }>) {
+function DefCard({ def, onOpen }: Readonly<{ def: WorkflowPublishedDefinition; onOpen: () => void }>) {
   const mobileOk = canLaunchOnMobile(def);
   return (
     <div
@@ -63,11 +63,11 @@ export default function LaunchListPage() {
   const recent = useMemo(() => {
     if (keyword.trim()) return [];
     const ids = getRecentDefinitionIds();
-    return ids.map((id) => defs.find((d) => d.id === id)).filter((d): d is WorkflowDefinition => d != null);
+    return ids.map((id) => defs.find((d) => d.id === id)).filter((d): d is WorkflowPublishedDefinition => d != null);
   }, [defs, keyword]);
 
   const groups = useMemo(() => {
-    const map = new Map<string, WorkflowDefinition[]>();
+    const map = new Map<string, WorkflowPublishedDefinition[]>();
     for (const def of filtered) {
       const key = def.categoryName ?? '未分类';
       const arr = map.get(key) ?? [];

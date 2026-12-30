@@ -1,4 +1,3 @@
-import type { QueryOutputOf } from '@zenith/shared/core';
 /**
  * 报表仪表盘 Service
  * - draft = 当前设计草稿
@@ -6,12 +5,10 @@ import type { QueryOutputOf } from '@zenith/shared/core';
  */
 import { requireRow } from '../../lib/db-assert';
 import { HTTPException } from 'hono/http-exception';
-import { and, asc, desc, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../../db';
 import { config } from '../../config';
 import { reportDashboardCategories, reportDashboards, reportDashboardFavorites, reportMetrics } from '../../db/schema';
-import { pageOffset } from '../../lib/pagination';
-import { buildListResult, emptyListResult } from '../../lib/list-query';
 import { buildWhere, keywordCondition } from '../../lib/where-helpers';
 import { formatNullableDateTime, formatTimestamps } from '../../lib/datetime';
 import { rethrowPgUniqueViolation } from '../../lib/db-errors';
@@ -24,23 +21,19 @@ import { draftSnapshotFromDashboardRow } from './report-dashboard-snapshot';
 import { ensureDashboardReferences } from './report-dashboard-references';
 
 export { ensureDashboardReferences } from './report-dashboard-references';
+export { listDashboards, mapDashboardListItem } from './report-dashboard-list.service';
 import {
   assertReportMetricEvaluableGlobally,
   ensureReportMetricExists,
   evaluateReportMetric,
 } from './report-metric.service';
 import { reportCreateTenantId, reportScopedWhere, reportTenantScope } from './report-access';
-import {
-  ensureReportResourceAccess,
-  listAccessibleReportResourceIds,
-  accessibleReportResourceCondition,
-} from './report-resource-acl.service';
+import { ensureReportResourceAccess, listAccessibleReportResourceIds } from './report-resource-acl.service';
 import { defaultReportOwnerId, validateReportResourcePlacement } from './report-resource.service';
 import type { ReportDashboardRow } from '../../db/schema';
 import {
   computeWidgetParams,
   resolveReportWidgetQuery,
-  reportDashboardContract,
   type CreateReportDashboardInput,
   type ReportCanvasItem,
   type ReportDashboard,
@@ -205,87 +198,6 @@ export async function getDashboard(
     allowOfflinePublished: options?.allowOfflinePublished,
   });
   return mapDashboard(row, favorited, snapshot);
-}
-
-export async function listDashboards(
-  query: QueryOutputOf<typeof reportDashboardContract.list>,
-  options: { includeTotal?: boolean } = {},
-) {
-  const { page, pageSize, keyword, folderId, ownerId, status, lifecycleStatus, categoryId, favorited } = query;
-  const uid = currentUserOrNull()?.userId;
-  const visible = await accessibleReportResourceCondition('dashboard', reportDashboards.id);
-  if (visible === null) return emptyListResult(page, pageSize);
-  // 停用仪表盘对非编辑者不可见：列表同样回传草稿/发布快照，不能只依赖详情与取数接口拦截
-  const editableIds = await listAccessibleReportResourceIds('dashboard', 'editor');
-  const statusVisibility =
-    editableIds === null
-      ? undefined
-      : editableIds.length === 0
-        ? eq(reportDashboards.status, 'enabled')
-        : or(eq(reportDashboards.status, 'enabled'), inArray(reportDashboards.id, editableIds));
-  // 「我的收藏」：先取收藏的仪表盘 id 集合，为空直接返回空页
-  let favoriteIds: number[] | undefined;
-  if (favorited && uid) {
-    const favRows = await db
-      .select({ id: reportDashboardFavorites.dashboardId })
-      .from(reportDashboardFavorites)
-      .where(eq(reportDashboardFavorites.userId, uid));
-    favoriteIds = favRows.map((row) => row.id);
-    if (favoriteIds.length === 0) return emptyListResult(page, pageSize);
-  }
-  const where = buildWhere(
-    reportTenantScope(reportDashboards),
-    visible,
-    statusVisibility,
-    folderId ? eq(reportDashboards.folderId, folderId) : undefined,
-    ownerId ? eq(reportDashboards.ownerId, ownerId) : undefined,
-    keywordCondition(keyword, [reportDashboards.name, reportDashboards.remark], 'ilike'),
-    status ? eq(reportDashboards.status, status) : undefined,
-    lifecycleStatus ? eq(reportDashboards.lifecycleStatus, lifecycleStatus) : undefined,
-    categoryId ? eq(reportDashboards.categoryId, categoryId) : undefined,
-    favoriteIds ? inArray(reportDashboards.id, favoriteIds) : undefined,
-  );
-  return buildListResult({
-    page,
-    pageSize,
-    count: () => (options.includeTotal === false ? Promise.resolve(0) : db.$count(reportDashboards, where)),
-    rows: async () => {
-      const rows = await db.query.reportDashboards.findMany({
-        where,
-        with: {
-          category: { columns: { name: true } },
-          publishedByUser: { columns: { nickname: true, username: true } },
-          folder: { columns: { name: true } },
-          owner: { columns: { nickname: true, username: true } },
-        },
-        orderBy: query.sortBy
-          ? [
-              sql`${query.sortOrder === 'asc' ? asc(reportDashboards[query.sortBy]) : desc(reportDashboards[query.sortBy])} nulls last`,
-              desc(reportDashboards.id),
-            ]
-          : desc(reportDashboards.id),
-        limit: pageSize,
-        offset: pageOffset(page, pageSize),
-      });
-      let favSet = new Set<number>();
-      if (uid && rows.length > 0) {
-        const favRows = await db
-          .select({ id: reportDashboardFavorites.dashboardId })
-          .from(reportDashboardFavorites)
-          .where(
-            and(
-              eq(reportDashboardFavorites.userId, uid),
-              inArray(
-                reportDashboardFavorites.dashboardId,
-                rows.map((row) => row.id),
-              ),
-            ),
-          );
-        favSet = new Set(favRows.map((row) => row.id));
-      }
-      return rows.map((row) => mapDashboard(row, uid ? favSet.has(row.id) : undefined));
-    },
-  });
 }
 
 export async function listDashboardLookup(query: {

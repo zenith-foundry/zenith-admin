@@ -11,6 +11,11 @@ export function useWorkflowTemplates(options?: { enabled?: boolean }) {
   return useApiQuery(workflowTemplateContract.list, { enabled: options?.enabled ?? true });
 }
 
+/** 模板全文（流程图 + 表单结构）：列表只带条目，预览 / 编辑打开时按 id 拉取 */
+export function useWorkflowTemplateDetail(id: number | null | undefined, enabled = true) {
+  return useApiQuery(workflowTemplateContract.detail, { params: { id: id ?? 0 } }, { enabled: enabled && !!id });
+}
+
 export function useUpdateWorkflowTemplate() {
   return useApiMutation(workflowTemplateContract.update, {
     invalidate: (qc) => void qc.invalidateQueries({ queryKey: workflowTemplateKeys.lists }),

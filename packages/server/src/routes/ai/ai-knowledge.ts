@@ -38,7 +38,8 @@ const remove = defineContractRoute(aiKnowledgeBaseContract.remove, {
 const listDocs = defineContractRoute(aiKnowledgeBaseContract.documents, {
   handler: async (c) => {
     const { id } = c.req.valid('param');
-    return c.json(okBody(await listKbDocuments(id)), 200);
+    const { limit, offset } = c.req.valid('query');
+    return c.json(okBody(await listKbDocuments(id, limit, offset)), 200);
   },
 });
 
@@ -49,7 +50,8 @@ const importUrl = defineAutoDurableContractRoute(aiKnowledgeBaseContract.importU
 const listChunks = defineContractRoute(aiKnowledgeBaseContract.chunks, {
   handler: async (c) => {
     const { id, docId } = c.req.valid('param');
-    return c.json(okBody(await listKbChunks(id, docId)), 200);
+    const { limit, offset } = c.req.valid('query');
+    return c.json(okBody(await listKbChunks(id, docId, limit, offset)), 200);
   },
 });
 

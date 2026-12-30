@@ -56,6 +56,12 @@ export type AiKbChunk = z.infer<typeof aiKbChunkSchema>;
 
 // ─── 路径参数 ────────────────────────────────────────────────────────────────
 
+/** 文档 / 分块列表分页（保持数组响应，缺省上限覆盖现有 UI 的全量展示规模） */
+export const aiKbListQuery = z.object({
+  limit: z.coerce.number().int().min(1).max(2000).default(500).meta({ description: '返回条数上限；缺省 500' }),
+  offset: z.coerce.number().int().min(0).default(0).meta({ description: '偏移量' }),
+});
+
 /** `{id}` 知识库 + `{docId}` 文档 */
 export const aiKbDocumentParams = idParam.extend({
   docId: z.coerce.number().int().positive().meta({ description: '文档 ID', example: 1 }),
@@ -117,6 +123,7 @@ export const aiKnowledgeBaseContract = defineContract(
     documents: op.get('/{id}/documents', {
       access: { permission: 'ai:kb:list' },
       params: idParam,
+      query: aiKbListQuery,
       response: z.array(aiKbDocumentSchema),
       summary: '获取知识库文档列表',
     }),
@@ -143,6 +150,7 @@ export const aiKnowledgeBaseContract = defineContract(
     chunks: op.get('/{id}/documents/{docId}/chunks', {
       access: { permission: 'ai:kb:list' },
       params: aiKbDocumentParams,
+      query: aiKbListQuery,
       response: z.array(aiKbChunkSchema),
       summary: '获取文档分块内容（回看原文）',
     }),

@@ -4,7 +4,13 @@ import { keepPreviousData, type QueryClient } from '@tanstack/react-query';
 import type { QueryOf } from '@zenith/shared/core';
 import { userContract } from '@zenith/shared/identity';
 import { announcementContract } from '@zenith/shared/messaging';
-import type { Announcement, AnnouncementDetail, MyAnnouncement } from '@zenith/shared/messaging';
+import type {
+  Announcement,
+  AnnouncementDetail,
+  AnnouncementListItem,
+  MyAnnouncement,
+  MyAnnouncementListItem,
+} from '@zenith/shared/messaging';
 import { LOOKUP_STALE_TIME } from '@/lib/query';
 import { contractKey, createResourceQueries, useApiMutation, useApiQuery } from '@/lib/contract-query';
 import { useAllRoles } from './roles';
@@ -14,7 +20,7 @@ export type AnnouncementListParams = NonNullable<QueryOf<typeof announcementCont
 
 export type MyAnnouncementListParams = NonNullable<QueryOf<typeof announcementContract.inbox>>;
 
-export type { AnnouncementDetail, MyAnnouncement };
+export type { AnnouncementDetail, AnnouncementListItem, MyAnnouncement, MyAnnouncementListItem };
 
 export interface AnnouncementStatsParams {
   id: number | undefined;

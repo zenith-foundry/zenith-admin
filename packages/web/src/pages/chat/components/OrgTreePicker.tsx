@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
 import { Space, Spin, Tree, Typography } from '@douyinfe/semi-ui';
 import type { TreeNodeData } from '@douyinfe/semi-ui/lib/es/tree';
 import { Building2 } from 'lucide-react';
@@ -43,7 +43,10 @@ export function OrgTreePicker({
   onSelectUser?: (user: ChatUser) => void;
   height?: number;
 }>) {
-  const orgQuery = useChatOrgData();
+  // 组织用户只回上限条数：树内置搜索词同步到服务端关键词（部门结构恒全量），拼音匹配仍由树内过滤完成
+  const [searchKeyword, setSearchKeyword] = useState('');
+  const deferredKeyword = useDeferredValue(searchKeyword);
+  const orgQuery = useChatOrgData(deferredKeyword || undefined);
 
   const { treeData, userMap, deptUserMap } = useMemo(() => {
     const departments = orgQuery.data?.departments ?? [];
@@ -167,6 +170,7 @@ export function OrgTreePicker({
         }}
         showFilteredOnly
         searchPlaceholder="搜索部门 / 成员"
+        onSearch={(value: string) => setSearchKeyword(value)}
         value={checkedKeys}
         onChange={(val) => {
           const keys = (Array.isArray(val) ? val : [val]).map(String);
@@ -198,6 +202,7 @@ export function OrgTreePicker({
       }}
       showFilteredOnly
       searchPlaceholder="搜索部门 / 成员"
+      onSearch={(value: string) => setSearchKeyword(value)}
       expandAction="click"
       onSelect={(selectedKey) => {
         const key = String(selectedKey);

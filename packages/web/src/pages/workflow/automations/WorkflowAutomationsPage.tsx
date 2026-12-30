@@ -39,7 +39,7 @@ import {
   type WorkflowAutomationAction,
   type WorkflowAutomationRun,
   type WorkflowAutomationTrigger,
-  type WorkflowDefinition,
+  type WorkflowDefinitionListItem,
   workflowAutomationContract,
 } from '@zenith/shared/workflow';
 import { isPlainObject } from '@zenith/shared/core';
@@ -446,7 +446,7 @@ export default function WorkflowAutomationsPage() {
   const { tableProps } = listPage;
 
   const definitionsQuery = useWorkflowDefinitionList({ page: 1, pageSize: 200 });
-  const defs: WorkflowDefinition[] = useMemo(() => definitionsQuery.data?.list ?? [], [definitionsQuery.data]);
+  const defs: WorkflowDefinitionListItem[] = useMemo(() => definitionsQuery.data?.list ?? [], [definitionsQuery.data]);
 
   const [actions, setActions] = useState<ActionDraft[]>([]);
   const [runsRule, setRunsRule] = useState<WorkflowAutomation | null>(null);

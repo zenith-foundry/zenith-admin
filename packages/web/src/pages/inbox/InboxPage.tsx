@@ -18,7 +18,7 @@ import {
 } from '@douyinfe/semi-ui';
 import { usePagination } from '@/hooks/usePagination';
 import { CheckCheck, ChevronLeft, ChevronRight, ArrowUpRight } from 'lucide-react';
-import type { InAppMessage } from '@zenith/shared/messaging';
+import type { InAppMessageListItem } from '@zenith/shared/messaging';
 import SemanticStatus from '@/components/SemanticStatus';
 import DateTimeText from '@/components/DateTimeText';
 import { BatchDeleteButton, RefreshButton } from '@/components/toolbar-controls';
@@ -48,7 +48,7 @@ export default function InboxPage() {
   const { page, pageSize, setPage, buildPagination } = usePagination({ urlKey: 'list' });
   const [activeTab, setActiveTab] = useUrlTabState(['all', 'unread', 'read'] as const, 'all');
 
-  const [selected, setSelected] = useState<InAppMessage | null>(null);
+  const [selected, setSelected] = useState<InAppMessageListItem | null>(null);
   const [selectedIndex, setSelectedIndex] = useState<number>(-1);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
 
@@ -62,9 +62,10 @@ export default function InboxPage() {
   const total = listQuery.data?.total ?? 0;
   const pagination = buildPagination(total);
   const detailQuery = useInboxMessageDetail(selected?.id, selected !== null);
-  let selectedMessage = selected;
+  // 详情到达前回退导语充作正文，到达后以全文为准
+  let selectedMessage = selected ? { ...selected, content: selected.excerpt } : null;
   if (selected && detailQuery.data) {
-    selectedMessage = { ...detailQuery.data, isRead: true };
+    selectedMessage = { ...detailQuery.data, excerpt: detailQuery.data.content.slice(0, 200), isRead: true };
   }
   const markReadMutation = useMarkInboxMessageRead();
   const markAllReadMutation = useMarkAllInboxMessagesRead();
@@ -75,7 +76,7 @@ export default function InboxPage() {
   const detailLoading = detailQuery.isFetching;
   const markAllLoading = markAllReadMutation.isPending;
 
-  const openMessage = async (item: InAppMessage, index?: number) => {
+  const openMessage = async (item: InAppMessageListItem, index?: number) => {
     if (!item.isRead) {
       await markReadMutation.mutateAsync({ params: { id: item.id } });
       queryClient.setQueryData(inboxKeys.list(listParams), (old: typeof listQuery.data) =>
@@ -192,7 +193,7 @@ export default function InboxPage() {
                 全选{selectedIds.length > 0 ? `（已选 ${selectedIds.length} 条）` : ''}
               </Checkbox>
             }
-            renderItem={(item: InAppMessage, index: number) => (
+            renderItem={(item: InAppMessageListItem, index: number) => (
               <List.Item
                 key={item.id}
                 style={{ cursor: 'pointer', opacity: item.isRead ? 0.7 : 1 }}
@@ -238,7 +239,7 @@ export default function InboxPage() {
                         minWidth: 0,
                       }}
                     >
-                      {item.content && (
+                      {item.excerpt && (
                         <span
                           style={{
                             color: 'var(--semi-color-text-2)',
@@ -248,7 +249,7 @@ export default function InboxPage() {
                             whiteSpace: 'nowrap',
                           }}
                         >
-                          {item.content}
+                          {item.excerpt}
                         </span>
                       )}
                       <span style={{ color: 'var(--semi-color-text-3)', marginLeft: 'auto', flexShrink: 0 }}>

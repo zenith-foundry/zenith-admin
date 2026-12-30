@@ -43,7 +43,7 @@ export function useReportSubscriptionDashboardOptions() {
     data: (query.data?.list ?? []).map((dashboard) => ({
       id: dashboard.id,
       name: dashboard.name,
-      kpiCount: (dashboard.publishedSnapshot?.widgets ?? []).filter((widget) => widget.type === 'kpi').length,
+      kpiCount: dashboard.kpiWidgetCount,
     })),
   };
 }

@@ -54,11 +54,24 @@ export const useWorkflowDefinitionOptions = resource.useLookup;
  * observer 最后注册。
  */
 export function usePublishedWorkflowDefinitions(options?: { enabled?: boolean; staleTime?: number }) {
-  return useApiQuery(workflowDefinitionContract.published, {
-    enabled: options?.enabled ?? true,
-    // 显式传 undefined 会覆盖 QueryClient 的默认 staleTime（视为 0），未指定时不写入该字段
-    ...(options?.staleTime === undefined ? {} : { staleTime: options.staleTime }),
-  });
+  return useApiQuery(
+    workflowDefinitionContract.published,
+    { query: {} },
+    {
+      enabled: options?.enabled ?? true,
+      // 显式传 undefined 会覆盖 QueryClient 的默认 staleTime（视为 0），未指定时不写入该字段
+      ...(options?.staleTime === undefined ? {} : { staleTime: options.staleTime }),
+    },
+  );
+}
+
+/** 单个可发起流程的完整定义（发起页结构）；供无 definition:list 权限的发起人经 instance:create 权限读取 */
+export function usePublishedWorkflowDefinitionDetail(id: number | null | undefined, enabled = true) {
+  return useApiQuery(
+    workflowDefinitionContract.publishedDetail,
+    { params: { id: id ?? 0 } },
+    { enabled: enabled && !!id },
+  );
 }
 
 /** 定义名称 / 状态变化同时影响管理选项与当前用户的待办筛选。 */
@@ -69,6 +82,14 @@ export function invalidateWorkflowDefinitionOptions(qc: QueryClient): void {
 
 export function useWorkflowDefinitionDetail(id: number | null | undefined, enabled = true) {
   return useApiQuery(workflowDefinitionContract.detail, { params: { id: id ?? 0 } }, { enabled: enabled && !!id });
+}
+
+/** 子流程目标表单字段：已发布选项不带字段结构，选中后按 id 拉详情派生（无 key 的字段剔除） */
+export function useSubProcessFormFields(subProcessId: unknown, enabled: boolean) {
+  const query = useWorkflowDefinitionDetail(typeof subProcessId === 'number' ? subProcessId : null, enabled);
+  return (query.data?.formFields ?? [])
+    .filter((f) => typeof f?.key === 'string' && f.key)
+    .map((f) => ({ key: f.key as string, label: f.label ?? (f.key as string), type: f.type }));
 }
 
 export function useWorkflowDefinitionVersions(

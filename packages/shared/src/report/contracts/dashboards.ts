@@ -233,6 +233,27 @@ export const reportDashboardSchema = z
 
 export type ReportDashboard = z.infer<typeof reportDashboardSchema>;
 
+/** 仪表盘列表条目：不带布局 / 组件 / 筛选等设计结构，组件数由服务端派生；打开设计 / 查看时拉详情。 */
+export const reportDashboardListItemSchema = reportDashboardSchema
+  .omit({
+    layout: true,
+    canvasLayout: true,
+    widgets: true,
+    filters: true,
+    config: true,
+    publishedSnapshot: true,
+  })
+  .extend({
+    widgetCount: z.int().optional().meta({ description: '组件数量（草稿组件数，列表派生；保存回包无此字段）' }),
+    kpiWidgetCount: z
+      .int()
+      .optional()
+      .meta({ description: '已发布快照中的 KPI 组件数（订阅配置派生；保存回包无此字段）' }),
+  })
+  .meta({ id: 'ReportDashboardListItem' });
+
+export type ReportDashboardListItem = z.infer<typeof reportDashboardListItemSchema>;
+
 /** 草稿保存 / 发布 / 下线 / 恢复版本时的乐观锁冲突载荷（HTTP 409 的 data） */
 export const reportDashboardRevisionConflictSchema = z
   .object({
@@ -276,7 +297,7 @@ export const reportDashboardContract = defineContract(
     list: op.get('/', {
       access: { permission: 'report:dashboard:list' },
       query: reportDashboardListQuery,
-      response: paginated(reportDashboardSchema),
+      response: paginated(reportDashboardListItemSchema),
       summary: '仪表盘列表',
     }),
     lookup: op.get('/lookup', {

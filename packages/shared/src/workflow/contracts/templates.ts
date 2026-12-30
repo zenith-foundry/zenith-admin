@@ -33,6 +33,13 @@ export const workflowTemplateSchema = z
 
 export type WorkflowTemplate = z.infer<typeof workflowTemplateSchema>;
 
+/** 模板库列表条目：不带流程图 / 表单结构，预览与编辑按 id 拉详情。 */
+export const workflowTemplateListItemSchema = workflowTemplateSchema
+  .omit({ flowData: true, formSchema: true })
+  .meta({ id: 'WorkflowTemplateListItem' });
+
+export type WorkflowTemplateListItem = z.infer<typeof workflowTemplateListItemSchema>;
+
 // ─── 契约 ────────────────────────────────────────────────────────────────────
 
 export const workflowTemplateContract = defineContract(
@@ -40,8 +47,14 @@ export const workflowTemplateContract = defineContract(
   {
     list: op.get('/', {
       access: { permission: 'workflow:definition:list' },
-      response: z.array(workflowTemplateSchema),
+      response: z.array(workflowTemplateListItemSchema),
       summary: '流程模板列表',
+    }),
+    detail: op.get('/{id}', {
+      access: { permission: 'workflow:definition:list' },
+      params: idParam,
+      response: workflowTemplateSchema,
+      summary: '流程模板详情（流程图 + 表单结构）',
     }),
     create: op.post('/', {
       command: {

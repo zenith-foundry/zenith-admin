@@ -1,14 +1,14 @@
-import { workflowFormContract } from '@zenith/shared/workflow';
+import { workflowFormContract, workflowFormListItemSchema } from '@zenith/shared/workflow';
+import { pickEntity } from '../../lib/entity-map';
 import type { QueryOutputOf } from '@zenith/shared/core';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../../db';
-import { workflowForms, workflowDefinitions } from '../../db/schema';
+import { workflowForms, workflowDefinitions, workflowCategories, users } from '../../db/schema';
 import { HTTPException } from 'hono/http-exception';
 import { currentUser } from '../../lib/context';
 import { exactTenantCondition, tenantCondition, getCreateTenantId } from '../../lib/tenant';
-import { buildWhere, keywordCondition } from '../../lib/where-helpers';
+import { buildWhere, keywordCondition, withPagination } from '../../lib/where-helpers';
 import { rethrowPgUniqueViolation } from '../../lib/db-errors';
-import { pageOffset } from '../../lib/pagination';
 import { formatTimestamps } from '../../lib/datetime';
 import { buildListResult } from '../../lib/list-query';
 import { requireFirstRow, requireRow } from '../../lib/db-assert';
@@ -49,6 +49,50 @@ export function mapForm(row: FormRow, usageCount?: number) {
     createdByName: row.createdByUser?.nickname ?? null,
     ...formatTimestamps(row),
   };
+}
+
+/** 列表投影选择集：排除 schema 大列，fieldCount 由 SQL 按 fields 数组长度派生（不把结构拉回内存计数）。 */
+const formListSelect = {
+  id: workflowForms.id,
+  name: workflowForms.name,
+  code: workflowForms.code,
+  description: workflowForms.description,
+  categoryId: workflowForms.categoryId,
+  categoryName: workflowCategories.name,
+  fieldCount: sql<number>`coalesce(jsonb_array_length(${workflowForms.schema} -> 'fields'), 0)::int`,
+  status: workflowForms.status,
+  revision: workflowForms.revision,
+  tenantId: workflowForms.tenantId,
+  createdBy: workflowForms.createdBy,
+  updatedBy: workflowForms.updatedBy,
+  createdByName: users.nickname,
+  createdAt: workflowForms.createdAt,
+  updatedAt: workflowForms.updatedAt,
+};
+
+type FormListRow = {
+  id: number;
+  name: string;
+  code: string | null;
+  description: string | null;
+  categoryId: number | null;
+  categoryName: string | null;
+  fieldCount: number;
+  status: string;
+  revision: number;
+  tenantId: number | null;
+  createdBy: number | null;
+  updatedBy: number | null;
+  createdByName: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+export function mapFormListItem(row: FormListRow, usageCount?: number) {
+  return pickEntity(workflowFormListItemSchema, row, {
+    status: row.status as WorkflowFormStatus,
+    usageCount,
+  });
 }
 
 function findForm(id: number) {
@@ -133,35 +177,41 @@ export async function listWorkflowForms(query: QueryOutputOf<typeof workflowForm
     pageSize,
     count: () => db.$count(workflowForms, where),
     rows: async () => {
-      const rows = await db.query.workflowForms.findMany({
-        where,
-        with: {
-          category: { columns: { name: true } },
-          createdByUser: { columns: { nickname: true } },
-        },
-        orderBy: query.sortBy
-          ? [
-              sql`${query.sortOrder === 'asc' ? asc(workflowForms[query.sortBy]) : desc(workflowForms[query.sortBy])} nulls last`,
-              desc(workflowForms.id),
-            ]
-          : desc(workflowForms.id),
-        limit: pageSize,
-        offset: pageOffset(page, pageSize),
-      });
+      const rows = await withPagination(
+        db
+          .select(formListSelect)
+          .from(workflowForms)
+          .leftJoin(workflowCategories, eq(workflowForms.categoryId, workflowCategories.id))
+          .leftJoin(users, eq(workflowForms.createdBy, users.id))
+          .where(where)
+          .orderBy(
+            ...(query.sortBy
+              ? [
+                  sql`${query.sortOrder === 'asc' ? asc(workflowForms[query.sortBy]) : desc(workflowForms[query.sortBy])} nulls last`,
+                ]
+              : []),
+            desc(workflowForms.id),
+          )
+          .$dynamic(),
+        page,
+        pageSize,
+      );
       const usage = await countUsage(rows.map((r) => r.id));
-      return rows.map((r) => mapForm(r, usage.get(r.id) ?? 0));
+      return rows.map((r) => mapFormListItem(r, usage.get(r.id) ?? 0));
     },
   });
 }
 
-/** 流程设计器下拉选用：仅启用的表单，最小字段 */
+/** 流程设计器下拉选用：仅启用的表单，列表投影（不带 schema 结构，选中后拉详情） */
 export async function listEnabledWorkflowForms() {
-  const rows = await db.query.workflowForms.findMany({
-    where: buildWhere(eq(workflowForms.status, 'enabled'), tenantCondition(workflowForms, currentUser())),
-    with: { category: { columns: { name: true } } },
-    orderBy: [asc(workflowForms.name), desc(workflowForms.id)],
-  });
-  return rows.map((r) => mapForm(r));
+  const rows = await db
+    .select(formListSelect)
+    .from(workflowForms)
+    .leftJoin(workflowCategories, eq(workflowForms.categoryId, workflowCategories.id))
+    .leftJoin(users, eq(workflowForms.createdBy, users.id))
+    .where(buildWhere(eq(workflowForms.status, 'enabled'), tenantCondition(workflowForms, currentUser())))
+    .orderBy(asc(workflowForms.name), desc(workflowForms.id));
+  return rows.map((r) => mapFormListItem(r));
 }
 
 export async function getWorkflowForm(id: number) {

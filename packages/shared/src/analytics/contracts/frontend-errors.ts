@@ -117,6 +117,13 @@ export const errorEventSchema = z
 
 export type ErrorEvent = z.infer<typeof errorEventSchema>;
 
+/** 事件列表条目：不带 stack / breadcrumbs / context 三个大字段，全文经事件详情拉取。 */
+export const errorEventListItemSchema = errorEventSchema
+  .omit({ stack: true, breadcrumbs: true, context: true })
+  .meta({ id: 'ErrorEventListItem' });
+
+export type ErrorEventListItem = z.infer<typeof errorEventListItemSchema>;
+
 /** 分组详情：趋势 / 分布 / 最近事件 / 堆栈还原 */
 export const errorGroupDetailSchema = z
   .object({
@@ -128,7 +135,11 @@ export const errorGroupDetailSchema = z
     trend: z.array(z.object({ date: z.string(), count: z.int() })).meta({ description: '近 14 日每日发生次数' }),
     browsers: z.array(z.object({ name: z.string(), value: z.int() })),
     os: z.array(z.object({ name: z.string(), value: z.int() })),
-    recentEvents: z.array(errorEventSchema),
+    recentEvents: z.array(errorEventListItemSchema),
+    latestStack: z
+      .string()
+      .nullable()
+      .meta({ description: '最近一次事件的原始堆栈（堆栈页签回退用，服务端自最近事件派生）' }),
   })
   .meta({ id: 'ErrorGroupDetail' });
 
@@ -319,8 +330,14 @@ export const frontendErrorContract = defineContract(
     events: op.get('/events', {
       access: { permission: 'monitor:error:list' },
       query: errorEventListQuery,
-      response: paginated(errorEventSchema),
+      response: paginated(errorEventListItemSchema),
       summary: '错误事件列表',
+    }),
+    eventDetail: op.get('/events/{id}', {
+      access: { permission: 'monitor:error:list' },
+      params: idParam,
+      response: errorEventSchema,
+      summary: '错误事件详情（全文）',
     }),
     clean: op.delete('/clean', {
       command: {

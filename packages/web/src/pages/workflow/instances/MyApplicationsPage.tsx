@@ -23,7 +23,7 @@ import {
   WORKFLOW_INSTANCE_STATUSES,
   WORKFLOW_INSTANCE_STATUS_OPTIONS,
   workflowInstanceContract,
-  type WorkflowDefinition,
+  type WorkflowPublishedDefinition,
   type WorkflowInstance,
   type WorkflowUrgeResult,
 } from '@zenith/shared/workflow';
@@ -56,7 +56,10 @@ import {
   useUrgeWorkflowInstance,
   useWithdrawWorkflowInstance,
 } from '@/hooks/queries/workflow-instances';
-import { usePublishedWorkflowDefinitions } from '@/hooks/queries/workflow-definitions';
+import {
+  usePublishedWorkflowDefinitionDetail,
+  usePublishedWorkflowDefinitions,
+} from '@/hooks/queries/workflow-definitions';
 import { deleteAction, ListSearchToolbar, useRowSelection } from '@/components/list-page';
 import { confirmDanger } from '@/utils/confirm';
 import { workflowInstanceStatusColumn } from '@/components/workflow/WorkflowInstanceListColumns';
@@ -273,7 +276,10 @@ export default function MyApplicationsPage() {
   const launchFormRef = useRef<WorkflowLaunchFormHandle>(null);
   const [selectedId, setSelectedId] = usePageSearchValue('instanceId', instanceIdField, { replace: true });
   const [applyVisible, setApplyVisible] = useState(false);
-  const [selectedDef, setSelectedDef] = useState<WorkflowDefinition | null>(null);
+  const [selectedDef, setSelectedDef] = useState<WorkflowPublishedDefinition | null>(null);
+  // 发起表单需要完整定义，选中后按 id 拉详情（列表只带卡片字段）
+  const selectedDetailQuery = usePublishedWorkflowDefinitionDetail(selectedDef?.id, !!selectedDef);
+  const selectedFullDef = selectedDetailQuery.data ?? null;
   const [applyCategoryId, setApplyCategoryId] = useState<number | null>(null);
   const {
     selectedRowKeys,
@@ -318,7 +324,7 @@ export default function MyApplicationsPage() {
   const submitting = submitMutation.isPending || submitDraftMutation.isPending;
   const savingDraft = saveDraftMutation.isPending || updateDraftMutation.isPending;
 
-  const loadDefinitions = async (): Promise<WorkflowDefinition[]> => {
+  const loadDefinitions = async (): Promise<WorkflowPublishedDefinition[]> => {
     const res = await definitionsQuery.refetch();
     return res.data ?? definitions;
   };
@@ -894,19 +900,21 @@ export default function MyApplicationsPage() {
           </div>
         </div>
         <div style={{ flex: 1, minHeight: 0 }}>
-          {selectedDef ? (
+          {selectedDef && selectedFullDef ? (
             <WorkflowLaunchForm
               instanceId={editingDraft?.id}
               instanceSerialNo={editingDraft?.serialNo}
               key={`launch-${selectedDef.id}-${formKey}`}
               ref={launchFormRef}
-              def={selectedDef}
+              def={selectedFullDef}
               container="sheet"
               initialTitle={editingDraft?.title}
               initialFormData={editingDraft ? dynamicFormInitValues : undefined}
               initialPriority={editingDraft?.priority ?? undefined}
               showCc={!editingDraft}
             />
+          ) : selectedDef ? (
+            <PageLoading inline />
           ) : (
             <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <Empty title="请选择要发起的流程" description="从上方选择流程分类与流程后填写申请表单" />

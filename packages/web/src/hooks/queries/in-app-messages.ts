@@ -64,7 +64,21 @@ export function useInAppMessageList(params: InAppMessageListParams) {
 }
 
 export function useManualInAppRecipients(enabled: boolean) {
-  return useApiQuery(inAppMessageContract.recipients, undefined, { enabled, staleTime: 0 });
+  return useApiQuery(inAppMessageContract.recipients, { query: {} }, { enabled, staleTime: 0 });
+}
+
+/** 我的站内信全文详情（铃铛弹窗打开时拉取，列表只带导语） */
+export function useMyInAppMessageDetail(id: number | null | undefined, enabled = true) {
+  return useApiQuery(
+    inAppMessageContract.detail,
+    { params: { id: id ?? 0 } },
+    { enabled: enabled && !!id, requestOptions: silent },
+  );
+}
+
+/** 管理员视角站内信全文详情（管理列表打开弹窗时拉取） */
+export function useAdminInAppMessageDetail(id: number | null | undefined, enabled = true) {
+  return useApiQuery(inAppMessageContract.adminDetail, { params: { id: id ?? 0 } }, { enabled: enabled && !!id });
 }
 
 /**

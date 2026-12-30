@@ -79,6 +79,18 @@ export const cmsPageSchema = z
 
 export type CmsPage = z.infer<typeof cmsPageSchema>;
 
+/** 页面列表条目：不带区块 props 全量，区块数 / 类型 / 可管理标记由服务端派生；打开搭建器按 id 拉详情。 */
+export const cmsPageListItemSchema = cmsPageSchema
+  .omit({ blocks: true })
+  .extend({
+    blockCount: z.int().meta({ description: '区块数量（列表派生）' }),
+    blockTypes: z.array(z.enum(CMS_PAGE_BLOCK_TYPE_VALUES)).meta({ description: '区块类型去重列表（列表派生）' }),
+    hasManageableBlock: z.boolean().meta({ description: '是否存在当前用户可管理的区块（列表派生）' }),
+  })
+  .meta({ id: 'CmsPageListItem' });
+
+export type CmsPageListItem = z.infer<typeof cmsPageListItemSchema>;
+
 // ─── 入参 ────────────────────────────────────────────────────────────────────
 
 export const cmsPageListQuery = paginationQuery.extend({
@@ -104,7 +116,7 @@ export const cmsPageContract = defineContract(
     list: op.get('/', {
       access: { permission: 'cms:page:list' },
       query: cmsPageListQuery,
-      response: paginated(cmsPageSchema),
+      response: paginated(cmsPageListItemSchema),
       summary: '页面分页列表',
     }),
     blockAcls: op.get('/{id}/block-acls', {

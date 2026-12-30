@@ -84,6 +84,20 @@ export const cmsWidgetSchema = z
 
 export type CmsWidget = z.infer<typeof cmsWidgetSchema>;
 
+/** 列表条目：不带草稿 / 已发布条目数据，编辑时按 id 拉详情。 */
+export const cmsWidgetListItemSchema = cmsWidgetSchema
+  .omit({ draftData: true, publishedData: true })
+  .meta({ id: 'CmsWidgetListItem' });
+
+export type CmsWidgetListItem = z.infer<typeof cmsWidgetListItemSchema>;
+
+/** 已发布部件下拉选项：只带选择与展示所需字段。 */
+export const cmsWidgetOptionSchema = cmsWidgetSchema
+  .pick({ id: true, name: true, code: true, type: true })
+  .meta({ id: 'CmsWidgetOption' });
+
+export type CmsWidgetOption = z.infer<typeof cmsWidgetOptionSchema>;
+
 export const cmsWidgetRefSchema = z
   .object({
     id: z.int(),
@@ -187,6 +201,11 @@ export const cmsWidgetListQuery = paginationQuery.extend({
   type: queryEnum(CMS_WIDGET_TYPES),
 });
 
+export const cmsWidgetOptionsQuery = cmsSiteScopeQuery.extend({
+  keyword: keywordQuery(undefined, { max: 100 }),
+  limit: z.coerce.number().int().min(1).max(1000).default(500).meta({ description: '返回条数上限；缺省 500' }),
+});
+
 export const cmsWidgetRenderersQuery = z.object({
   siteId: requiredIdQuery(),
   type: cmsWidgetTypeSchema.default('manual-list'),
@@ -213,13 +232,13 @@ export const cmsWidgetContract = defineContract(
     list: op.get('/', {
       access: { permission: 'cms:widget:list' },
       query: cmsWidgetListQuery,
-      response: paginated(cmsWidgetSchema),
+      response: paginated(cmsWidgetListItemSchema),
       summary: '页面部件分页列表',
     }),
     options: op.get('/options', {
       access: { permission: 'cms:widget:list' },
-      query: cmsSiteScopeQuery,
-      response: z.array(cmsWidgetSchema),
+      query: cmsWidgetOptionsQuery,
+      response: z.array(cmsWidgetOptionSchema),
       summary: '已发布页面部件选项',
     }),
     renderers: op.get('/renderers', {

@@ -27,7 +27,7 @@ const { submitCmsWidgetBatchTask } = lazyService(() => import('../../services/cm
 const router = new OpenAPIHono({ defaultHook: validationHook });
 
 const optionsRoute = defineContractRoute(cmsWidgetContract.options, {
-  handler: async (c) => c.json(okBody(await listPublishedCmsWidgets(c.req.valid('query').siteId)), 200),
+  handler: async (c) => c.json(okBody(await listPublishedCmsWidgets(c.req.valid('query'))), 200),
 });
 
 const renderersRoute = defineContractRoute(cmsWidgetContract.renderers, {

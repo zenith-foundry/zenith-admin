@@ -30,8 +30,15 @@ export function useAllCmsComponents(siteId?: number) {
 export function useCmsComponentVersions(id?: number, siteId?: number) {
   return useApiQuery(
     cmsComponentContract.versions,
-    { params: { id: id ?? 0 }, query: { siteId } },
+    { params: { id: id ?? 0 }, query: { siteId, page: 1, pageSize: 100 } },
     { enabled: id !== undefined },
+  );
+}
+export function useCmsComponentVersionDetail(id?: number, versionId?: number, siteId?: number) {
+  return useApiQuery(
+    cmsComponentContract.versionDetail,
+    { params: { id: id ?? 0, versionId: versionId ?? 0 }, query: { siteId } },
+    { enabled: id !== undefined && versionId !== undefined },
   );
 }
 export function useCmsComponentImpact(id?: number, siteId?: number) {

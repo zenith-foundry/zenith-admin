@@ -3,7 +3,11 @@ import { useMemo } from 'react';
 import { Tag, Toast } from '@douyinfe/semi-ui';
 import type { ColumnProps } from '@douyinfe/semi-ui/lib/es/table';
 import { useNavigate } from '@tanstack/react-router';
-import { WORKFLOW_FORM_STATUS_LABELS, type WorkflowForm, type WorkflowFormStatus } from '@zenith/shared/workflow';
+import {
+  WORKFLOW_FORM_STATUS_LABELS,
+  type WorkflowFormListItem,
+  type WorkflowFormStatus,
+} from '@zenith/shared/workflow';
 import { usePermission } from '@/hooks/usePermission';
 import { useDictItems } from '@/hooks/useDictItems';
 import { useWorkflowCategories } from '@/hooks/useWorkflowCategories';
@@ -77,7 +81,7 @@ export default function WorkflowFormsPage() {
     }
   };
 
-  const operationColumn = useCrudOperationColumn<WorkflowForm>({
+  const operationColumn = useCrudOperationColumn<WorkflowFormListItem>({
     permissions: { edit: 'workflow:form:edit', remove: 'workflow:form:delete' },
     edit: (record) => void navigate({ href: `/workflow/forms/designer?id=${record.id}` }),
     remove: (record) => deleteMutation.mutateAsync({ params: { id: record.id } }),
@@ -98,7 +102,7 @@ export default function WorkflowFormsPage() {
     desktopInlineKeys: ['edit', 'duplicate', 'delete'],
   });
 
-  const columns: ColumnProps<WorkflowForm>[] = [
+  const columns: ColumnProps<WorkflowFormListItem>[] = [
     {
       title: '表单名称',
       dataIndex: 'name',
@@ -115,16 +119,16 @@ export default function WorkflowFormsPage() {
       title: '分类',
       dataIndex: 'categoryName',
       width: 140,
-      render: (_value: unknown, record: WorkflowForm) =>
+      render: (_value: unknown, record: WorkflowFormListItem) =>
         record.categoryName ||
         (record.categoryId === null ? null : categoryNameMap.get(record.categoryId)) ||
         EMPTY_PLACEHOLDER,
     },
     {
       title: '字段数',
-      dataIndex: 'schema',
+      dataIndex: 'fieldCount',
       width: 90,
-      render: (_value: unknown, record: WorkflowForm) => record.schema?.fields?.length ?? 0,
+      render: (value: number) => value ?? 0,
     },
     {
       title: '引用数',
@@ -175,7 +179,7 @@ export default function WorkflowFormsPage() {
         filterTitle="表单筛选"
       />
 
-      <ConfigurableTable<WorkflowForm>
+      <ConfigurableTable<WorkflowFormListItem>
         columns={columns}
         onChange={(change) => changeSort(change, resetPage)}
         {...tableProps}

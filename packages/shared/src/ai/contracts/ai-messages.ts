@@ -76,9 +76,14 @@ export const aiMessageSchema = z
 
 export type AiMessage = z.infer<typeof aiMessageSchema>;
 
-/** 管理端反馈 / 审计列表条目：消息 + 反馈人 / 会话 / 前置提问上下文 */
+/**
+ * 管理端反馈 / 审计列表条目：消息（不带推理 / trace / 工具调用 / 知识引用等重型字段，
+ * 正文由服务端截断为导语）+ 反馈人 / 会话 / 前置提问上下文；trace 经上下文接口按需拉取。
+ */
 export const aiFeedbackItemSchema = aiMessageSchema
+  .omit({ reasoning: true, trace: true, toolCalls: true, references: true, images: true })
   .extend({
+    hasTrace: z.boolean().meta({ description: '是否存在生成调用链 trace（列表只回标记，全文经上下文接口拉取）' }),
     userId: z.int().nullable().meta({ description: '反馈用户 ID' }),
     username: z.string().nullable().meta({ description: '反馈用户名' }),
     nickname: z.string().nullable().meta({ description: '反馈用户昵称' }),

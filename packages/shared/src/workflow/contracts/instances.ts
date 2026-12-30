@@ -110,7 +110,10 @@ export const workflowTaskSchema = z
     assigneeAvatar: z.string().nullable().optional(),
     status: z.enum(WORKFLOW_TASK_STATUSES),
     comment: z.string().nullable(),
-    signature: z.string().nullable().optional().meta({ description: '服务端确认的当次签名 PNG data URL' }),
+    hasSignature: z
+      .boolean()
+      .optional()
+      .meta({ description: '当次处理是否留有签名图片（图片本体经任务签名图片接口按需拉取，不再内嵌 data URL）' }),
     signatureEvidence: workflowSignatureEvidenceSchema.nullable().optional(),
     attachments: z.array(workflowTaskAttachmentRefSchema).optional(),
     signaturePolicy: workflowSignaturePolicySchema.optional().meta({ description: '所属节点的签署策略' }),
@@ -698,6 +701,12 @@ export const workflowInstanceBatchActionResponseSchema = z
 
 export type WorkflowInstanceBatchActionResponse = z.infer<typeof workflowInstanceBatchActionResponseSchema>;
 
+/** 任务签名图片：实例 + 任务 */
+export const workflowTaskSignatureParam = z.object({
+  id: z.coerce.number().int().positive().meta({ description: '流程实例 ID', example: 1 }),
+  taskId: z.coerce.number().int().positive().meta({ description: '任务 ID', example: 1 }),
+});
+
 /** 审批单验真页（公开，凭打印件上的二维码令牌） */
 export const workflowPrintVerifyParam = z.object({
   token: z.string().min(1).max(512).meta({ description: '打印件二维码中的签名令牌' }),
@@ -899,6 +908,20 @@ export const workflowInstanceContract = defineContract(
       query: workflowInstancePrintQuery,
       kind: 'file',
       summary: '审批单 PDF（预览 / 打印 / 下载同一份文件；有归档件时默认返回归档件）',
+    }),
+    taskSignature: op.get('/instances/{id}/tasks/{taskId}/signature', {
+      access: {
+        permission: [
+          'workflow:instance:list',
+          'workflow:task:list',
+          'workflow:task:handle',
+          'workflow:instance:monitor',
+          'workflow:instance:create',
+        ],
+      },
+      params: workflowTaskSignatureParam,
+      kind: 'file',
+      summary: '任务签名图片（PNG）',
     }),
     printVerify: op.get('/print-verify/{token}', {
       params: workflowPrintVerifyParam,

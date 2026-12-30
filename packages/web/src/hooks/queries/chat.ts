@@ -103,8 +103,12 @@ export function useChatGroupMembers(conversationId: number | undefined, enabled 
   );
 }
 
-export function useChatOrgData(enabled = true) {
-  return useApiQuery(chatContract.orgUsers, { enabled, staleTime: LOOKUP_STALE_TIME, requestOptions: silent });
+export function useChatOrgData(keyword?: string, enabled = true) {
+  return useApiQuery(
+    chatContract.orgUsers,
+    { query: { keyword: keyword?.trim() ? keyword.trim() : undefined } },
+    { enabled, staleTime: LOOKUP_STALE_TIME, requestOptions: silent },
+  );
 }
 
 /** 群公告历史：抽屉打开时才拉取，非实时数据 */

@@ -161,6 +161,7 @@ export async function apiRaw<Op extends AnyOperation>(
       commandId: accepted.commandId,
       commandType: op.command.type,
       operationKey: commandOperationKeyOf(op),
+      resourceKey: resourceKeyOf(op.basePath),
       clientKey,
       accountKey,
       createdAt: Date.now(),
@@ -558,7 +559,7 @@ export interface CreateResourceQueriesOptions<C extends ResourceContract> {
 
 interface ResourceQueriesBase<C extends ResourceContract> {
   readonly keys: ResourceQueryKeys<ListParamsOf<C>, IdOf<C>>;
-  readonly useList: (params: ListParamsOf<C>, enabled?: boolean) => ReturnType<typeof useQuery<PageOf<EntityOf<C>>>>;
+  readonly useList: (params: ListParamsOf<C>, enabled?: boolean) => ReturnType<typeof useQuery<PageOf<ListItemOf<C>>>>;
   /** 无 id 走 create，有 id 走 update；成功后失效列表、详情与下拉源 */
   readonly useSave: () => ReturnType<typeof useMutation<EntityOf<C>, Error, { id?: IdOf<C>; values: SaveValuesOf<C> }>>;
   /** 单条走 remove，多条走 removeBatch（未声明时并发逐条删除）；成功后移除详情缓存并失效列表 */
@@ -602,7 +603,7 @@ export function createResourceQueries<const C extends ResourceContract>(
     return useQuery({
       queryKey: keys.list(params),
       queryFn: () =>
-        call(contract.list, { query: params } as unknown as InputOf<C['list']>) as Promise<PageOf<EntityOf<C>>>,
+        call(contract.list, { query: params } as unknown as InputOf<C['list']>) as Promise<PageOf<ListItemOf<C>>>,
       // 翻页 / 改条件时保留上一页数据，避免表格闪空
       placeholderData: keepPreviousData,
       staleTime: listStaleTime,

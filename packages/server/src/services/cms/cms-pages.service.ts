@@ -6,7 +6,7 @@ import { HTTPException } from 'hono/http-exception';
 import { db } from '../../db';
 import { cmsPageBlockAcls, cmsPages, cmsChannels, cmsContents } from '../../db/schema';
 import type { CmsPageRow } from '../../db/schema';
-import { cmsPageSchema, type CmsPageBlock } from '@zenith/shared/cms';
+import { cmsPageListItemSchema, cmsPageSchema, type CmsPageBlock } from '@zenith/shared/cms';
 import { buildWhere, withPagination, keywordCondition } from '../../lib/where-helpers';
 import { rethrowPgUniqueViolation } from '../../lib/db-errors';
 import { assertSiteAccess } from './cms-sites.service';
@@ -37,6 +37,15 @@ export function mapCmsPage(row: CmsPageRow, blocks?: CmsPageBlock[]) {
   });
 }
 
+/** 列表条目：区块只回派生的计数 / 类型 / 可管理标记（canManage 来自 ACL 装饰结果，不能从裸 blocks 推导）。 */
+export function mapCmsPageListItem(row: CmsPageRow, blocks: CmsPageBlock[] = []) {
+  return pickEntity(cmsPageListItemSchema, row, {
+    blockCount: blocks.length,
+    blockTypes: [...new Set(blocks.map((block) => block.type))],
+    hasManageableBlock: blocks.some((block) => block.canManage !== false),
+  });
+}
+
 export async function listCmsPages(params: { page: number; pageSize: number; siteId: number; keyword?: string }) {
   await ensureCmsSiteExists(params.siteId);
   await assertSiteAccess(params.siteId);
@@ -55,7 +64,7 @@ export async function listCmsPages(params: { page: number; pageSize: number; sit
         params.pageSize,
       );
       const decorated = await decorateCmsPageBlocksBatch(rows);
-      return rows.map((row) => mapCmsPage(row, decorated.get(row.id)));
+      return rows.map((row) => mapCmsPageListItem(row, decorated.get(row.id)));
     },
   });
 }
