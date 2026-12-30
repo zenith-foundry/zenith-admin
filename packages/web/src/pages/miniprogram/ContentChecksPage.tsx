@@ -73,7 +73,7 @@ export default function ContentChecksPage() {
       scene: values.scene ?? 1,
     }),
     successMessage: () => '文本检测完成',
-    labelWidth: 90,
+    labelWidth: 120,
   });
 
   const mediaModal = useEditModal<MiniprogramContentCheck, MediaFormValues, MediaCheckMiniprogramContentInput>({
@@ -87,7 +87,7 @@ export default function ContentChecksPage() {
       scene: values.scene ?? 1,
     }),
     successMessage: () => '已提交异步检测，结果将通过消息推送回写',
-    labelWidth: 90,
+    labelWidth: 120,
   });
 
   const columns = [
