@@ -10,6 +10,7 @@ import { usePermission } from '@/hooks/usePermission';
 import { useEditModal } from '@/hooks/useEditModal';
 import { useListPage } from '@/hooks/useListPage';
 import { EditFormModal } from '@/components/EditFormModal';
+import { FormMarkdownEditor } from '@/components/MarkdownEditorField';
 import { ListSearchToolbar, useCrudOperationColumn } from '@/components/list-page';
 import { CreateButton } from '@/components/toolbar-controls';
 import ConfigurableTable from '@/components/ConfigurableTable';
@@ -175,18 +176,20 @@ export default function PrivacyGuidesPage() {
 
       <ConfigurableTable columns={columns} onChange={(change) => changeSort(change, page.resetPage)} {...tableProps} />
 
-      <EditFormModal modal={modal} width={640}>
+      <EditFormModal modal={modal} width={960}>
         <Form.Input
           field="title"
           label="标题"
           placeholder="例如 用户隐私保护指引"
           rules={[{ required: true, message: '请输入标题' }]}
         />
-        <Form.TextArea
+        <FormMarkdownEditor
           field="content"
           label="指引正文"
-          rows={7}
-          placeholder="纯文本或 Markdown 格式的隐私指引内容"
+          height={300}
+          placeholder={
+            '使用 Markdown 编写隐私指引内容...\n\n## 信息收集\n我们仅在您主动授权时收集以下信息：\n- 手机号：用于会员登录与账号绑定'
+          }
           rules={[{ required: true, message: '请输入隐私指引内容' }]}
         />
         <Form.TextArea
