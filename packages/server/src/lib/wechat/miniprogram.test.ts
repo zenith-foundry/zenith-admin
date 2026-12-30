@@ -52,7 +52,12 @@ describe('微信小程序客户端沙箱', () => {
     });
     const image = await createMiniProgramCodeImage(sandboxCredential, { scene: 'demo', page: 'pages/index/index' });
     expect(image.contentType).toBe('image/png');
-    expect(image.base64.length).toBeGreaterThan(0);
+    const png = Buffer.from(image.base64, 'base64');
+    // 真正的占位图（不能是 1×1 透明/纯白像素，否则前端放大后是一片空白）
+    expect(png.subarray(1, 4).toString('ascii')).toBe('PNG');
+    expect(png.readUInt32BE(16)).toBeGreaterThan(1);
+    expect(png.readUInt32BE(20)).toBeGreaterThan(1);
+    expect(image.base64.length).toBeGreaterThan(1000);
   });
 
   it('版本管理接口在沙箱返回审核单号且审核状态为通过', async () => {
