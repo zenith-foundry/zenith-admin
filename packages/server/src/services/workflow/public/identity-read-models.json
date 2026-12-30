@@ -59,6 +59,12 @@
       "users": ["departmentId", "id", "nickname", "username"]
     }
   },
+  "services/workflow/workflow-assignee-dept-tree.ts": {
+    "purpose": "Read department hierarchy and leader IDs for approval routing within the workflow tenant.",
+    "tables": {
+      "departments": ["id", "leaderId", "parentId", "tenantId"]
+    }
+  },
   "services/workflow/workflow-assignee-resolver.service.ts": {
     "purpose": "Approval routing reads organization, roles and positions within the workflow tenant.",
     "tables": {
