@@ -1,7 +1,7 @@
 import { miniprogramKfSessionSortFields } from '@zenith/shared/miniprogram';
 import { useServerTableSort } from '@/utils/table-columns';
 import { useState } from 'react';
-import { AppModal } from '@/components/AppModal';
+import AppSideSheet from '@/components/AppSideSheet';
 import { Button, Empty, Modal, Tag, TextArea, Toast } from '@douyinfe/semi-ui';
 import {
   MINIPROGRAM_KF_SESSION_STATUS_LABELS,
@@ -186,21 +186,23 @@ export default function KfSessionsPage() {
 
       <ConfigurableTable columns={columns} onChange={(change) => changeSort(change, page.resetPage)} {...tableProps} />
 
-      <AppModal
+      <AppSideSheet
         title={activeSession ? `客服会话 · ${activeSession.openid}` : '客服会话'}
         visible={!!activeSession}
-        footer={null}
         onCancel={() => setActiveSession(null)}
         width={720}
+        closeOnEsc
+        bodyStyle={{ display: 'flex', flexDirection: 'column', paddingBottom: 24 }}
       >
         {activeSession && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12, flex: 1, minHeight: 0 }}>
             <div
               style={{
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 12,
-                maxHeight: 420,
+                flex: 1,
+                minHeight: 0,
                 overflow: 'auto',
                 padding: '4px 4px 8px',
               }}
@@ -238,7 +240,7 @@ export default function KfSessionsPage() {
             )}
           </div>
         )}
-      </AppModal>
+      </AppSideSheet>
     </div>
   );
 }
