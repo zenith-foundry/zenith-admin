@@ -4,6 +4,25 @@
 
 ---
 
+## v4.35.0 - 2026-12-30
+
+### Changed
+
+#### 数据库迁移
+- 按当前完整 schema 重建 `0000_security-bootstrap.sql`、`0001_baseline.sql`、`0002_integrity-triggers.sql`、`0003_rls-enforcement.sql` 四个基准迁移，移除 `0004`–`0018` 增量迁移与历史快照；计费域缓存失效触发器、计费与小程序表结构以及全部租户表的 `FORCE ROW LEVEL SECURITY` 均收敛到基准迁移中。
+- 同步更新多租户与租户表统计文档，反映当前表结构与迁移链。
+
+### Fixed
+
+- 小程序账号列表的「原始 ID」列加宽并改为单行省略显示。
+- 沙箱环境的小程序码改为可见的演示二维码图案，不再显示占位文字；查看图片弹窗可正常预览。
+
+### 升级说明
+
+- 本次重建数据库迁移基准，旧库 `__drizzle_migrations` 记录与新迁移链不兼容。已有环境升级前请备份数据，按[迁移基线重建](../guide/deployment.md#迁移基线重建)指引在空库执行 `pnpm run db:migrate` 与 `pnpm run db:seed`，再导入业务数据。
+
+---
+
 ## v4.34.0 - 2026-12-30
 
 ### Added
