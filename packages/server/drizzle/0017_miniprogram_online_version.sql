@@ -1,1 +1,0 @@
-ALTER TABLE "miniprogram_accounts" ADD COLUMN "online_version" varchar(64);

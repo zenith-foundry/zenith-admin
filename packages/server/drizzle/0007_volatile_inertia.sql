@@ -1,1 +1,0 @@
-ALTER TABLE "short_links" ALTER COLUMN "password" SET DATA TYPE varchar(255);

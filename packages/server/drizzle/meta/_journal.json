@@ -5,134 +5,29 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1798291935645,
+      "when": 1798597677051,
       "tag": "0000_security-bootstrap",
       "breakpoints": true
     },
     {
       "idx": 1,
       "version": "7",
-      "when": 1798291981261,
+      "when": 1798597707283,
       "tag": "0001_baseline",
       "breakpoints": true
     },
     {
       "idx": 2,
       "version": "7",
-      "when": 1798292146670,
+      "when": 1798597724649,
       "tag": "0002_integrity-triggers",
       "breakpoints": true
     },
     {
       "idx": 3,
       "version": "7",
-      "when": 1798292150210,
+      "when": 1798597730947,
       "tag": "0003_rls-enforcement",
-      "breakpoints": true
-    },
-    {
-      "idx": 4,
-      "version": "7",
-      "when": 1798368863251,
-      "tag": "0004_wild_shotgun",
-      "breakpoints": true
-    },
-    {
-      "idx": 5,
-      "version": "7",
-      "when": 1798420397408,
-      "tag": "0005_search_trgm_indexes",
-      "breakpoints": true
-    },
-    {
-      "idx": 6,
-      "version": "7",
-      "when": 1798427680852,
-      "tag": "0006_burly_the_spike",
-      "breakpoints": true
-    },
-    {
-      "idx": 7,
-      "version": "7",
-      "when": 1798458676978,
-      "tag": "0007_volatile_inertia",
-      "breakpoints": true
-    },
-    {
-      "idx": 8,
-      "version": "7",
-      "when": 1798480734427,
-      "tag": "0008_cms_response_facts",
-      "breakpoints": true
-    },
-    {
-      "idx": 9,
-      "version": "7",
-      "when": 1798515155305,
-      "tag": "0009_smart_vargas",
-      "breakpoints": true
-    },
-    {
-      "idx": 10,
-      "version": "7",
-      "when": 1798515189847,
-      "tag": "0010_opposite_gorilla_man",
-      "breakpoints": true
-    },
-    {
-      "idx": 11,
-      "version": "7",
-      "when": 1798515190847,
-      "tag": "0011_billing_cache_invalidation",
-      "breakpoints": true
-    },
-    {
-      "idx": 12,
-      "version": "7",
-      "when": 1798539457738,
-      "tag": "0012_marvelous_the_hood",
-      "breakpoints": true
-    },
-    {
-      "idx": 13,
-      "version": "7",
-      "when": 1798540581867,
-      "tag": "0013_chubby_hellfire_club",
-      "breakpoints": true
-    },
-    {
-      "idx": 14,
-      "version": "7",
-      "when": 1798541003486,
-      "tag": "0014_lyrical_lilith",
-      "breakpoints": true
-    },
-    {
-      "idx": 15,
-      "version": "7",
-      "when": 1798543062386,
-      "tag": "0015_gorgeous_morgan_stark",
-      "breakpoints": true
-    },
-    {
-      "idx": 16,
-      "version": "7",
-      "when": 1798546626868,
-      "tag": "0016_miniprogram_delivery_consistency",
-      "breakpoints": true
-    },
-    {
-      "idx": 17,
-      "version": "7",
-      "when": 1798572106361,
-      "tag": "0017_miniprogram_online_version",
-      "breakpoints": true
-    },
-    {
-      "idx": 18,
-      "version": "7",
-      "when": 1798572424664,
-      "tag": "0018_miniprogram_member_session",
       "breakpoints": true
     }
   ]

@@ -105,14 +105,6 @@ CREATE TRIGGER members_cache_invalidate
 CREATE TRIGGER user_api_tokens_cache_invalidate
   AFTER INSERT OR UPDATE OR DELETE ON "user_api_tokens"
   FOR EACH ROW EXECUTE FUNCTION notify_cache_invalidate('id');--> statement-breakpoint
--- 套餐功能集副本（lib/tenant-package.ts）：租户改绑套餐由 tenants 触发器覆盖，套餐本体与套餐-功能关联在此广播
-CREATE TRIGGER tenant_packages_cache_invalidate
-  AFTER INSERT OR UPDATE OR DELETE ON "tenant_packages"
-  FOR EACH ROW EXECUTE FUNCTION notify_cache_invalidate('id');--> statement-breakpoint
-CREATE TRIGGER tenant_package_features_cache_invalidate
-  AFTER INSERT OR UPDATE OR DELETE ON "tenant_package_features"
-  FOR EACH ROW EXECUTE FUNCTION notify_cache_invalidate('package_id');--> statement-breakpoint
-
 CREATE TRIGGER user_roles_cache_invalidate
   AFTER INSERT OR UPDATE OR DELETE ON "user_roles"
   FOR EACH ROW EXECUTE FUNCTION notify_cache_invalidate('user_id');--> statement-breakpoint
@@ -154,6 +146,20 @@ CREATE TRIGGER rate_limit_rules_cache_invalidate AFTER INSERT OR UPDATE OR DELET
   FOR EACH ROW EXECUTE FUNCTION notify_cache_invalidate();--> statement-breakpoint
 CREATE TRIGGER maintenance_mode_cache_invalidate AFTER INSERT OR UPDATE OR DELETE ON "maintenance_mode" FOR EACH ROW EXECUTE FUNCTION notify_cache_invalidate();--> statement-breakpoint
 CREATE TRIGGER maintenance_logs_cache_invalidate AFTER INSERT OR UPDATE OR DELETE ON "maintenance_logs" FOR EACH ROW EXECUTE FUNCTION notify_cache_invalidate();--> statement-breakpoint
+
+-- 计费缓存失效：套餐 / 套餐版本 / 版本功能 / 订阅变更后广播缓存失效
+CREATE TRIGGER billing_plans_cache_invalidate
+  AFTER INSERT OR UPDATE OR DELETE ON "billing_plans"
+  FOR EACH ROW EXECUTE FUNCTION notify_cache_invalidate();--> statement-breakpoint
+CREATE TRIGGER billing_plan_versions_cache_invalidate
+  AFTER INSERT OR UPDATE OR DELETE ON "billing_plan_versions"
+  FOR EACH ROW EXECUTE FUNCTION notify_cache_invalidate('plan_id');--> statement-breakpoint
+CREATE TRIGGER billing_plan_version_features_cache_invalidate
+  AFTER INSERT OR UPDATE OR DELETE ON "billing_plan_version_features"
+  FOR EACH ROW EXECUTE FUNCTION notify_cache_invalidate('plan_version_id');--> statement-breakpoint
+CREATE TRIGGER billing_subscriptions_cache_invalidate
+  AFTER INSERT OR UPDATE OR DELETE ON "billing_subscriptions"
+  FOR EACH ROW EXECUTE FUNCTION notify_cache_invalidate('tenant_id');--> statement-breakpoint
 
 -- 设置修订不可变；仅允许随已删除的设置主记录级联删除。
 CREATE OR REPLACE FUNCTION protect_settings_revision() RETURNS trigger LANGUAGE plpgsql AS $$

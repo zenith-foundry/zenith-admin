@@ -1,1 +1,0 @@
-ALTER TABLE "user_mfa_factors" ADD COLUMN "last_used_step" integer;
