@@ -87,7 +87,7 @@ export default function SubscribeSendsPage() {
       };
     },
     successMessage: () => '已发送',
-    labelWidth: 90,
+    labelWidth: 120,
   });
 
   const columns = [
