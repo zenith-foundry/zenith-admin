@@ -38,6 +38,8 @@ export * from './schema/ops-hosts';
 export * from './schema/member';
 export * from './schema/monitor';
 export * from './schema/app-releases';
+export * from './schema/app-builder';
+export * from './schema/app-builder-operations';
 export * from './schema/deploy';
 export * from './schema/mp';
 export * from './schema/miniprogram';

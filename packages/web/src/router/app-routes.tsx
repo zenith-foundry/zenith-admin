@@ -50,6 +50,10 @@ const AdminAnnouncementsRoute = lazyRouteComponent(loadAdminShellModule, 'AdminA
 const AdminInboxRoute = lazyRouteComponent(loadAdminShellModule, 'AdminInboxRoute');
 const AdminSearchRoute = lazyRouteComponent(loadAdminShellModule, 'AdminSearchRoute');
 const AdminForbiddenRoute = lazyRouteComponent(loadAdminShellModule, 'AdminForbiddenRoute');
+const AppBuilderAppsPage = lazyRouteComponent(() => import('@/pages/app-builder/AppBuilderPage'));
+const AppBuilderDesignerPage = lazyRouteComponent(() => import('@/pages/app-builder/DesignerPage'));
+const AppBuilderRuntimeCatalogPage = lazyRouteComponent(() => import('@/pages/app-builder/RuntimeCatalogPage'));
+const AppBuilderRuntimePage = lazyRouteComponent(() => import('@/pages/app-builder/RuntimePage'));
 
 function RootRoute() {
   return (
@@ -319,6 +323,38 @@ const adminOAuth2AppDetailRoute = createRoute({
   component: () => <AdminContextRoutePage component="open-platform/apps/OAuth2AppDetailPage" />,
 });
 
+const adminAppBuilderRoute = createRoute({
+  getParentRoute: () => adminShellRoute,
+  path: 'app-builder',
+  beforeLoad: createAdminContextRouteGuard('/app-builder'),
+  notFoundComponent: NotFoundOrForbidden,
+  component: AppBuilderAppsPage,
+});
+
+const adminAppBuilderCatalogRoute = createRoute({
+  getParentRoute: () => adminShellRoute,
+  path: 'app-builder/catalog',
+  beforeLoad: createAdminContextRouteGuard('/app-builder/catalog'),
+  notFoundComponent: NotFoundOrForbidden,
+  component: AppBuilderRuntimeCatalogPage,
+});
+
+const adminAppBuilderDesignerRoute = createRoute({
+  getParentRoute: () => adminShellRoute,
+  path: 'app-builder/$appId',
+  beforeLoad: createAdminContextRouteGuard('/app-builder/:appId'),
+  notFoundComponent: NotFoundOrForbidden,
+  component: AppBuilderDesignerPage,
+});
+
+const adminAppBuilderRuntimeRoute = createRoute({
+  getParentRoute: () => adminShellRoute,
+  path: 'app-builder/$appId/runtime',
+  beforeLoad: createAdminContextRouteGuard('/app-builder/:appId/runtime'),
+  notFoundComponent: NotFoundOrForbidden,
+  component: AppBuilderRuntimePage,
+});
+
 const adminContextRoutes = [
   adminWorkflowLaunchRoute,
   adminWorkflowInstanceRoute,
@@ -327,6 +363,10 @@ const adminContextRoutes = [
   adminPrintDesignRoute,
   adminFillEntryRoute,
   adminOAuth2AppDetailRoute,
+  adminAppBuilderRoute,
+  adminAppBuilderCatalogRoute,
+  adminAppBuilderDesignerRoute,
+  adminAppBuilderRuntimeRoute,
 ];
 
 /** 服务端菜单驱动的动态页面、外链内嵌菜单与登录后可见的开放平台隐藏入口由后台壳层内的分发器承载。 */

@@ -29,6 +29,7 @@ import iot from './iot';
 import cms from './cms';
 import wiki from './wiki';
 import drive from './drive';
+import appBuilder from './app-builder';
 
 export const ROUTE_DOMAINS = [
   ops,
@@ -55,4 +56,5 @@ export const ROUTE_DOMAINS = [
   cms,
   wiki,
   drive,
+  appBuilder,
 ] as const;

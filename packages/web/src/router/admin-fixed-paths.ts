@@ -12,8 +12,16 @@ export const ADMIN_FIXED_PATHS: ReadonlySet<string> = new Set([
 ]);
 
 const ADMIN_CONTEXT_PATHS = ADMIN_CONTEXT_ROUTES.map((route) => route.path);
+const ADMIN_APP_BUILDER_PATHS = [
+  '/app-builder',
+  '/app-builder/catalog',
+  '/app-builder/:appId',
+  '/app-builder/:appId/runtime',
+];
 
 export function isAdminFixedPath(pathname: string): boolean {
   if (ADMIN_FIXED_PATHS.has(pathname)) return true;
-  return ADMIN_CONTEXT_PATHS.some((pattern) => matchRoutePath(pattern, pathname, { end: true }) !== null);
+  return [...ADMIN_CONTEXT_PATHS, ...ADMIN_APP_BUILDER_PATHS].some(
+    (pattern) => matchRoutePath(pattern, pathname, { end: true }) !== null,
+  );
 }

@@ -26,6 +26,7 @@
     "./report": "./src/report/index.ts",
     "./analytics": "./src/analytics/index.ts",
     "./ai": "./src/ai/index.ts",
+    "./app-builder": "./src/app-builder/index.ts",
     "./chat": "./src/chat/index.ts",
     "./mp": "./src/mp/index.ts",
     "./miniprogram": "./src/miniprogram/index.ts",

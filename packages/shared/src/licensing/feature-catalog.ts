@@ -107,6 +107,11 @@ export const LICENSE_FEATURE_CATALOG: Record<LicenseFeatureKey, LicenseFeatureDe
     description: '产品与设备管理、遥测、告警、固件升级与场景联动',
     menuRoots: [18000],
   },
+  'app-builder': {
+    label: LICENSE_FEATURE_LABELS['app-builder'],
+    description: '独立业务台账的应用定义、发布与运行时访问',
+    menuRoots: [22000],
+  },
 };
 
 /** 版本预设：签发 CLI 用它展开 features[]；运行时授权只看 License 载荷里的显式列表 */

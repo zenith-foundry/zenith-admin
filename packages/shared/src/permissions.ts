@@ -22,6 +22,7 @@ import { IOT_PERMISSIONS } from './iot/permissions';
 import { MARKETING_PERMISSIONS } from './marketing/permissions';
 import { SHORT_LINK_PERMISSIONS } from './short-link/permissions';
 import { BILLING_PERMISSIONS } from './billing/permissions';
+import { APP_BUILDER_PERMISSIONS } from './app-builder/permissions';
 import type { PermissionMeta } from './core/permissions';
 
 /** 按域分组的全部权限码注册表（顺序即权限目录展示顺序） */
@@ -50,6 +51,7 @@ export const PERMISSION_REGISTRY_BY_DOMAIN = {
   marketing: MARKETING_PERMISSIONS,
   'short-link': SHORT_LINK_PERMISSIONS,
   billing: BILLING_PERMISSIONS,
+  'app-builder': APP_BUILDER_PERMISSIONS,
 } as const;
 
 export type PermissionDomain = keyof typeof PERMISSION_REGISTRY_BY_DOMAIN;

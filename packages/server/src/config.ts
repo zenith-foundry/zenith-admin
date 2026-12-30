@@ -96,6 +96,7 @@ const envSchema = z
     DATABASE_URL: z.string().min(1).default('postgresql://postgres:postgres@localhost:5432/zenith_admin'),
     /** 迁移专用连接（owner/迁移角色）；未配置时回退 DATABASE_URL */
     DATABASE_MIGRATION_URL: z.string().min(1).optional(),
+    APP_BUILDER_PUBLISH_DATABASE_URL: z.string().min(1).optional(),
     /** 数据库管理 / 备份等特权运维连接；未配置时回退 DATABASE_URL */
     DATABASE_ADMIN_URL: z.string().min(1).optional(),
     /** 角色 bootstrap 连接（仅本地启动 / 迁移前创建运行时角色时使用） */
@@ -545,6 +546,7 @@ export const config = {
   frontendBaseUrl: env.FRONTEND_BASE_URL.replace(/\/+$/, ''),
   databaseUrl: env.DATABASE_URL,
   migrationDatabaseUrl: env.DATABASE_MIGRATION_URL ?? env.DATABASE_URL,
+  appBuilderPublishDatabaseUrl: env.APP_BUILDER_PUBLISH_DATABASE_URL,
   adminDatabaseUrl: env.DATABASE_ADMIN_URL ?? env.DATABASE_URL,
   bootstrapDatabaseUrl: env.DATABASE_BOOTSTRAP_URL,
   corsOrigin: env.CORS_ORIGIN,

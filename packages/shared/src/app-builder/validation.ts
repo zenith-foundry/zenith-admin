@@ -1,0 +1,103 @@
+import * as z from 'zod';
+import { APP_BUILDER_CHANGE_DECISIONS, APP_BUILDER_PACKAGE_FORMAT, APP_BUILDER_PACKAGE_VERSION } from './constants';
+import { appBuilderDefinitionSchema, appBuilderKeySchema, appBuilderLabelSchema } from './definition';
+
+export const appBuilderDynamicValueSchema = z.union([z.string(), z.number(), z.boolean(), z.null()]);
+export type AppBuilderDynamicValue = z.infer<typeof appBuilderDynamicValueSchema>;
+
+export const appBuilderRecordValuesSchema = z.record(appBuilderKeySchema, appBuilderDynamicValueSchema);
+export type AppBuilderRecordValues = z.infer<typeof appBuilderRecordValuesSchema>;
+
+export const createAppBuilderAppSchema = z
+  .object({
+    key: appBuilderKeySchema,
+    name: appBuilderLabelSchema,
+    draft: appBuilderDefinitionSchema.optional(),
+  })
+  .strict()
+  .meta({ id: 'CreateAppBuilderApp' });
+export type CreateAppBuilderAppInput = z.infer<typeof createAppBuilderAppSchema>;
+
+export const saveAppBuilderDraftSchema = z
+  .object({
+    expectedRevision: z.int().positive().meta({ description: '应用当前修订号，用于乐观锁校验' }),
+    draft: appBuilderDefinitionSchema,
+  })
+  .strict()
+  .meta({ id: 'SaveAppBuilderDraft' });
+export type SaveAppBuilderDraftInput = z.infer<typeof saveAppBuilderDraftSchema>;
+
+export const publishAppBuilderSchema = z
+  .object({
+    expectedRevision: z.int().positive().meta({ description: '应用当前修订号，用于乐观锁校验' }),
+  })
+  .strict()
+  .meta({ id: 'PublishAppBuilderApp' });
+export type PublishAppBuilderInput = z.infer<typeof publishAppBuilderSchema>;
+
+export const validateAppBuilderDraftSchema = z
+  .object({
+    definition: z.unknown().optional().meta({ description: '待校验定义；省略时校验服务端保存的当前草稿' }),
+  })
+  .strict()
+  .meta({ id: 'ValidateAppBuilderDraft' });
+export type ValidateAppBuilderDraftInput = z.infer<typeof validateAppBuilderDraftSchema>;
+
+export const appBuilderPackageSchema = z
+  .object({
+    format: z.literal(APP_BUILDER_PACKAGE_FORMAT),
+    version: z.literal(APP_BUILDER_PACKAGE_VERSION),
+    key: appBuilderKeySchema,
+    name: appBuilderLabelSchema,
+    definition: appBuilderDefinitionSchema,
+  })
+  .strict()
+  .meta({ id: 'AppBuilderPackage' });
+export type AppBuilderPackage = z.infer<typeof appBuilderPackageSchema>;
+
+export const importAppBuilderPackageSchema = z
+  .object({
+    key: appBuilderKeySchema,
+    name: appBuilderLabelSchema,
+    package: appBuilderPackageSchema,
+    roleBindings: z.record(appBuilderKeySchema, appBuilderKeySchema).optional(),
+  })
+  .strict()
+  .meta({ id: 'ImportAppBuilderPackage' });
+export type ImportAppBuilderPackageInput = z.infer<typeof importAppBuilderPackageSchema>;
+
+export const createAppBuilderRecordSchema = z
+  .object({
+    values: appBuilderRecordValuesSchema,
+  })
+  .strict()
+  .meta({ id: 'CreateAppBuilderRecord' });
+export type CreateAppBuilderRecordInput = z.infer<typeof createAppBuilderRecordSchema>;
+
+export const updateAppBuilderRecordSchema = z
+  .object({
+    expectedRevision: z.int().positive().meta({ description: '记录当前修订号，用于乐观锁校验' }),
+    values: appBuilderRecordValuesSchema,
+  })
+  .strict()
+  .meta({ id: 'UpdateAppBuilderRecord' });
+export type UpdateAppBuilderRecordInput = z.infer<typeof updateAppBuilderRecordSchema>;
+
+export const executeAppBuilderActionSchema = z
+  .object({
+    action: appBuilderKeySchema.meta({ description: '模型动作键' }),
+    expectedRevision: z.int().positive().meta({ description: '记录当前修订号，用于乐观锁校验' }),
+    values: appBuilderRecordValuesSchema.meta({ description: '动作提案值，按同模型更新规则校验' }),
+  })
+  .strict()
+  .meta({ id: 'ExecuteAppBuilderAction' });
+export type ExecuteAppBuilderActionInput = z.infer<typeof executeAppBuilderActionSchema>;
+
+export const decideAppBuilderChangeSchema = z
+  .object({
+    decision: z.enum(APP_BUILDER_CHANGE_DECISIONS),
+    expectedRevision: z.int().positive().meta({ description: '待审变更当前修订号，用于乐观锁校验' }),
+  })
+  .strict()
+  .meta({ id: 'DecideAppBuilderChange' });
+export type DecideAppBuilderChangeInput = z.infer<typeof decideAppBuilderChangeSchema>;

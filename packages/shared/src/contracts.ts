@@ -7,6 +7,7 @@
  */
 import { contractOperations, type AnyContract, type AnyOperation } from './core/contract';
 import * as ai from './ai/contracts';
+import * as appBuilder from './app-builder/contracts';
 import * as analytics from './analytics/contracts';
 import * as billing from './billing/contracts';
 import * as biz from './biz/contracts';
@@ -74,6 +75,7 @@ export const CONTRACTS_BY_DOMAIN = {
   marketing: collectContracts(marketing),
   'short-link': collectContracts(shortLink),
   billing: collectContracts(billing),
+  'app-builder': collectContracts(appBuilder),
 } as const satisfies Record<string, readonly AnyContract[]>;
 
 export type ContractDomain = keyof typeof CONTRACTS_BY_DOMAIN;
@@ -106,6 +108,7 @@ export const CONTRACT_DOMAIN_LABELS: Record<ContractDomain, string> = {
   marketing: '营销',
   'short-link': '短链',
   billing: '租户计费',
+  'app-builder': '应用搭建',
 };
 
 export const ALL_CONTRACTS: readonly AnyContract[] = Object.values(CONTRACTS_BY_DOMAIN).flat();

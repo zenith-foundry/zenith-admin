@@ -161,6 +161,30 @@ export { wrapExecutor as wrapExecutorForTest };
 const executorScope = new AsyncLocalStorage<DbTransaction>();
 const auditedDb = wrapExecutor(rawDb);
 
+let appBuilderPublisher: { client: ReturnType<typeof createPgClient>; db: typeof auditedDb } | undefined;
+
+export function appBuilderPublishExecutor(): typeof auditedDb | undefined {
+  const url = config.appBuilderPublishDatabaseUrl;
+  if (!url) return undefined;
+  if (!appBuilderPublisher) {
+    const client = createPgClient(url, {
+      ...businessOptions,
+      max: 2,
+      connection: { application_name: 'zenith-app-builder-publisher' },
+    });
+    appBuilderPublisher = {
+      client,
+      db: wrapExecutor(
+        drizzle(instrumentPostgresClient(createScopedPgClient(client), runWithTransactionDriver), {
+          schema,
+          casing: 'snake_case',
+        }),
+      ),
+    };
+  }
+  return appBuilderPublisher.db;
+}
+
 // A command may already occupy the last writer connection. Public projections must
 // never wait for that pool or inherit a write transaction's search_path.
 const snapshotClient = createPgClient(config.databaseUrl, { ...businessOptions, max: 2 });
@@ -217,5 +241,6 @@ export async function closeDb(): Promise<void> {
     baseClient.end({ timeout: 5 }),
     snapshotClient.end({ timeout: 5 }),
     adminBaseClient.end({ timeout: 5 }),
+    appBuilderPublisher?.client.end({ timeout: 5 }),
   ]);
 }

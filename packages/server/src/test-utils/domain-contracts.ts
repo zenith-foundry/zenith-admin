@@ -29,6 +29,7 @@ const loaders = {
   settings: () => import('@zenith/shared/settings'),
   licensing: () => import('@zenith/shared/licensing'),
   rules: () => import('@zenith/shared/rules'),
+  'app-builder': () => import('@zenith/shared/app-builder'),
 };
 
 export async function loadDomainOperations(domain: ServerDomainName) {

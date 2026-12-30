@@ -1,0 +1,380 @@
+import { createElement, useEffect, useMemo, useRef, useState } from 'react';
+import { getRouteApi, useNavigate } from '@tanstack/react-router';
+import { Button, Empty, Modal, TabPane, Tabs, Tag, Toast, Tooltip, Typography } from '@douyinfe/semi-ui';
+import { ArrowLeft, CheckCircle2, Play, Rocket, Save } from 'lucide-react';
+import PageLoading from '@/components/PageLoading';
+import { ExclusiveHotkeyScope } from '@/components/ExclusiveHotkeyScope';
+import { usePermission } from '@/hooks/usePermission';
+import { useUrlTabState } from '@/hooks/useUrlTabState';
+import {
+  useAppBuilderApp,
+  usePublishAppBuilderApp,
+  useSaveAppBuilderDraft,
+  useValidateAppBuilderApp,
+} from '@/hooks/queries/app-builder';
+import type { AppBuilderApp, AppBuilderDefinition, AppBuilderValidationResult } from '@zenith/shared/app-builder';
+import { ModelsEditor } from './model-editor';
+import { ViewsEditor } from './view-editor';
+import { PoliciesEditor } from './policy-editor';
+import { ActionsEditor } from './action-editor';
+import DefinitionPreview from './definition-preview';
+import ReleasesPanel from './releases-panel';
+import ChangesPanel from './changes-panel';
+import AuditPanel from './audit-panel';
+import { cloneDefinition, validateDefinitionLocal } from './definition-utils';
+import './app-builder.css';
+
+const designerRoute = getRouteApi('/protected/admin-shell/app-builder/$appId');
+
+const DESIGNER_TABS = ['models', 'views', 'policies', 'actions', 'publish', 'changes', 'audit'] as const;
+type DesignerTab = (typeof DESIGNER_TABS)[number];
+
+interface ServerValidationState {
+  readonly checked: boolean;
+  readonly result?: AppBuilderValidationResult;
+}
+
+export default function AppBuilderDesignerPage() {
+  const { appId: appIdParam } = designerRoute.useParams();
+  const appId = Number(appIdParam);
+  const navigate = useNavigate();
+  const { hasPermission } = usePermission();
+  const canUseRuntime = hasPermission('app-builder:runtime:access');
+  const canReadAudit = hasPermission('app-builder:audit:read');
+  const appQuery = useAppBuilderApp(Number.isInteger(appId) && appId > 0 ? appId : undefined);
+  const app = appQuery.data;
+
+  const saveDraft = useSaveAppBuilderDraft();
+  const validateApp = useValidateAppBuilderApp();
+  const publishApp = usePublishAppBuilderApp();
+
+  const [activeTab, setActiveTab] = useUrlTabState<DesignerTab>(DESIGNER_TABS, 'models');
+  const [definition, setDefinition] = useState<AppBuilderDefinition | null>(null);
+  const [dirty, setDirty] = useState(false);
+  const [serverValidation, setServerValidation] = useState<ServerValidationState>({ checked: false });
+
+  const baselineRef = useRef('');
+  const loadedAppIdRef = useRef<number | null>(null);
+  const dirtyRef = useRef(dirty);
+  dirtyRef.current = dirty;
+  const definitionRef = useRef(definition);
+  definitionRef.current = definition;
+
+  useEffect(() => {
+    if (!app) return;
+    const nextJson = JSON.stringify(app.draft);
+    if (loadedAppIdRef.current !== app.id) {
+      loadedAppIdRef.current = app.id;
+      baselineRef.current = nextJson;
+      setDefinition(cloneDefinition(app.draft));
+      setDirty(false);
+      return;
+    }
+    if (dirtyRef.current) return;
+    const current = definitionRef.current;
+    if (current !== null && nextJson === baselineRef.current) return;
+    baselineRef.current = nextJson;
+    setDefinition(cloneDefinition(app.draft));
+    setDirty(false);
+  }, [app]);
+
+  const localIssues = useMemo(() => (definition ? validateDefinitionLocal(definition) : []), [definition]);
+
+  const applySavedApp = (saved: AppBuilderApp) => {
+    baselineRef.current = JSON.stringify(saved.draft);
+    setDefinition(cloneDefinition(saved.draft));
+    setDirty(false);
+  };
+
+  const handleDefinitionChange = (next: AppBuilderDefinition) => {
+    setDefinition(next);
+    setDirty(true);
+    setServerValidation({ checked: false });
+  };
+
+  const handleSaveDraft = async (): Promise<AppBuilderApp | null> => {
+    if (!app || !definition) return null;
+    try {
+      const saved = await saveDraft.mutateAsync({
+        params: { id: app.id },
+        body: { expectedRevision: app.revision, draft: definition },
+      });
+      applySavedApp(saved);
+      Toast.success('草稿已保存');
+      return saved;
+    } catch {
+      // 请求层已统一提示乐观锁冲突或校验错误
+      return null;
+    }
+  };
+
+  const handleValidate = async () => {
+    if (!app || !definition) return;
+    try {
+      const result = await validateApp.mutateAsync({
+        params: { id: app.id },
+        body: { definition },
+      });
+      setServerValidation({ checked: true, result });
+      if (result.ok) Toast.success('预检通过');
+      else Toast.error(`预检发现 ${result.issues.length} 个问题`);
+    } catch {
+      // 请求层已经处理错误提示
+    }
+  };
+
+  const handlePublish = () => {
+    if (!app || !definition) return;
+    Modal.confirm({
+      title: '发布新版本',
+      content: createElement(
+        ExclusiveHotkeyScope,
+        null,
+        `将基于当前草稿发布新版本，运行时页面会立即使用新版本。当前修订号 #${app.revision}。`,
+      ),
+      okText: '发布',
+      onOk: async () => {
+        try {
+          const result = await validateApp.mutateAsync({
+            params: { id: app.id },
+            body: { definition },
+          });
+          setServerValidation({ checked: true, result });
+          if (!result.ok) {
+            Toast.error(`预检未通过：${result.issues.length} 个问题，请先修正后再发布`);
+            return;
+          }
+          let revision = app.revision;
+          if (dirty) {
+            const saved = await saveDraft.mutateAsync({
+              params: { id: app.id },
+              body: { expectedRevision: revision, draft: definition },
+            });
+            revision = saved.revision;
+            applySavedApp(saved);
+          }
+          const published = await publishApp.mutateAsync({
+            params: { id: app.id },
+            body: { expectedRevision: revision },
+          });
+          applySavedApp(published);
+          Toast.success(`已发布 v${published.activeVersion ?? ''}`);
+        } catch {
+          // 请求层已提示错误
+        }
+      },
+    });
+  };
+
+  if (!Number.isInteger(appId) || appId <= 0) {
+    return (
+      <div className="page-container app-builder-page">
+        <Empty description="应用不存在或参数无效" />
+        <div className="app-builder-inline-actions">
+          <Button
+            theme="borderless"
+            icon={<ArrowLeft size={14} />}
+            onClick={() => void navigate({ to: '/app-builder' })}
+          >
+            返回应用列表
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (appQuery.isLoading) {
+    return (
+      <div className="page-container">
+        <PageLoading inline />
+      </div>
+    );
+  }
+
+  if (appQuery.isError) {
+    return (
+      <div className="page-container app-builder-page">
+        <Empty description="应用不存在或加载失败" />
+        <div className="app-builder-inline-actions">
+          <Button
+            theme="borderless"
+            icon={<ArrowLeft size={14} />}
+            onClick={() => void navigate({ to: '/app-builder' })}
+          >
+            返回应用列表
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!app || definition === null) {
+    return (
+      <div className="page-container">
+        <PageLoading inline />
+      </div>
+    );
+  }
+
+  const busy = saveDraft.isPending || validateApp.isPending || publishApp.isPending;
+  const serverIssues = serverValidation.result?.issues;
+  const visibleTab =
+    (activeTab === 'changes' && !canUseRuntime) || (activeTab === 'audit' && !canReadAudit) ? 'models' : activeTab;
+
+  return (
+    <div className="page-container page-tabs-page app-builder-page">
+      <div className="app-builder-header">
+        <div className="app-builder-header__title">
+          <Button
+            theme="borderless"
+            icon={<ArrowLeft size={14} />}
+            onClick={() => void navigate({ to: '/app-builder' })}
+          >
+            应用列表
+          </Button>
+          <Typography.Title heading={5} style={{ margin: 0 }}>
+            {app.name}
+          </Typography.Title>
+          <Tag>{app.key}</Tag>
+          <div className="app-builder-header__meta">
+            <span>修订 #{app.revision}</span>
+            {app.activeVersion != null ? (
+              <Tag color="blue" size="small">
+                运行版本 v{app.activeVersion}
+              </Tag>
+            ) : (
+              <Tag size="small">尚未发布</Tag>
+            )}
+            {dirty && (
+              <Tag color="orange" size="small">
+                有未保存修改
+              </Tag>
+            )}
+          </div>
+        </div>
+        <div className="app-builder-header__actions">
+          <Button
+            icon={<Save size={14} />}
+            loading={saveDraft.isPending}
+            disabled={!dirty || busy}
+            onClick={() => void handleSaveDraft()}
+          >
+            保存草稿
+          </Button>
+          <Button
+            icon={<CheckCircle2 size={14} />}
+            loading={validateApp.isPending}
+            disabled={busy}
+            onClick={() => void handleValidate()}
+          >
+            预检
+          </Button>
+          <Button
+            type="primary"
+            icon={<Rocket size={14} />}
+            loading={publishApp.isPending}
+            disabled={busy}
+            onClick={handlePublish}
+          >
+            发布版本
+          </Button>
+          <Tooltip
+            content={
+              !canUseRuntime
+                ? '当前账号没有运行时访问权限'
+                : app.activeVersion == null
+                  ? '请先发布版本'
+                  : '打开已发布版本的运行页面'
+            }
+          >
+            <Button
+              icon={<Play size={14} />}
+              disabled={app.activeVersion == null || !canUseRuntime}
+              onClick={() => {
+                void navigate({
+                  to: '/app-builder/$appId/runtime',
+                  params: { appId: String(app.id) },
+                });
+              }}
+            >
+              运行页面
+            </Button>
+          </Tooltip>
+        </div>
+      </div>
+
+      <Tabs
+        collapsible="auto"
+        activeKey={visibleTab}
+        onChange={(key) => setActiveTab(key as DesignerTab)}
+        type="line"
+        lazyRender
+        keepDOM={false}
+      >
+        <TabPane tab="模型与字段" itemKey="models">
+          <ModelsEditor definition={definition} onChange={handleDefinitionChange} />
+        </TabPane>
+        <TabPane tab="视图与筛选" itemKey="views">
+          <ViewsEditor definition={definition} onChange={handleDefinitionChange} />
+        </TabPane>
+        <TabPane tab="权限策略" itemKey="policies">
+          <PoliciesEditor definition={definition} onChange={handleDefinitionChange} />
+        </TabPane>
+        <TabPane tab="业务动作" itemKey="actions">
+          <ActionsEditor definition={definition} onChange={handleDefinitionChange} />
+        </TabPane>
+        <TabPane tab="预检与发布" itemKey="publish">
+          <div className="app-builder-model-section">
+            <div className="app-builder-inline-actions">
+              <Button
+                icon={<CheckCircle2 size={14} />}
+                loading={validateApp.isPending}
+                disabled={busy}
+                onClick={() => void handleValidate()}
+              >
+                服务端预检
+              </Button>
+              <Button
+                icon={<Save size={14} />}
+                loading={saveDraft.isPending}
+                disabled={!dirty || busy}
+                onClick={() => void handleSaveDraft()}
+              >
+                保存草稿
+              </Button>
+              <Button
+                type="primary"
+                icon={<Rocket size={14} />}
+                loading={publishApp.isPending}
+                disabled={busy}
+                onClick={handlePublish}
+              >
+                发布版本
+              </Button>
+            </div>
+            <DefinitionPreview
+              definition={definition}
+              localIssues={localIssues}
+              serverIssues={serverIssues}
+              serverValidated={serverValidation.checked}
+            />
+            <div className="app-builder-panel">
+              <div className="app-builder-panel__title">发布历史</div>
+              <ReleasesPanel app={app} />
+            </div>
+          </div>
+        </TabPane>
+        {canUseRuntime && (
+          <TabPane tab="变更审批" itemKey="changes">
+            <ChangesPanel appId={app.id} />
+          </TabPane>
+        )}
+        {canReadAudit && (
+          <TabPane tab="审计日志" itemKey="audit">
+            <AuditPanel appId={app.id} />
+          </TabPane>
+        )}
+      </Tabs>
+    </div>
+  );
+}

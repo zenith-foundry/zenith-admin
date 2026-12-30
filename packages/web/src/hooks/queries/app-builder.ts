@@ -1,0 +1,238 @@
+import { keepPreviousData } from '@tanstack/react-query';
+import type { QueryClient } from '@tanstack/react-query';
+import type { QueryOf } from '@zenith/shared/core';
+import {
+  appBuilderContract,
+  type AppBuilderPendingChange,
+  type CreateAppBuilderAppInput,
+} from '@zenith/shared/app-builder';
+import { api, contractKey, useApiMutation, useApiQuery } from '@/lib/contract-query';
+
+export const appBuilderKeys = {
+  lists: contractKey(appBuilderContract.list),
+  list: (query: QueryOf<typeof appBuilderContract.list>) => contractKey(appBuilderContract.list, { query }),
+  detail: (id: number) => contractKey(appBuilderContract.get, { params: { id } }),
+  detailPrefix: contractKey(appBuilderContract.get),
+  releases: (id: number) => contractKey(appBuilderContract.releases, { params: { id } }),
+  releasesPrefix: contractKey(appBuilderContract.releases),
+  runtimeApps: contractKey(appBuilderContract.runtimeApps),
+  runtime: (id: number) => contractKey(appBuilderContract.runtime, { params: { id } }),
+  runtimePrefix: contractKey(appBuilderContract.runtime),
+  recordsPrefix: contractKey(appBuilderContract.listRecords),
+  recordsForApp: (id: number) => [...contractKey(appBuilderContract.listRecords), { params: { id } }],
+  records: (id: number, model: string) => contractKey(appBuilderContract.listRecords, { params: { id, model } }),
+  recordsQuery: (id: number, model: string, query: QueryOf<typeof appBuilderContract.listRecords>) =>
+    contractKey(appBuilderContract.listRecords, { params: { id, model }, query }),
+  record: (id: number, model: string, recordId: number) =>
+    contractKey(appBuilderContract.getRecord, { params: { id, model, recordId } }),
+  recordPrefix: contractKey(appBuilderContract.getRecord),
+  detailsForApp: (id: number) => [...contractKey(appBuilderContract.getRecord), { params: { id } }],
+  changesPrefix: contractKey(appBuilderContract.listChanges),
+  changes: (id: number) => contractKey(appBuilderContract.listChanges, { params: { id } }),
+  changesQuery: (id: number, query: QueryOf<typeof appBuilderContract.listChanges>) =>
+    contractKey(appBuilderContract.listChanges, { params: { id }, query }),
+  auditPrefix: contractKey(appBuilderContract.audit),
+  audit: (id: number) => contractKey(appBuilderContract.audit, { params: { id } }),
+  auditQuery: (id: number, query: QueryOf<typeof appBuilderContract.audit>) =>
+    contractKey(appBuilderContract.audit, { params: { id }, query }),
+};
+
+/** 应用列表：关键字检索按应用键或名称匹配 */
+export function useAppBuilderApps(params: QueryOf<typeof appBuilderContract.list>, enabled = true) {
+  return useApiQuery(appBuilderContract.list, { query: params }, { enabled, placeholderData: keepPreviousData });
+}
+
+export function useAppBuilderApp(id: number | undefined) {
+  return useApiQuery(appBuilderContract.get, { params: { id: id ?? 0 } }, { enabled: id !== undefined && id > 0 });
+}
+
+export function useCreateAppBuilderApp() {
+  return useApiMutation(appBuilderContract.create, {
+    invalidate: (qc) => {
+      void qc.invalidateQueries({ queryKey: appBuilderKeys.lists });
+    },
+  });
+}
+
+export function useImportAppBuilderPackage() {
+  return useApiMutation(appBuilderContract.importPackage, {
+    invalidate: (qc) => {
+      void qc.invalidateQueries({ queryKey: appBuilderKeys.lists });
+    },
+  });
+}
+
+export function invalidateAfterAppBuilderAppChange(qc: QueryClient, id: number): void {
+  void qc.invalidateQueries({ queryKey: appBuilderKeys.detail(id) });
+  void qc.invalidateQueries({ queryKey: appBuilderKeys.lists });
+}
+
+/** 保存草稿只改变应用实体（草稿 / revision / updatedAt）与列表摘要 */
+export function useSaveAppBuilderDraft() {
+  return useApiMutation(appBuilderContract.saveDraft, {
+    invalidate: (qc, _saved, { params }) => {
+      invalidateAfterAppBuilderAppChange(qc, params.id);
+    },
+  });
+}
+
+/** 预检是只读校验，不改动任何服务端数据 */
+export function useValidateAppBuilderApp() {
+  return useApiMutation(appBuilderContract.validate);
+}
+
+/** 发布会更新应用 activeVersion、列表摘要、版本历史与运行时视图 */
+export function usePublishAppBuilderApp() {
+  return useApiMutation(appBuilderContract.publish, {
+    invalidate: (qc, _saved, { params }) => {
+      invalidateAfterAppBuilderAppChange(qc, params.id);
+      void qc.invalidateQueries({ queryKey: appBuilderKeys.releases(params.id) });
+      invalidateRuntimeAfterRelease(qc, params.id);
+    },
+  });
+}
+
+export function useActivateAppBuilderRelease() {
+  return useApiMutation(appBuilderContract.activateRelease, {
+    invalidate: (qc, _saved, { params }) => {
+      invalidateAfterAppBuilderAppChange(qc, params.id);
+      invalidateRuntimeAfterRelease(qc, params.id);
+    },
+  });
+}
+
+export function invalidateRuntimeAfterRelease(qc: QueryClient, appId: number): void {
+  for (const queryKey of [
+    appBuilderKeys.runtime(appId),
+    appBuilderKeys.runtimeApps,
+    appBuilderKeys.recordsForApp(appId),
+    appBuilderKeys.detailsForApp(appId),
+    appBuilderKeys.changes(appId),
+    appBuilderKeys.audit(appId),
+  ]) {
+    void qc.invalidateQueries({ queryKey });
+  }
+}
+
+export function useAppBuilderReleases(id: number | undefined) {
+  return useApiQuery(appBuilderContract.releases, { params: { id: id ?? 0 } }, { enabled: id !== undefined && id > 0 });
+}
+
+export function fetchAppBuilderPackage(id: number) {
+  return api(appBuilderContract.exportPackage, { params: { id } });
+}
+
+export function useAppBuilderRuntimeApps() {
+  return useApiQuery(appBuilderContract.runtimeApps, undefined);
+}
+
+export function useAppBuilderRuntime(id: number | undefined) {
+  return useApiQuery(appBuilderContract.runtime, { params: { id: id ?? 0 } }, { enabled: id !== undefined && id > 0 });
+}
+
+type RecordListQuery = QueryOf<typeof appBuilderContract.listRecords>;
+type ExportRecordsQuery = QueryOf<typeof appBuilderContract.exportRecords>;
+
+export function useAppBuilderRecords(appId: number, model: string, query: RecordListQuery, enabled = true) {
+  return useApiQuery(
+    appBuilderContract.listRecords,
+    { params: { id: appId, model }, query },
+    { enabled: enabled && appId > 0 && model !== '', placeholderData: keepPreviousData },
+  );
+}
+
+export function useAppBuilderRecord(appId: number, model: string, recordId: number | undefined) {
+  return useApiQuery(
+    appBuilderContract.getRecord,
+    { params: { id: appId, model, recordId: recordId ?? 0 } },
+    { enabled: appId > 0 && model !== '' && recordId !== undefined && recordId > 0 },
+  );
+}
+
+export function fetchAppBuilderRecordsExport(appId: number, model: string, query: ExportRecordsQuery) {
+  return api(appBuilderContract.exportRecords, { params: { id: appId, model }, query });
+}
+
+function invalidateAfterRecordChange(qc: QueryClient, appId: number, model: string, recordId?: number): void {
+  void qc.invalidateQueries({ queryKey: appBuilderKeys.records(appId, model) });
+  if (recordId !== undefined) {
+    void qc.invalidateQueries({ queryKey: appBuilderKeys.record(appId, model, recordId) });
+  }
+  void qc.invalidateQueries({ queryKey: appBuilderKeys.audit(appId) });
+}
+
+export function useCreateAppBuilderRecord() {
+  return useApiMutation(appBuilderContract.createRecord, {
+    invalidate: (qc, _record, { params }) => {
+      invalidateAfterRecordChange(qc, params.id, params.model);
+    },
+  });
+}
+
+export function useUpdateAppBuilderRecord() {
+  return useApiMutation(appBuilderContract.updateRecord, {
+    invalidate: (qc, _record, { params }) => {
+      invalidateAfterRecordChange(qc, params.id, params.model, params.recordId);
+    },
+  });
+}
+
+export function useExecuteAppBuilderAction() {
+  return useApiMutation(appBuilderContract.executeAction, {
+    invalidate: (qc, _outcome, { params }) => {
+      invalidateAfterRecordChange(qc, params.id, params.model, params.recordId);
+      void qc.invalidateQueries({ queryKey: appBuilderKeys.changes(params.id) });
+    },
+  });
+}
+
+export function useAppBuilderChanges(
+  appId: number | undefined,
+  query: QueryOf<typeof appBuilderContract.listChanges>,
+  enabled = true,
+) {
+  return useApiQuery(
+    appBuilderContract.listChanges,
+    { params: { id: appId ?? 0 }, query },
+    { enabled: enabled && appId !== undefined && appId > 0, placeholderData: keepPreviousData },
+  );
+}
+
+export function useDecideAppBuilderChange() {
+  return useApiMutation(appBuilderContract.decideChange, {
+    invalidate: (qc, result, { params }) => {
+      void qc.invalidateQueries({ queryKey: appBuilderKeys.changes(params.id) });
+      void qc.invalidateQueries({ queryKey: appBuilderKeys.audit(params.id) });
+      const change: AppBuilderPendingChange | undefined = result?.change;
+      if (change) {
+        void qc.invalidateQueries({ queryKey: appBuilderKeys.records(params.id, change.model) });
+        void qc.invalidateQueries({
+          queryKey: appBuilderKeys.record(params.id, change.model, change.recordId),
+        });
+      } else {
+        void qc.invalidateQueries({ queryKey: appBuilderKeys.recordsPrefix });
+      }
+    },
+  });
+}
+
+export function useAppBuilderAudit(
+  appId: number | undefined,
+  query: QueryOf<typeof appBuilderContract.audit>,
+  enabled = true,
+) {
+  return useApiQuery(
+    appBuilderContract.audit,
+    { params: { id: appId ?? 0 }, query },
+    { enabled: enabled && appId !== undefined && appId > 0, placeholderData: keepPreviousData },
+  );
+}
+
+/** 供页面在创建应用后以强类型载荷调用；避免在页面里散写契约输入拼装 */
+export function createAppBody(values: CreateAppBuilderAppInput): CreateAppBuilderAppInput {
+  return {
+    key: values.key.trim(),
+    name: values.name.trim(),
+    ...(values.draft === undefined ? {} : { draft: values.draft }),
+  };
+}

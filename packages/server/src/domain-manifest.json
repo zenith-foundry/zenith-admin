@@ -161,6 +161,11 @@
       "shared": ["drive"],
       "paths": ["src/routes/drive/**", "src/services/drive/**"],
       "dependsOn": ["chat", "files", "messaging", "open-platform", "platform", "short-link", "tasks"]
+    },
+    "app-builder": {
+      "shared": ["app-builder"],
+      "paths": ["src/routes/app-builder/**", "src/services/app-builder/**"],
+      "dependsOn": []
     }
   },
   "integrationGroups": {

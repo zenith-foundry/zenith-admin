@@ -5,6 +5,7 @@
  * 种子数据只供 db/seed.ts 使用，经 `@zenith/shared/seed` 单独导出。
  */
 export * from './ai';
+export * from './app-builder';
 export * from './analytics';
 export * from './biz';
 export * from './chat';

@@ -34,6 +34,15 @@ export function bootstrapRoleSpecs(): RoleSpec[] {
       password: null,
       attributes: 'NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS',
     },
+    ...(process.env.ZENITH_APP_BUILDER_PUBLISH_PASSWORD
+      ? [
+          {
+            name: 'zenith_app_builder_publisher',
+            password: process.env.ZENITH_APP_BUILDER_PUBLISH_PASSWORD,
+            attributes: 'LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS',
+          },
+        ]
+      : []),
   ];
 }
 

@@ -28,6 +28,7 @@ const domainFeature: Record<PermissionDomain, LicenseFeatureKey | null> = {
   marketing: 'growth',
   'short-link': 'growth',
   billing: null,
+  'app-builder': 'app-builder',
 };
 
 const featureKeysByPermission = new Map<string, ReadonlySet<LicenseFeatureKey | null>>();

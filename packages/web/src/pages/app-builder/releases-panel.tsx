@@ -1,0 +1,129 @@
+import { useState } from 'react';
+import { Banner, Button, Empty, Modal, Tag, Toast, Typography } from '@douyinfe/semi-ui';
+import type { ColumnProps } from '@douyinfe/semi-ui/lib/es/table';
+import { useActivateAppBuilderRelease, useAppBuilderReleases } from '@/hooks/queries/app-builder';
+import ConfigurableTable from '@/components/ConfigurableTable';
+import AppModal from '@/components/AppModal';
+import { ModalFooter } from '@/components/ModalFooter';
+import { createOperationColumn } from '@/components/ResponsiveTableActions';
+import { copyTextWithToast } from '@/utils/clipboard';
+import { downloadBlob } from '@/utils/download';
+import { dateTimeColumn } from '@/utils/table-columns';
+import type { AppBuilderApp, AppBuilderRelease } from '@zenith/shared/app-builder';
+import { definitionSummary } from './definition-utils';
+
+export default function ReleasesPanel({ app }: Readonly<{ app: AppBuilderApp }>) {
+  const releasesQuery = useAppBuilderReleases(app.id);
+  const activateRelease = useActivateAppBuilderRelease();
+  const [viewing, setViewing] = useState<AppBuilderRelease | null>(null);
+  const releases = releasesQuery.data ?? [];
+
+  const columns: ColumnProps<AppBuilderRelease>[] = [
+    {
+      title: '版本',
+      dataIndex: 'version',
+      minWidth: 130,
+      render: (value: number) => (
+        <Tag color="blue">
+          v{value}
+          {value === app.activeVersion ? ' · 生效中' : ''}
+        </Tag>
+      ),
+    },
+    { title: '修订号', dataIndex: 'revision', width: 90 },
+    dateTimeColumn<AppBuilderRelease>('发布时间', 'publishedAt'),
+    {
+      title: '模型数',
+      dataIndex: 'definition',
+      width: 90,
+      render: (_value, record) => definitionSummary(record.definition).models,
+    },
+    {
+      title: '字段数',
+      dataIndex: 'definition',
+      width: 90,
+      render: (_value, record) => definitionSummary(record.definition).fields,
+    },
+    {
+      title: '发布人',
+      dataIndex: 'publishedBy',
+      width: 100,
+      render: (value: number | null) => (value == null ? '—' : `#${value}`),
+    },
+    createOperationColumn<AppBuilderRelease>({
+      width: 145,
+      actions: (record) => [
+        {
+          key: 'view',
+          label: '查看',
+          onClick: () => setViewing(record),
+        },
+        {
+          key: 'activate',
+          label: '激活',
+          hidden: record.version === app.activeVersion,
+          onClick: () => {
+            Modal.confirm({
+              title: `激活 v${record.version}`,
+              content: '切换当前运行定义，草稿和业务记录会保留。',
+              okText: '激活',
+              onOk: async () => {
+                await activateRelease.mutateAsync({
+                  params: { id: app.id, version: record.version },
+                  body: { expectedRevision: app.revision },
+                });
+                Toast.success('版本已激活');
+              },
+            });
+          },
+        },
+      ],
+    }),
+  ];
+
+  const releaseJson = viewing ? JSON.stringify(viewing.definition, null, 2) : '';
+
+  return (
+    <div className="app-builder-model-section">
+      {releasesQuery.isError ? <Banner type="danger" description="发布历史加载失败" closeIcon={null} /> : null}
+      <ConfigurableTable<AppBuilderRelease>
+        columns={columns}
+        dataSource={releases}
+        rowKey="version"
+        loading={releasesQuery.isFetching}
+        onRefresh={() => void releasesQuery.refetch()}
+        refreshLoading={releasesQuery.isFetching}
+        pagination={false}
+        empty={<Empty description="尚未发布任何版本" />}
+      />
+      <AppModal
+        title={viewing ? `版本 v${viewing.version} 定义` : '版本定义'}
+        visible={viewing !== null}
+        onCancel={() => setViewing(null)}
+        closeOnEsc
+        footer={
+          <ModalFooter
+            onCancel={() => setViewing(null)}
+            onOk={() => {
+              if (viewing) {
+                downloadBlob(
+                  new Blob([releaseJson], { type: 'application/json' }),
+                  `${viewing.version}-definition.json`,
+                );
+              }
+            }}
+            okText="下载 JSON"
+            extra={<Button onClick={() => void copyTextWithToast(releaseJson)}>复制 JSON</Button>}
+          />
+        }
+      >
+        <Typography.Text type="tertiary" size="small">
+          发布版本 v{viewing?.version} 的完整定义快照
+        </Typography.Text>
+        <pre className="app-builder-json-preview" style={{ marginTop: 8 }}>
+          {releaseJson}
+        </pre>
+      </AppModal>
+    </div>
+  );
+}

@@ -1,0 +1,375 @@
+import * as z from 'zod';
+import { idParam, keywordQuery, paginated, paginationQuery, queryEnum } from '../../core/api-schemas';
+import { naturalSyncCommand, syncCommand } from '../../core/command';
+import { defineContract, op } from '../../core/contract';
+import { APP_BUILDER_CHANGE_STATUSES, APP_BUILDER_LIMITS, APP_BUILDER_VIEW_SORT_DIRECTIONS } from '../constants';
+import {
+  appBuilderDefinitionSchema,
+  appBuilderKeySchema,
+  appBuilderLabelSchema,
+  appBuilderModelSchema,
+} from '../definition';
+import {
+  appBuilderPackageSchema,
+  appBuilderRecordValuesSchema,
+  createAppBuilderRecordSchema,
+  createAppBuilderAppSchema,
+  decideAppBuilderChangeSchema,
+  executeAppBuilderActionSchema,
+  importAppBuilderPackageSchema,
+  publishAppBuilderSchema,
+  saveAppBuilderDraftSchema,
+  updateAppBuilderRecordSchema,
+  validateAppBuilderDraftSchema,
+} from '../validation';
+
+export {
+  appBuilderPackageSchema,
+  createAppBuilderRecordSchema,
+  createAppBuilderAppSchema,
+  decideAppBuilderChangeSchema,
+  executeAppBuilderActionSchema,
+  importAppBuilderPackageSchema,
+  publishAppBuilderSchema,
+  saveAppBuilderDraftSchema,
+  updateAppBuilderRecordSchema,
+  validateAppBuilderDraftSchema,
+};
+
+// ─── 实体 ────────────────────────────────────────────────────────────────────
+
+export const appBuilderAppSchema = z
+  .object({
+    id: z.int(),
+    key: appBuilderKeySchema,
+    name: appBuilderLabelSchema,
+    draft: appBuilderDefinitionSchema,
+    revision: z.int(),
+    activeVersion: z.int().nullable(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+  })
+  .meta({ id: 'AppBuilderApp' });
+export type AppBuilderApp = z.infer<typeof appBuilderAppSchema>;
+
+export const appBuilderReleaseSchema = z
+  .object({
+    version: z.int(),
+    revision: z.int(),
+    definition: appBuilderDefinitionSchema,
+    publishedBy: z.int().nullable(),
+    publishedAt: z.string(),
+  })
+  .meta({ id: 'AppBuilderRelease' });
+export type AppBuilderRelease = z.infer<typeof appBuilderReleaseSchema>;
+
+export const appBuilderRuntimeSchema = z
+  .object({
+    appId: z.int(),
+    appName: z.string(),
+    version: z.int(),
+    models: z.array(appBuilderModelSchema),
+  })
+  .meta({ id: 'AppBuilderRuntime' });
+export type AppBuilderRuntime = z.infer<typeof appBuilderRuntimeSchema>;
+
+export const appBuilderRuntimeAppSchema = z
+  .object({
+    id: z.int(),
+    key: appBuilderKeySchema,
+    name: appBuilderLabelSchema,
+    version: z.int().positive(),
+  })
+  .meta({ id: 'AppBuilderRuntimeApp' });
+export type AppBuilderRuntimeApp = z.infer<typeof appBuilderRuntimeAppSchema>;
+
+export const appBuilderRecordSchema = z
+  .object({
+    id: z.int(),
+    revision: z.int(),
+    values: appBuilderRecordValuesSchema,
+    createdAt: z.string(),
+    updatedAt: z.string(),
+  })
+  .meta({ id: 'AppBuilderRecord' });
+export type AppBuilderRecord = z.infer<typeof appBuilderRecordSchema>;
+
+export const appBuilderPendingChangeSchema = z
+  .object({
+    id: z.int(),
+    model: appBuilderKeySchema,
+    recordId: z.int(),
+    action: appBuilderKeySchema,
+    status: z.enum(APP_BUILDER_CHANGE_STATUSES),
+    revision: z.int(),
+    requestedBy: z.int(),
+    createdAt: z.string(),
+    values: appBuilderRecordValuesSchema.optional(),
+  })
+  .meta({ id: 'AppBuilderPendingChange' });
+export type AppBuilderPendingChange = z.infer<typeof appBuilderPendingChangeSchema>;
+
+export const appBuilderActionOutcomeSchema = z
+  .object({
+    record: appBuilderRecordSchema.nullable(),
+    change: appBuilderPendingChangeSchema.nullable(),
+  })
+  .meta({ id: 'AppBuilderActionOutcome' });
+export type AppBuilderActionOutcome = z.infer<typeof appBuilderActionOutcomeSchema>;
+
+export const appBuilderChangeDecisionResultSchema = z
+  .object({
+    record: appBuilderRecordSchema.nullable(),
+    change: appBuilderPendingChangeSchema,
+  })
+  .meta({ id: 'AppBuilderChangeDecisionResult' });
+export type AppBuilderChangeDecisionResult = z.infer<typeof appBuilderChangeDecisionResultSchema>;
+
+export const appBuilderAuditSchema = z
+  .object({
+    id: z.int(),
+    model: z.string().nullable(),
+    recordId: z.int().nullable(),
+    event: z.string(),
+    actorId: z.int().nullable(),
+    createdAt: z.string(),
+  })
+  .meta({ id: 'AppBuilderAudit' });
+export type AppBuilderAudit = z.infer<typeof appBuilderAuditSchema>;
+
+export const appBuilderExportRecordsSchema = z
+  .object({
+    columns: z.array(appBuilderKeySchema),
+    rows: z.array(appBuilderRecordSchema),
+  })
+  .meta({ id: 'AppBuilderExportRecords' });
+export type AppBuilderExportRecords = z.infer<typeof appBuilderExportRecordsSchema>;
+
+export const appBuilderDefinitionIssueSchema = z
+  .object({
+    path: z.string(),
+    code: z.string(),
+    message: z.string(),
+  })
+  .meta({ id: 'AppBuilderDefinitionIssue' });
+export type AppBuilderDefinitionIssueSchema = z.infer<typeof appBuilderDefinitionIssueSchema>;
+
+export const appBuilderValidationResultSchema = z
+  .object({
+    ok: z.boolean(),
+    issues: z.array(appBuilderDefinitionIssueSchema),
+  })
+  .meta({ id: 'AppBuilderValidationResult' });
+export type AppBuilderValidationResult = z.infer<typeof appBuilderValidationResultSchema>;
+
+// ─── 查询与路径参数 ──────────────────────────────────────────────────────────
+
+const modelParam = idParam.extend({
+  model: appBuilderKeySchema.meta({ description: '模型逻辑键', example: 'device' }),
+});
+
+const recordParam = modelParam.extend({
+  recordId: z.coerce.number().int().positive().meta({ description: '业务记录 ID', example: 1 }),
+});
+
+const changeParam = idParam.extend({
+  changeId: z.coerce.number().int().positive().meta({ description: '待审批变更 ID', example: 1 }),
+});
+
+const appListQuery = paginationQuery.extend({
+  search: keywordQuery('应用键 / 名称', { max: APP_BUILDER_LIMITS.searchLength }),
+});
+
+const recordFilterQueryShape = {
+  search: keywordQuery('记录字段', {
+    max: APP_BUILDER_LIMITS.searchLength,
+    description: '按模型可搜索字段模糊匹配',
+  }),
+  filters: z
+    .string()
+    .max(APP_BUILDER_LIMITS.filtersLength)
+    .optional()
+    .meta({ description: 'JSON 序列化的字段筛选对象，键为字段键' }),
+  sortField: appBuilderKeySchema.optional().meta({ description: '排序字段键' }),
+  sortDirection: queryEnum(APP_BUILDER_VIEW_SORT_DIRECTIONS, {
+    description: '排序方向，默认随视图定义',
+    options: [
+      { value: 'asc', label: '升序' },
+      { value: 'desc', label: '降序' },
+    ],
+  }),
+};
+
+const listRecordsQuery = paginationQuery.extend(recordFilterQueryShape);
+const exportRecordsQuery = z.object(recordFilterQueryShape);
+
+// ─── 契约 ────────────────────────────────────────────────────────────────────
+
+export const appBuilderContract = defineContract(
+  '/api/app-builder',
+  {
+    list: op.get('/apps', {
+      access: { permission: 'app-builder:design:manage' },
+      query: appListQuery,
+      response: paginated(appBuilderAppSchema),
+      summary: '应用分页列表',
+    }),
+    create: op.post('/apps', {
+      command: syncCommand('app-builder.apps.create'),
+      access: { permission: 'app-builder:design:manage' },
+      audit: '创建应用',
+      body: createAppBuilderAppSchema,
+      response: appBuilderAppSchema,
+      summary: '创建应用',
+    }),
+    importPackage: op.post('/apps/import', {
+      command: syncCommand('app-builder.apps.import-package'),
+      access: { permission: 'app-builder:design:manage' },
+      audit: '导入应用包',
+      body: importAppBuilderPackageSchema,
+      response: appBuilderAppSchema,
+      summary: '导入应用包',
+    }),
+    get: op.get('/apps/{id}', {
+      access: { permission: 'app-builder:design:manage' },
+      params: idParam,
+      response: appBuilderAppSchema,
+      summary: '应用详情（含当前草稿）',
+    }),
+    saveDraft: op.put('/apps/{id}', {
+      command: syncCommand('app-builder.apps.save-draft'),
+      access: { permission: 'app-builder:design:manage' },
+      audit: '保存应用草稿',
+      params: idParam,
+      body: saveAppBuilderDraftSchema,
+      response: appBuilderAppSchema,
+      summary: '保存应用草稿（乐观锁）',
+    }),
+    validate: op.post('/apps/{id}/validate', {
+      command: naturalSyncCommand('app-builder.apps.validate', 'read-only-query'),
+      access: { permission: 'app-builder:design:manage' },
+      params: idParam,
+      body: validateAppBuilderDraftSchema,
+      response: appBuilderValidationResultSchema,
+      summary: '静态编译校验应用定义',
+    }),
+    publish: op.post('/apps/{id}/publish', {
+      command: naturalSyncCommand('app-builder.apps.publish', 'state-idempotent'),
+      access: { permission: 'app-builder:design:manage' },
+      audit: '发布应用',
+      params: idParam,
+      body: publishAppBuilderSchema,
+      response: appBuilderAppSchema,
+      summary: '发布应用版本（乐观锁）',
+    }),
+    releases: op.get('/apps/{id}/releases', {
+      access: { permission: 'app-builder:design:manage' },
+      params: idParam,
+      response: z.array(appBuilderReleaseSchema),
+      summary: '应用发布版本列表',
+    }),
+    activateRelease: op.post('/apps/{id}/releases/{version}/activate', {
+      command: syncCommand('app-builder.apps.activate-release'),
+      access: { permission: 'app-builder:design:manage' },
+      audit: '激活应用版本',
+      params: idParam.extend({ version: z.coerce.number().int().positive() }),
+      body: publishAppBuilderSchema,
+      response: appBuilderAppSchema,
+      summary: '重新激活已发布的兼容版本',
+    }),
+    exportPackage: op.get('/apps/{id}/package', {
+      access: { permission: 'app-builder:design:manage' },
+      params: idParam,
+      response: appBuilderPackageSchema,
+      summary: '导出当前发布版本的应用包',
+    }),
+    runtimeApps: op.get('/runtime-apps', {
+      access: { permission: 'app-builder:runtime:access' },
+      response: z.array(appBuilderRuntimeAppSchema),
+      summary: '获取当前用户可运行的已发布应用目录',
+    }),
+    runtime: op.get('/apps/{id}/runtime', {
+      access: { permission: 'app-builder:runtime:access' },
+      params: idParam,
+      response: appBuilderRuntimeSchema,
+      summary: '获取当前用户可用的应用运行时定义',
+    }),
+    listRecords: op.get('/apps/{id}/models/{model}/records', {
+      access: { permission: 'app-builder:runtime:access' },
+      params: modelParam,
+      query: listRecordsQuery,
+      response: paginated(appBuilderRecordSchema),
+      summary: '业务记录分页列表',
+    }),
+    exportRecords: op.get('/apps/{id}/models/{model}/records/export', {
+      access: { permission: 'app-builder:runtime:access' },
+      params: modelParam,
+      query: exportRecordsQuery,
+      response: appBuilderExportRecordsSchema,
+      summary: '导出业务记录投影',
+    }),
+    createRecord: op.post('/apps/{id}/models/{model}/records', {
+      command: syncCommand('app-builder.records.create'),
+      access: { permission: 'app-builder:runtime:access' },
+      audit: { description: '创建业务记录', recordBody: false, recordResponseBody: false },
+      params: modelParam,
+      body: createAppBuilderRecordSchema,
+      response: appBuilderRecordSchema,
+      summary: '创建业务记录',
+    }),
+    getRecord: op.get('/apps/{id}/models/{model}/records/{recordId}', {
+      access: { permission: 'app-builder:runtime:access' },
+      params: recordParam,
+      response: appBuilderRecordSchema,
+      summary: '业务记录详情',
+    }),
+    updateRecord: op.put('/apps/{id}/models/{model}/records/{recordId}', {
+      command: syncCommand('app-builder.records.update'),
+      access: { permission: 'app-builder:runtime:access' },
+      audit: { description: '更新业务记录', recordBody: false, recordResponseBody: false },
+      params: recordParam,
+      body: updateAppBuilderRecordSchema,
+      response: appBuilderRecordSchema,
+      summary: '更新业务记录（乐观锁）',
+    }),
+    executeAction: op.post('/apps/{id}/models/{model}/records/{recordId}/actions', {
+      command: syncCommand('app-builder.records.execute-action'),
+      access: { permission: 'app-builder:runtime:access' },
+      audit: { description: '执行业务记录动作', recordBody: false, recordResponseBody: false },
+      params: recordParam,
+      body: executeAppBuilderActionSchema,
+      response: appBuilderActionOutcomeSchema,
+      summary: '执行业务记录动作（可产生待审批提案）',
+    }),
+    listChanges: op.get('/apps/{id}/changes', {
+      access: { permission: 'app-builder:runtime:access' },
+      params: idParam,
+      query: paginationQuery,
+      response: paginated(appBuilderPendingChangeSchema),
+      summary: '待审批变更分页列表',
+    }),
+    decideChange: op.post('/apps/{id}/changes/{changeId}/decide', {
+      command: syncCommand('app-builder.changes.decide'),
+      access: { permission: 'app-builder:runtime:access' },
+      audit: { description: '审批业务变更', recordBody: false, recordResponseBody: false },
+      params: changeParam,
+      body: decideAppBuilderChangeSchema,
+      response: appBuilderChangeDecisionResultSchema,
+      summary: '通过或驳回待审批变更（乐观锁）',
+    }),
+    audit: op.get('/apps/{id}/audit', {
+      access: { permission: 'app-builder:audit:read' },
+      params: idParam,
+      query: paginationQuery,
+      response: paginated(appBuilderAuditSchema),
+      summary: '业务记录审计分页列表',
+    }),
+  },
+  {
+    auditModule: '应用搭建',
+    feature: 'app-builder',
+    tags: ['应用搭建'],
+  },
+);
+
+export type AppBuilderContract = typeof appBuilderContract;

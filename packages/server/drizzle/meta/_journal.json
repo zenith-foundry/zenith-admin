@@ -36,6 +36,20 @@
       "when": 1798600795010,
       "tag": "0004_married_talisman",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798609623631,
+      "tag": "0005_pink_bishop",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798609676449,
+      "tag": "0006_app-builder-runtime",
+      "breakpoints": true
     }
   ]
 }

@@ -6,6 +6,8 @@
  * 页面没有读权限时不要出现在此表中。
  */
 export const PAGE_READ_PERMISSION_BY_NAME: Readonly<Record<string, string>> = {
+  AppBuilder: 'app-builder:design:manage',
+  AppBuilderRuntime: 'app-builder:runtime:access',
   SystemUsers: 'system:user:list',
   SystemDepartments: 'system:department:list',
   SystemPositions: 'system:position:list',

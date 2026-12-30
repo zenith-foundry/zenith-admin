@@ -79,6 +79,32 @@ export const ADMIN_CONTEXT_ROUTES: readonly ContextRoute[] = [
     owner: 'SystemOAuth2Apps',
     anyPermission: ['system:oauth2-apps:view'],
   },
+  {
+    path: '/app-builder',
+    component: 'app-builder/AppBuilderPage',
+    owner: 'AppBuilder',
+    feature: 'app-builder',
+    anyPermission: ['app-builder:design:manage'],
+  },
+  {
+    path: '/app-builder/catalog',
+    component: 'app-builder/RuntimeCatalogPage',
+    owner: 'AppBuilderRuntime',
+    feature: 'app-builder',
+    anyPermission: ['app-builder:runtime:access'],
+  },
+  {
+    path: '/app-builder/:appId',
+    component: 'app-builder/DesignerPage',
+    feature: 'app-builder',
+    anyPermission: ['app-builder:design:manage'],
+  },
+  {
+    path: '/app-builder/:appId/runtime',
+    component: 'app-builder/RuntimePage',
+    feature: 'app-builder',
+    anyPermission: ['app-builder:runtime:access'],
+  },
 ];
 
 export const ADMIN_SHELL_ROUTES = new Set(['/', '/profile', '/announcements', '/inbox', '/search']);

@@ -33,6 +33,7 @@ export const LICENSE_FEATURES = [
   'drive',
   'growth',
   'iot',
+  'app-builder',
 ] as const;
 
 export type LicenseFeatureKey = (typeof LICENSE_FEATURES)[number];
@@ -55,6 +56,7 @@ export const LICENSE_FEATURE_LABELS: Record<LicenseFeatureKey, string> = {
   drive: '企业网盘',
   growth: '运营中心',
   iot: 'IoT 设备',
+  'app-builder': '应用搭建',
 };
 
 export const LICENSE_FEATURE_OPTIONS: Array<{ value: LicenseFeatureKey; label: string }> =

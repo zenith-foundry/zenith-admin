@@ -35,6 +35,7 @@ const DOMAIN_LOADERS: Record<ServerDomainName, () => Promise<{ default: RouteDom
   cms: () => import('./cms'),
   wiki: () => import('./wiki'),
   drive: () => import('./drive'),
+  'app-builder': () => import('./app-builder'),
 };
 
 export async function loadRouteDomain(name: ServerDomainName): Promise<RouteDomain> {

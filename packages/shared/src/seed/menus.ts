@@ -26,6 +26,7 @@ import { SEED_MENUS_GROWTH } from './menus/growth';
 import { SEED_MENUS_IOT } from './menus/iot';
 import { SEED_MENUS_DRIVE } from './menus/drive';
 import { SEED_MENUS_BILLING } from './menus/billing';
+import { SEED_MENUS_APP_BUILDER } from './menus/app-builder';
 
 export { SEED_DATE };
 
@@ -59,6 +60,7 @@ export const SEED_MENUS: Menu[] = applyMenuFeatureKeys(
       ...SEED_MENUS_IOT,
       ...SEED_MENUS_DRIVE,
       ...SEED_MENUS_BILLING,
+      ...SEED_MENUS_APP_BUILDER,
     ],
     ALL_PERMISSIONS,
   ),

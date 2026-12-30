@@ -1,0 +1,155 @@
+import { useEffect, useState } from 'react';
+import { Banner, Input, TextArea, Toast, Typography } from '@douyinfe/semi-ui';
+import AppModal from '@/components/AppModal';
+import { ModalFooter } from '@/components/ModalFooter';
+import { useImportAppBuilderPackage } from '@/hooks/queries/app-builder';
+import { appBuilderKeySchema, appBuilderLabelSchema, type AppBuilderApp } from '@zenith/shared/app-builder';
+import { parseAppBuilderPackageText } from './definition-utils';
+
+export interface ImportPackageModalProps {
+  readonly visible: boolean;
+  readonly onCancel: () => void;
+  readonly onImported: (app: AppBuilderApp) => void;
+}
+
+export default function ImportPackageModal({ visible, onCancel, onImported }: Readonly<ImportPackageModalProps>) {
+  const importPackage = useImportAppBuilderPackage();
+  const [text, setText] = useState('');
+  const [key, setKey] = useState('');
+  const [name, setName] = useState('');
+  const [error, setError] = useState<string | undefined>();
+  const [targetRoles, setTargetRoles] = useState<Record<string, string>>({});
+  const parsedPackage = parseAppBuilderPackageText(text);
+  const sourceRoles = parsedPackage.ok
+    ? [
+        ...new Set(
+          parsedPackage.data.definition.models.flatMap((model) => model.policies.map((policy) => policy.role)),
+        ),
+      ].sort()
+    : [];
+
+  useEffect(() => {
+    if (!visible) return;
+    setText('');
+    setKey('');
+    setName('');
+    setError(undefined);
+    setTargetRoles({});
+  }, [visible]);
+
+  const handleTextChange = (value: string) => {
+    setText(value);
+    setTargetRoles({});
+    if (!value.trim()) {
+      setError(undefined);
+      return;
+    }
+    const parsed = parseAppBuilderPackageText(value);
+    if (parsed.ok) {
+      setError(undefined);
+      setKey(parsed.data.key);
+      setName(parsed.data.name);
+    } else {
+      setError(parsed.message);
+    }
+  };
+
+  const handleImport = async () => {
+    const parsed = parseAppBuilderPackageText(text);
+    if (!parsed.ok) {
+      setError(parsed.message);
+      return;
+    }
+    const keyResult = appBuilderKeySchema.safeParse(key.trim());
+    if (!keyResult.success) {
+      setError('应用键格式不正确：需小写字母开头，仅包含小写字母、数字和下划线');
+      return;
+    }
+    const nameResult = appBuilderLabelSchema.safeParse(name.trim());
+    if (!nameResult.success) {
+      setError('应用名称不能为空且不超过 100 个字符');
+      return;
+    }
+    setError(undefined);
+    const roleBindings = Object.fromEntries(sourceRoles.map((role) => [role, targetRoles[role]?.trim() || role]));
+    if (!Object.values(roleBindings).every((role) => appBuilderKeySchema.safeParse(role).success)) {
+      setError('目标角色键须以小写字母开头，仅包含小写字母、数字和下划线');
+      return;
+    }
+    try {
+      const saved = await importPackage.mutateAsync({
+        body: {
+          key: keyResult.data,
+          name: nameResult.data,
+          package: parsed.data,
+          roleBindings,
+        },
+      });
+      Toast.success('应用包导入成功');
+      onImported(saved);
+    } catch {
+      // 请求层已显示错误提示，保留弹窗供用户修正
+    }
+  };
+
+  return (
+    <AppModal
+      title="导入应用包"
+      visible={visible}
+      onCancel={onCancel}
+      closeOnEsc
+      width={720}
+      footer={
+        <ModalFooter
+          onCancel={onCancel}
+          onOk={handleImport}
+          okText="导入"
+          loading={importPackage.isPending}
+          disabled={!text.trim()}
+        />
+      }
+    >
+      <div className="app-builder-model-section">
+        <Typography.Text type="tertiary" size="small">
+          粘贴从「导出应用包」得到的 JSON，应用键与名称可在导入前调整。
+        </Typography.Text>
+        <TextArea
+          value={text}
+          placeholder='粘贴应用包 JSON，例如 {"format":"zenith-app-builder","version":1,...}'
+          autosize={{ minRows: 10, maxRows: 18 }}
+          onChange={handleTextChange}
+        />
+        {error && <Banner type="danger" description={error} closeIcon={null} />}
+        <div className="app-builder-row">
+          <div>
+            <Typography.Text size="small" type="tertiary">
+              应用键
+            </Typography.Text>
+            <Input value={key} placeholder="小写字母开头，如 device_ledger" onChange={setKey} />
+          </div>
+          <div>
+            <Typography.Text size="small" type="tertiary">
+              应用名称
+            </Typography.Text>
+            <Input value={name} placeholder="应用显示名称" onChange={setName} />
+          </div>
+        </div>
+        {sourceRoles.length > 0 && (
+          <div className="app-builder-model-section">
+            <Typography.Text strong>目标环境角色</Typography.Text>
+            {sourceRoles.map((role) => (
+              <div key={role} className="app-builder-row">
+                <Typography.Text code>{role}</Typography.Text>
+                <Input
+                  aria-label={`目标角色 ${role}`}
+                  value={targetRoles[role] ?? role}
+                  onChange={(value) => setTargetRoles((current) => ({ ...current, [role]: value }))}
+                />
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </AppModal>
+  );
+}

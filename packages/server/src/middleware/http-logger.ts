@@ -27,6 +27,8 @@ const BUILTIN_EXCLUDE_PREFIXES = [
   '/api/metrics',
   // 日志读取结果不能再次写回应用日志，否则 body/full 模式会反复嵌套响应正文。
   '/api/console-logs',
+  // Dynamic application fields have no universal redaction labels. Keep their values and filters out of traffic logs.
+  '/api/app-builder/',
   '/docs',
   '/api/ui',
   '/favicon.ico',
