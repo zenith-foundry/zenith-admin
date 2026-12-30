@@ -5,6 +5,7 @@ import type { ChatCardAction, ChatConversation, ChatMessage } from '@zenith/shar
 import type { Setter } from '../types';
 import { isRootRelativePath } from '@zenith/shared/core';
 import { openExternalUrl } from '@/utils/safe-url';
+import { useEventCallback } from '@/hooks/useEventCallback';
 
 /** 卡片消息动作（工作流审批/链接跳转）与音视频通话发起 */
 export function useCardAndCall({
@@ -25,20 +26,17 @@ export function useCardAndCall({
     setCardSheet({ instanceId, taskId, action: null });
   }, []);
 
-  const handleCardAction = useCallback(
-    (msg: ChatMessage, action: ChatCardAction) => {
-      const instanceId = msg.extra?.card?.instanceId ?? null;
-      if (action.action === 'workflow:approve' && instanceId != null) {
-        setCardSheet({ instanceId, taskId: action.taskId ?? null, action: 'approve', messageId: msg.id });
-      } else if (action.action === 'workflow:reject' && instanceId != null) {
-        setCardSheet({ instanceId, taskId: action.taskId ?? null, action: 'reject', messageId: msg.id });
-      } else if (action.action === 'link' && action.url) {
-        if (isRootRelativePath(action.url)) navigate(action.url);
-        else openExternalUrl(action.url);
-      }
-    },
-    [navigate],
-  );
+  const handleCardAction = useEventCallback((msg: ChatMessage, action: ChatCardAction) => {
+    const instanceId = msg.extra?.card?.instanceId ?? null;
+    if (action.action === 'workflow:approve' && instanceId != null) {
+      setCardSheet({ instanceId, taskId: action.taskId ?? null, action: 'approve', messageId: msg.id });
+    } else if (action.action === 'workflow:reject' && instanceId != null) {
+      setCardSheet({ instanceId, taskId: action.taskId ?? null, action: 'reject', messageId: msg.id });
+    } else if (action.action === 'link' && action.url) {
+      if (isRootRelativePath(action.url)) navigate(action.url);
+      else openExternalUrl(action.url);
+    }
+  });
 
   // ── 音视频通话 ──
   const handleStartCall = useCallback(

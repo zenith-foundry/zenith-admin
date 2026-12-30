@@ -99,24 +99,24 @@ export function useSendMedia({
     [activeConvId, appendMessageOnce],
   );
 
-  // 图片消息 → 收藏为自定义表情
+  // 图片消息 → 收藏为自定义表情。只依赖稳定的 mutateAsync，避免 mutation 结果对象击穿气泡 memo。
+  const { mutateAsync: addCustomEmoji } = addEmojiMutation;
   const handleSaveAsEmoji = useCallback(
     (msg: ChatMessage) => {
       const asset = msg.extra?.asset;
-      void addEmojiMutation
-        .mutateAsync({
-          body: {
-            url: msg.content,
-            fileId: asset?.fileId ?? null,
-            name: asset?.name ?? null,
-            width: asset?.width ?? null,
-            height: asset?.height ?? null,
-          },
-        })
+      void addCustomEmoji({
+        body: {
+          url: msg.content,
+          fileId: asset?.fileId ?? null,
+          name: asset?.name ?? null,
+          width: asset?.width ?? null,
+          height: asset?.height ?? null,
+        },
+      })
         .then(() => Toast.success('已收藏为表情'))
         .catch(() => undefined);
     },
-    [addEmojiMutation],
+    [addCustomEmoji],
   );
 
   // 正在输入信号：3s 前沿节流（窗口内多次输入只发一次）
