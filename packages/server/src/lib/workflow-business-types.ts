@@ -17,12 +17,13 @@ export type WorkflowBusinessCaller = {
   roles?: string[];
   viewingTenantId?: number | null;
 };
-export type PreparedWorkflowBusinessApproval = { assertInTransaction: (executor: DbExecutor) => Promise<void> };
+export type PreparedWorkflowBusinessApproval = { assertInTransaction: (executor: DbTransaction) => Promise<void> };
 
 export interface WorkflowBusinessAdapter {
   readonly businessType: string;
   /** The owning service starts this workflow in the same transaction as its business record. */
   readonly businessLaunchOnly?: true;
+  readonly businessDraftLocked?: true;
   /** 业务拥有固定的审批语义时，统一声明设计图及不可修改的设置。 */
   readonly definitionDesign?: Readonly<WorkflowDesignPolicy> & {
     readonly normalizeFlow: (flow: WorkflowFlowData | null) => WorkflowFlowData;

@@ -433,6 +433,8 @@ exports[`路由表快照 > 完整路由表保持不变 1`] = `
   "GET /api/app-builder/apps/:id/releases",
   "GET /api/app-builder/apps/:id/runtime",
   "GET /api/app-builder/runtime-apps",
+  "GET /api/app-builder/workflow-changes/:changeId/instances/:instanceId",
+  "GET /api/app-builder/workflow-options",
   "GET /api/app-releases/apps",
   "GET /api/app-releases/apps/all",
   "GET /api/app-releases/devices",

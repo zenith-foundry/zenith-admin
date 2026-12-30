@@ -52,6 +52,22 @@ export const appBuilderAppSchema = z
   .meta({ id: 'AppBuilderApp' });
 export type AppBuilderApp = z.infer<typeof appBuilderAppSchema>;
 
+export const appBuilderMigrationPlanSchema = z
+  .object({
+    fingerprint: z.string(),
+    steps: z.array(
+      z.object({
+        kind: z.enum(['remove-model', 'remove-field', 'change-field', 'backfill-field']),
+        model: appBuilderKeySchema,
+        field: appBuilderKeySchema.nullable(),
+        affectedRows: z.int().nonnegative(),
+        description: z.string(),
+      }),
+    ),
+  })
+  .meta({ id: 'AppBuilderMigrationPlan' });
+export type AppBuilderMigrationPlan = z.infer<typeof appBuilderMigrationPlanSchema>;
+
 export const appBuilderReleaseSchema = z
   .object({
     version: z.int(),
@@ -59,6 +75,7 @@ export const appBuilderReleaseSchema = z
     definition: appBuilderDefinitionSchema,
     publishedBy: z.int().nullable(),
     publishedAt: z.string(),
+    migration: appBuilderMigrationPlanSchema.optional(),
   })
   .meta({ id: 'AppBuilderRelease' });
 export type AppBuilderRelease = z.infer<typeof appBuilderReleaseSchema>;
@@ -103,6 +120,7 @@ export const appBuilderPendingChangeSchema = z
     status: z.enum(APP_BUILDER_CHANGE_STATUSES),
     revision: z.int(),
     requestedBy: z.int(),
+    workflowInstanceId: z.int().nullable().optional(),
     createdAt: z.string(),
     values: appBuilderRecordValuesSchema.optional(),
   })
@@ -158,6 +176,7 @@ export const appBuilderValidationResultSchema = z
   .object({
     ok: z.boolean(),
     issues: z.array(appBuilderDefinitionIssueSchema),
+    migration: appBuilderMigrationPlanSchema.optional(),
   })
   .meta({ id: 'AppBuilderValidationResult' });
 export type AppBuilderValidationResult = z.infer<typeof appBuilderValidationResultSchema>;
@@ -283,6 +302,11 @@ export const appBuilderContract = defineContract(
       response: appBuilderPackageSchema,
       summary: '导出当前发布版本的应用包',
     }),
+    workflowOptions: op.get('/workflow-options', {
+      access: { permission: 'app-builder:design:manage' },
+      response: z.array(z.object({ id: z.int(), name: z.string() })),
+      summary: '应用动作可绑定的已发布业务工作流',
+    }),
     runtimeApps: op.get('/runtime-apps', {
       access: { permission: 'app-builder:runtime:access' },
       response: z.array(appBuilderRuntimeAppSchema),
@@ -340,6 +364,15 @@ export const appBuilderContract = defineContract(
       body: executeAppBuilderActionSchema,
       response: appBuilderActionOutcomeSchema,
       summary: '执行业务记录动作（可产生待审批提案）',
+    }),
+    workflowChange: op.get('/workflow-changes/{changeId}/instances/{instanceId}', {
+      access: { permission: 'app-builder:runtime:access' },
+      params: z.object({
+        changeId: idParam.shape.id,
+        instanceId: idParam.shape.id,
+      }),
+      response: appBuilderPendingChangeSchema,
+      summary: '读取具体工作流实例关联的冻结变更提案',
     }),
     listChanges: op.get('/apps/{id}/changes', {
       access: { permission: 'app-builder:runtime:access' },

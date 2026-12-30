@@ -3,6 +3,7 @@ import { appBuilderApps } from './app-builder';
 import { idColumn, timestamptz, timestampColumns } from './common';
 import { tenantIdColumn } from './core';
 import { index, integer, jsonb, pgTable, uniqueIndex, varchar } from './pg-core';
+import type { AppBuilderChangeStatus } from '@zenith/shared/app-builder';
 
 export const appBuilderChanges = pgTable(
   'app_builder_changes',
@@ -18,10 +19,10 @@ export const appBuilderChanges = pgTable(
     releaseVersion: integer().notNull(),
     recordRevision: integer().notNull(),
     values: jsonb().$type<Record<string, string | number | boolean | null>>().notNull(),
-    status: varchar({ length: 16 })
-      .$type<'pending' | 'applied' | 'rejected' | 'conflict'>()
-      .notNull()
-      .default('pending'),
+    workflowDefinitionId: integer(),
+    workflowInstanceId: integer(),
+    workflowApproverId: integer(),
+    status: varchar({ length: 16 }).$type<AppBuilderChangeStatus>().notNull().default('pending'),
     revision: integer().notNull().default(1),
     requestedBy: integer().notNull(),
     decidedBy: integer(),
@@ -33,6 +34,7 @@ export const appBuilderChanges = pgTable(
       .on(table.appId, table.model, table.recordId)
       .where(sql`${table.status} = 'pending'`),
     index('app_builder_changes_tenant_app_idx').on(table.tenantId, table.appId, table.model, table.id),
+    uniqueIndex('app_builder_changes_workflow_instance_uq').on(table.workflowInstanceId),
   ],
 );
 

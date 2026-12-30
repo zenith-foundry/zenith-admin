@@ -68,8 +68,7 @@ async function call(token, method, path, body, accepted = [200]) {
   const headers = {};
   if (token) headers.authorization = `Bearer ${token}`;
   if (body !== undefined) headers['content-type'] = 'application/json';
-  const naturalOrProtocolOnly =
-    path.startsWith('/api/auth/') || path.endsWith('/validate') || method === 'GET' || body === undefined;
+  const naturalOrProtocolOnly = path.startsWith('/api/auth/') || path.endsWith('/validate') || method === 'GET';
   if (!naturalOrProtocolOnly) headers['idempotency-key'] = nextIdempotencyKey(path);
 
   const retryableStatuses = new Set([502, 503, 504]);
@@ -794,4 +793,16 @@ check(
   'audit list records app and release events',
 );
 
+const { verifyAppBuilderExtensions } = await import('./verify-app-builder-extensions.mjs');
+await verifyAppBuilderExtensions({
+  call,
+  expectRejected,
+  check,
+  token,
+  approver,
+  appPath,
+  recordPath,
+  assetId: asset2.id,
+  suffix,
+});
 console.log(`ALL PASS (${passed}) appId=${appId} key=${appKey} copyKey=${copyKey}`);

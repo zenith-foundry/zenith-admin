@@ -11,6 +11,7 @@ import { downloadBlob } from '@/utils/download';
 import { dateTimeColumn } from '@/utils/table-columns';
 import type { AppBuilderApp, AppBuilderRelease } from '@zenith/shared/app-builder';
 import { definitionSummary } from './definition-utils';
+import { MigrationSteps } from './migration-editor';
 
 export default function ReleasesPanel({ app }: Readonly<{ app: AppBuilderApp }>) {
   const releasesQuery = useAppBuilderReleases(app.id);
@@ -123,6 +124,7 @@ export default function ReleasesPanel({ app }: Readonly<{ app: AppBuilderApp }>)
         <pre className="app-builder-json-preview" style={{ marginTop: 8 }}>
           {releaseJson}
         </pre>
+        {viewing?.migration && <MigrationSteps plan={viewing.migration} />}
       </AppModal>
     </div>
   );

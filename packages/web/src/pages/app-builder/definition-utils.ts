@@ -75,6 +75,7 @@ export const CHANGE_STATUS_LABELS: Record<AppBuilderChangeStatus, string> = {
   pending: '待审批',
   applied: '已通过',
   rejected: '已驳回',
+  cancelled: '已取消',
   conflict: '已冲突',
 };
 

@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { bizLeaveContract, type BizLeave } from '@zenith/shared/biz';
 import { cmsContentContract } from '@zenith/shared/cms';
+import { appBuilderContract, type AppBuilderPendingChange } from '@zenith/shared/app-builder';
 import { workflowInstanceContract, type WorkflowBusinessContext, type WorkflowInstance } from '@zenith/shared/workflow';
 import { contractKey } from '@/lib/contract-query';
 
@@ -16,6 +17,27 @@ export function invalidateBusinessWorkflow(qc: QueryClient, instanceId?: number)
     }
   };
   const matches = (id: number) => instanceId === undefined || id === instanceId;
+  const appBuilderChanges = contractKey(appBuilderContract.listChanges);
+  const proposal = contractKey(appBuilderContract.workflowChange);
+  void qc.invalidateQueries({
+    queryKey: instanceId === undefined ? proposal : [...proposal, { params: { instanceId } }],
+  });
+  for (const [key, data] of qc.getQueriesData<{ list: AppBuilderPendingChange[] }>({ queryKey: appBuilderChanges })) {
+    const input = key[2] as { params: { id: number } } | undefined;
+    if (!input || !data) continue;
+    const id = input.params.id;
+    const changed = data.list.filter((item) => item.workflowInstanceId && matches(item.workflowInstanceId));
+    if (!changed.length) continue;
+    void qc.invalidateQueries({ queryKey: [...appBuilderChanges, { params: { id } }] });
+    void qc.invalidateQueries({ queryKey: contractKey(appBuilderContract.audit, { params: { id } }) });
+    for (const entry of changed) {
+      const params = { id, model: entry.model };
+      void qc.invalidateQueries({ queryKey: contractKey(appBuilderContract.listRecords, { params }) });
+      void qc.invalidateQueries({
+        queryKey: contractKey(appBuilderContract.getRecord, { params: { ...params, recordId: entry.recordId } }),
+      });
+    }
+  }
   for (const operation of [
     workflowInstanceContract.detail,
     workflowInstanceContract.list,

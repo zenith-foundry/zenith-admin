@@ -1,19 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import type { AppBuilderDefinition, AppBuilderModel } from '@zenith/shared/app-builder';
+import {
+  compileAppBuilderDefinition,
+  type AppBuilderDefinition,
+  type AppBuilderModel,
+} from '@zenith/shared/app-builder';
 import {
   appBuilderFieldForeignKeyName,
   appBuilderFieldUniqueConstraintName,
   appBuilderObjectName,
   assertSafePhysicalColumnName,
   assertSafePhysicalTableName,
-  buildAppBuilderPublishDdl,
-  buildAppBuilderPublishPlan,
   buildCreateModelTableStatements,
-  collectAppBuilderCompatibilityIssues,
+  buildRelationForeignKeyStatement,
   compileAppBuilderManifest,
   physicalFieldColumnName,
   physicalModelTableName,
-  validateAppBuilderDefinition,
 } from './app-builder-compiler';
 
 function model(key: string, overrides: Partial<AppBuilderModel> = {}): AppBuilderModel {
@@ -54,7 +55,7 @@ function definition(models: AppBuilderModel[]): AppBuilderDefinition {
 
 describe('app-builder compiler', () => {
   it('validates shared definition issues and compiles deterministic physical identifiers', () => {
-    const invalid = validateAppBuilderDefinition(
+    const invalid = compileAppBuilderDefinition(
       definition([
         model('asset', {
           fields: [
@@ -139,121 +140,17 @@ describe('app-builder compiler', () => {
     expect(sql).not.toContain('FOREIGN KEY');
   });
 
-  it('builds additive publish plans with composite same-app foreign keys after tables exist', () => {
-    const vendor = model('vendor');
+  it('compiles a composite foreign key to the same application', () => {
     const asset = model('asset', {
       fields: [...model('asset').fields, { key: 'vendor', label: '供应商', type: 'relation', targetModel: 'vendor' }],
     });
-    const manifest = compileAppBuilderManifest(2, definition([asset, vendor]));
-    const plan = buildAppBuilderPublishPlan({ manifest, existingModels: new Map(), rowCounts: new Map() });
-    expect(plan.newModels.map((item) => item.key)).toEqual(['asset', 'vendor']);
-    expect(plan.foreignKeys).toHaveLength(1);
-    const ddl = buildAppBuilderPublishDdl(plan);
-    const tableIndex = ddl.findIndex((statement) => statement.startsWith('CREATE TABLE "app_builder"."ab_2_vendor"'));
-    const fkIndex = ddl.findIndex((statement) =>
-      statement.includes(`CONSTRAINT "${appBuilderFieldForeignKeyName('ab_2_asset', 'vendor')}"`),
-    );
-    expect(tableIndex).toBeGreaterThanOrEqual(0);
-    expect(fkIndex).toBeGreaterThan(tableIndex);
-    expect(ddl[fkIndex]).toContain(
+    const manifest = compileAppBuilderManifest(2, definition([asset, model('vendor')]));
+    const [source, target] = manifest.models;
+    const relation = source!.fields.find(({ key }) => key === 'vendor')!;
+    const statement = buildRelationForeignKeyStatement(source!, relation, target!);
+    expect(statement).toContain(appBuilderFieldForeignKeyName('ab_2_asset', 'vendor'));
+    expect(statement).toContain(
       'FOREIGN KEY ("app_id", "f_vendor") REFERENCES "app_builder"."ab_2_vendor" ("app_id", "id") ON DELETE RESTRICT',
-    );
-  });
-
-  it('allows compatible additive fields and rejects destructive changes', () => {
-    const existing = compileAppBuilderManifest(1, definition([model('asset')])).models[0]!;
-    const existingMap = new Map([[existing.key, existing]]);
-    const optionalAdded = model('asset', {
-      fields: [...model('asset').fields, { key: 'remark', label: '备注', type: 'text' }],
-    });
-    expect(
-      collectAppBuilderCompatibilityIssues({
-        definition: definition([optionalAdded]),
-        existingModels: existingMap,
-        rowCounts: new Map([['asset', 10]]),
-      }),
-    ).toEqual([]);
-
-    const requiredAdded = model('asset', {
-      fields: [...model('asset').fields, { key: 'serial', label: '序列号', type: 'text', required: true }],
-    });
-    const requiredIssues = collectAppBuilderCompatibilityIssues({
-      definition: definition([requiredAdded]),
-      existingModels: existingMap,
-      rowCounts: new Map([['asset', 1]]),
-    });
-    expect(requiredIssues.map((issue) => issue.code)).toContain('new_required_field_requires_backfill');
-
-    expect(
-      collectAppBuilderCompatibilityIssues({
-        definition: definition([requiredAdded]),
-        existingModels: existingMap,
-        rowCounts: new Map([['asset', 0]]),
-      }),
-    ).toEqual([]);
-
-    const relaxed = model('asset', {
-      fields: model('asset').fields.map((field) => (field.key === 'code' ? { ...field, required: false } : field)),
-    });
-    expect(
-      collectAppBuilderCompatibilityIssues({
-        definition: definition([relaxed]),
-        existingModels: existingMap,
-        rowCounts: new Map([['asset', 1]]),
-      }).map((issue) => issue.code),
-    ).toContain('destructive_field_change');
-
-    const removedField = model('asset', {
-      fields: model('asset').fields.filter((field) => field.key !== 'amount'),
-    });
-    expect(
-      collectAppBuilderCompatibilityIssues({
-        definition: definition([removedField]),
-        existingModels: existingMap,
-        rowCounts: new Map(),
-      }).map((issue) => issue.code),
-    ).toContain('destructive_field_removed');
-
-    expect(
-      collectAppBuilderCompatibilityIssues({
-        definition: definition([model('other')]),
-        existingModels: existingMap,
-        rowCounts: new Map(),
-      }).map((issue) => issue.code),
-    ).toContain('destructive_model_removed');
-  });
-
-  it('plans add-column DDL for compatible fields on existing models', () => {
-    const existing = compileAppBuilderManifest(1, definition([model('asset')])).models[0]!;
-    const next = model('asset', {
-      fields: [...model('asset').fields, { key: 'remark', label: '备注', type: 'text' }],
-    });
-    const manifest = compileAppBuilderManifest(1, definition([next]));
-    const plan = buildAppBuilderPublishPlan({
-      manifest,
-      existingModels: new Map([['asset', existing]]),
-      rowCounts: new Map([['asset', 5]]),
-    });
-    expect(plan.newModels).toEqual([]);
-    expect(plan.addedFields).toHaveLength(1);
-    const ddl = buildAppBuilderPublishDdl(plan).join('\n');
-    expect(ddl).toContain('ALTER TABLE "app_builder"."ab_1_asset" ADD COLUMN "f_remark" text');
-    expect(ddl).not.toContain('NOT NULL');
-  });
-
-  it('permits required new fields on empty existing tables with NOT NULL', () => {
-    const existing = compileAppBuilderManifest(1, definition([model('asset')])).models[0]!;
-    const next = model('asset', {
-      fields: [...model('asset').fields, { key: 'serial', label: '序列号', type: 'text', required: true }],
-    });
-    const manifest = compileAppBuilderManifest(1, definition([next]));
-    const plan = buildAppBuilderPublishPlan({
-      manifest,
-      existingModels: new Map([['asset', existing]]),
-      rowCounts: new Map([['asset', 0]]),
-    });
-    expect(buildAppBuilderPublishDdl(plan).join('\n')).toContain(
-      'ALTER TABLE "app_builder"."ab_1_asset" ADD COLUMN "f_serial" text NOT NULL',
     );
   });
 });

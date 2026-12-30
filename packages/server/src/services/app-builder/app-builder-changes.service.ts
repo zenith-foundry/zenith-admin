@@ -1,9 +1,10 @@
+import { APP_BUILDER_WORKFLOW_BUSINESS_TYPE, type AppBuilderChangeStatus } from '@zenith/shared/app-builder';
 import type {
   AppBuilderPendingChange,
   AppBuilderRecord,
   DecideAppBuilderChangeInput,
 } from '@zenith/shared/app-builder';
-import { and, desc, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, sql, type SQL } from 'drizzle-orm';
 import { HTTPException } from 'hono/http-exception';
 import { appBuilderChanges, type AppBuilderCompiledModel } from '../../db/schema';
 import { buildListResult } from '../../lib/list-query';
@@ -17,13 +18,17 @@ import {
 } from './app-builder-change-store';
 import {
   baseMetadataScopeSql,
-  effectiveReadFieldPredicateSql,
   executeRows,
+  fieldScopePredicateSql,
   operationScopePredicateSql,
   tableRef,
 } from './app-builder-runtime-sql';
 import { applyApprovedChangeInTransaction } from './app-builder-runtime.service';
 import { withAppBuilderRuntimeTransaction, type AppBuilderTransactionContext } from './app-builder.service';
+import { requireBusinessApprovalInstance } from '../workflow/public/business-launch';
+import { exactTenantCondition, getEffectiveTenantId } from '../../lib/tenant';
+import { currentUser } from '../../lib/context';
+import { db } from '../../db';
 
 function scopeForChangeRow(ctx: AppBuilderTransactionContext, model: AppBuilderCompiledModel, recordId: SQL) {
   const { actor, departmentId, app } = ctx;
@@ -50,15 +55,17 @@ export async function presentVisibleAppBuilderChange(
   if (!model) return presentAppBuilderChange(row, new Set());
   const fields = Object.keys(row.values);
   if (fields.length === 0) return presentAppBuilderChange(row, new Set());
-  const readable = fields.map((fieldKey) =>
-    effectiveReadFieldPredicateSql({
-      model,
-      modelsByKey: ctx.modelsByKey,
-      actor: ctx.actor,
-      departmentId: ctx.departmentId,
-      fieldKey,
-    }),
-  );
+  const readable = fields.map((fieldKey) => {
+    const field = model.fields.find(({ key }) => key === fieldKey);
+    if (!field) return sql`FALSE`;
+    const policy = fieldScopePredicateSql(model, ctx.actor, 'read', fieldKey, ctx.departmentId);
+    const proposedValue = row.values[fieldKey];
+    if (field.type !== 'relation' || proposedValue === null) return policy;
+    const target = field.targetModel ? ctx.modelsByKey.get(field.targetModel) : undefined;
+    if (!target || typeof proposedValue !== 'number') return sql`FALSE`;
+    return sql`(${policy}) AND EXISTS (SELECT 1 FROM ${tableRef(target.tableName)}
+      WHERE ${scopeForChangeRow(ctx, target, sql`${proposedValue}`)} AND "archived_at" IS NULL)`;
+  });
   const [rowProjection] = await executeRows<{ permissions: boolean[] }>(
     ctx.tx,
     sql`
@@ -93,6 +100,36 @@ export async function listAppBuilderChanges(appId: number, page: number, pageSiz
   });
 }
 
+export async function getAppBuilderWorkflowChange(changeId: number, instanceId: number) {
+  await requireBusinessApprovalInstance(instanceId, APP_BUILDER_WORKFLOW_BUSINESS_TYPE, String(changeId));
+  const tenantId = getEffectiveTenantId(currentUser());
+  const [link] = await db
+    .select({ appId: appBuilderChanges.appId })
+    .from(appBuilderChanges)
+    .where(
+      and(
+        eq(appBuilderChanges.id, changeId),
+        exactTenantCondition(appBuilderChanges.tenantId, tenantId),
+        eq(appBuilderChanges.workflowInstanceId, instanceId),
+      ),
+    );
+  if (!link) throw new HTTPException(404, { message: '未找到该流程对应的变更' });
+  return withAppBuilderRuntimeTransaction(link.appId, async (ctx) => {
+    const change = await loadAppBuilderChange(ctx.tx, ctx.app.id, ctx.app.tenantId, changeId);
+    const model = ctx.modelsByKey.get(change.model);
+    if (!model || change.releaseVersion !== ctx.release.version) return presentAppBuilderChange(change, new Set());
+    const [{ visible }] = await executeRows<{ visible: boolean }>(
+      ctx.tx,
+      sql`
+      SELECT EXISTS (SELECT 1 FROM ${tableRef(model.tableName)}
+        WHERE ${scopeForChangeRow(ctx, model, sql`${change.recordId}`)}) AS visible
+    `,
+    );
+    if (!visible) throw new HTTPException(404, { message: '当前用户无权查看此记录' });
+    return presentVisibleAppBuilderChange(ctx, change);
+  });
+}
+
 export async function assertAppBuilderApprover(ctx: AppBuilderTransactionContext, change: AppBuilderChangeRow) {
   const model = ctx.modelsByKey.get(change.model);
   if (!model || change.requestedBy === ctx.actor.userId) {
@@ -118,12 +155,15 @@ export async function decideAppBuilderChange(appId: number, changeId: number, in
     async (ctx) => {
       const { app, tx, actor, release } = ctx;
       const change = await loadAppBuilderChange(tx, app.id, app.tenantId, changeId);
+      if (change.workflowDefinitionId !== null) {
+        throw new HTTPException(409, { message: '此变更由工作流审批，请在审批中心办理' });
+      }
       const source = await assertAppBuilderApprover(ctx, change);
       if (change.status !== 'pending' || change.revision !== input.expectedRevision) {
         throw new HTTPException(409, { message: '该变更已被处理或已刷新，请重新加载' });
       }
 
-      let status: 'applied' | 'rejected' | 'conflict' = 'rejected';
+      let status: AppBuilderChangeStatus = 'rejected';
       let record: AppBuilderRecord | null = null;
       if (input.decision === 'approve') {
         status = 'conflict';

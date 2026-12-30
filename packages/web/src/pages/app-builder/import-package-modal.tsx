@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Banner, Input, TextArea, Toast, Typography } from '@douyinfe/semi-ui';
+import { Banner, Input, Select, TextArea, Toast, Typography } from '@douyinfe/semi-ui';
 import AppModal from '@/components/AppModal';
 import { ModalFooter } from '@/components/ModalFooter';
-import { useImportAppBuilderPackage } from '@/hooks/queries/app-builder';
+import { useAppBuilderWorkflowOptions, useImportAppBuilderPackage } from '@/hooks/queries/app-builder';
 import { appBuilderKeySchema, appBuilderLabelSchema, type AppBuilderApp } from '@zenith/shared/app-builder';
 import { parseAppBuilderPackageText } from './definition-utils';
 
@@ -14,11 +14,13 @@ export interface ImportPackageModalProps {
 
 export default function ImportPackageModal({ visible, onCancel, onImported }: Readonly<ImportPackageModalProps>) {
   const importPackage = useImportAppBuilderPackage();
+  const { data: workflows = [] } = useAppBuilderWorkflowOptions();
   const [text, setText] = useState('');
   const [key, setKey] = useState('');
   const [name, setName] = useState('');
   const [error, setError] = useState<string | undefined>();
   const [targetRoles, setTargetRoles] = useState<Record<string, string>>({});
+  const [workflowBindings, setWorkflowBindings] = useState<Record<string, number>>({});
   const parsedPackage = parseAppBuilderPackageText(text);
   const sourceRoles = parsedPackage.ok
     ? [
@@ -26,6 +28,17 @@ export default function ImportPackageModal({ visible, onCancel, onImported }: Re
           parsedPackage.data.definition.models.flatMap((model) => model.policies.map((policy) => policy.role)),
         ),
       ].sort()
+    : [];
+  const sourceWorkflows = parsedPackage.ok
+    ? [
+        ...new Set(
+          parsedPackage.data.definition.models.flatMap((model) =>
+            model.actions.flatMap((action) =>
+              action.workflowDefinitionId === undefined ? [] : [action.workflowDefinitionId],
+            ),
+          ),
+        ),
+      ]
     : [];
 
   useEffect(() => {
@@ -35,11 +48,13 @@ export default function ImportPackageModal({ visible, onCancel, onImported }: Re
     setName('');
     setError(undefined);
     setTargetRoles({});
+    setWorkflowBindings({});
   }, [visible]);
 
   const handleTextChange = (value: string) => {
     setText(value);
     setTargetRoles({});
+    setWorkflowBindings({});
     if (!value.trim()) {
       setError(undefined);
       return;
@@ -77,12 +92,17 @@ export default function ImportPackageModal({ visible, onCancel, onImported }: Re
       return;
     }
     try {
+      if (sourceWorkflows.some((id) => !workflowBindings[String(id)])) {
+        setError('请为应用包中的每个工作流选择目标流程');
+        return;
+      }
       const saved = await importPackage.mutateAsync({
         body: {
           key: keyResult.data,
           name: nameResult.data,
           package: parsed.data,
           roleBindings,
+          workflowBindings,
         },
       });
       Toast.success('应用包导入成功');
@@ -144,6 +164,25 @@ export default function ImportPackageModal({ visible, onCancel, onImported }: Re
                   aria-label={`目标角色 ${role}`}
                   value={targetRoles[role] ?? role}
                   onChange={(value) => setTargetRoles((current) => ({ ...current, [role]: value }))}
+                />
+              </div>
+            ))}
+          </div>
+        )}
+        {sourceWorkflows.length > 0 && (
+          <div className="app-builder-model-section">
+            <Typography.Text strong>目标环境工作流</Typography.Text>
+            {sourceWorkflows.map((id) => (
+              <div key={id} className="app-builder-row">
+                <Typography.Text>来源工作流 #{id}</Typography.Text>
+                <Select
+                  aria-label={`目标工作流 ${id}`}
+                  filter
+                  value={workflowBindings[String(id)]}
+                  optionList={workflows.map(({ id: value, name: label }) => ({ value, label }))}
+                  onChange={(value) => {
+                    if (typeof value === 'number') setWorkflowBindings((current) => ({ ...current, [id]: value }));
+                  }}
                 />
               </div>
             ))}

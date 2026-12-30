@@ -37,6 +37,7 @@ export function presentAppBuilderChange(
     status: row.status,
     revision: row.revision,
     requestedBy: row.requestedBy,
+    workflowInstanceId: row.workflowInstanceId,
     createdAt: formatDateTime(row.createdAt),
     values,
   };

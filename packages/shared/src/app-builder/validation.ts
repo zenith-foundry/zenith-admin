@@ -27,9 +27,25 @@ export const saveAppBuilderDraftSchema = z
   .meta({ id: 'SaveAppBuilderDraft' });
 export type SaveAppBuilderDraftInput = z.infer<typeof saveAppBuilderDraftSchema>;
 
+const appBuilderBackfillSchema = z
+  .object({
+    model: appBuilderKeySchema,
+    field: appBuilderKeySchema,
+    value: appBuilderDynamicValueSchema,
+    replace: z.boolean().optional(),
+  })
+  .strict();
+export type AppBuilderBackfill = z.infer<typeof appBuilderBackfillSchema>;
+const migrationBackfills = z.array(appBuilderBackfillSchema).max(500).optional();
+
 export const publishAppBuilderSchema = z
   .object({
     expectedRevision: z.int().positive().meta({ description: '应用当前修订号，用于乐观锁校验' }),
+    migrationBackfills,
+    migrationFingerprint: z
+      .string()
+      .regex(/^[0-9a-f]{64}$/)
+      .optional(),
   })
   .strict()
   .meta({ id: 'PublishAppBuilderApp' });
@@ -38,6 +54,7 @@ export type PublishAppBuilderInput = z.infer<typeof publishAppBuilderSchema>;
 export const validateAppBuilderDraftSchema = z
   .object({
     definition: z.unknown().optional().meta({ description: '待校验定义；省略时校验服务端保存的当前草稿' }),
+    migrationBackfills,
   })
   .strict()
   .meta({ id: 'ValidateAppBuilderDraft' });
@@ -61,6 +78,7 @@ export const importAppBuilderPackageSchema = z
     name: appBuilderLabelSchema,
     package: appBuilderPackageSchema,
     roleBindings: z.record(appBuilderKeySchema, appBuilderKeySchema).optional(),
+    workflowBindings: z.record(z.string().regex(/^[1-9]\d*$/), z.int().positive()).optional(),
   })
   .strict()
   .meta({ id: 'ImportAppBuilderPackage' });

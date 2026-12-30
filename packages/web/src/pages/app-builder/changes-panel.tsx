@@ -1,4 +1,5 @@
 import { createElement } from 'react';
+import { useNavigate } from '@tanstack/react-router';
 import { Empty, Modal, Tag, Toast, Typography } from '@douyinfe/semi-ui';
 import type { ColumnProps } from '@douyinfe/semi-ui/lib/es/table';
 import ConfigurableTable from '@/components/ConfigurableTable';
@@ -21,6 +22,7 @@ function statusColor(status: string): 'orange' | 'green' | 'grey' | 'red' {
 }
 
 export default function ChangesPanel({ appId }: Readonly<{ appId: number }>) {
+  const navigate = useNavigate();
   const { page, pageSize, buildPagination } = usePagination({ pageSize: 10 });
   const { user } = useAuth();
   const query = useAppBuilderChanges(appId, { page, pageSize });
@@ -32,7 +34,10 @@ export default function ChangesPanel({ appId }: Readonly<{ appId: number }>) {
       .map((model) => model.key),
   );
   const canDecide = (change: AppBuilderPendingChange) =>
-    change.status === 'pending' && change.requestedBy !== user?.id && approvableModels.has(change.model);
+    change.status === 'pending' &&
+    !change.workflowInstanceId &&
+    change.requestedBy !== user?.id &&
+    approvableModels.has(change.model);
 
   const runDecision = (change: AppBuilderPendingChange, decision: 'approve' | 'reject') => {
     const approve = decision === 'approve';
@@ -99,6 +104,13 @@ export default function ChangesPanel({ appId }: Readonly<{ appId: number }>) {
       width: 150,
       actions: (record) => [
         {
+          key: 'workflow',
+          label: '查看流程',
+          hidden: !record.workflowInstanceId,
+          onClick: () =>
+            void navigate({ to: '/workflow/instance/$id', params: { id: String(record.workflowInstanceId) } }),
+        },
+        {
           key: 'approve',
           label: '通过',
           hidden: !canDecide(record),
@@ -120,7 +132,7 @@ export default function ChangesPanel({ appId }: Readonly<{ appId: number }>) {
   return (
     <div className="app-builder-model-section">
       <Typography.Text type="tertiary" size="small">
-        待审批变更列表：具备审批权限的成员可通过或驳回由动作产生的待审批提案。
+        台账内审批可在此办理。绑定工作流的变更从「查看流程」进入审批中心。
       </Typography.Text>
       <ConfigurableTable<AppBuilderPendingChange>
         columns={columns}

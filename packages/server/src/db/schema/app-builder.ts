@@ -9,6 +9,7 @@ import type {
   AppBuilderAction,
   AppBuilderDefinition,
   AppBuilderField,
+  AppBuilderMigrationPlan,
   AppBuilderPolicy,
   AppBuilderView,
 } from '@zenith/shared/app-builder';
@@ -81,6 +82,7 @@ export const appBuilderReleases = pgTable(
     /** 编译器生成的物理表 / 列清单，运行时读取。 */
     manifest: jsonb().$type<AppBuilderCompiledManifest>().notNull(),
     checksum: varchar({ length: 64 }).notNull(),
+    migration: jsonb().$type<AppBuilderMigrationPlan>(),
     ...auditColumns(),
     ...timestampColumns(),
   },

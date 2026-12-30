@@ -17,7 +17,9 @@ export type AppBuilderPolicyOperation = (typeof APP_BUILDER_POLICY_OPERATIONS)[n
 export const APP_BUILDER_ACTION_KINDS = ['update', 'archive'] as const;
 export type AppBuilderActionKind = (typeof APP_BUILDER_ACTION_KINDS)[number];
 
-export const APP_BUILDER_CHANGE_STATUSES = ['pending', 'applied', 'rejected', 'conflict'] as const;
+export const APP_BUILDER_CHANGE_STATUSES = ['pending', 'applied', 'rejected', 'cancelled', 'conflict'] as const;
+export const APP_BUILDER_WORKFLOW_VIEW = 'app-builder/AppBuilderApprovalView';
+export const APP_BUILDER_WORKFLOW_BUSINESS_TYPE = 'app_builder.change';
 export type AppBuilderChangeStatus = (typeof APP_BUILDER_CHANGE_STATUSES)[number];
 
 export const APP_BUILDER_CHANGE_DECISIONS = ['approve', 'reject'] as const;

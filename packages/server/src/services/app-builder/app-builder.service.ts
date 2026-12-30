@@ -27,6 +27,7 @@ import { appBuilderPublishExecutor, db } from '../../db';
 import type { DbExecutor, DbTransaction } from '../../db/types';
 import {
   appBuilderApps,
+  appBuilderChanges,
   appBuilderModelTables,
   appBuilderReleases,
   type AppBuilderAppRow,
@@ -44,13 +45,7 @@ import { listRows } from '../../lib/list-query';
 import { flushTransactionEffects } from '../../lib/transaction-effects';
 import { exactTenantCondition, currentCreateTenantId, tenantScope } from '../../lib/tenant';
 import { buildWhere, keywordCondition } from '../../lib/where-helpers';
-import {
-  buildAppBuilderPublishDdl,
-  buildAppBuilderPublishPlan,
-  collectAppBuilderCompatibilityIssues,
-  compileAppBuilderManifest,
-  type AppBuilderCompatibilityIssue,
-} from './app-builder-compiler';
+import { compileAppBuilderManifest, fieldSignature } from './app-builder-compiler';
 import {
   actorFromUser,
   matchingModelPolicies,
@@ -58,8 +53,10 @@ import {
   resolveEffectiveWriteFields,
   type AppBuilderActor,
 } from './app-builder-authorization';
-import { countDynamicModelRows, dynamicTableExists, throwAppBuilderPgError } from './app-builder-runtime-sql';
+import { dynamicTableExists, throwAppBuilderPgError } from './app-builder-runtime-sql';
 import { writeAppBuilderAudit } from './app-builder-audit';
+import { applyAppBuilderMigration, prepareAppBuilderMigration } from './app-builder-migration';
+import { appBuilderWorkflowBindingIssues } from './app-builder-workflow-definitions';
 
 export interface AppBuilderRuntimeReleaseContext {
   readonly app: AppBuilderAppRow;
@@ -93,6 +90,7 @@ export function mapAppBuilderRelease(row: AppBuilderReleaseRow): AppBuilderRelea
     definition: row.definition,
     publishedBy: row.createdBy ?? null,
     publishedAt: formatDateTime(row.createdAt),
+    migration: row.migration ?? undefined,
   };
 }
 
@@ -119,11 +117,12 @@ export async function resolveActorDepartmentId(executor: DbExecutor, actor: AppB
 export async function loadVisibleAppRow(
   executor: DbExecutor,
   appId: number,
-  options: { readonly forUpdate?: boolean } = {},
+  options: { readonly forUpdate?: boolean; readonly forShare?: boolean } = {},
 ): Promise<AppBuilderAppRow> {
   const where = buildWhere(eq(appBuilderApps.id, appId), tenantScope(appBuilderApps));
   const query = executor.select().from(appBuilderApps).where(where);
-  const rows = options.forUpdate ? await query.for('update').limit(1) : await query.limit(1);
+  const locked = options.forUpdate ? query.for('update') : options.forShare ? query.for('share') : query;
+  const rows = await locked.limit(1);
   return requireRow(rows[0], '应用不存在');
 }
 
@@ -182,7 +181,7 @@ export async function withAppBuilderRuntimeTransaction<T>(
   } = {},
 ): Promise<T> {
   return db.transaction(async (tx) => {
-    const app = await loadVisibleAppRow(tx, appId, { forUpdate: options.lockApp });
+    const app = await loadVisibleAppRow(tx, appId, { forUpdate: options.lockApp, forShare: !options.lockApp });
     await applyAppBuilderFence(tx, app);
     const releaseContext = await loadActiveReleaseContext(tx, app);
     const actor = resolveActor(options.actor);
@@ -316,71 +315,52 @@ async function loadExistingModelRows(
     );
 }
 
-function requiredNewFieldCountsNeeded(
-  definition: AppBuilderDefinition,
-  existingByKey: ReadonlyMap<string, AppBuilderCompiledModel>,
-): Map<string, AppBuilderCompiledModel> {
-  const needCount = new Map<string, AppBuilderCompiledModel>();
-  for (const model of definition.models) {
-    const old = existingByKey.get(model.key);
-    if (!old) continue;
-    const oldFields = new Set(old.fields.map((field) => field.key));
-    if (model.fields.some((field) => field.required && !oldFields.has(field.key))) {
-      needCount.set(model.key, old);
-    }
-  }
-  return needCount;
-}
-
-async function collectDraftValidationResult(
-  tx: DbTransaction,
-  app: Pick<AppBuilderAppRow, 'id' | 'tenantId'>,
-  definitionInput: unknown,
-): Promise<AppBuilderValidationResult> {
-  const compiled = compileAppBuilderDefinition(definitionInput);
-  if (!compiled.ok) return { ok: false, issues: [...compiled.issues] };
-  const existingRows = await loadExistingModelRows(tx, app);
-  const existingByKey = new Map(existingRows.map((row) => [row.modelKey, row.model]));
-  const issues: AppBuilderCompatibilityIssue[] = [];
-  for (const row of existingRows) {
-    const exists = await dynamicTableExists(tx, row.tableName);
-    if (!exists) {
-      issues.push({
-        path: `models.${row.modelKey}`,
-        code: 'physical_table_missing',
-        message: `模型「${row.modelKey}」的运行时数据表缺失，无法继续发布`,
-      });
-    }
-  }
-  const counts = new Map<string, number>();
-  for (const [modelKey, oldModel] of requiredNewFieldCountsNeeded(compiled.definition, existingByKey)) {
-    if (await dynamicTableExists(tx, oldModel.tableName)) {
-      counts.set(modelKey, await countDynamicModelRows(tx, oldModel));
-    }
-  }
-  issues.push(
-    ...collectAppBuilderCompatibilityIssues({
-      definition: compiled.definition,
-      existingModels: existingByKey,
-      rowCounts: counts,
-    }),
-  );
-  return { ok: issues.length === 0, issues };
-}
-
-/** 静态编译 + 相对当前物理注册表的兼容性预检（不写入任何数据）。 */
+/** Static, dependency and read-only data checks use the same field plan as publication. */
 export async function validateAppBuilderDraft(
   appId: number,
   input: ValidateAppBuilderDraftInput,
 ): Promise<AppBuilderValidationResult> {
   return db.transaction(async (tx) => {
-    const app = await loadVisibleAppRow(tx, appId);
+    const app = await loadVisibleAppRow(tx, appId, { forShare: true });
     await applyAppBuilderFence(tx, app);
-    const definition = input.definition === undefined ? app.draft : input.definition;
-    return collectDraftValidationResult(tx, app, definition);
+    const compiled = compileAppBuilderDefinition(input.definition === undefined ? app.draft : input.definition);
+    if (!compiled.ok) return { ok: false, issues: [...compiled.issues] };
+    const existing = await loadExistingModelRows(tx, app);
+    const issues = await appBuilderWorkflowBindingIssues(tx, compiled.definition, app.tenantId);
+    for (const row of existing) {
+      if (!(await dynamicTableExists(tx, row.tableName))) {
+        issues.push({ path: `models.${row.modelKey}`, code: 'physical_table_missing', message: '模型数据表缺失' });
+      }
+    }
+    if (issues.length) return { ok: false, issues };
+    const migration = await prepareAppBuilderMigration(
+      tx,
+      compileAppBuilderManifest(app.id, compiled.definition),
+      new Map(existing.map((row) => [row.modelKey, row.model])),
+      input.migrationBackfills,
+    );
+    if (migration.summary) issues.push(...(await pendingMigrationIssues(tx, app)));
+    issues.push(...migration.issues);
+    return { ok: !issues.length, issues, migration: migration.summary };
   });
 }
 
+async function pendingMigrationIssues(tx: DbExecutor, app: Pick<AppBuilderAppRow, 'id' | 'tenantId'>) {
+  const [pending] = await tx
+    .select({ id: appBuilderChanges.id })
+    .from(appBuilderChanges)
+    .where(
+      and(
+        eq(appBuilderChanges.appId, app.id),
+        exactTenantCondition(appBuilderChanges.tenantId, app.tenantId),
+        eq(appBuilderChanges.status, 'pending'),
+      ),
+    )
+    .limit(1);
+  return pending
+    ? [{ path: 'models', code: 'pending_workflow_changes', message: '请先处理应用中的待审变更，再执行结构迁移' }]
+    : [];
+}
 function formatIssuesMessage(issues: readonly { path: string; message: string }[]): string {
   const issue = issues[0];
   if (!issue) return '应用定义校验失败';
@@ -404,6 +384,9 @@ function mapPublishDdlError(error: unknown): never {
   if (pgCode === '42P07' || pgCode === '42710' || pgCode === '42P06') {
     throw new HTTPException(409, { message: '发布时检测到运行时表结构冲突，请刷新后重试' });
   }
+  if (pgCode === '55P03' || pgCode === '57014') {
+    throw new HTTPException(409, { message: '迁移等待锁或执行超时，当前版本已保留，请稍后重试' });
+  }
   throwAppBuilderPgError(error);
 }
 
@@ -415,6 +398,8 @@ export async function publishAppBuilderApp(appId: number, input: PublishAppBuild
   const result = await publisher.transaction(async (tx) => {
     committedExecutor = tx;
     await tx.execute(sql`SET LOCAL lock_timeout = '5s'`);
+    await tx.execute(sql`SET LOCAL statement_timeout = '20s'`);
+    await tx.execute(sql`SET LOCAL standard_conforming_strings = on`);
     const app = await loadVisibleAppRow(tx, appId, { forUpdate: true });
     if (app.revision !== input.expectedRevision) {
       throw new HTTPException(409, { message: '应用草稿已更新，请刷新后重试发布' });
@@ -436,30 +421,20 @@ export async function publishAppBuilderApp(appId: number, input: PublishAppBuild
       }
     }
 
-    const counts = new Map<string, number>();
-    for (const [modelKey, oldModel] of requiredNewFieldCountsNeeded(compiled.definition, existingByKey)) {
-      counts.set(modelKey, await countDynamicModelRows(tx, oldModel));
-    }
-    const compatibilityIssues = collectAppBuilderCompatibilityIssues({
-      definition: compiled.definition,
-      existingModels: existingByKey,
-      rowCounts: counts,
-    });
-    if (compatibilityIssues.length > 0) {
-      throw new HTTPException(400, { message: formatIssuesMessage(compatibilityIssues) });
-    }
-
     const manifest = compileAppBuilderManifest(app.id, compiled.definition);
-    const plan = buildAppBuilderPublishPlan({
-      manifest,
-      existingModels: existingByKey,
-      rowCounts: counts,
-    });
-    const ddl = buildAppBuilderPublishDdl(plan);
+    const workflowIssues = await appBuilderWorkflowBindingIssues(tx, compiled.definition, app.tenantId);
+    if (workflowIssues.length) throw new HTTPException(400, { message: formatIssuesMessage(workflowIssues) });
+    const plan = await prepareAppBuilderMigration(tx, manifest, existingByKey, input.migrationBackfills);
+    if (plan.issues.length) throw new HTTPException(400, { message: formatIssuesMessage(plan.issues) });
+    if (plan.summary?.fingerprint !== input.migrationFingerprint) {
+      throw new HTTPException(409, { message: '结构迁移计划尚未确认或已变化，请重新预检' });
+    }
+    if (plan.summary) {
+      const pendingIssues = await pendingMigrationIssues(tx, app);
+      if (pendingIssues.length) throw new HTTPException(409, { message: formatIssuesMessage(pendingIssues) });
+    }
     try {
-      for (const statement of ddl) {
-        await tx.execute(sql.raw(statement));
-      }
+      await applyAppBuilderMigration(tx, plan);
     } catch (error) {
       mapPublishDdlError(error);
     }
@@ -471,6 +446,19 @@ export async function publishAppBuilderApp(appId: number, input: PublishAppBuild
         and(eq(appBuilderReleases.appId, app.id), exactTenantCondition(appBuilderReleases.tenantId, app.tenantId)),
       );
     const version = Number(maxVersionRow?.value ?? 0) + 1;
+
+    if (plan.removedModels.length) {
+      await tx.delete(appBuilderModelTables).where(
+        and(
+          eq(appBuilderModelTables.appId, app.id),
+          exactTenantCondition(appBuilderModelTables.tenantId, app.tenantId),
+          inArray(
+            appBuilderModelTables.modelKey,
+            plan.removedModels.map((model) => model.key),
+          ),
+        ),
+      );
+    }
 
     for (const model of manifest.models) {
       const existing = existingRows.find((row) => row.modelKey === model.key);
@@ -505,6 +493,7 @@ export async function publishAppBuilderApp(appId: number, input: PublishAppBuild
       definition: compiled.definition,
       manifest,
       checksum,
+      migration: plan.summary,
     });
 
     const [updated] = await tx
@@ -549,6 +538,19 @@ export async function activateAppBuilderRelease(appId: number, version: number, 
       throw new HTTPException(409, { message: '应用已更新，请刷新后重试' });
     }
     if (app.activeVersion === version) return mapAppBuilderApp(app);
+    const [cutoff] = await tx
+      .select({ version: max(appBuilderReleases.version) })
+      .from(appBuilderReleases)
+      .where(
+        and(
+          eq(appBuilderReleases.appId, app.id),
+          exactTenantCondition(appBuilderReleases.tenantId, app.tenantId),
+          isNotNull(appBuilderReleases.migration),
+        ),
+      );
+    if (version < Number(cutoff?.version ?? 0)) {
+      throw new HTTPException(409, { message: '该版本早于最近一次破坏性迁移，无法直接激活' });
+    }
     const { manifest } = await loadActiveReleaseContext(tx, { ...app, activeVersion: version });
     const deployed = new Map((await loadExistingModelRows(tx, app)).map((row) => [row.modelKey, row.model]));
     for (const model of manifest.models) {
@@ -557,6 +559,15 @@ export async function activateAppBuilderRelease(appId: number, version: number, 
         throw new HTTPException(409, { message: `模型「${model.label}」的数据表不可用` });
       }
       const previousFields = new Set(model.fields.map((field) => field.key));
+      const currentFields = new Map(current.fields.map((field) => [field.key, field]));
+      if (
+        model.fields.some(
+          (field) =>
+            !currentFields.has(field.key) || fieldSignature(currentFields.get(field.key)!) !== fieldSignature(field),
+        )
+      ) {
+        throw new HTTPException(409, { message: `模型「${model.label}」的历史字段已与数据库结构不兼容` });
+      }
       if (current.fields.some((field) => field.required && !previousFields.has(field.key))) {
         throw new HTTPException(409, { message: `模型「${model.label}」含旧版本无法填写的必填字段` });
       }

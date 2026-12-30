@@ -10,6 +10,8 @@
   "GET /api/app-builder/apps/:id/releases",
   "GET /api/app-builder/apps/:id/runtime",
   "GET /api/app-builder/runtime-apps",
+  "GET /api/app-builder/workflow-changes/:changeId/instances/:instanceId",
+  "GET /api/app-builder/workflow-options",
   "GET /api/docs",
   "GET /api/openapi.json",
   "GET /metrics",

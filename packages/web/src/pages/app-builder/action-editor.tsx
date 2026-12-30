@@ -10,6 +10,7 @@ import {
 } from '@zenith/shared/app-builder';
 import { ACTION_KIND_OPTIONS, createStarterAction, fieldLabelOf, withModel } from './definition-utils';
 import { asStringArray, confirmRemove, fieldOptions } from './editor-shared';
+import { useAppBuilderWorkflowOptions } from '@/hooks/queries/app-builder';
 
 function ActionCard({
   model,
@@ -17,12 +18,14 @@ function ActionCard({
   actionIndex,
   onUpdate,
   onRemove,
+  workflows,
 }: Readonly<{
   model: AppBuilderModel;
   action: AppBuilderAction;
   actionIndex: number;
   onUpdate: (updater: (action: AppBuilderAction) => AppBuilderAction) => void;
   onRemove: () => void;
+  workflows: { id: number; name: string }[];
 }>) {
   return (
     <div className="app-builder-item-card">
@@ -106,13 +109,42 @@ function ActionCard({
             <Switch
               checked={action.approval}
               aria-label="是否需要审批"
-              onChange={(checked) => onUpdate((current) => ({ ...current, approval: checked }))}
+              onChange={(checked) =>
+                onUpdate((current) => ({
+                  ...current,
+                  approval: checked,
+                  workflowDefinitionId: checked ? current.workflowDefinitionId : undefined,
+                }))
+              }
             />
             <Typography.Text size="small" type="tertiary">
               {action.approval ? '执行后生成待审批变更' : '执行后立即生效'}
             </Typography.Text>
           </Space>
         </div>
+        {action.approval && (
+          <div>
+            <Typography.Text size="small" type="tertiary">
+              审批方式
+            </Typography.Text>
+            <Select
+              aria-label="审批方式"
+              style={{ width: '100%' }}
+              filter
+              value={action.workflowDefinitionId ?? 0}
+              optionList={[
+                { value: 0, label: '台账内审批' },
+                ...workflows.map(({ id, name }) => ({ value: id, label: name })),
+              ]}
+              onChange={(value) =>
+                onUpdate((current) => ({
+                  ...current,
+                  workflowDefinitionId: typeof value === 'number' && value > 0 ? value : undefined,
+                }))
+              }
+            />
+          </div>
+        )}
       </div>
       {action.fields.length > 0 && action.kind === 'update' && (
         <div className="app-builder-item-card__hint">
@@ -130,8 +162,10 @@ export function ActionsEditor({
   definition: AppBuilderDefinition;
   onChange: (next: AppBuilderDefinition) => void;
 }>) {
+  const { data: workflows = [], isError } = useAppBuilderWorkflowOptions();
   return (
     <div className="app-builder-model-section">
+      {isError && <Typography.Text type="danger">工作流选项加载失败，请刷新后重试。</Typography.Text>}
       {definition.models.length === 0 ? (
         <Empty description="请先在「模型与字段」中添加模型" />
       ) : (
@@ -169,6 +203,7 @@ export function ActionsEditor({
                   model={model}
                   action={action}
                   actionIndex={actionIndex}
+                  workflows={workflows}
                   onUpdate={(updater) =>
                     onChange(
                       withModel(definition, modelIndex, (current) => ({

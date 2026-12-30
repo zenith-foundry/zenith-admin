@@ -1,0 +1,1 @@
+ALTER TABLE "app_builder_changes" ADD COLUMN "workflow_approver_id" integer;

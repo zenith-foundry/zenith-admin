@@ -9,7 +9,7 @@ const { exportAppBuilderPackage, importAppBuilderPackage } = lazyService(
   () => import('../../services/app-builder/app-builder-packages.service'),
 );
 const { listAppBuilderAudit } = lazyService(() => import('../../services/app-builder/app-builder-audit'));
-const { listAppBuilderChanges, decideAppBuilderChange } = lazyService(
+const { listAppBuilderChanges, decideAppBuilderChange, getAppBuilderWorkflowChange } = lazyService(
   () => import('../../services/app-builder/app-builder-changes.service'),
 );
 
@@ -39,6 +39,13 @@ const changesRoute = defineContractRoute(appBuilderContract.listChanges, {
   },
 });
 
+const workflowChangeRoute = defineContractRoute(appBuilderContract.workflowChange, {
+  handler: async (c) => {
+    const { changeId, instanceId } = c.req.valid('param');
+    return c.json(okBody(await getAppBuilderWorkflowChange(changeId, instanceId)), 200);
+  },
+});
+
 const decideRoute = defineContractRoute(appBuilderContract.decideChange, {
   handler: async (c) => {
     const { id, changeId } = c.req.valid('param');
@@ -61,6 +68,7 @@ appBuilderOperations.openapiRoutes([
   exportPackageRoute,
   auditRoute,
   changesRoute,
+  workflowChangeRoute,
   decideRoute,
 ] as const);
 

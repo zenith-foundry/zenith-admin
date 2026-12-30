@@ -80,6 +80,7 @@ export const appBuilderActionSchema = z
     kind: z.enum(APP_BUILDER_ACTION_KINDS),
     fields: z.array(appBuilderKeySchema).max(APP_BUILDER_LIMITS.actionFields),
     approval: z.boolean(),
+    workflowDefinitionId: z.int().positive().optional(),
   })
   .strict()
   .meta({ id: 'AppBuilderAction' });
@@ -356,6 +357,13 @@ function collectDefinitionIssues(definition: AppBuilderDefinition): AppBuilderDe
         });
       }
       actionKeys.add(action.key);
+      if (action.workflowDefinitionId !== undefined && !action.approval) {
+        issues.push({
+          path: `${actionPath}.workflowDefinitionId`,
+          code: 'workflow_requires_approval',
+          message: '绑定工作流的动作必须启用审批',
+        });
+      }
       if (action.kind === 'update' && action.fields.length === 0) {
         issues.push({
           path: `${actionPath}.fields`,

@@ -9,6 +9,7 @@ import { HTTPException } from 'hono/http-exception';
 import type { QueryOutputOf } from '@zenith/shared/core';
 import {
   APP_BUILDER_LIMITS,
+  APP_BUILDER_WORKFLOW_BUSINESS_TYPE,
   appBuilderContract,
   type AppBuilderAction,
   type AppBuilderActionOutcome,
@@ -68,6 +69,10 @@ import {
 import { insertAppBuilderChange, presentAppBuilderChange } from './app-builder-change-store';
 import { writeAppBuilderAudit } from './app-builder-audit';
 import { pageOffset } from '../../lib/pagination';
+import { withDbExecutor } from '../../db';
+import { createBusinessInstance } from '../workflow/public/business-launch';
+import { assertAppBuilderWorkflowBinding } from './app-builder-workflow-definitions';
+import { loadAppBuilderChange } from './app-builder-change-store';
 
 export async function listAppBuilderRecords(
   appId: number,
@@ -348,9 +353,34 @@ async function submitActionApproval(
     recordRevision: input.expectedRevision,
     values: frozenValues,
     requestedBy: ctx.actor.userId,
+    workflowDefinitionId: action.workflowDefinitionId,
   });
+  const definitionId = action.workflowDefinitionId;
+  if (definitionId !== undefined) {
+    await assertAppBuilderWorkflowBinding(ctx.tx, definitionId, ctx.app.tenantId);
+    await withDbExecutor(ctx.tx, () =>
+      createBusinessInstance(
+        {
+          definitionId,
+          title: `${ctx.app.name} · ${action.label} #${recordId}`.slice(0, 120),
+          bizType: APP_BUILDER_WORKFLOW_BUSINESS_TYPE,
+          bizId: String(change.id),
+          formData: {
+            appName: ctx.app.name,
+            modelName: model.label,
+            actionName: action.label,
+            recordId,
+            changeId: change.id,
+          },
+        },
+        (insert) => insert(ctx.tx),
+      ),
+    );
+  }
   const grants = resolveRowGrants(model, ctx.actor, ctx.departmentId, rowScopeMetaOf(row));
-  return { record: null, change: presentAppBuilderChange(change, grants.readFields) };
+  const saved =
+    definitionId === undefined ? change : await loadAppBuilderChange(ctx.tx, ctx.app.id, ctx.app.tenantId, change.id);
+  return { record: null, change: presentAppBuilderChange(saved, grants.readFields) };
 }
 
 export async function executeAppBuilderAction(

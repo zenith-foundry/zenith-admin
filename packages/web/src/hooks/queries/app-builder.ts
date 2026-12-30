@@ -6,7 +6,7 @@ import {
   type AppBuilderPendingChange,
   type CreateAppBuilderAppInput,
 } from '@zenith/shared/app-builder';
-import { api, contractKey, useApiMutation, useApiQuery } from '@/lib/contract-query';
+import { api, contractKey, useApiMutation, useApiQuery, type ApiClient } from '@/lib/contract-query';
 
 export const appBuilderKeys = {
   lists: contractKey(appBuilderContract.list),
@@ -79,6 +79,21 @@ export function useSaveAppBuilderDraft() {
 /** 预检是只读校验，不改动任何服务端数据 */
 export function useValidateAppBuilderApp() {
   return useApiMutation(appBuilderContract.validate);
+}
+
+export function useAppBuilderWorkflowOptions() {
+  return useApiQuery(appBuilderContract.workflowOptions, undefined);
+}
+
+export function useAppBuilderWorkflowChange(changeId: number, instanceId: number, client?: ApiClient) {
+  return useApiQuery(
+    appBuilderContract.workflowChange,
+    { params: { changeId, instanceId } },
+    {
+      enabled: Number.isSafeInteger(changeId) && changeId > 0 && instanceId > 0,
+      requestOptions: { client, silent: true },
+    },
+  );
 }
 
 /** 发布会更新应用 activeVersion、列表摘要、版本历史与运行时视图 */

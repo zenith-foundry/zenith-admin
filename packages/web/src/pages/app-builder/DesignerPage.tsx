@@ -12,7 +12,12 @@ import {
   useSaveAppBuilderDraft,
   useValidateAppBuilderApp,
 } from '@/hooks/queries/app-builder';
-import type { AppBuilderApp, AppBuilderDefinition, AppBuilderValidationResult } from '@zenith/shared/app-builder';
+import type {
+  AppBuilderApp,
+  AppBuilderBackfill,
+  AppBuilderDefinition,
+  AppBuilderValidationResult,
+} from '@zenith/shared/app-builder';
 import { ModelsEditor } from './model-editor';
 import { ViewsEditor } from './view-editor';
 import { PoliciesEditor } from './policy-editor';
@@ -21,6 +26,7 @@ import DefinitionPreview from './definition-preview';
 import ReleasesPanel from './releases-panel';
 import ChangesPanel from './changes-panel';
 import AuditPanel from './audit-panel';
+import MigrationEditor, { MigrationSteps } from './migration-editor';
 import { cloneDefinition, validateDefinitionLocal } from './definition-utils';
 import './app-builder.css';
 
@@ -52,6 +58,7 @@ export default function AppBuilderDesignerPage() {
   const [definition, setDefinition] = useState<AppBuilderDefinition | null>(null);
   const [dirty, setDirty] = useState(false);
   const [serverValidation, setServerValidation] = useState<ServerValidationState>({ checked: false });
+  const [migrationBackfills, setMigrationBackfills] = useState<AppBuilderBackfill[]>([]);
 
   const baselineRef = useRef('');
   const loadedAppIdRef = useRef<number | null>(null);
@@ -68,6 +75,7 @@ export default function AppBuilderDesignerPage() {
       baselineRef.current = nextJson;
       setDefinition(cloneDefinition(app.draft));
       setDirty(false);
+      setMigrationBackfills([]);
       return;
     }
     if (dirtyRef.current) return;
@@ -113,7 +121,7 @@ export default function AppBuilderDesignerPage() {
     try {
       const result = await validateApp.mutateAsync({
         params: { id: app.id },
-        body: { definition },
+        body: { definition, migrationBackfills },
       });
       setServerValidation({ checked: true, result });
       if (result.ok) Toast.success('预检通过');
@@ -123,27 +131,38 @@ export default function AppBuilderDesignerPage() {
     }
   };
 
-  const handlePublish = () => {
+  const handlePublish = async () => {
     if (!app || !definition) return;
+    let result: AppBuilderValidationResult;
+    try {
+      result = await validateApp.mutateAsync({ params: { id: app.id }, body: { definition, migrationBackfills } });
+    } catch {
+      return;
+    }
+    setServerValidation({ checked: true, result });
+    if (!result.ok) {
+      setActiveTab('publish');
+      Toast.error(`预检发现 ${result.issues.length} 个问题`);
+      return;
+    }
+    const migration = result.migration;
     Modal.confirm({
-      title: '发布新版本',
+      title: migration ? '确认结构迁移并发布' : '发布新版本',
       content: createElement(
         ExclusiveHotkeyScope,
         null,
-        `将基于当前草稿发布新版本，运行时页面会立即使用新版本。当前修订号 #${app.revision}。`,
+        migration ? (
+          <>
+            <Typography.Text>发布后将执行以下变更。删除或替换的数据无法通过切换版本恢复。</Typography.Text>
+            <MigrationSteps plan={migration} />
+          </>
+        ) : (
+          `将基于当前草稿发布新版本，运行时页面会立即使用新版本。当前修订号 #${app.revision}。`
+        ),
       ),
-      okText: '发布',
+      okText: migration ? '确认迁移并发布' : '发布',
       onOk: async () => {
         try {
-          const result = await validateApp.mutateAsync({
-            params: { id: app.id },
-            body: { definition },
-          });
-          setServerValidation({ checked: true, result });
-          if (!result.ok) {
-            Toast.error(`预检未通过：${result.issues.length} 个问题，请先修正后再发布`);
-            return;
-          }
           let revision = app.revision;
           if (dirty) {
             const saved = await saveDraft.mutateAsync({
@@ -155,9 +174,10 @@ export default function AppBuilderDesignerPage() {
           }
           const published = await publishApp.mutateAsync({
             params: { id: app.id },
-            body: { expectedRevision: revision },
+            body: { expectedRevision: revision, migrationBackfills, migrationFingerprint: migration?.fingerprint },
           });
           applySavedApp(published);
+          setMigrationBackfills([]);
           Toast.success(`已发布 v${published.activeVersion ?? ''}`);
         } catch {
           // 请求层已提示错误
@@ -357,6 +377,15 @@ export default function AppBuilderDesignerPage() {
               localIssues={localIssues}
               serverIssues={serverIssues}
               serverValidated={serverValidation.checked}
+            />
+            <MigrationEditor
+              definition={definition}
+              backfills={migrationBackfills}
+              plan={serverValidation.result?.migration}
+              onChange={(next) => {
+                setMigrationBackfills(next);
+                setServerValidation({ checked: false });
+              }}
             />
             <div className="app-builder-panel">
               <div className="app-builder-panel__title">发布历史</div>

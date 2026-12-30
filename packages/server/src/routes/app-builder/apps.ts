@@ -23,8 +23,14 @@ const {
 } = lazyService(() => import('../../services/app-builder/app-builder.service'));
 
 const appsRouter = new OpenAPIHono({ defaultHook: validationHook });
+const { listAppBuilderWorkflowOptions } = lazyService(
+  () => import('../../services/app-builder/app-builder-workflow-definitions'),
+);
 
 const extraRoutes = [
+  defineContractRoute(appBuilderContract.workflowOptions, {
+    handler: async (c) => c.json(okBody(await listAppBuilderWorkflowOptions()), 200),
+  }),
   defineContractRoute(appBuilderContract.get, {
     handler: async (c) => c.json(okBody(await getAppBuilderApp(c.req.valid('param').id)), 200),
   }),

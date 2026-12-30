@@ -39,6 +39,9 @@ async function loadOwnDraft(id: number) {
   const user = currentUser();
   const inst = await requireVisibleInstance(id);
   if (inst.initiatorId !== user.userId) throw new HTTPException(403, { message: '只能操作自己的草稿' });
+  if (getWorkflowBusinessAdapter(inst.bizType)?.businessDraftLocked) {
+    throw new HTTPException(409, { message: '请返回所属业务发起新的变更申请' });
+  }
   return inst;
 }
 
@@ -413,9 +416,7 @@ export async function submitDraftInstance(id: number, input: BodyOf<typeof workf
 
 /** 重新提交：将已驳回/已撤回的实例克隆为一份新草稿，供发起人编辑后再次提交 */
 export async function resubmitInstance(id: number) {
-  const user = currentUser();
-  const inst = await requireVisibleInstance(id);
-  if (inst.initiatorId !== user.userId) throw new HTTPException(403, { message: '只有发起人可以重新提交' });
+  const inst = await loadOwnDraft(id);
   if (inst.status !== 'rejected' && inst.status !== 'withdrawn') {
     throw new HTTPException(400, { message: '只有已驳回或已撤回的申请可重新提交' });
   }

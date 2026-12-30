@@ -5,8 +5,7 @@
  * - 全部物理标识（schema / 表 / 列 / 约束 / 索引 / 策略名）都由本模块根据共享定义生成，
  *   只接受共享 `APP_BUILDER_KEY_PATTERN` 白名单内的键，绝不把用户输入直接拼进 SQL；
  * - 枚举选项只作为转义后的字符串字面量进入 CHECK 约束（DDL 不能使用绑定参数）；
- * - 发布迁移首版只做单事务安全的加表、加可空字段、加索引 / 唯一 / 关联约束；
- *   删除字段、修改既有字段定义、删除模型、为已有数据的模型新增必填字段等破坏性变更明确拒绝。
+ * - 数据迁移的影响检查和执行由 app-builder-migration 负责。
  */
 import { createHash } from 'node:crypto';
 import {
@@ -112,7 +111,7 @@ export function appBuilderAppIdIdUniqueName(tableName: string): string {
   return appBuilderObjectName(tableName, 'app_id_uq', '');
 }
 
-function quoteIdentifier(name: string): string {
+export function quoteIdentifier(name: string): string {
   if (!/^[a-z][a-z0-9_]*$/.test(name) || name.length > MAX_IDENTIFIER_LENGTH) {
     throw new Error(`非法 SQL 标识符：${name}`);
   }
@@ -124,7 +123,7 @@ function quoteLiteral(value: string): string {
   return `'${value.replaceAll("'", "''")}'`;
 }
 
-function tableRef(tableName: string): string {
+export function compilerTableRef(tableName: string): string {
   return `${quoteIdentifier(APP_BUILDER_RUNTIME_SCHEMA)}.${quoteIdentifier(assertSafePhysicalTableName(tableName))}`;
 }
 
@@ -166,26 +165,7 @@ function compileModel(appId: number, model: AppBuilderDefinition['models'][numbe
   };
 }
 
-/** 校验定义（结构 + 跨引用），返回共享层的稳定问题列表。 */
-export function validateAppBuilderDefinition(input: unknown) {
-  return compileAppBuilderDefinition(input);
-}
-
-export interface AppBuilderCompatibilityInput {
-  readonly definition: AppBuilderDefinition;
-  /** 当前物理注册表中已落地的模型（按模型键索引）。 */
-  readonly existingModels: ReadonlyMap<string, AppBuilderCompiledModel>;
-  /** 既有物理表当前行数（用于判断新增必填字段能否安全添加）。 */
-  readonly rowCounts: ReadonlyMap<string, number>;
-}
-
-export interface AppBuilderCompatibilityIssue {
-  readonly path: string;
-  readonly code: string;
-  readonly message: string;
-}
-
-function fieldSignature(
+export function fieldSignature(
   field: Pick<AppBuilderField, 'type' | 'required' | 'unique' | 'indexed' | 'options' | 'targetModel'>,
 ) {
   return JSON.stringify({
@@ -196,61 +176,6 @@ function fieldSignature(
     options: field.type === 'enum' ? (field.options ?? []) : [],
     targetModel: field.type === 'relation' ? (field.targetModel ?? null) : null,
   });
-}
-
-/** 检查候选定义相对当前已落地物理结构是否只包含首版安全的兼容变更。 */
-export function collectAppBuilderCompatibilityIssues(
-  input: AppBuilderCompatibilityInput,
-): AppBuilderCompatibilityIssue[] {
-  const issues: AppBuilderCompatibilityIssue[] = [];
-  const newKeys = new Set(input.definition.models.map((model) => model.key));
-  for (const oldKey of input.existingModels.keys()) {
-    if (!newKeys.has(oldKey)) {
-      issues.push({
-        path: 'models',
-        code: 'destructive_model_removed',
-        message: `首版暂不支持删除模型「${oldKey}」，破坏性变更需要审批或回填能力`,
-      });
-    }
-  }
-  for (const [modelIndex, model] of input.definition.models.entries()) {
-    const existing = input.existingModels.get(model.key);
-    if (!existing) continue;
-    const oldFields = new Map(existing.fields.map((field) => [field.key, field]));
-    const newFieldKeys = new Set(model.fields.map((field) => field.key));
-    for (const oldKey of oldFields.keys()) {
-      if (!newFieldKeys.has(oldKey)) {
-        issues.push({
-          path: `models[${modelIndex}].fields`,
-          code: 'destructive_field_removed',
-          message: `首版暂不支持删除字段「${oldKey}」，破坏性变更需要审批或回填能力`,
-        });
-      }
-    }
-    const rowCount = input.rowCounts.get(model.key) ?? 0;
-    for (const [fieldIndex, field] of model.fields.entries()) {
-      const oldField = oldFields.get(field.key);
-      const fieldPath = `models[${modelIndex}].fields[${fieldIndex}]`;
-      if (!oldField) {
-        if (field.required && rowCount > 0) {
-          issues.push({
-            path: fieldPath,
-            code: 'new_required_field_requires_backfill',
-            message: `模型「${model.label}」已有 ${rowCount} 条记录，新增必填字段「${field.label}」需要回填或审批能力，首版暂不支持`,
-          });
-        }
-        continue;
-      }
-      if (fieldSignature(oldField) !== fieldSignature(field)) {
-        issues.push({
-          path: fieldPath,
-          code: 'destructive_field_change',
-          message: `首版仅支持为既有模型新增兼容字段，不支持修改字段「${field.label}」的类型、必填、唯一、索引、枚举或关联定义`,
-        });
-      }
-    }
-  }
-  return issues;
 }
 
 function fieldColumnDefinition(field: AppBuilderCompiledField): string {
@@ -276,8 +201,17 @@ function fieldConstraints(tableName: string, field: AppBuilderCompiledField): st
   return constraints;
 }
 
+export function buildFieldConstraintsAndIndex(model: AppBuilderCompiledModel, field: AppBuilderCompiledField) {
+  const ref = compilerTableRef(model.tableName);
+  const index = fieldIndexStatement(model.tableName, field);
+  return [
+    ...fieldConstraints(model.tableName, field).map((constraint) => `ALTER TABLE ${ref} ADD ${constraint}`),
+    ...(index ? [index] : []),
+  ];
+}
+
 function metadataIndexStatements(tableName: string): string[] {
-  const ref = tableRef(tableName);
+  const ref = compilerTableRef(tableName);
   const statements: string[] = [];
   statements.push(
     `CREATE INDEX ${quoteIdentifier(appBuilderObjectName(tableName, 'idx', 'scope'))} ON ${ref} ("app_id", "tenant_id", "owner_id", "archived_at")`,
@@ -294,11 +228,11 @@ function metadataIndexStatements(tableName: string): string[] {
 function fieldIndexStatement(tableName: string, field: AppBuilderCompiledField): string | null {
   if (!field.indexed && field.type !== 'relation') return null;
   if (field.unique) return null;
-  return `CREATE INDEX ${quoteIdentifier(appBuilderFieldIndexName(tableName, field.key))} ON ${tableRef(tableName)} (${fieldColumn(field)})`;
+  return `CREATE INDEX ${quoteIdentifier(appBuilderFieldIndexName(tableName, field.key))} ON ${compilerTableRef(tableName)} (${fieldColumn(field)})`;
 }
 
 function rlsStatements(tableName: string): string[] {
-  const ref = tableRef(tableName);
+  const ref = compilerTableRef(tableName);
   const condition = `"tenant_id" IS NOT DISTINCT FROM app_security.app_builder_tenant_id() AND "app_id" = app_security.app_builder_app_id()`;
   return [
     `ALTER TABLE ${ref} ENABLE ROW LEVEL SECURITY`,
@@ -313,7 +247,7 @@ function rlsStatements(tableName: string): string[] {
 /** 新模型物理表建表 SQL（不包含跨表外键，外键在所有新表建立后统一添加）。 */
 export function buildCreateModelTableStatements(model: AppBuilderCompiledModel): string[] {
   const tableName = assertSafePhysicalTableName(model.tableName);
-  const ref = tableRef(tableName);
+  const ref = compilerTableRef(tableName);
   const columns = [
     `"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY`,
     `"tenant_id" integer`,
@@ -343,111 +277,15 @@ export function buildCreateModelTableStatements(model: AppBuilderCompiledModel):
   return statements;
 }
 
-/** 给既有模型新增兼容字段（只允许可空字段；空表上允许必填字段）。 */
-export function buildAddModelFieldStatements(
-  model: AppBuilderCompiledModel,
-  field: AppBuilderCompiledField,
-  options: { readonly allowNotNull: boolean },
-): string[] {
-  const tableName = assertSafePhysicalTableName(model.tableName);
-  const ref = tableRef(tableName);
-  const statements: string[] = [];
-  const nullability = field.required && options.allowNotNull ? ' NOT NULL' : '';
-  statements.push(`ALTER TABLE ${ref} ADD COLUMN ${fieldColumn(field)} ${fieldTypeSql(field)}${nullability}`);
-  const constraints = fieldConstraints(tableName, field);
-  if (constraints.length > 0) {
-    statements.push(`ALTER TABLE ${ref} ADD ${constraints.join(', ')}`);
-  }
-  const index = fieldIndexStatement(tableName, field);
-  if (index) statements.push(index);
-  return statements;
-}
-
-/** 关联字段外键：同一 app 内引用目标模型记录。 */
 export function buildRelationForeignKeyStatement(
   sourceModel: AppBuilderCompiledModel,
   field: AppBuilderCompiledField,
   targetModel: AppBuilderCompiledModel,
 ): string {
-  const sourceRef = tableRef(sourceModel.tableName);
-  const targetRef = tableRef(targetModel.tableName);
+  const sourceRef = compilerTableRef(sourceModel.tableName);
+  const targetRef = compilerTableRef(targetModel.tableName);
   const constraint = quoteIdentifier(appBuilderFieldForeignKeyName(sourceModel.tableName, field.key));
   return `ALTER TABLE ${sourceRef} ADD CONSTRAINT ${constraint} FOREIGN KEY ("app_id", ${fieldColumn(field)}) REFERENCES ${targetRef} ("app_id", "id") ON DELETE RESTRICT`;
-}
-
-export interface AppBuilderPublishPlan {
-  readonly newModels: readonly AppBuilderCompiledModel[];
-  readonly addedFields: readonly {
-    readonly model: AppBuilderCompiledModel;
-    readonly field: AppBuilderCompiledField;
-    readonly allowNotNull: boolean;
-  }[];
-  readonly foreignKeys: readonly {
-    readonly sourceModel: AppBuilderCompiledModel;
-    readonly field: AppBuilderCompiledField;
-    readonly targetModel: AppBuilderCompiledModel;
-  }[];
-}
-
-/**
- * 根据旧注册表与候选清单生成首版物理迁移计划。
- * 调用前必须已通过共享校验与 `collectAppBuilderCompatibilityIssues`。
- */
-export function buildAppBuilderPublishPlan(input: {
-  readonly manifest: AppBuilderCompiledManifest;
-  readonly existingModels: ReadonlyMap<string, AppBuilderCompiledModel>;
-  readonly rowCounts: ReadonlyMap<string, number>;
-}): AppBuilderPublishPlan {
-  const modelByKey = new Map(input.manifest.models.map((model) => [model.key, model]));
-  const newModels: AppBuilderCompiledModel[] = [];
-  const addedFields: { model: AppBuilderCompiledModel; field: AppBuilderCompiledField; allowNotNull: boolean }[] = [];
-  const foreignKeys: {
-    sourceModel: AppBuilderCompiledModel;
-    field: AppBuilderCompiledField;
-    targetModel: AppBuilderCompiledModel;
-  }[] = [];
-
-  for (const model of input.manifest.models) {
-    const oldModel = input.existingModels.get(model.key);
-    if (!oldModel) {
-      newModels.push(model);
-      for (const field of model.fields) {
-        if (field.type !== 'relation' || !field.targetModel) continue;
-        const target = modelByKey.get(field.targetModel);
-        if (!target) throw new Error(`关联目标模型「${field.targetModel}」不存在`);
-        foreignKeys.push({ sourceModel: model, field, targetModel: target });
-      }
-      continue;
-    }
-    const oldFieldKeys = new Set(oldModel.fields.map((field) => field.key));
-    const rowCount = input.rowCounts.get(model.key) ?? 0;
-    for (const field of model.fields) {
-      if (oldFieldKeys.has(field.key)) continue;
-      const allowNotNull = rowCount === 0;
-      if (field.required && !allowNotNull) {
-        throw new Error(`模型「${model.label}」新增必填字段「${field.label}」需要回填或审批能力`);
-      }
-      addedFields.push({ model, field, allowNotNull });
-      if (field.type !== 'relation' || !field.targetModel) continue;
-      const target = modelByKey.get(field.targetModel);
-      if (!target) throw new Error(`关联目标模型「${field.targetModel}」不存在`);
-      foreignKeys.push({ sourceModel: model, field, targetModel: target });
-    }
-  }
-  return { newModels, addedFields, foreignKeys };
-}
-
-/** 生成完整发布 DDL（按执行顺序：建表 / 加列 → 外键）。 */
-export function buildAppBuilderPublishDdl(plan: AppBuilderPublishPlan): string[] {
-  const statements: string[] = [];
-  for (const model of plan.newModels) statements.push(...buildCreateModelTableStatements(model));
-  for (const { model, field, allowNotNull } of plan.addedFields) {
-    statements.push(...buildAddModelFieldStatements(model, field, { allowNotNull }));
-  }
-  for (const { sourceModel, field, targetModel } of plan.foreignKeys) {
-    statements.push(buildRelationForeignKeyStatement(sourceModel, field, targetModel));
-  }
-  return statements;
 }
 
 /** 安全标签/枚举等仅用于元数据的辅助，不在 SQL 中使用。 */
