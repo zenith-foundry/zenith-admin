@@ -98,7 +98,7 @@
 
 | 能力 | 可以完成的工作 | 文档 |
 | --- | --- | --- |
-| 监控与告警 | 查看服务、SQL、API 请求、异常、WebSocket 和后台作业，配置告警与通知。编排器可使用 API 和独立 Worker 的就绪探针，采集端可读取 Prometheus 指标与可选链路数据 | [监控与告警](../ops/observability.md) [SQL 监控](../ops/sql-monitor.md) |
+| 监控与告警 | 查看服务、SQL、API 请求、异常、WebSocket 和后台作业，配置告警与通知。编排器可使用 API 和独立 Worker 的健康探针，采集端可读取 Prometheus 指标与可选链路数据 | [监控与告警](../ops/observability.md) [SQL 监控](../ops/sql-monitor.md) |
 | 主机与中间件 | 通过主机管理、Web 终端、SSH / SFTP 和文件管理器操作已配置主机。查看会话录屏、进程、端口与日志，管理容器、systemd 服务、防火墙、Nginx 和证书 | [系统运维](../ops/index.md) |
 | 数据运维 | 查看数据库结构与数据，执行受限查询、备份、缓存管理和数据保留策略 | [数据库与缓存](../ops/data-platform.md) [数据保留](../backend/data-retention.md) |
 | 应用版本与部署 | 管理应用、版本和制品。客户端可按渠道与灰度配置升级，服务端可对目标主机组执行部署、健康检查和回滚 | [应用版本](../ops/app-releases.md) [应用部署](../ops/app-deploy.md) |

@@ -261,14 +261,14 @@ export const { list: listXxxs, get: getXxx, ensure: ensureXxxExists, create: cre
 
 ## 健康检查
 
-| API 路径 | 检查内容 |
+| API 路径 | 用途 |
 | --- | --- |
-| `/api/health/livez` | HTTP 进程存活 |
-| `/api/health/startupz` | 应用启动完成 |
-| `/api/health/readyz` | 应用可接收业务请求 |
-| `/api/health` | 诊断摘要，含版本、角色、运行时长和各检查项 |
+| `/api/health/livez` | 存活探针 |
+| `/api/health/startupz` | 启动探针 |
+| `/api/health/readyz` | 就绪探针 |
+| `/api/health` | 诊断摘要 |
 
-探针的 `data` 返回 `status`、`ready`、`version`、`roles` 和 `checks`。启动或就绪条件未满足时返回 HTTP 503，仍使用探针数据结构。纯 Worker 通过健康端口提供 `/livez`、`/startupz`、`/readyz`。 [监控与告警](../ops/observability.md)
+探针响应结构、检查项与 HTTP 503 语义见[健康探针与日志可见性](../ops/observability.md#健康探针与日志可见性)。纯 Worker 通过健康端口提供 `/livez`、`/startupz`、`/readyz`，端口与角色见[进程角色](../guide/deployment.md#进程角色)。
 
 ## Prometheus 指标
 

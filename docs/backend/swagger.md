@@ -14,7 +14,7 @@ Swagger UI 和 Spec 入口可直接访问。调试具体操作时，使用相应
 
 ## 非 OpenAPI 运维端点
 
-`GET /metrics` 返回 Prometheus 文本。API 的 `/api/health/livez`、`/api/health/startupz` 和 `/api/health/readyz` 则定义在健康检查契约中，就绪或启动条件未满足时返回 HTTP 503。纯 Worker 的健康端口单独提供探针。 [监控与告警](../ops/observability.md)
+`GET /metrics` 返回 Prometheus 文本。API 的健康探针定义在健康检查契约中，纯 Worker 的健康端口单独提供探针；端点、检查项与 HTTP 503 语义见[健康探针与日志可见性](../ops/observability.md#健康探针与日志可见性)。
 
 ## 鉴权方式
 

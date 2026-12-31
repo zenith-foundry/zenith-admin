@@ -56,7 +56,7 @@ VITE_DEPLOYMENT_ID=zenith-admin
 | `api` | HTTP、WebSocket、IoT 和 CMS 接入，向后台队列投递任务 | `http://localhost:3300/api/health/readyz` |
 | `worker` | 任务中心、业务 Cron、系统周期任务和后台队列消费 | `http://localhost:3301/readyz` |
 
-生产环境必须显式声明角色。拆分部署时给两类进程分别设置 `ZENITH_ROLES`，让它们连接同一个数据库和 Redis。纯 Worker 的监听端口由 `WORKER_HEALTH_PORT` 控制。进程管理器的停机时限须大于 `SHUTDOWN_GRACE_MS`，默认 API / all 为 15 秒，纯 Worker 为 120 秒。
+生产环境必须显式声明角色。拆分部署时给两类进程分别设置 `ZENITH_ROLES`，让它们连接同一个数据库和 Redis。纯 Worker 的监听端口由 `WORKER_HEALTH_PORT` 控制。表中就绪探针只列出默认地址，启动、存活探针与判定口径见[健康探针与日志可见性](../ops/observability.md#健康探针与日志可见性)。进程管理器的停机时限须大于 `SHUTDOWN_GRACE_MS`，默认 API / all 为 15 秒，纯 Worker 为 120 秒。
 
 API 在共享投递通道可用后就绪，可以先接收并持久化任务。没有活跃 Worker 时，API 就绪信息的 `checks.workers` 显示 `degraded`，任务由上线后的 Worker 领取。Worker 完成目录装配、队列校验和执行器绑定后就绪。节点亲和任务由资源所在进程执行。 [系统调度](../backend/cron-jobs.md)
 
@@ -152,18 +152,18 @@ VITE_DEPLOYMENT_ID=zenith-admin pnpm run build
 
 | 检查项 | 验证方法 |
 | --- | --- |
-| 进程存活、启动和就绪 | API 使用 `/api/health/livez`、`/api/health/startupz`、`/api/health/readyz`。纯 Worker 使用 `/livez`、`/startupz`、`/readyz`。未就绪时对应探针返回 503 |
+| 进程存活、启动和就绪 | 按[进程角色](#进程角色)访问对应角色的 `livez`、`startupz`、`readyz`，三者均返回 200；判定口径见[健康探针与日志可见性](../ops/observability.md#健康探针与日志可见性) |
 | 静态站与 API | 从实际访问域名加载三个 Web 入口，完成管理员登录并发起业务查询 |
 | Worker 与实时推送 | 提交一项异步作业，检查执行结果与 WebSocket 进度通知 |
 | 观测 | 从运维网络访问各进程的 `/metrics`，按 `process_role` 查看指标与相应角色日志。 [观测体系](../ops/observability.md) |
 
 ### Kubernetes 探针
 
-Kubernetes 在未配置探针时，只要容器主进程启动就会把 Pod 标记为 Ready，并不校验应用初始化、数据库或 Redis 连接。进入 Service 的 Pod 应同时配置三类探针：
+Kubernetes 在未配置探针时，只要容器主进程启动就会把 Pod 标记为 Ready，并不校验应用初始化、数据库或 Redis 连接。进入 Service 的 Pod 应按以下映射同时配置三类探针，探针本身的判定条件与 HTTP 状态语义见[健康探针与日志可见性](../ops/observability.md#健康探针与日志可见性)：
 
-- `startupProbe` 使用 `startupz`：仅在后台注册表全部声明冻结且 pg-boss 调度器初始化完成后返回 200，启动期间返回 503。它成功前不会执行存活与就绪探针，超出失败阈值则重启容器。
-- `readinessProbe` 使用 `readyz`：进程、应用生命周期、数据库、Redis 和调度器均正常才返回 200；可选能力异常只显示 `degraded`，不会摘掉副本。失败仅将 Pod 移出 Service 端点，不重启容器。
-- `livenessProbe` 使用 `livez`：只确认进程仍能响应，不探测数据库、Redis 或调度器，避免依赖抖动触发重启。
+- `startupProbe` → `startupz`：等待应用启动完成；成功前不执行存活与就绪探针，超出失败阈值则重启容器。
+- `readinessProbe` → `readyz`：决定 Pod 是否加入 Service 端点；失败只摘除流量，不重启容器。
+- `livenessProbe` → `livez`：检测进程存活；失败按策略重启容器。
 
 API / all 角色使用主端口（默认 `3300`）和 `/api/health/*` 路径：
 
@@ -219,7 +219,7 @@ containers:
       failureThreshold: 3
 ```
 
-滚动更新的完成条件依赖 Pod 的 Ready 状态与 `minReadySeconds`，因此 `kubectl rollout status` 只有在就绪探针通过后才报告新副本可用。探针各检查项的完整口径见 [健康探针与日志可见性](../ops/observability.md#健康探针与日志可见性)。
+滚动更新的完成条件依赖 Pod 的 Ready 状态与 `minReadySeconds`，因此 `kubectl rollout status` 只有在就绪探针通过后才报告新副本可用。
 
 ## 更新部署
 

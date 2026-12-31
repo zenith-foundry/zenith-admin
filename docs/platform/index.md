@@ -33,7 +33,7 @@
 | 规则中心 | `/api/rules/decision-tables`、`/api/rules/decision-flows`、`/api/rules/executions`、`/api/rules/lists`、`/api/rules/scorecards` | 决策资产、求值与执行记录；详见[规则中心](../rules/index.md) |
 | License 授权 | `/api/licensing` | 授权状态、激活、停用与事件记录 |
 | 实时通道 | `/api/ws` | 管理端连接、通知与 Chat / WebRTC 信令；详见[WebSocket 事件](../backend/websocket-events.md) |
-| 健康检查 | `/api/health` | 检查 PostgreSQL 与 Redis，返回 `status`、版本、运行时长与分项状态 |
+| 健康检查 | `/api/health` | 诊断摘要及 `livez`、`startupz`、`readyz` 探针；检查项与判定语义见[健康探针与日志可见性](../ops/observability.md#健康探针与日志可见性) |
 
 API 的方法、参数和响应以共享契约及运行中的 `/api/docs`、`/api/openapi.json` 为准；`/api/ws` 是独立的 WebSocket 升级端点。
 
