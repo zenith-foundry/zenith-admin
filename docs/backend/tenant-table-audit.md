@@ -85,6 +85,7 @@
 - **平台运维/基础设施（26 张）**：`app_releases`、`client_apps`、部署/SSH/SSL/DB 备份、定时任务、OAuth/OIDC/Open API 等。管理接口均声明 `platformOnly: 'multi-tenant'`，公开升级接口保持公开。
 - **平台基础设施与观测（20 张）**：`system_*`、`licenses`、`license_events`、`maintenance_*`、`ip_access_logs`、`file_storage_configs`、`iot_online_snapshots`、`workflow_engine_health_snapshots`、`export_daily_usage`、`managed_file_access_logs`、`ws_*` 等。管理接口统一声明 `platformOnly: 'multi-tenant'`；操作日志 / 追踪等租户敏感数据表均带 `tenant_id` 并走租户 RLS。
 - **平台共享配置（3 张）**：`ai_http_tools`、`ai_provider_configs`、`channel_message_templates`。管理接口声明 `platformOnly: 'multi-tenant'`（`ai_http_tools` 的 `/available` 是已认证只读元数据接口）。
+- **权限版本**：`identity_permission_versions` 由授权源的事务触发器更新，应用角色只读，用于校验权限快照。
 - **计费套餐目录（4 张）**：`billing_plan_prices`、`billing_plan_version_features`、`billing_plan_versions`、`billing_plans`。管理接口声明 `platformOnly: true`，公开接口只返回启用且公开的套餐。
 - **账户级个人偏好（2 张）**：`notification_preferences`、`notification_recipient_settings`。按 `recipientType + recipientId` 归属当前登录用户 / 会员本人，只允许本人接口读写，不接受外部 `recipientId` 参数；不是平台共享配置，不启用租户 RLS。
 - **平台级渠道子表（7 张）**：`channel_auto_replies`、`channel_conversations`、`channel_menus`、`channel_message_targets`、`channel_messages`、`channel_quick_replies`、`channel_subscriptions`。

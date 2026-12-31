@@ -5,23 +5,22 @@ import { contextStorage } from 'hono/context-storage';
 const state = vi.hoisted(() => ({
   findUser: vi.fn(),
   cache: new Map<string, string>(),
-  bus: 'listening' as 'listening' | 'degraded',
+  generation: 0,
+  readVersion: vi.fn(),
   navigation: [
     { id: 1, parentId: 0, permission: null as string | null, status: 'enabled', type: 'directory' },
     { id: 2, parentId: 1, permission: 'system:user:list', status: 'enabled', type: 'menu' },
   ],
-  handlers: new Map<string, (message: { key?: string }) => void>(),
 }));
-vi.mock('../db', () => ({
-  db: { query: { users: { findFirst: state.findUser } }, select: () => ({ from: async () => state.navigation }) },
-}));
+vi.mock('../db', () => {
+  const db = {
+    query: { users: { findFirst: state.findUser } },
+    select: () => ({ from: () => Object.assign(Promise.resolve(state.navigation), { where: state.readVersion }) }),
+  };
+  return { db, readSnapshot: (fn: (tx: typeof db) => unknown) => fn(db) };
+});
 vi.mock('./tenant-package', () => ({ getTenantPackageFeatureSet: async () => null }));
 vi.mock('./ws-manager', () => ({ sendToUser: vi.fn() }));
-vi.mock('./invalidation-bus', () => ({
-  onInvalidate: (topic: string, handler: (message: { key?: string }) => void) => state.handlers.set(topic, handler),
-  onInvalidationReset: vi.fn(),
-  invalidationBusState: () => state.bus,
-}));
 vi.mock('./redis', () => ({
   default: {
     get: vi.fn(async (key: string) => state.cache.get(key) ?? null),
@@ -110,7 +109,8 @@ beforeEach(async () => {
   vi.useRealTimers();
   vi.clearAllMocks();
   state.cache.clear();
-  state.bus = 'listening';
+  state.generation = 0;
+  state.readVersion.mockImplementation(async () => [{ userKey: 0, version: String(state.generation) }]);
   state.findUser.mockReset();
   state.navigation = [
     { id: 1, parentId: 0, permission: null, status: 'enabled', type: 'directory' },
@@ -223,10 +223,10 @@ describe('permission source aggregation', () => {
 });
 
 describe('permission cache revocation', () => {
-  it('reuses one Redis snapshot across permission checks in the same request context', async () => {
+  it('checks the database version once across permission checks in the same request context', async () => {
     state.findUser.mockResolvedValue(user({ userRoles: [role(['system:user:list'])] }));
     await getUserPermissions(7);
-    vi.mocked(redis.mget).mockClear();
+    state.readVersion.mockClear();
 
     const app = new Hono();
     app.use('*', contextStorage());
@@ -237,8 +237,7 @@ describe('permission cache revocation', () => {
     });
 
     expect((await app.request('/')).status).toBe(200);
-    expect(redis.mget).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(redis.mget).mock.calls[0]).toHaveLength(3);
+    expect(state.readVersion).toHaveBeenCalledTimes(1);
   });
 
   it('reuses a current cache and re-reads after explicit invalidation', async () => {
@@ -260,19 +259,22 @@ describe('permission cache revocation', () => {
     );
     const reading = getUserPermissions(7);
     await vi.waitFor(() => expect(release).toBeDefined());
-    await clearUserPermissionCache(7);
+    state.generation += 1;
     release(user({ userRoles: [role(['system:user:list'])] }));
     await reading;
     state.findUser.mockResolvedValue(user());
     expect(await getUserPermissions(7)).toEqual([]);
   });
-  it('reads the database when Redis or invalidation delivery is unavailable', async () => {
+  it('keeps using version-checked local permissions and observes revocation with Redis unavailable', async () => {
     state.findUser.mockResolvedValue(user({ userRoles: [role(['system:user:list'])] }));
     await getUserPermissions(7);
     state.findUser.mockResolvedValue(user());
-    vi.mocked(redis.mget).mockRejectedValueOnce(new Error('Redis unavailable'));
+    vi.mocked(redis.get).mockRejectedValueOnce(new Error('Redis unavailable'));
+    expect(await getUserPermissions(7)).toEqual(['system:user:list']);
+    expect(state.findUser).toHaveBeenCalledTimes(1);
+    state.generation += 1;
     expect(await getUserPermissions(7)).toEqual([]);
-    state.bus = 'degraded';
+    state.generation += 1;
     state.findUser.mockResolvedValue(user({ userRoles: [role(['system:user:update'])] }));
     expect(await getUserPermissions(7)).toEqual(['system:user:update']);
   });

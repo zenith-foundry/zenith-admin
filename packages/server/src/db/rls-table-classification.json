@@ -561,6 +561,7 @@
     "email_configs",
     "export_daily_usage",
     "file_storage_configs",
+    "identity_permission_versions",
     "iot_online_snapshots",
     "ip_access_logs",
     "license_events",

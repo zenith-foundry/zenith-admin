@@ -1,4 +1,4 @@
-import { pgEnum, pgTable, integer, varchar, boolean, jsonb, index, unique, uniqueIndex } from './pg-core';
+import { pgEnum, pgTable, integer, uuid, varchar, boolean, jsonb, index, unique, uniqueIndex } from './pg-core';
 import { sql } from 'drizzle-orm';
 import {
   ACCESS_PROVISION_STATUSES,
@@ -17,6 +17,12 @@ import {
 import { auditColumns, dataScopeEnum, roles, tenantIdColumn, users } from './core';
 import { idColumn, timestamptz, timestampColumns } from './common';
 import { workflowInstances } from './workflow';
+
+/** 用户 ID 对应个人授权版本，0 对应影响多用户的权限配置。 */
+export const identityPermissionVersions = pgTable('identity_permission_versions', {
+  userKey: integer().primaryKey(),
+  version: uuid().notNull().defaultRandom(),
+});
 import type {
   AccessPolicySnapshot,
   AccessApprovalPlan,

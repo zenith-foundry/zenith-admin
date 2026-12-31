@@ -538,6 +538,10 @@
       "group": "platformInfra",
       "reason": "平台级基础设施、审计、监控或许可证数据"
     },
+    "identity_permission_versions": {
+      "group": "platformInfra",
+      "reason": "权限快照的事务版本键；运行时只读，版本由授权源上的数据库触发器维护"
+    },
     "iot_online_snapshots": {
       "group": "platformInfra",
       "reason": "平台级基础设施、审计、监控或许可证数据"

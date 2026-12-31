@@ -3,9 +3,8 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { tryGetContext } from 'hono/context-storage';
 import type { DbExecutor } from '../db/types';
 import { SUPER_ADMIN_CODE, type DataScope } from '@zenith/shared/identity';
-import { db } from '../db';
-import { users, identityAccessGrants, identityAccessGrantItems } from '../db/schema';
-import { onInvalidate, onInvalidationReset, invalidationBusState } from './invalidation-bus';
+import { db, readSnapshot } from '../db';
+import { users, identityAccessGrants, identityAccessGrantItems, identityPermissionVersions } from '../db/schema';
 import { broadcast, sendToUser } from './ws-manager';
 import { enabledGroupRolesWith } from './user-group-access';
 import { availableNavigation, getPageReadCode, isPermissionAvailable, readPageAccessRows } from './page-access';
@@ -15,14 +14,18 @@ import redis from './redis';
 
 const CACHE_TTL = 5 * 60 * 1000; // 5 minutes
 const CACHE_TTL_SECONDS = 300;
-/** Redis key：{prefix}perm:{userId}，与 session/blacklist 同一命名空间 */
-const PERM_CACHE_PREFIX = `${config.redis.keyPrefix}perm:access:`;
-const PERM_GENERATION_KEY = `${config.redis.keyPrefix}perm-generation`;
-let cacheResetRequired = false;
+const PERM_CACHE_PREFIX = `${config.redis.keyPrefix}perm:access:v2:`;
+const LOCAL_CACHE_LIMIT = 2048;
+const localAccess = new Map<number, CacheEntry>();
+const pendingAccess = new Map<string, Promise<EffectiveUserAccess>>();
 
 async function readPermissionGeneration(userId: number): Promise<string> {
-  const [global, personal] = await redis.mget(PERM_GENERATION_KEY, `${PERM_GENERATION_KEY}:user:${userId}`);
-  return `${global ?? '0'}:${personal ?? '0'}`;
+  const versions = await db
+    .select()
+    .from(identityPermissionVersions)
+    .where(inArray(identityPermissionVersions.userKey, [0, userId]));
+  const byKey = new Map(versions.map(({ userKey, version }) => [userKey, version]));
+  return `${byKey.get(0) ?? '0'}:${byKey.get(userId) ?? '0'}`;
 }
 
 interface AccessSource {
@@ -71,9 +74,7 @@ const freshPermissionStore = new AsyncLocalStorage<{
 }>();
 
 /**
- * 请求级权限副本：同一请求内多次 hasPermission / 服务内权限判断只查询一次 Redis。
- * 使用 Hono 请求上下文作为生命周期键，请求结束自动回收；后台任务无请求上下文时不缓存。
- * 主动失效（clearRedisPermCache）会同步清理当前请求内的对应条目，避免撤权后读到旧值。
+ * 同一请求的授权检查共用一次数据库版本校验。后台任务可以显式选择更短的授权快照作用域。
  */
 const requestAccessCache = new WeakMap<object, Map<number, Promise<EffectiveUserAccess>>>();
 
@@ -112,49 +113,39 @@ function isCacheEntryValid(entry: CacheEntry | null | undefined): entry is Cache
   return entry.nextPermissionBoundaryAt === null || Date.now() < entry.nextPermissionBoundaryAt;
 }
 
-async function readCacheEntry(userId: number): Promise<CacheEntry | null> {
-  if (invalidationBusState() !== 'listening') return null;
+async function readCacheEntry(userId: number, generation: string): Promise<CacheEntry | null> {
   try {
-    if (cacheResetRequired) {
-      await clearRedisPermCache();
-      cacheResetRequired = false;
-    }
-    const [raw, global, personal] = await redis.mget(
-      `${PERM_CACHE_PREFIX}${userId}`,
-      PERM_GENERATION_KEY,
-      `${PERM_GENERATION_KEY}:user:${userId}`,
-    );
+    const raw = await redis.get(`${PERM_CACHE_PREFIX}${userId}`);
     const entry = raw ? (JSON.parse(raw) as CacheEntry) : null;
-    const generation = `${global ?? '0'}:${personal ?? '0'}`;
     return isCacheEntryValid(entry) && entry.generation === generation ? entry : null;
   } catch {
-    cacheResetRequired = true;
     return null;
   }
 }
 
 async function loadPermissionDataUncached(userId: number): Promise<EffectiveUserAccess> {
-  const cached = await readCacheEntry(userId);
-  if (cached) return cached;
-  // Read the generation before the database so an in-flight old read cannot repopulate a revoked cache.
-  const generation = await readPermissionGeneration(userId).catch(() => {
-    cacheResetRequired = true;
-    return null;
-  });
-  const data = await fetchUserPermissionData(userId);
-  if (!cacheResetRequired && invalidationBusState() === 'listening') {
-    await redis
-      .set(
-        `${PERM_CACHE_PREFIX}${userId}`,
-        JSON.stringify({ ...data, timestamp: Date.now(), generation }),
-        'EX',
-        CACHE_TTL_SECONDS,
-      )
-      .catch(() => {
-        cacheResetRequired = true;
-      });
-  }
-  return data;
+  const generation = await readPermissionGeneration(userId);
+  const local = localAccess.get(userId);
+  if (isCacheEntryValid(local) && local.generation === generation) return local;
+  const key = `${userId}:${generation}`;
+  const pending = pendingAccess.get(key);
+  if (pending) return pending;
+  const loading = (async () => {
+    let entry = await readCacheEntry(userId, generation);
+    if (!entry) {
+      const data = await readSnapshot((tx) => fetchUserPermissionData(userId, tx));
+      entry = { ...data, timestamp: Date.now(), generation };
+      await redis.set(`${PERM_CACHE_PREFIX}${userId}`, JSON.stringify(entry), 'EX', CACHE_TTL_SECONDS).catch(() => {});
+    }
+    if (!localAccess.has(userId) && localAccess.size >= LOCAL_CACHE_LIMIT) {
+      const oldest = localAccess.keys().next();
+      if (!oldest.done) localAccess.delete(oldest.value);
+    }
+    localAccess.set(userId, entry);
+    return entry;
+  })().finally(() => pendingAccess.delete(key));
+  pendingAccess.set(key, loading);
+  return loading;
 }
 
 function loadPermissionData(userId: number): Promise<EffectiveUserAccess> {
@@ -169,22 +160,6 @@ function loadPermissionData(userId: number): Promise<EffectiveUserAccess> {
     });
   }
   return pending;
-}
-
-async function clearRedisPermCache(userId?: number): Promise<void> {
-  forgetRequestAccess(userId);
-  await redis.incr(userId === undefined ? PERM_GENERATION_KEY : `${PERM_GENERATION_KEY}:user:${userId}`);
-  if (userId !== undefined) {
-    await redis.del(`${PERM_CACHE_PREFIX}${userId}`);
-    return;
-  }
-  // 全量清除：SCAN 按前缀逐批删除，避免 KEYS 阻塞
-  let cursor = '0';
-  do {
-    const [next, keys] = await redis.scan(cursor, 'MATCH', `${PERM_CACHE_PREFIX}*`, 'COUNT', 200);
-    cursor = next;
-    if (keys.length > 0) await redis.del(...keys);
-  } while (cursor !== '0');
 }
 
 /**
@@ -256,7 +231,7 @@ async function fetchUserPermissionData(userId: number, executor: DbExecutor = db
     grants.some((grant) => grant.items.some((item) => item.menuId != null));
   const superAdmin = user.tenantId === null && enabledRoles.some((role) => role.code === SUPER_ADMIN_CODE);
   const [features, navigation] = await Promise.all([
-    getTenantPackageFeatureSet(user.tenantId, executor === db ? undefined : executor),
+    getTenantPackageFeatureSet(user.tenantId, executor),
     hasPages ? readPageAccessRows(executor) : [],
   ]);
   const pages = new Map(
@@ -377,10 +352,7 @@ async function fetchUserPermissionData(userId: number, executor: DbExecutor = db
   };
 }
 
-/**
- * 清除用户权限缓存（Redis 缓存；不可用时直接读取数据库）。
- * 等待 Redis 删除完成，确保调用方返回时撤权已生效。
- */
+/** PostgreSQL 在授权变更事务中记录新版本，WebSocket 只负责刷新已打开的界面。 */
 export async function notifyUserPermissionsChanged(userId: number): Promise<void> {
   await clearUserPermissionCache(userId);
   sendToUser(userId, { type: 'identity:permissions-changed', payload: { userId } });
@@ -391,43 +363,12 @@ export async function notifyNavigationPermissionsChanged(): Promise<void> {
   broadcast({ type: 'identity:permissions-changed', payload: { userId: null } });
 }
 
-function invalidateUserEntry(key?: string | null): void {
-  const userId = Number(key);
-  void clearUserPermissionCache(Number.isSafeInteger(userId) && userId > 0 ? userId : undefined);
-}
-
-onInvalidate('identity_access_grants', (message) => invalidateUserEntry(message.key));
-onInvalidate('identity_access_grant_items', (message) => {
-  const grantId = Number(message.key);
-  if (Number.isSafeInteger(grantId) && grantId > 0)
-    void db.query.identityAccessGrants
-      .findFirst({ where: eq(identityAccessGrants.id, grantId), columns: { userId: true } })
-      .then((grant) => {
-        if (grant) invalidateUserEntry(String(grant.userId));
-      })
-      .catch(() => {});
-});
-onInvalidate('user_roles', (message) => invalidateUserEntry(message.key));
-onInvalidate('identity_user_permissions', (message) => invalidateUserEntry(message.key));
-onInvalidate('roles', () => invalidateUserEntry());
-onInvalidate('users', (message) => invalidateUserEntry(message.key));
-onInvalidate('menus', () => invalidateUserEntry());
-onInvalidate('role_menus', () => invalidateUserEntry());
-onInvalidate('user_groups', () => invalidateUserEntry());
-onInvalidate('tenants', () => invalidateUserEntry());
-onInvalidate('billing_plans', () => invalidateUserEntry());
-onInvalidate('billing_plan_versions', () => invalidateUserEntry());
-onInvalidate('billing_plan_version_features', () => invalidateUserEntry());
-onInvalidate('billing_subscriptions', () => invalidateUserEntry());
-onInvalidate('user_group_roles', () => invalidateUserEntry());
-onInvalidate('user_menus', (message) => invalidateUserEntry(message.key));
-onInvalidate('user_group_members', (message) => invalidateUserEntry(message.key));
-onInvalidationReset(() => {
-  void clearUserPermissionCache();
-});
-
 export async function clearUserPermissionCache(userId?: number): Promise<void> {
-  await clearRedisPermCache(userId).catch(() => {
-    cacheResetRequired = true;
-  });
+  forgetRequestAccess(userId);
+  if (userId === undefined) {
+    localAccess.clear();
+    return;
+  }
+  localAccess.delete(userId);
+  await redis.del(`${PERM_CACHE_PREFIX}${userId}`).catch(() => {});
 }
