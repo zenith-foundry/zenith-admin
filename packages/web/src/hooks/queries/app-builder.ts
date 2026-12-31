@@ -12,6 +12,9 @@ export const appBuilderKeys = {
   detailPrefix: contractKey(appBuilderContract.get),
   releases: (id: number) => contractKey(appBuilderContract.releases, { params: { id } }),
   releasesPrefix: contractKey(appBuilderContract.releases),
+  releaseDetail: (id: number, version: number) =>
+    contractKey(appBuilderContract.releaseDetail, { params: { id, version } }),
+  releaseDetailPrefix: contractKey(appBuilderContract.releaseDetail),
   publications: (id: number) => contractKey(appBuilderContract.publicationTasks, { params: { id } }),
   runtimeApps: contractKey(appBuilderContract.runtimeApps),
   runtime: (id: number) => contractKey(appBuilderContract.runtime, { params: { id } }),
@@ -186,6 +189,8 @@ export function invalidateRuntimeAfterRelease(qc: QueryClient, appId: number): v
     appBuilderKeys.changes(appId),
     appBuilderKeys.audit(appId),
     appBuilderKeys.previewRuntime(appId),
+    appBuilderKeys.releases(appId),
+    appBuilderKeys.releaseDetailPrefix,
   ]) {
     void qc.invalidateQueries({ queryKey });
   }
@@ -193,6 +198,14 @@ export function invalidateRuntimeAfterRelease(qc: QueryClient, appId: number): v
 
 export function useAppBuilderReleases(id: number | undefined) {
   return useApiQuery(appBuilderContract.releases, { params: { id: id ?? 0 } }, { enabled: id !== undefined && id > 0 });
+}
+
+export function useAppBuilderReleaseDetail(id: number | undefined, version: number | undefined) {
+  return useApiQuery(
+    appBuilderContract.releaseDetail,
+    { params: { id: id ?? 0, version: version ?? 0 } },
+    { enabled: id !== undefined && id > 0 && version !== undefined && version > 0 },
+  );
 }
 
 export function fetchAppBuilderPackage(id: number) {

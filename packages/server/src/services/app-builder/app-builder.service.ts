@@ -8,6 +8,7 @@ import {
   createEmptyAppBuilderDefinition,
   type AppBuilderApp,
   type AppBuilderRelease,
+  type AppBuilderReleaseSummary,
   type AppBuilderRuntime,
   type AppBuilderRuntimeApp,
   type CreateAppBuilderAppInput,
@@ -75,6 +76,30 @@ export function mapAppBuilderRelease(row: AppBuilderReleaseRow, kind: AppBuilder
     restoredFrom: row.restoredFrom,
     delivery: row.delivery ?? undefined,
     kind,
+  };
+}
+
+export function mapAppBuilderReleaseSummary(row: {
+  version: number;
+  revision: number;
+  publishedBy: number | null;
+  publishedAt: Date;
+  recoverable: boolean;
+  restoredFrom: number | null;
+  kind: AppBuilderReleaseKind;
+  modelCount: number;
+  fieldCount: number;
+}): AppBuilderReleaseSummary {
+  return {
+    version: row.version,
+    revision: row.revision,
+    publishedBy: row.publishedBy,
+    publishedAt: formatDateTime(row.publishedAt),
+    recoverable: row.recoverable,
+    restoredFrom: row.restoredFrom,
+    kind: row.kind,
+    modelCount: row.modelCount,
+    fieldCount: row.fieldCount,
   };
 }
 

@@ -4,6 +4,7 @@ import type { ColumnProps } from '@douyinfe/semi-ui/lib/es/table';
 import {
   useActivateAppBuilderRelease,
   useAppBuilderRecoveryPreview,
+  useAppBuilderReleaseDetail,
   useAppBuilderReleases,
   useSubmitAppBuilderPublication,
 } from '@/hooks/queries/app-builder';
@@ -14,20 +15,22 @@ import { createOperationColumn } from '@/components/ResponsiveTableActions';
 import { copyTextWithToast } from '@/utils/clipboard';
 import { downloadBlob } from '@/utils/download';
 import { dateTimeColumn } from '@/utils/table-columns';
-import type { AppBuilderApp, AppBuilderRelease } from '@zenith/shared/app-builder';
-import { RELEASE_KIND_LABELS, definitionSummary } from './definition-utils';
+import type { AppBuilderApp, AppBuilderReleaseSummary } from '@zenith/shared/app-builder';
+import { RELEASE_KIND_LABELS } from './definition-utils';
 import { MigrationSteps } from './migration-editor';
 
 export default function ReleasesPanel({ app, dirty }: Readonly<{ app: AppBuilderApp; dirty?: boolean }>) {
   const releasesQuery = useAppBuilderReleases(app.id);
   const activateRelease = useActivateAppBuilderRelease();
-  const [viewing, setViewing] = useState<AppBuilderRelease | null>(null);
+  const [viewingVersion, setViewingVersion] = useState<number | null>(null);
   const [recoveryVersion, setRecoveryVersion] = useState<number>();
+  const releaseDetailQuery = useAppBuilderReleaseDetail(app.id, viewingVersion ?? undefined);
+  const viewing = releaseDetailQuery.data;
   const recovery = useAppBuilderRecoveryPreview(app.id, recoveryVersion);
   const restore = useSubmitAppBuilderPublication();
   const releases = releasesQuery.data ?? [];
 
-  const columns: ColumnProps<AppBuilderRelease>[] = [
+  const columns: ColumnProps<AppBuilderReleaseSummary>[] = [
     {
       title: '版本',
       dataIndex: 'version',
@@ -46,26 +49,16 @@ export default function ReleasesPanel({ app, dirty }: Readonly<{ app: AppBuilder
       ),
     },
     { title: '修订号', dataIndex: 'revision', width: 90 },
-    dateTimeColumn<AppBuilderRelease>('发布时间', 'publishedAt'),
-    {
-      title: '模型数',
-      key: 'modelCount',
-      width: 90,
-      render: (_value, record) => definitionSummary(record.definition).models,
-    },
-    {
-      title: '字段数',
-      key: 'fieldCount',
-      width: 90,
-      render: (_value, record) => definitionSummary(record.definition).fields,
-    },
+    dateTimeColumn<AppBuilderReleaseSummary>('发布时间', 'publishedAt'),
+    { title: '模型数', dataIndex: 'modelCount', width: 90 },
+    { title: '字段数', dataIndex: 'fieldCount', width: 90 },
     {
       title: '发布人',
       dataIndex: 'publishedBy',
       width: 100,
       render: (value: number | null) => (value == null ? '—' : `#${value}`),
     },
-    createOperationColumn<AppBuilderRelease>({
+    createOperationColumn<AppBuilderReleaseSummary>({
       width: 160,
       actions: (record) => [
         {
@@ -79,7 +72,7 @@ export default function ReleasesPanel({ app, dirty }: Readonly<{ app: AppBuilder
         {
           key: 'view',
           label: '查看',
-          onClick: () => setViewing(record),
+          onClick: () => setViewingVersion(record.version),
         },
         {
           key: 'activate',
@@ -109,7 +102,7 @@ export default function ReleasesPanel({ app, dirty }: Readonly<{ app: AppBuilder
   return (
     <div className="app-builder-model-section">
       {releasesQuery.isError ? <Banner type="danger" description="发布历史加载失败" closeIcon={null} /> : null}
-      <ConfigurableTable<AppBuilderRelease>
+      <ConfigurableTable<AppBuilderReleaseSummary>
         columns={columns}
         dataSource={releases}
         rowKey="version"
@@ -120,13 +113,14 @@ export default function ReleasesPanel({ app, dirty }: Readonly<{ app: AppBuilder
         empty={<Empty description="尚未发布任何版本" />}
       />
       <AppModal
-        title={viewing ? `版本 v${viewing.version} 定义` : '版本定义'}
-        visible={viewing !== null}
-        onCancel={() => setViewing(null)}
+        title={`版本 v${viewing?.version ?? viewingVersion ?? ''} 定义`}
+        visible={viewingVersion !== null}
+        onCancel={() => setViewingVersion(null)}
         closeOnEsc
         footer={
           <ModalFooter
-            onCancel={() => setViewing(null)}
+            onCancel={() => setViewingVersion(null)}
+            disabled={!viewing || releaseDetailQuery.isFetching}
             onOk={() => {
               if (viewing) {
                 downloadBlob(
@@ -136,24 +130,36 @@ export default function ReleasesPanel({ app, dirty }: Readonly<{ app: AppBuilder
               }
             }}
             okText="下载 JSON"
-            extra={<Button onClick={() => void copyTextWithToast(releaseJson)}>复制 JSON</Button>}
+            extra={
+              <Button disabled={!viewing} onClick={() => void copyTextWithToast(releaseJson)}>
+                复制 JSON
+              </Button>
+            }
           />
         }
       >
-        <Typography.Text type="tertiary" size="small">
-          发布版本 v{viewing?.version} 的完整定义快照
-          {viewing ? ` · ${RELEASE_KIND_LABELS[viewing.kind]}` : ''}
-        </Typography.Text>
-        <pre className="app-builder-json-preview" style={{ marginTop: 8 }}>
-          {releaseJson}
-        </pre>
-        {viewing?.migration && <MigrationSteps plan={viewing.migration} />}
-        {viewing?.delivery && (
-          <Typography.Paragraph>
-            来源 {viewing.delivery.sourceKey}
-            {viewing.delivery.sourceVersion ? ` v${viewing.delivery.sourceVersion}` : ''}{' '}
-            <Typography.Text code>{viewing.delivery.checksum}</Typography.Text>
-          </Typography.Paragraph>
+        {viewing ? (
+          <>
+            <Typography.Text type="tertiary" size="small">
+              发布版本 v{viewing.version} 的完整定义快照
+              {` · ${RELEASE_KIND_LABELS[viewing.kind]}`}
+            </Typography.Text>
+            <pre className="app-builder-json-preview" style={{ marginTop: 8 }}>
+              {releaseJson}
+            </pre>
+            {viewing.migration && <MigrationSteps plan={viewing.migration} />}
+            {viewing.delivery && (
+              <Typography.Paragraph>
+                来源 {viewing.delivery.sourceKey}
+                {viewing.delivery.sourceVersion ? ` v${viewing.delivery.sourceVersion}` : ''}{' '}
+                <Typography.Text code>{viewing.delivery.checksum}</Typography.Text>
+              </Typography.Paragraph>
+            )}
+          </>
+        ) : (
+          <Typography.Text type="tertiary" size="small">
+            {releaseDetailQuery.isError ? releaseDetailQuery.error.message : '正在加载版本定义…'}
+          </Typography.Text>
         )}
       </AppModal>
       <AppModal

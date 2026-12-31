@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { and, asc, eq, inArray, isNotNull, max, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, lt, max, sql } from 'drizzle-orm';
 import { HTTPException } from 'hono/http-exception';
 import { stableStringify } from '@zenith/shared/core';
 import {
@@ -8,6 +8,7 @@ import {
   type AppBuilderDefinition,
   type AppBuilderDelivery,
   type AppBuilderRelease,
+  type AppBuilderReleaseSummary,
   type AppBuilderValidationResult,
   type PublishAppBuilderInput,
   type ValidateAppBuilderDraftInput,
@@ -39,7 +40,7 @@ import {
 import { captureAppBuilderRecovery, prepareAppBuilderRecovery, restoreAppBuilderRows } from './app-builder-recovery';
 import { appBuilderWorkflowBindingIssues } from './app-builder-workflow-definitions';
 import { assertCurrentTaskExecution } from '../../lib/task-center/execution';
-import { appBuilderDraftReleaseKind, appBuilderReleaseKind } from './app-builder-release-kind';
+import { appBuilderDraftReleaseKind, appBuilderStructureFingerprint } from './app-builder-release-kind';
 import { appBuilderRoleBindingIssues } from './app-builder-role-bindings';
 import {
   applyAppBuilderFence,
@@ -47,6 +48,7 @@ import {
   loadVisibleAppRow,
   mapAppBuilderApp,
   mapAppBuilderRelease,
+  mapAppBuilderReleaseSummary,
 } from './app-builder.service';
 
 type PublicationTask = { taskId: number; tenantId: number | null };
@@ -347,20 +349,74 @@ async function persistAppBuilderRelease(
   return mapAppBuilderApp(updated);
 }
 
-export async function listAppBuilderReleases(appId: number): Promise<AppBuilderRelease[]> {
+export async function listAppBuilderReleases(appId: number): Promise<AppBuilderReleaseSummary[]> {
   const app = await loadVisibleAppRow(db, appId);
   const rows = await db
-    .select()
+    .select({
+      version: appBuilderReleases.version,
+      revision: appBuilderReleases.revision,
+      models: sql<AppBuilderDefinition['models']>`coalesce(${appBuilderReleases.definition}->'models', '[]'::jsonb)`,
+      createdBy: appBuilderReleases.createdBy,
+      createdAt: appBuilderReleases.createdAt,
+      recoverable: sql<boolean>`coalesce(jsonb_array_length(${appBuilderReleases.recovery}), 0) > 0`,
+      restoredFrom: appBuilderReleases.restoredFrom,
+    })
     .from(appBuilderReleases)
     .where(and(eq(appBuilderReleases.appId, app.id), exactTenantCondition(appBuilderReleases.tenantId, app.tenantId)))
     .orderBy(asc(appBuilderReleases.version));
-  let previous: AppBuilderDefinition | undefined;
+  let previousFingerprint: string | undefined;
   const mapped = rows.map((row) => {
-    const kind = appBuilderReleaseKind(row.definition, previous);
-    previous = row.definition;
-    return mapAppBuilderRelease(row, kind);
+    const models = row.models ?? [];
+    const fingerprint = appBuilderStructureFingerprint(models);
+    const kind = previousFingerprint !== undefined && fingerprint === previousFingerprint ? 'config' : 'structure';
+    previousFingerprint = fingerprint;
+    return mapAppBuilderReleaseSummary({
+      version: row.version,
+      revision: row.revision,
+      publishedBy: row.createdBy ?? null,
+      publishedAt: row.createdAt,
+      recoverable: Boolean(row.recoverable),
+      restoredFrom: row.restoredFrom,
+      kind,
+      modelCount: models.length,
+      fieldCount: models.reduce((sum, model) => sum + (model.fields?.length ?? 0), 0),
+    });
   });
   return mapped.reverse();
+}
+
+export async function getAppBuilderRelease(appId: number, version: number): Promise<AppBuilderRelease> {
+  const app = await loadVisibleAppRow(db, appId);
+  const [row] = await db
+    .select()
+    .from(appBuilderReleases)
+    .where(
+      and(
+        eq(appBuilderReleases.appId, app.id),
+        eq(appBuilderReleases.version, version),
+        exactTenantCondition(appBuilderReleases.tenantId, app.tenantId),
+      ),
+    )
+    .limit(1);
+  if (!row) throw new HTTPException(404, { message: '发布版本不存在' });
+  const [previous] = await db
+    .select({
+      models: sql<AppBuilderDefinition['models']>`coalesce(${appBuilderReleases.definition}->'models', '[]'::jsonb)`,
+    })
+    .from(appBuilderReleases)
+    .where(
+      and(
+        eq(appBuilderReleases.appId, app.id),
+        lt(appBuilderReleases.version, row.version),
+        exactTenantCondition(appBuilderReleases.tenantId, app.tenantId),
+      ),
+    )
+    .orderBy(desc(appBuilderReleases.version))
+    .limit(1);
+  const fingerprint = appBuilderStructureFingerprint(row.definition.models);
+  const kind =
+    previous && appBuilderStructureFingerprint(previous.models ?? []) === fingerprint ? 'config' : 'structure';
+  return mapAppBuilderRelease(row, kind);
 }
 
 async function loadRecoveryRelease(tx: DbTransaction, app: AppBuilderAppRow, version: number) {

@@ -25,6 +25,7 @@ const {
   previewAppBuilderRecovery,
   restoreAppBuilderRelease,
   listAppBuilderReleases,
+  getAppBuilderRelease,
   activateAppBuilderRelease,
 } = lazyService(() => import('../../services/app-builder/app-builder-publication.service'));
 
@@ -70,6 +71,12 @@ const extraRoutes = [
   }),
   defineContractRoute(appBuilderContract.releases, {
     handler: async (c) => c.json(okBody(await listAppBuilderReleases(c.req.valid('param').id)), 200),
+  }),
+  defineContractRoute(appBuilderContract.releaseDetail, {
+    handler: async (c) => {
+      const { id, version } = c.req.valid('param');
+      return c.json(okBody(await getAppBuilderRelease(id, version)), 200);
+    },
   }),
   defineContractRoute(appBuilderContract.previewRecovery, {
     handler: async (c) => {

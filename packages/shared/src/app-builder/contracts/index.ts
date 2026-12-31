@@ -120,6 +120,22 @@ export const appBuilderReleaseSchema = z
   .meta({ id: 'AppBuilderRelease' });
 export type AppBuilderRelease = z.infer<typeof appBuilderReleaseSchema>;
 
+export const appBuilderReleaseSummarySchema = z
+  .object({
+    version: z.int(),
+    revision: z.int(),
+    publishedBy: z.int().nullable(),
+    publishedAt: z.string(),
+    recoverable: z.boolean(),
+    restoredFrom: z.int().nullable(),
+    /** 本次发布是否改变了模型物理结构（配置发布为 config；结构发布为 structure）。 */
+    kind: z.enum(['config', 'structure']),
+    modelCount: z.int().nonnegative(),
+    fieldCount: z.int().nonnegative(),
+  })
+  .meta({ id: 'AppBuilderReleaseSummary' });
+export type AppBuilderReleaseSummary = z.infer<typeof appBuilderReleaseSummarySchema>;
+
 export const appBuilderRuntimeSchema = z
   .object({
     appId: z.int(),
@@ -349,8 +365,14 @@ export const appBuilderContract = defineContract(
     releases: op.get('/apps/{id}/releases', {
       access: { permission: 'app-builder:design:manage' },
       params: idParam,
-      response: z.array(appBuilderReleaseSchema),
+      response: z.array(appBuilderReleaseSummarySchema),
       summary: '应用发布版本列表',
+    }),
+    releaseDetail: op.get('/apps/{id}/releases/{version}', {
+      access: { permission: 'app-builder:design:manage' },
+      params: idParam.extend({ version: idParam.shape.id }),
+      response: appBuilderReleaseSchema,
+      summary: '应用发布版本详情',
     }),
     previewRecovery: op.get('/apps/{id}/releases/{version}/recovery', {
       access: { permission: 'app-builder:design:manage' },
