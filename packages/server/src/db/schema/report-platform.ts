@@ -156,8 +156,15 @@ export const reportResourceAcls = pgTable(
     uniqueIndex('report_resource_acls_global_subject_uq')
       .on(t.resourceType, t.resourceId, t.subjectType, t.subjectId, t.inheritFromFolder)
       .where(sql`${t.tenantId} is null`),
-    index('report_resource_acls_resource_idx').on(t.tenantId, t.resourceType, t.resourceId),
-    index('report_resource_acls_subject_idx').on(t.tenantId, t.subjectType, t.subjectId),
+    index('report_resource_acls_resource_idx').on(t.tenantId, t.resourceType, t.resourceId, t.inheritFromFolder),
+    index('report_resource_acls_subject_idx').on(
+      t.tenantId,
+      t.resourceType,
+      t.subjectType,
+      t.subjectId,
+      t.inheritFromFolder,
+      t.resourceId,
+    ),
     index('report_resource_acls_expires_idx').on(t.expiresAt),
   ],
 );
@@ -603,6 +610,7 @@ export const reportAssetUsageLogs = pgTable(
   (t) => [
     index('report_asset_usage_logs_resource_time_idx').on(t.tenantId, t.resourceType, t.resourceId, t.occurredAt),
     index('report_asset_usage_logs_user_time_idx').on(t.userId, t.occurredAt),
+    index('report_asset_usage_logs_tenant_time_idx').on(t.tenantId, t.occurredAt),
   ],
 );
 

@@ -4,9 +4,9 @@ import type { QueryOutputOf } from '@zenith/shared/core';
  * 对外统一经 report-dataset.service.ts facade 暴露。
  */
 import { requireRow } from '../../lib/db-assert';
-import { buildListResult, emptyListResult } from '../../lib/list-query';
+import { buildListResult } from '../../lib/list-query';
 import { HTTPException } from 'hono/http-exception';
-import { asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../../db';
 import {
   reportAlertRules,
@@ -28,8 +28,8 @@ import { ensureDatasourceExists } from './report-datasource.service';
 import { reportCreateTenantId, reportScopedWhere, reportTenantScope } from './report-access';
 import {
   ensureReportResourceAccess,
-  listAccessibleReportResourceIds,
-  accessibleReportResourceCondition,
+  reportResourceAccessCondition,
+  reportResourceAccessInCondition,
 } from './report-resource-acl.service';
 import { defaultReportOwnerId, validateReportResourcePlacement } from './report-resource.service';
 import { assertMaterializable, normalizeDatasetContent, normalizeIdentifier } from './report-dataset-shared';
@@ -218,8 +218,7 @@ export async function listDatasets(
 ) {
   const { page, pageSize, keyword, folderId, ownerId, datasourceId, type, status } = query;
   const tenantScope = reportTenantScope(reportDatasets);
-  const visible = await accessibleReportResourceCondition('dataset', reportDatasets.id);
-  if (visible === null) return emptyListResult(page, pageSize);
+  const visible = await reportResourceAccessInCondition('dataset', reportDatasets.id);
   const where = buildWhere(
     tenantScope,
     visible,
@@ -262,11 +261,10 @@ export async function listDatasetLookup(query: {
 }): Promise<ReportLookupOption[]> {
   const { keyword, status, limit = 20 } = query;
   const tenantScope = reportTenantScope(reportDatasets);
-  const accessibleIds = await listAccessibleReportResourceIds('dataset');
-  if (accessibleIds && accessibleIds.length === 0) return [];
+  const accessCondition = await reportResourceAccessCondition('dataset');
   const where = buildWhere(
     tenantScope,
-    accessibleIds ? inArray(reportDatasets.id, accessibleIds) : undefined,
+    accessCondition,
     keywordCondition(keyword, [reportDatasets.name, reportDatasets.remark], 'ilike'),
     status ? eq(reportDatasets.status, status) : undefined,
   );
@@ -296,13 +294,11 @@ export async function listDatasetLookup(query: {
 
 export async function batchSetDatasetStatus(ids: number[], status: 'enabled' | 'disabled'): Promise<number> {
   if (ids.length === 0) return 0;
-  const accessible = await listAccessibleReportResourceIds('dataset', 'editor');
-  const allowedIds = accessible ? ids.filter((id) => accessible.includes(id)) : ids;
-  if (allowedIds.length === 0) return 0;
+  const editable = await reportResourceAccessCondition('dataset', 'editor');
   const result = await db
     .update(reportDatasets)
     .set({ status })
-    .where(reportScopedWhere(reportDatasets, inArray(reportDatasets.id, allowedIds)))
+    .where(reportScopedWhere(reportDatasets, and(inArray(reportDatasets.id, ids), editable)!))
     .returning({ id: reportDatasets.id });
   return result.length;
 }

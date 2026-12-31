@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { timestampColumns, idColumn, timestamptz } from './common';
 import {
   pgTable,
@@ -207,6 +208,10 @@ export const monitorAlertEvents = pgTable(
     index('monitor_alert_events_handle_status_idx').on(t.handleStatus),
     index('monitor_alert_events_triggered_idx').on(t.triggeredAt),
     index('monitor_alert_events_tenant_idx').on(t.tenantId),
+    index('monitor_alert_events_tenant_triggered_idx').on(t.tenantId, t.triggeredAt),
+    index('monitor_alert_events_firing_idx')
+      .on(t.tenantId, t.triggeredAt)
+      .where(sql`${t.status} = 'firing'`),
   ],
 );
 

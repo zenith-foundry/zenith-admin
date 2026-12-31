@@ -1,9 +1,9 @@
 import type { QueryOutputOf } from '@zenith/shared/core';
 import { exactTenantCondition } from '../../lib/tenant';
 import { requireRow } from '../../lib/db-assert';
-import { buildListResult, emptyListResult } from '../../lib/list-query';
+import { buildListResult } from '../../lib/list-query';
 import { HTTPException } from 'hono/http-exception';
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { reportMetricContract, formatReportValue, reportMetricSchema } from '@zenith/shared/report';
 import type {
   CreateReportMetricInput,
@@ -32,8 +32,8 @@ import {
 } from './report-resource.service';
 import {
   ensureReportResourceAccess,
-  listAccessibleReportResourceIds,
-  accessibleReportResourceCondition,
+  reportResourceAccessCondition,
+  reportResourceAccessInCondition,
 } from './report-resource-acl.service';
 import { aggregateMetricRows, analyzeMetricFormula, evaluateMetricFormula } from './report-metric-formula';
 import { pickEntity } from '../../lib/entity-map';
@@ -101,8 +101,7 @@ export async function getReportMetric(id: number): Promise<ReportMetric> {
 export async function listReportMetrics(query: QueryOutputOf<typeof reportMetricContract.list>) {
   const { page, pageSize, keyword, datasetId, folderId, ownerId, type, status } = query;
   const tenantScope = reportTenantScope(reportMetrics);
-  const visible = await accessibleReportResourceCondition('metric', reportMetrics.id);
-  if (visible === null) return emptyListResult(page, pageSize);
+  const visible = await reportResourceAccessInCondition('metric', reportMetrics.id);
   const where = buildWhere(
     tenantScope,
     visible,
@@ -143,12 +142,11 @@ export async function listReportMetricLookup(query: {
   status?: 'draft' | 'published' | 'deprecated';
   limit?: number;
 }) {
-  const accessibleIds = await listAccessibleReportResourceIds('metric');
-  if (accessibleIds && accessibleIds.length === 0) return [];
+  const accessCondition = await reportResourceAccessCondition('metric');
   const tenantScope = reportTenantScope(reportMetrics);
   const where = buildWhere(
     tenantScope,
-    accessibleIds ? inArray(reportMetrics.id, accessibleIds) : undefined,
+    accessCondition,
     keywordCondition(query.keyword, [reportMetrics.name, reportMetrics.code], 'ilike'),
     query.status ? eq(reportMetrics.lifecycleStatus, query.status) : undefined,
   );

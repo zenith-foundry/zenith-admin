@@ -1,9 +1,9 @@
 import { reportFillContract } from '@zenith/shared/report';
 import type { QueryOutputOf } from '@zenith/shared/core';
 import { requireRow } from '../../lib/db-assert';
-import { emptyListResult, listRows } from '../../lib/list-query';
+import { listRows } from '../../lib/list-query';
 import { HTTPException } from 'hono/http-exception';
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { db } from '../../db';
 import { reportFillRecords, reportFillTemplates, workflowDefinitions } from '../../db/schema';
 import { currentUser } from '../../lib/context';
@@ -19,11 +19,7 @@ import type {
   UpdateReportFillTemplateInput,
 } from '@zenith/shared/report';
 import { reportCreateTenantId, reportScopedWhere, reportTenantScope } from './report-access';
-import {
-  ensureReportResourceAccess,
-  listAccessibleReportResourceIds,
-  accessibleReportResourceCondition,
-} from './report-resource-acl.service';
+import { ensureReportResourceAccess, reportResourceAccessCondition } from './report-resource-acl.service';
 import { defaultReportOwnerId, validateReportResourcePlacement } from './report-resource.service';
 import { validateReportFillSchema } from './report-fill-validation';
 
@@ -86,8 +82,7 @@ async function validatePlacement(input: { ownerId?: number | null; folderId?: nu
 
 export async function listReportFillTemplates(query: QueryOutputOf<typeof reportFillContract.templates>) {
   const { page, pageSize } = query;
-  const visible = await accessibleReportResourceCondition('fill_template', reportFillTemplates.id);
-  if (visible === null) return emptyListResult(page, pageSize);
+  const visible = await reportResourceAccessCondition('fill_template');
   const where = buildWhere(
     reportTenantScope(reportFillTemplates),
     visible,
@@ -112,12 +107,11 @@ export async function listReportFillTemplates(query: QueryOutputOf<typeof report
 }
 
 export async function listReportFillTemplateLookup() {
-  const accessibleIds = await listAccessibleReportResourceIds('fill_template');
-  if (accessibleIds && accessibleIds.length === 0) return [];
+  const accessCondition = await reportResourceAccessCondition('fill_template');
   const where = buildWhere(
     reportTenantScope(reportFillTemplates),
     eq(reportFillTemplates.status, 'published'),
-    accessibleIds ? inArray(reportFillTemplates.id, accessibleIds) : undefined,
+    accessCondition,
   );
   const rows = await db.select().from(reportFillTemplates).where(where).orderBy(reportFillTemplates.name);
   return rows.map(mapReportFillTemplate);

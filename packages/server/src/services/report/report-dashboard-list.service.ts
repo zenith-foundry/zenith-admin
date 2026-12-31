@@ -15,7 +15,7 @@ import { formatNullableDateTime, formatTimestamps } from '../../lib/datetime';
 import { currentUserOrNull } from '../../lib/context';
 import { reportDashboardContract, type ReportDashboard } from '@zenith/shared/report';
 import { reportTenantScope } from './report-access';
-import { accessibleReportResourceCondition, listAccessibleReportResourceIds } from './report-resource-acl.service';
+import { reportResourceAccessCondition } from './report-resource-acl.service';
 
 type DashboardListRow = {
   id: number;
@@ -74,16 +74,11 @@ export async function listDashboards(
 ) {
   const { page, pageSize, keyword, folderId, ownerId, status, lifecycleStatus, categoryId, favorited } = query;
   const uid = currentUserOrNull()?.userId;
-  const visible = await accessibleReportResourceCondition('dashboard', reportDashboards.id);
-  if (visible === null) return emptyListResult(page, pageSize);
+  const visible = await reportResourceAccessCondition('dashboard');
   // 停用仪表盘对非编辑者不可见：列表同样回传草稿/发布快照，不能只依赖详情与取数接口拦截
-  const editableIds = await listAccessibleReportResourceIds('dashboard', 'editor');
+  const editableCondition = await reportResourceAccessCondition('dashboard', 'editor');
   const statusVisibility =
-    editableIds === null
-      ? undefined
-      : editableIds.length === 0
-        ? eq(reportDashboards.status, 'enabled')
-        : or(eq(reportDashboards.status, 'enabled'), inArray(reportDashboards.id, editableIds));
+    editableCondition === undefined ? undefined : or(eq(reportDashboards.status, 'enabled'), editableCondition);
   // 「我的收藏」：先取收藏的仪表盘 id 集合，为空直接返回空页
   let favoriteIds: number[] | undefined;
   if (favorited && uid) {

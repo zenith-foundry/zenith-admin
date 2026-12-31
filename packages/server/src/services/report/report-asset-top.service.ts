@@ -1,7 +1,5 @@
 import dayjs from 'dayjs';
 import { and, desc, eq, gte, inArray, isNotNull, or, sql } from 'drizzle-orm';
-import type { SQL } from 'drizzle-orm';
-import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import type { QueryOutputOf } from '@zenith/shared/core';
 import { reportAssetContract, reportDeprecationNoticeSchema } from '@zenith/shared/report';
 import type { ReportAssetUsageSummary, ReportDeprecationNotice, ReportResourceType } from '@zenith/shared/report';
@@ -21,37 +19,9 @@ import { formatNullableDateTime } from '../../lib/datetime';
 import { pickEntity } from '../../lib/entity-map';
 import { buildWhere } from '../../lib/where-helpers';
 import { reportScopedWhere, reportTenantScope } from './report-access';
-import { listAccessibleReportResourceIds } from './report-resource-acl.service';
+import { reportResourcePairAccessCondition } from './report-resource-acl.service';
 
 type DeprecationRow = typeof reportDeprecationNotices.$inferSelect;
-
-const REPORT_ASSET_RESOURCE_TYPES: ReportResourceType[] = [
-  'datasource',
-  'dataset',
-  'dashboard',
-  'metric',
-  'print_template',
-  'fill_template',
-  'asset_template',
-];
-
-async function resourceAclCondition(resourceTypeColumn: AnyPgColumn, resourceIdColumn: AnyPgColumn): Promise<SQL> {
-  const access = await Promise.all(
-    REPORT_ASSET_RESOURCE_TYPES.map(async (resourceType) => ({
-      resourceType,
-      ids: await listAccessibleReportResourceIds(resourceType),
-    })),
-  );
-  const conditions = access.flatMap(({ resourceType, ids }) => {
-    if (ids?.length === 0) return [];
-    return [
-      ids
-        ? and(eq(resourceTypeColumn, resourceType), inArray(resourceIdColumn, ids))!
-        : eq(resourceTypeColumn, resourceType),
-    ];
-  });
-  return or(...conditions) ?? sql`false`;
-}
 
 export function mapReportDeprecationNotice(row: DeprecationRow): ReportDeprecationNotice {
   return pickEntity(reportDeprecationNoticeSchema, row);
@@ -142,7 +112,10 @@ export async function listTopReportAssets(
   const { days, limit } = query;
   const startAt = dayjs().subtract(days, 'day').toDate();
   const scope = reportTenantScope(reportAssetUsageLogs);
-  const acl = await resourceAclCondition(reportAssetUsageLogs.resourceType, reportAssetUsageLogs.resourceId);
+  const acl = await reportResourcePairAccessCondition(
+    reportAssetUsageLogs.resourceType,
+    reportAssetUsageLogs.resourceId,
+  );
   const candidates = await db
     .select({
       resourceType: reportAssetUsageLogs.resourceType,

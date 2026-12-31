@@ -28,7 +28,7 @@ import {
   evaluateReportMetric,
 } from './report-metric.service';
 import { reportCreateTenantId, reportScopedWhere, reportTenantScope } from './report-access';
-import { ensureReportResourceAccess, listAccessibleReportResourceIds } from './report-resource-acl.service';
+import { ensureReportResourceAccess, reportResourceAccessCondition } from './report-resource-acl.service';
 import { defaultReportOwnerId, validateReportResourcePlacement } from './report-resource.service';
 import type { ReportDashboardRow } from '../../db/schema';
 import {
@@ -208,11 +208,10 @@ export async function listDashboardLookup(query: {
 }): Promise<ReportLookupOption[]> {
   const { keyword, status, limit = 20, excludeId } = query;
   const tenantScope = reportTenantScope(reportDashboards);
-  const accessibleIds = await listAccessibleReportResourceIds('dashboard');
-  if (accessibleIds && accessibleIds.length === 0) return [];
+  const accessCondition = await reportResourceAccessCondition('dashboard');
   const where = buildWhere(
     tenantScope,
-    accessibleIds ? inArray(reportDashboards.id, accessibleIds) : undefined,
+    accessCondition,
     keywordCondition(keyword, [reportDashboards.name, reportDashboards.remark], 'ilike'),
     status ? eq(reportDashboards.status, status) : undefined,
     excludeId ? sql`${reportDashboards.id} <> ${excludeId}` : undefined,
@@ -241,13 +240,11 @@ export async function listDashboardLookup(query: {
 
 export async function batchSetDashboardStatus(ids: number[], status: 'enabled' | 'disabled'): Promise<number> {
   if (ids.length === 0) return 0;
-  const accessible = await listAccessibleReportResourceIds('dashboard', 'editor');
-  const allowedIds = accessible ? ids.filter((id) => accessible.includes(id)) : ids;
-  if (allowedIds.length === 0) return 0;
+  const editable = await reportResourceAccessCondition('dashboard', 'editor');
   const result = await db
     .update(reportDashboards)
     .set({ status })
-    .where(reportScopedWhere(reportDashboards, inArray(reportDashboards.id, allowedIds)))
+    .where(reportScopedWhere(reportDashboards, and(inArray(reportDashboards.id, ids), editable)!))
     .returning({ id: reportDashboards.id });
   return result.length;
 }

@@ -1,6 +1,7 @@
 import { requireRow } from '../../lib/db-assert';
 import { HTTPException } from 'hono/http-exception';
-import { and, eq, inArray, type SQL, type SQLWrapper } from 'drizzle-orm';
+import { and, eq, exists, inArray, isNull, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
+import type { AnyPgColumn, PgTable } from 'drizzle-orm/pg-core';
 import {
   reportResourceAclSchema,
   type GrantReportResourceAclInput,
@@ -78,12 +79,40 @@ type ReportResourceRecord = Awaited<ReturnType<typeof resolveReportResource>>;
 
 interface RequestAclMemo {
   subjects?: Promise<SubjectSet>;
-  folderParents?: Promise<Map<number, number | null>>;
-  candidates?: Map<ReportResourceType, Promise<AccessCandidate[]>>;
-  aclRows?: Map<ReportResourceType, Promise<AclEvaluationEntry[]>>;
-  accessible?: Map<string, Promise<number[] | null>>;
   roles?: Map<string, Promise<ReportAclRole | null>>;
   accessChecks?: Map<string, Promise<ReportResourceRecord>>;
+}
+
+export interface ReportResourceAccessColumns {
+  id: AnyPgColumn;
+  tenantId: AnyPgColumn;
+  ownerId: AnyPgColumn;
+  folderId: AnyPgColumn;
+  createdBy: AnyPgColumn;
+}
+
+export interface ReportResourceTableRef {
+  table: PgTable;
+  columns: ReportResourceAccessColumns;
+}
+
+function reportResourceTableRef(resourceType: ReportResourceType): ReportResourceTableRef {
+  switch (resourceType) {
+    case 'datasource':
+      return { table: reportDatasources, columns: reportDatasources };
+    case 'dataset':
+      return { table: reportDatasets, columns: reportDatasets };
+    case 'dashboard':
+      return { table: reportDashboards, columns: reportDashboards };
+    case 'metric':
+      return { table: reportMetrics, columns: reportMetrics };
+    case 'print_template':
+      return { table: reportPrintTemplates, columns: reportPrintTemplates };
+    case 'fill_template':
+      return { table: reportFillTemplates, columns: reportFillTemplates };
+    case 'asset_template':
+      return { table: reportAssetTemplates, columns: reportAssetTemplates };
+  }
 }
 
 // 仅在单次请求的用户对象生命周期内复用 ACL 查询结果：列表/仪表盘一次请求会多次校验同一资源，
@@ -146,37 +175,14 @@ function subjectMatches(acl: { subjectType: ReportAclSubjectType; subjectId: num
   return subjects[acl.subjectType].has(acl.subjectId);
 }
 
-async function loadFolderParentMap(memo?: RequestAclMemo): Promise<Map<number, number | null>> {
-  const load = async () =>
-    new Map(
-      (
-        await db
-          .select({ id: reportFolders.id, parentId: reportFolders.parentId })
-          .from(reportFolders)
-          .where(reportTenantScope(reportFolders))
-      ).map((row) => [row.id, row.parentId]),
-    );
-  if (!memo) return load();
-  memo.folderParents ??= load();
-  return memo.folderParents;
-}
-
-function ancestorsOfFolder(folderId: number | null, parents: Map<number, number | null>): number[] {
+async function loadFolderAncestors(folderId: number | null): Promise<number[]> {
   if (!folderId) return [];
-  const out: number[] = [];
-  const seen = new Set<number>();
-  let cursor: number | null | undefined = folderId;
-  while (cursor && !seen.has(cursor)) {
-    out.push(cursor);
-    seen.add(cursor);
-    cursor = parents.get(cursor);
-  }
-  return out;
-}
-
-async function loadFolderAncestors(folderId: number | null, memo?: RequestAclMemo): Promise<number[]> {
-  if (!folderId) return [];
-  return ancestorsOfFolder(folderId, await loadFolderParentMap(memo));
+  const [folder] = await db
+    .select({ ancestorIds: reportFolders.ancestorIds })
+    .from(reportFolders)
+    .where(reportScopedWhere(reportFolders, eq(reportFolders.id, folderId)))
+    .limit(1);
+  return folder ? [...folder.ancestorIds, folderId] : [folderId];
 }
 
 function legacyResourceAllows(resource: AccessCandidate): boolean {
@@ -225,7 +231,7 @@ async function resolveEffectiveRoleForUser(
   }
   const [subjects, folderIds] = await Promise.all([
     memo ? loadCurrentSubjects() : loadSubjectsForUser(userId),
-    loadFolderAncestors(resource.folderId, memo),
+    loadFolderAncestors(resource.folderId),
   ]);
   const resourceIds = [resource.id, ...folderIds];
   const rows = await db
@@ -305,142 +311,168 @@ export async function assertLoadedReportResourceAccess(
   }
 }
 
-async function listCandidates(resourceType: ReportResourceType): Promise<AccessCandidate[]> {
-  const columns = {
-    id: reportDatasources.id,
-    tenantId: reportDatasources.tenantId,
-    ownerId: reportDatasources.ownerId,
-    folderId: reportDatasources.folderId,
-    createdBy: reportDatasources.createdBy,
-  };
-  switch (resourceType) {
-    case 'datasource':
-      return db.select(columns).from(reportDatasources).where(reportTenantScope(reportDatasources));
-    case 'dataset':
-      return db
-        .select({
-          id: reportDatasets.id,
-          tenantId: reportDatasets.tenantId,
-          ownerId: reportDatasets.ownerId,
-          folderId: reportDatasets.folderId,
-          createdBy: reportDatasets.createdBy,
-        })
-        .from(reportDatasets)
-        .where(reportTenantScope(reportDatasets));
-    case 'dashboard':
-      return db
-        .select({
-          id: reportDashboards.id,
-          tenantId: reportDashboards.tenantId,
-          ownerId: reportDashboards.ownerId,
-          folderId: reportDashboards.folderId,
-          createdBy: reportDashboards.createdBy,
-        })
-        .from(reportDashboards)
-        .where(reportTenantScope(reportDashboards));
-    case 'metric':
-      return db
-        .select({
-          id: reportMetrics.id,
-          tenantId: reportMetrics.tenantId,
-          ownerId: reportMetrics.ownerId,
-          folderId: reportMetrics.folderId,
-          createdBy: reportMetrics.createdBy,
-        })
-        .from(reportMetrics)
-        .where(reportTenantScope(reportMetrics));
-    case 'print_template':
-      return db
-        .select({
-          id: reportPrintTemplates.id,
-          tenantId: reportPrintTemplates.tenantId,
-          ownerId: reportPrintTemplates.ownerId,
-          folderId: reportPrintTemplates.folderId,
-          createdBy: reportPrintTemplates.createdBy,
-        })
-        .from(reportPrintTemplates)
-        .where(reportTenantScope(reportPrintTemplates));
-    case 'fill_template':
-      return db
-        .select({
-          id: reportFillTemplates.id,
-          tenantId: reportFillTemplates.tenantId,
-          ownerId: reportFillTemplates.ownerId,
-          folderId: reportFillTemplates.folderId,
-          createdBy: reportFillTemplates.createdBy,
-        })
-        .from(reportFillTemplates)
-        .where(reportTenantScope(reportFillTemplates));
-    case 'asset_template':
-      return db
-        .select({
-          id: reportAssetTemplates.id,
-          tenantId: reportAssetTemplates.tenantId,
-          ownerId: reportAssetTemplates.ownerId,
-          folderId: reportAssetTemplates.folderId,
-          createdBy: reportAssetTemplates.createdBy,
-        })
-        .from(reportAssetTemplates)
-        .where(reportTenantScope(reportAssetTemplates));
-  }
+interface ReportAclContext {
+  userId: number;
+  superAdmin: boolean;
+  subjects: SubjectSet;
 }
 
-export async function listAccessibleReportResourceIds(
+async function loadReportAclContext(): Promise<ReportAclContext | null> {
+  const current = currentAclMemo();
+  if (!current) return null;
+  if (isSuperAdmin()) {
+    return { userId: current.user.userId, superAdmin: true, subjects: emptySubjects() };
+  }
+  return {
+    userId: current.user.userId,
+    superAdmin: false,
+    subjects: await loadCurrentSubjects(),
+  };
+}
+
+function rawColumn(tableName: string, columnName: string): SQL {
+  return sql.raw(`"${tableName}"."${columnName}"`);
+}
+
+// 关联子查询内的列用原始标识符输出：Drizzle 关系查询会把 SQL 中的 Column chunk
+// 统一改写成根表别名，导致 ACL / 目录表列被错映射到主表。
+const ACL_COL = {
+  tenantId: rawColumn('report_resource_acls', 'tenant_id'),
+  resourceType: rawColumn('report_resource_acls', 'resource_type'),
+  resourceId: rawColumn('report_resource_acls', 'resource_id'),
+  subjectType: rawColumn('report_resource_acls', 'subject_type'),
+  subjectId: rawColumn('report_resource_acls', 'subject_id'),
+  role: rawColumn('report_resource_acls', 'role'),
+  inheritFromFolder: rawColumn('report_resource_acls', 'inherit_from_folder'),
+  expiresAt: rawColumn('report_resource_acls', 'expires_at'),
+} as const;
+
+const FOLDER_COL = {
+  id: rawColumn('report_folders', 'id'),
+  tenantId: rawColumn('report_folders', 'tenant_id'),
+  ancestorIds: rawColumn('report_folders', 'ancestor_ids'),
+} as const;
+
+function buildSubjectCondition(context: ReportAclContext): SQL {
+  const conditions: SQL[] = [];
+  const add = (subjectType: ReportAclSubjectType, ids: Set<number>) => {
+    if (ids.size === 0) return;
+    const list = sql.join(
+      [...ids].map((id) => sql`${id}`),
+      sql`, `,
+    );
+    conditions.push(sql`(${ACL_COL.subjectType} = ${subjectType} and ${ACL_COL.subjectId} in (${list}))`);
+  };
+  add('user', context.subjects.user);
+  add('role', context.subjects.role);
+  add('department', context.subjects.department);
+  add('user_group', context.subjects.user_group);
+  if (conditions.length === 0) return sql`false`;
+  if (conditions.length === 1) return conditions[0]!;
+  return sql`(${sql.join(conditions, sql` or `)})`;
+}
+
+/**
+ * SQL 版本的单资源访问谓词，与 `resolveReportAclRoleFromEntries` 保持同一口径：
+ * 超管由调用方短路；资源 owner / createdBy 回退 / 无归属历史资源直接有 owner 权限；
+ * 其余走 report_resource_acls 的直接授权或沿 report_folders.ancestor_ids 继承的授权，
+ * 并要求租户一致、未过期、主体命中且角色等级满足 requiredRole。
+ */
+function buildReportAccessSql(
+  columns: ReportResourceAccessColumns,
+  resourceType: ReportResourceType,
+  requiredRole: ReportAclRole,
+  context: ReportAclContext,
+): SQL {
+  const folderChainMatch = sql`exists (
+    select 1 from ${reportFolders}
+    where ${FOLDER_COL.id} = ${columns.folderId}
+      and ${FOLDER_COL.tenantId} is not distinct from ${columns.tenantId}
+      and (
+        ${ACL_COL.resourceId} = ${FOLDER_COL.id}
+        or ${ACL_COL.resourceId} = any(${FOLDER_COL.ancestorIds})
+      )
+  )`;
+  const aclMatch = sql`exists (
+    select 1 from ${reportResourceAcls}
+    where ${ACL_COL.tenantId} is not distinct from ${columns.tenantId}
+      and ${ACL_COL.resourceType} = ${resourceType}
+      and (${ACL_COL.expiresAt} is null or ${ACL_COL.expiresAt} > now())
+      and (${buildSubjectCondition(context)})
+      and (case ${ACL_COL.role} when 'owner' then 3 when 'editor' then 2 else 1 end >= ${ACL_RANK[requiredRole]})
+      and (
+        (${ACL_COL.inheritFromFolder} = false and ${ACL_COL.resourceId} = ${columns.id})
+        or (${ACL_COL.inheritFromFolder} = true and ${folderChainMatch})
+      )
+  )`;
+  const tenantScope = reportTenantScope({ tenantId: columns.tenantId });
+  const ownershipMatch = or(
+    eq(columns.ownerId, context.userId),
+    and(isNull(columns.ownerId), eq(columns.createdBy, context.userId))!,
+    and(isNull(columns.ownerId), isNull(columns.createdBy))!,
+    aclMatch,
+  )!;
+  return and(tenantScope, ownershipMatch)!;
+}
+
+export async function reportResourceAccessCondition(
   resourceType: ReportResourceType,
   requiredRole: ReportAclRole = 'viewer',
-): Promise<number[] | null> {
-  if (isSuperAdmin()) return null;
-  const current = currentAclMemo();
-  if (!current) return [];
-  const key = `${resourceType}:${requiredRole}`;
-  current.memo.accessible ??= new Map();
-  const cached = current.memo.accessible.get(key);
-  if (cached) return cached;
-  const pending = (async () => {
-    const { memo, user } = current;
-    memo.candidates ??= new Map();
-    memo.aclRows ??= new Map();
-    let candidatesPromise = memo.candidates.get(resourceType);
-    if (!candidatesPromise) {
-      candidatesPromise = listCandidates(resourceType);
-      memo.candidates.set(resourceType, candidatesPromise);
-    }
-    let aclRowsPromise = memo.aclRows.get(resourceType);
-    if (!aclRowsPromise) {
-      aclRowsPromise = db
-        .select()
-        .from(reportResourceAcls)
-        .where(reportScopedWhere(reportResourceAcls, eq(reportResourceAcls.resourceType, resourceType))) as Promise<
-        AclEvaluationEntry[]
-      >;
-      memo.aclRows.set(resourceType, aclRowsPromise);
-    }
-    const [candidates, subjects, parents, aclRows] = await Promise.all([
-      candidatesPromise,
-      loadCurrentSubjects(),
-      loadFolderParentMap(memo),
-      aclRowsPromise,
-    ]);
-    if (candidates.length === 0) return [];
-    const checks = candidates.map((resource) => {
-      const role = resolveReportAclRoleFromEntries(
-        resourceType,
-        resource,
-        user.userId,
-        false,
-        subjects,
-        ancestorsOfFolder(resource.folderId, parents),
-        aclRows,
-      );
-      return role && reportAclRoleSatisfies(role, requiredRole) ? resource.id : null;
-    });
-    return checks.filter((id): id is number => id !== null);
-  })().catch((error) => {
-    current.memo.accessible?.delete(key);
-    throw error;
+): Promise<SQL | undefined> {
+  const context = await loadReportAclContext();
+  if (!context) return sql`false`;
+  if (context.superAdmin) return undefined;
+  const { columns } = reportResourceTableRef(resourceType);
+  return buildReportAccessSql(columns, resourceType, requiredRole, context);
+}
+
+/**
+ * 同一资源表查询（尤其是 drizzle relational `db.query.*.findMany` 会别名根表）用的顶层谓词：
+ * 外层只出现 `column IN (SELECT id ...)`，权限条件在独立子查询内以真实表名求值。
+ */
+export async function reportResourceAccessInCondition(
+  resourceType: ReportResourceType,
+  column: AnyPgColumn,
+  requiredRole: ReportAclRole = 'viewer',
+): Promise<SQL | undefined> {
+  const context = await loadReportAclContext();
+  if (!context) return sql`false`;
+  if (context.superAdmin) return undefined;
+  const { table, columns } = reportResourceTableRef(resourceType);
+  const accessSql = buildReportAccessSql(columns, resourceType, requiredRole, context);
+  return inArray(column, db.select({ id: columns.id }).from(table).where(accessSql));
+}
+
+const REPORT_RESOURCE_ACCESS_TYPES: ReportResourceType[] = [
+  'datasource',
+  'dataset',
+  'dashboard',
+  'metric',
+  'print_template',
+  'fill_template',
+  'asset_template',
+];
+
+/** 关联表只保存 (resourceType, resourceId) 时的访问谓词。 */
+export async function reportResourcePairAccessCondition(
+  resourceTypeColumn: AnyPgColumn,
+  resourceIdColumn: AnyPgColumn,
+  requiredRole: ReportAclRole = 'viewer',
+): Promise<SQL> {
+  const context = await loadReportAclContext();
+  if (!context) return sql`false`;
+  if (context.superAdmin) {
+    return or(...REPORT_RESOURCE_ACCESS_TYPES.map((type) => eq(resourceTypeColumn, type))) ?? sql`false`;
+  }
+  const conditions = REPORT_RESOURCE_ACCESS_TYPES.map((type) => {
+    const { table, columns } = reportResourceTableRef(type);
+    const accessSql = buildReportAccessSql(columns, type, requiredRole, context);
+    return sql`(${resourceTypeColumn} = ${type} and exists (
+      select 1 from ${table}
+      where ${columns.id} = ${resourceIdColumn} and ${accessSql}
+    ))`;
   });
-  current.memo.accessible.set(key, pending);
-  return pending;
+  return or(...conditions) ?? sql`false`;
 }
 
 export async function filterReportResourceRowsByAccess<T extends { id: number }>(
@@ -448,21 +480,34 @@ export async function filterReportResourceRowsByAccess<T extends { id: number }>
   rows: T[],
   requiredRole: ReportAclRole = 'viewer',
 ): Promise<T[]> {
-  const ids = await listAccessibleReportResourceIds(resourceType, requiredRole);
-  if (ids === null) return rows;
-  const allowed = new Set(ids);
+  if (rows.length === 0) return rows;
+  const context = await loadReportAclContext();
+  if (!context) return [];
+  if (context.superAdmin) return rows;
+  const { table, columns } = reportResourceTableRef(resourceType);
+  const allowedRows = await db
+    .select({ id: columns.id })
+    .from(table)
+    .where(
+      and(
+        inArray(
+          columns.id,
+          rows.map((row) => row.id),
+        ),
+        buildReportAccessSql(columns, resourceType, requiredRole, context),
+      )!,
+    );
+  const allowed = new Set(allowedRows.map((row) => Number(row.id)));
   return rows.filter((row) => allowed.has(row.id));
 }
 
 /**
  * 列表查询的资源可见范围条件（叠进 `buildWhere`）：
  * - 指定了某个资源（`pinnedId`，如按 datasetId 过滤）→ 校验其访问权后返回 `eq(column, id)`；
- * - 否则取当前用户可见的资源 id 集合：超管不限（`undefined`）、一个都不可见返回 **`null`**（调用方直接返回空页）、
- *   其余 `inArray(column, ids)`。
+ * - 否则返回关联 `EXISTS` 谓词：超管不限（`undefined`），无登录用户返回 `sql\`false\``。
  *
  * @example
  * const visible = await accessibleReportResourceCondition('dataset', reportDqRules.datasetId, { pinnedId: query.datasetId });
- * if (visible === null) return emptyListResult(page, pageSize);
  * const where = buildWhere(scope, visible, …);
  */
 export async function accessibleReportResourceCondition(
@@ -475,10 +520,12 @@ export async function accessibleReportResourceCondition(
     await ensureReportResourceAccess(resourceType, options.pinnedId, role);
     return eq(column, options.pinnedId);
   }
-  const ids = await listAccessibleReportResourceIds(resourceType, role);
-  if (ids === null) return undefined;
-  if (ids.length === 0) return null;
-  return inArray(column, ids);
+  const context = await loadReportAclContext();
+  if (!context) return sql`false`;
+  if (context.superAdmin) return undefined;
+  const { table, columns } = reportResourceTableRef(resourceType);
+  const accessSql = buildReportAccessSql(columns, resourceType, role, context);
+  return sql`exists (select 1 from ${table} where ${columns.id} = ${column} and ${accessSql})`;
 }
 
 async function ensureAclSubject(

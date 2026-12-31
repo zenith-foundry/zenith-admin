@@ -7,9 +7,9 @@ import type { QueryOutputOf } from '@zenith/shared/core';
  * - mysql/postgresql：外部数据库，凭据 AES-GCM 加密存储，取数走 report-external-db。
  */
 import { requireRow } from '../../lib/db-assert';
-import { buildListResult, emptyListResult } from '../../lib/list-query';
+import { buildListResult } from '../../lib/list-query';
 import { HTTPException } from 'hono/http-exception';
-import { asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../../db';
 import { reportDatasources, reportDatasets } from '../../db/schema';
 import { pageOffset } from '../../lib/pagination';
@@ -32,8 +32,8 @@ import { config as appConfig } from '../../config';
 import { buildReportCopyName } from './report-copy-name';
 import {
   ensureReportResourceAccess,
-  listAccessibleReportResourceIds,
-  accessibleReportResourceCondition,
+  reportResourceAccessCondition,
+  reportResourceAccessInCondition,
 } from './report-resource-acl.service';
 import { defaultReportOwnerId, validateReportResourcePlacement } from './report-resource.service';
 import { isExternalDbType, reportDatasourceContract } from '@zenith/shared/report';
@@ -254,8 +254,7 @@ export async function getDatasource(id: number): Promise<ReportDatasource> {
 export async function listDatasources(query: QueryOutputOf<typeof reportDatasourceContract.list>) {
   const { page, pageSize, keyword, folderId, ownerId, type, status } = query;
   const tenantScope = reportTenantScope(reportDatasources);
-  const visible = await accessibleReportResourceCondition('datasource', reportDatasources.id);
-  if (visible === null) return emptyListResult(page, pageSize);
+  const visible = await reportResourceAccessInCondition('datasource', reportDatasources.id);
   const where = buildWhere(
     tenantScope,
     visible,
@@ -296,11 +295,10 @@ export async function listDatasourceLookup(query: {
 }): Promise<ReportLookupOption[]> {
   const { keyword, status, limit = 20 } = query;
   const tenantScope = reportTenantScope(reportDatasources);
-  const accessibleIds = await listAccessibleReportResourceIds('datasource');
-  if (accessibleIds && accessibleIds.length === 0) return [];
+  const accessCondition = await reportResourceAccessCondition('datasource');
   const where = buildWhere(
     tenantScope,
-    accessibleIds ? inArray(reportDatasources.id, accessibleIds) : undefined,
+    accessCondition,
     keywordCondition(keyword, [reportDatasources.name, reportDatasources.remark], 'ilike'),
     status ? eq(reportDatasources.status, status) : undefined,
   );
@@ -411,13 +409,11 @@ export async function deleteDatasource(id: number): Promise<void> {
 
 export async function batchSetDatasourceStatus(ids: number[], status: 'enabled' | 'disabled'): Promise<number> {
   if (ids.length === 0) return 0;
-  const accessible = await listAccessibleReportResourceIds('datasource', 'editor');
-  const allowedIds = accessible ? ids.filter((id) => accessible.includes(id)) : ids;
-  if (allowedIds.length === 0) return 0;
+  const editable = await reportResourceAccessCondition('datasource', 'editor');
   const result = await db
     .update(reportDatasources)
     .set({ status })
-    .where(reportScopedWhere(reportDatasources, inArray(reportDatasources.id, allowedIds)))
+    .where(reportScopedWhere(reportDatasources, and(inArray(reportDatasources.id, ids), editable)!))
     .returning({ id: reportDatasources.id });
   return result.length;
 }

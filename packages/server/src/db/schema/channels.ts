@@ -69,6 +69,9 @@ export const channelMessages = pgTable(
   },
   (t) => [
     index('channel_messages_channel_idx').on(t.channelId),
+    index('channel_messages_channel_sent_idx')
+      .on(t.channelId, t.id)
+      .where(sql`${t.status} = 'sent'`),
     index('channel_messages_scheduled_due_idx')
       .on(t.scheduledAt)
       .where(sql`${t.status} = 'scheduled'`),

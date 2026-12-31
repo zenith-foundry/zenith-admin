@@ -1,6 +1,6 @@
 import { requireRow } from '../../lib/db-assert';
 import { HTTPException } from 'hono/http-exception';
-import { and, asc, count, eq, inArray } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, sql } from 'drizzle-orm';
 import {
   reportFolderSchema,
   type CreateReportFolderInput,
@@ -133,13 +133,18 @@ export async function getReportFolder(id: number): Promise<ReportFolder> {
 export async function createReportFolder(input: CreateReportFolderInput): Promise<ReportFolder> {
   const tenantId = reportCreateTenantId();
   const ownerId = input.ownerId ?? defaultReportOwnerId();
-  await Promise.all([ensureParent(input.parentId, input.resourceType, tenantId), ensureReportOwner(ownerId, tenantId)]);
+  const [parent] = await Promise.all([
+    ensureParent(input.parentId, input.resourceType, tenantId),
+    ensureReportOwner(ownerId, tenantId),
+  ]);
+  const ancestorIds = parent ? [...parent.ancestorIds, parent.id] : [];
   try {
     const [row] = await db
       .insert(reportFolders)
       .values({
         tenantId,
         parentId: input.parentId ?? null,
+        ancestorIds,
         name: input.name,
         resourceType: input.resourceType,
         ownerId,
@@ -159,43 +164,54 @@ export async function updateReportFolder(id: number, input: UpdateReportFolderIn
   await ensureFolderManager(current);
   const nextParentId = input.parentId === undefined ? current.parentId : input.parentId;
   if (nextParentId === id) throw new HTTPException(400, { message: '目录不能移动到自身' });
-  await Promise.all([
+  const [parent] = await Promise.all([
     ensureParent(nextParentId, current.resourceType, current.tenantId ?? null),
     input.ownerId ? ensureReportOwner(input.ownerId, current.tenantId ?? null) : Promise.resolve(),
   ]);
-  if (nextParentId) await ensureNoFolderCycle(id, nextParentId);
+  if (parent && parent.ancestorIds.includes(id)) {
+    throw new HTTPException(400, { message: '不能将目录移动到其子目录' });
+  }
+  const nextAncestorIds = parent ? [...parent.ancestorIds, parent.id] : [];
+  const ancestorsChanged =
+    nextAncestorIds.length !== current.ancestorIds.length ||
+    nextAncestorIds.some((ancestorId, index) => ancestorId !== current.ancestorIds[index]);
   try {
-    const [rowOrUndefined] = await db
-      .update(reportFolders)
-      .set({
-        parentId: input.parentId,
-        name: input.name,
-        ownerId: input.ownerId,
-        sort: input.sort,
-        status: input.status,
-      })
-      .where(eq(reportFolders.id, id))
-      .returning();
+    const [rowOrUndefined] = await db.transaction(async (tx) => {
+      const updated = await tx
+        .update(reportFolders)
+        .set({
+          parentId: input.parentId,
+          ancestorIds: nextAncestorIds,
+          name: input.name,
+          ownerId: input.ownerId,
+          sort: input.sort,
+          status: input.status,
+        })
+        .where(eq(reportFolders.id, id))
+        .returning();
+      if (ancestorsChanged) {
+        const descendants = await tx
+          .select({ id: reportFolders.id, ancestorIds: reportFolders.ancestorIds })
+          .from(reportFolders)
+          .where(
+            reportScopedWhere(
+              reportFolders,
+              sql`${reportFolders.ancestorIds} @> array[${id}]::integer[] and ${reportFolders.resourceType} = ${current.resourceType}`,
+            ),
+          );
+        for (const descendant of descendants) {
+          const suffix = descendant.ancestorIds.slice(descendant.ancestorIds.indexOf(id) + 1);
+          const nextIds = [...nextAncestorIds, id, ...suffix];
+          await tx.update(reportFolders).set({ ancestorIds: nextIds }).where(eq(reportFolders.id, descendant.id));
+        }
+      }
+      return updated;
+    });
     const row = requireRow(rowOrUndefined, '资源目录不存在');
     return mapReportFolder(row);
   } catch (error) {
     rethrowPgUniqueViolation(error, '同级目录名称已存在');
     throw error;
-  }
-}
-
-async function ensureNoFolderCycle(id: number, parentId: number): Promise<void> {
-  const rows = await db
-    .select({ id: reportFolders.id, parentId: reportFolders.parentId })
-    .from(reportFolders)
-    .where(reportTenantScope(reportFolders));
-  const parents = new Map(rows.map((row) => [row.id, row.parentId]));
-  const seen = new Set<number>();
-  let cursor: number | null | undefined = parentId;
-  while (cursor && !seen.has(cursor)) {
-    if (cursor === id) throw new HTTPException(400, { message: '不能将目录移动到其子目录' });
-    seen.add(cursor);
-    cursor = parents.get(cursor);
   }
 }
 

@@ -182,6 +182,8 @@ export const asyncTasks = pgTable(
     index('async_tasks_status_completed_idx').on(t.status, t.completedAt),
     index('async_tasks_created_by_idx').on(t.createdBy),
     index('async_tasks_created_at_idx').on(t.createdAt),
+    index('async_tasks_tenant_created_idx').on(t.tenantId, t.createdAt),
+    index('async_tasks_tenant_creator_idx').on(t.tenantId, t.createdBy, t.id),
     index('async_tasks_correlation_idx').on(t.correlationId),
     // payload / result 内容检索：jsonb 需先转 text 再挂 gin_trgm_ops
     // （pg_trgm 扩展由迁移基线 0001_baseline.sql 顶部创建）

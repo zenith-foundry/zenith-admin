@@ -91,6 +91,8 @@ export const reportFolders = pgTable(
     id: idColumn(),
     tenantId: tenantIdColumn(),
     parentId: integer().references((): AnyPgColumn => reportFolders.id, { onDelete: 'cascade' }),
+    /** 祖先目录 id 闭包（不含自身，根目录为空），供 ACL 继承与子树移动在 SQL 中直接判定。 */
+    ancestorIds: integer().array().notNull().default([]),
     name: varchar({ length: 64 }).notNull(),
     resourceType: reportResourceTypeEnum().$type<ReportResourceType>().notNull(),
     ownerId: integer().references(() => users.id, { onDelete: 'set null' }),
@@ -115,6 +117,9 @@ export const reportFolders = pgTable(
     index('report_folders_tenant_type_status_idx').on(t.tenantId, t.resourceType, t.status),
     index('report_folders_parent_sort_idx').on(t.parentId, t.sort),
     index('report_folders_owner_idx').on(t.ownerId),
+    index('report_folders_ancestor_ids_idx')
+      .using('gin', t.ancestorIds)
+      .where(sql`${t.ancestorIds} <> '{}'::integer[]`),
   ],
 );
 

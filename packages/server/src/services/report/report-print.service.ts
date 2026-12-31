@@ -4,9 +4,9 @@
  */
 import type { QueryOutputOf } from '@zenith/shared/core';
 import { requireRow } from '../../lib/db-assert';
-import { buildListResult, emptyListResult } from '../../lib/list-query';
+import { buildListResult } from '../../lib/list-query';
 import { HTTPException } from 'hono/http-exception';
-import { asc, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import {
   reportPrintContract,
   ReportPrintValidationError,
@@ -25,8 +25,8 @@ import { ensureDatasetExists, getDatasetData, resolveDatasetParams } from './rep
 import { reportCreateTenantId, reportScopedWhere, reportTenantScope } from './report-access';
 import {
   ensureReportResourceAccess,
-  listAccessibleReportResourceIds,
-  accessibleReportResourceCondition,
+  reportResourceAccessCondition,
+  reportResourceAccessInCondition,
 } from './report-resource-acl.service';
 import { defaultReportOwnerId, validateReportResourcePlacement } from './report-resource.service';
 import type { ReportPrintTemplateRow } from '../../db/schema';
@@ -142,8 +142,7 @@ export async function getPrintTemplate(id: number): Promise<ReportPrintTemplate>
 export async function listPrintTemplates(query: QueryOutputOf<typeof reportPrintContract.list>) {
   const { page, pageSize, keyword, folderId, ownerId, status, sourceType, entityKind, entityRefId } = query;
   const tenantScope = reportTenantScope(reportPrintTemplates);
-  const visible = await accessibleReportResourceCondition('print_template', reportPrintTemplates.id);
-  if (visible === null) return emptyListResult(page, pageSize);
+  const visible = await reportResourceAccessInCondition('print_template', reportPrintTemplates.id);
   const where = buildWhere(
     tenantScope,
     visible,
@@ -190,11 +189,10 @@ export async function listPrintTemplateLookup(query: {
 }): Promise<ReportLookupOption[]> {
   const { keyword, status, limit = 20 } = query;
   const tenantScope = reportTenantScope(reportPrintTemplates);
-  const accessibleIds = await listAccessibleReportResourceIds('print_template');
-  if (accessibleIds && accessibleIds.length === 0) return [];
+  const accessCondition = await reportResourceAccessCondition('print_template');
   const where = buildWhere(
     tenantScope,
-    accessibleIds ? inArray(reportPrintTemplates.id, accessibleIds) : undefined,
+    accessCondition,
     keywordCondition(keyword, [reportPrintTemplates.name, reportPrintTemplates.remark], 'ilike'),
     status ? eq(reportPrintTemplates.status, status) : undefined,
   );
@@ -222,13 +220,11 @@ export async function listPrintTemplateLookup(query: {
 
 export async function batchSetPrintTemplateStatus(ids: number[], status: 'enabled' | 'disabled'): Promise<number> {
   if (ids.length === 0) return 0;
-  const accessible = await listAccessibleReportResourceIds('print_template', 'editor');
-  const allowedIds = accessible ? ids.filter((id) => accessible.includes(id)) : ids;
-  if (allowedIds.length === 0) return 0;
+  const editable = await reportResourceAccessCondition('print_template', 'editor');
   const result = await db
     .update(reportPrintTemplates)
     .set({ status })
-    .where(reportScopedWhere(reportPrintTemplates, inArray(reportPrintTemplates.id, allowedIds)))
+    .where(reportScopedWhere(reportPrintTemplates, and(inArray(reportPrintTemplates.id, ids), editable)!))
     .returning({ id: reportPrintTemplates.id });
   return result.length;
 }
