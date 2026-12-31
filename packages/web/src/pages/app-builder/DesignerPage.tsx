@@ -351,7 +351,7 @@ export default function AppBuilderDesignerPage() {
           <ActionsEditor definition={definition} onChange={handleDefinitionChange} />
         </TabPane>
         <TabPane tab="预检与发布" itemKey="publish">
-          <div className="app-builder-model-section">
+          <div className="app-builder-editor">
             <div className="app-builder-inline-actions">
               <Button
                 icon={<CheckCircle2 size={14} />}
@@ -394,14 +394,14 @@ export default function AppBuilderDesignerPage() {
                 setServerValidation({ checked: false });
               }}
             />
-            <div className="app-builder-panel">
-              <div className="app-builder-panel__title">发布任务</div>
+            <section className="zx-panel app-builder-editor-section">
+              <h3 className="app-builder-section-title">发布任务</h3>
               <PublicationTasksPanel app={app} />
-            </div>
-            <div className="app-builder-panel">
-              <div className="app-builder-panel__title">发布历史</div>
+            </section>
+            <section className="zx-panel app-builder-editor-section">
+              <h3 className="app-builder-section-title">发布历史</h3>
               <ReleasesPanel app={app} dirty={dirty} />
-            </div>
+            </section>
           </div>
         </TabPane>
         {canUseRuntime && (

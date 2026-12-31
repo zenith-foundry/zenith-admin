@@ -1,10 +1,10 @@
-import { Banner, Empty, Tag, Typography } from '@douyinfe/semi-ui';
+import { Empty, Tag, Typography } from '@douyinfe/semi-ui';
 import type { ColumnProps } from '@douyinfe/semi-ui/lib/es/table';
+import { CheckCircle2 } from 'lucide-react';
 import ConfigurableTable from '@/components/ConfigurableTable';
 import type { AppBuilderDefinition, AppBuilderDefinitionIssue, AppBuilderModel } from '@zenith/shared/app-builder';
 import {
   ACTION_KIND_LABELS,
-  FIELD_TYPE_LABELS,
   POLICY_OPERATION_LABELS,
   POLICY_SCOPE_LABELS,
   definitionSummary,
@@ -37,19 +37,16 @@ function permissionRows(definition: AppBuilderDefinition): PermissionPreviewRow[
   );
 }
 
-function ModelStructureCard({ model }: Readonly<{ model: AppBuilderModel }>) {
+function ModelStructureRow({ model }: Readonly<{ model: AppBuilderModel }>) {
   return (
-    <div className="app-builder-panel">
-      <div className="app-builder-panel__title">
-        <span>
-          {model.label || '未命名模型'}{' '}
-          <Typography.Text type="tertiary" size="small">
-            {model.key}
-          </Typography.Text>
-        </span>
-        <Tag size="small">{model.fields.length} 字段</Tag>
-      </div>
-      <div className="app-builder-panel__body">
+    <article className="app-builder-structure-row">
+      <h4 className="app-builder-section-title">
+        {model.label || '未命名模型'}
+        <Typography.Text type="tertiary" size="small">
+          {model.key} · {model.fields.length} 字段
+        </Typography.Text>
+      </h4>
+      <div className="app-builder-preview-details">
         <div className="app-builder-inline-actions">
           {model.fields.map((field) => (
             <Tag key={field.key} size="small" color={field.type === 'relation' ? 'blue' : 'grey'}>
@@ -93,14 +90,14 @@ function ModelStructureCard({ model }: Readonly<{ model: AppBuilderModel }>) {
           </Typography.Text>
         </div>
       </div>
-    </div>
+    </article>
   );
 }
 
 function IssueList({ issues, title }: Readonly<{ issues: readonly AppBuilderDefinitionIssue[]; title: string }>) {
   if (issues.length === 0) return null;
   return (
-    <div className="app-builder-panel__body">
+    <div className="app-builder-preview-details">
       <Typography.Text strong type="danger">
         {title}（{issues.length}）
       </Typography.Text>
@@ -113,6 +110,15 @@ function IssueList({ issues, title }: Readonly<{ issues: readonly AppBuilderDefi
         ))}
       </ul>
     </div>
+  );
+}
+
+function ValidationSuccess({ children }: Readonly<{ children: string }>) {
+  return (
+    <Typography.Text className="app-builder-preview-success" size="small">
+      <CheckCircle2 size={14} aria-hidden="true" />
+      {children}
+    </Typography.Text>
   );
 }
 
@@ -130,6 +136,14 @@ export default function DefinitionPreview({
   serverValidated,
 }: DefinitionPreviewProps) {
   const summary = definitionSummary(definition);
+  const counts = [
+    { label: '模型', value: summary.models },
+    { label: '字段', value: summary.fields },
+    { label: '关联', value: summary.relations },
+    { label: '视图', value: summary.views },
+    { label: '策略', value: summary.policies },
+    { label: '动作', value: summary.actions },
+  ];
   const rows = permissionRows(definition);
   const columns: ColumnProps<PermissionPreviewRow>[] = [
     {
@@ -181,58 +195,47 @@ export default function DefinitionPreview({
   ];
 
   return (
-    <div className="app-builder-model-section">
-      <div className="app-builder-preview-grid">
-        <div className="app-builder-panel">
-          <div className="app-builder-panel__title">结构预览</div>
-          <div className="app-builder-panel__body">
-            <div className="app-builder-inline-actions">
-              <Tag color="blue">模型 {summary.models}</Tag>
-              <Tag>字段 {summary.fields}</Tag>
-              <Tag>关联 {summary.relations}</Tag>
-              <Tag>视图 {summary.views}</Tag>
-              <Tag>策略 {summary.policies}</Tag>
-              <Tag>动作 {summary.actions}</Tag>
-            </div>
-            <Typography.Text size="small" type="tertiary">
-              共 {definition.models.length} 个模型；字段类型覆盖{' '}
-              {[...new Set(definition.models.flatMap((model) => model.fields.map((field) => field.type)))]
-                .map((type) => FIELD_TYPE_LABELS[type] ?? type)
-                .join('、') || '—'}
-              。
-            </Typography.Text>
-          </div>
-        </div>
-        <div className="app-builder-panel">
-          <div className="app-builder-panel__title">预检结果</div>
-          <div className="app-builder-panel__body">
-            {localIssues.length === 0 ? (
-              <Banner type="success" description="本地结构校验通过，可以保存草稿或发布版本。" closeIcon={null} />
+    <>
+      <section className="zx-panel app-builder-editor-section">
+        <h3 className="app-builder-section-title">预检结果</h3>
+        <div className="app-builder-preview-details" aria-live="polite">
+          {localIssues.length === 0 ? (
+            <ValidationSuccess>本地结构校验通过</ValidationSuccess>
+          ) : (
+            <IssueList issues={localIssues} title="结构校验未通过" />
+          )}
+          {serverValidated &&
+            (serverIssues && serverIssues.length > 0 ? (
+              <IssueList issues={serverIssues} title="服务端预检未通过" />
             ) : (
-              <IssueList issues={localIssues} title="结构校验未通过" />
-            )}
-            {serverValidated &&
-              (serverIssues && serverIssues.length > 0 ? (
-                <IssueList issues={serverIssues} title="服务端预检未通过" />
-              ) : (
-                <Banner type="success" description="服务端预检通过。" closeIcon={null} />
-              ))}
-          </div>
+              <ValidationSuccess>服务端预检通过</ValidationSuccess>
+            ))}
         </div>
-      </div>
+      </section>
 
-      {definition.models.length === 0 ? (
-        <Empty description="暂无模型结构" />
-      ) : (
-        <div className="app-builder-preview-grid">
-          {definition.models.map((model) => (
-            <ModelStructureCard key={model.key} model={model} />
+      <section className="zx-panel app-builder-editor-section">
+        <h3 className="app-builder-section-title">结构预览</h3>
+        <dl className="app-builder-preview-summary">
+          {counts.map(({ label, value }) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>{value}</dd>
+            </div>
           ))}
-        </div>
-      )}
+        </dl>
+        {definition.models.length === 0 ? (
+          <Empty description="暂无模型结构" />
+        ) : (
+          <div>
+            {definition.models.map((model, index) => (
+              <ModelStructureRow key={index} model={model} />
+            ))}
+          </div>
+        )}
+      </section>
 
-      <div className="app-builder-panel">
-        <div className="app-builder-panel__title">权限预览</div>
+      <section className="zx-panel app-builder-editor-section">
+        <h3 className="app-builder-section-title">权限预览</h3>
         <ConfigurableTable<PermissionPreviewRow>
           columns={columns}
           dataSource={rows}
@@ -240,7 +243,7 @@ export default function DefinitionPreview({
           pagination={false}
           empty={<Empty description="尚未配置权限策略" />}
         />
-      </div>
-    </div>
+      </section>
+    </>
   );
 }

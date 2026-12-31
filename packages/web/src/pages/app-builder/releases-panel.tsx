@@ -44,13 +44,13 @@ export default function ReleasesPanel({ app, dirty }: Readonly<{ app: AppBuilder
     dateTimeColumn<AppBuilderRelease>('发布时间', 'publishedAt'),
     {
       title: '模型数',
-      dataIndex: 'definition',
+      key: 'modelCount',
       width: 90,
       render: (_value, record) => definitionSummary(record.definition).models,
     },
     {
       title: '字段数',
-      dataIndex: 'definition',
+      key: 'fieldCount',
       width: 90,
       render: (_value, record) => definitionSummary(record.definition).fields,
     },

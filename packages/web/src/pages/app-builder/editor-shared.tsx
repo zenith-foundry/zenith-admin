@@ -1,6 +1,7 @@
 /* oxlint-disable react/only-export-components -- 编辑区共享纯函数与枚举选项控件同文件复用 */
-import { useState } from 'react';
-import { Input } from '@douyinfe/semi-ui';
+import { useId, useState, type ReactNode } from 'react';
+import { Button, Input, Typography } from '@douyinfe/semi-ui';
+import { Plus, Trash2 } from 'lucide-react';
 import type { AppBuilderDefinition, AppBuilderModel } from '@zenith/shared/app-builder';
 import { confirmDanger } from '@/utils/confirm';
 import { parseOptionsText } from './definition-utils';
@@ -29,14 +30,70 @@ export function confirmRemove(title: string, content: string, onOk: () => void) 
   confirmDanger({ title, content, okText: '删除', onOk });
 }
 
+export function EditorModelSection({
+  model,
+  addLabel,
+  onAdd,
+  children,
+}: Readonly<{ model: AppBuilderModel; addLabel: string; onAdd: () => void; children: ReactNode }>) {
+  return (
+    <section className="zx-panel app-builder-editor-section">
+      <header className="app-builder-section-head">
+        <h3 className="app-builder-section-title">
+          {model.label || '未命名模型'}
+          {model.key && (
+            <Typography.Text type="tertiary" size="small">
+              {model.key}
+            </Typography.Text>
+          )}
+        </h3>
+        <Button size="small" theme="light" icon={<Plus size={14} />} onClick={onAdd}>
+          {addLabel}
+        </Button>
+      </header>
+      {children}
+    </section>
+  );
+}
+
+export function EditorField({
+  label,
+  children,
+}: Readonly<{ label: string; children: (labelId: string) => ReactNode }>) {
+  const labelId = useId();
+  return (
+    <div className="app-builder-editor-field">
+      <span className="app-builder-editor-label" id={labelId}>
+        {label}
+      </span>
+      {children(labelId)}
+    </div>
+  );
+}
+
+export function EditorRemoveButton({ label, onClick }: Readonly<{ label: string; onClick: () => void }>) {
+  return (
+    <Button
+      theme="borderless"
+      type="danger"
+      icon={<Trash2 size={14} />}
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+    />
+  );
+}
+
 export function EnumOptionsInput({
   value,
   onChange,
-}: Readonly<{ value: string[]; onChange: (options: string[]) => void }>) {
+  labelId,
+}: Readonly<{ value: string[]; onChange: (options: string[]) => void; labelId: string }>) {
   const [text, setText] = useState(() => value.join(', '));
   return (
     <Input
       value={text}
+      aria-labelledby={labelId}
       placeholder="枚举选项，使用逗号分隔，如 启用, 停用"
       onChange={(next) => {
         setText(next);

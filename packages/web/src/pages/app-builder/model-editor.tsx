@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { Button, Checkbox, Empty, Input, Select, Tag, Typography } from '@douyinfe/semi-ui';
+import { Button, Checkbox, Empty, Input, Select, Typography } from '@douyinfe/semi-ui';
 import { Plus, Trash2 } from 'lucide-react';
 import { enumValueOf } from '@zenith/shared/core';
 import {
@@ -18,9 +18,9 @@ import {
   updateModelField,
   withModel,
 } from './definition-utils';
-import { EnumOptionsInput, confirmRemove, modelOptions } from './editor-shared';
+import { EditorField, EditorRemoveButton, EnumOptionsInput, confirmRemove, modelOptions } from './editor-shared';
 
-function ModelCard({
+function ModelSection({
   definition,
   model,
   modelIndex,
@@ -71,9 +71,9 @@ function ModelCard({
   };
 
   return (
-    <div className="app-builder-item-card">
-      <div className="app-builder-item-card__head">
-        <Typography.Text strong>模型 {modelIndex + 1}</Typography.Text>
+    <section className="zx-panel app-builder-editor-section">
+      <div className="app-builder-section-head">
+        <h3 className="app-builder-section-title">{model.label || '未命名模型'}</h3>
         <Button
           theme="borderless"
           type="danger"
@@ -92,134 +92,155 @@ function ModelCard({
           删除模型
         </Button>
       </div>
-      <div className="app-builder-row">
-        <div>
-          <Typography.Text size="small" type="tertiary">
-            模型标识
-          </Typography.Text>
-          <Input
-            value={model.key}
-            placeholder="如 device"
-            onChange={(value) => onChange(renameModelKey(definition, modelIndex, value.trim()))}
-          />
-        </div>
-        <div>
-          <Typography.Text size="small" type="tertiary">
-            模型名称
-          </Typography.Text>
-          <Input
-            value={model.label}
-            placeholder="如 设备台账"
-            onChange={(value) => updateModel((current) => ({ ...current, label: value }))}
-          />
-        </div>
-        <div>
-          <Typography.Text size="small" type="tertiary">
-            已配置
-          </Typography.Text>
-          <div className="app-builder-inline-actions">
-            <Tag size="small">字段 {model.fields.length}</Tag>
-            <Tag size="small">视图 {model.views.length}</Tag>
-            <Tag size="small">策略 {model.policies.length}</Tag>
-            <Tag size="small">动作 {model.actions.length}</Tag>
-          </div>
-        </div>
+      <div className="app-builder-model-details">
+        <EditorField label="模型标识">
+          {(labelId) => (
+            <Input
+              aria-labelledby={labelId}
+              value={model.key}
+              placeholder="如 device"
+              onChange={(value) => onChange(renameModelKey(definition, modelIndex, value.trim()))}
+            />
+          )}
+        </EditorField>
+        <EditorField label="模型名称">
+          {(labelId) => (
+            <Input
+              aria-labelledby={labelId}
+              value={model.label}
+              placeholder="如 设备台账"
+              onChange={(value) => updateModel((current) => ({ ...current, label: value }))}
+            />
+          )}
+        </EditorField>
+        <Typography.Text size="small" type="tertiary">
+          视图 {model.views.length} · 策略 {model.policies.length} · 动作 {model.actions.length}
+        </Typography.Text>
       </div>
 
-      <div className="app-builder-item-card__head">
-        <Typography.Text strong>字段</Typography.Text>
+      <div className="app-builder-section-head">
+        <h4 className="app-builder-section-title">
+          字段{' '}
+          <Typography.Text size="small" type="tertiary">
+            {model.fields.length}
+          </Typography.Text>
+        </h4>
         <Button size="small" theme="light" icon={<Plus size={14} />} onClick={addField}>
           添加字段
         </Button>
       </div>
       {model.fields.length === 0 ? (
-        <Empty description="还没有字段，先添加一个字段" />
+        <Typography.Text className="app-builder-editor-empty" type="tertiary">
+          还没有字段
+        </Typography.Text>
       ) : (
-        model.fields.map((field, fieldIndex) => (
-          <div key={fieldIndex} className="app-builder-item-card">
-            <div className="app-builder-field-row">
-              <Input
-                value={field.key}
-                placeholder="字段键，如 name"
-                aria-label="字段键"
-                onChange={(value) => updateField(fieldIndex, { key: value.trim() })}
-              />
-              <Input
-                value={field.label}
-                placeholder="字段名称"
-                aria-label="字段名称"
-                onChange={(value) => updateField(fieldIndex, { label: value })}
-              />
-              <Select
-                value={field.type}
-                style={{ width: '100%' }}
-                optionList={FIELD_TYPE_OPTIONS}
-                aria-label="字段类型"
-                onChange={(value) => {
-                  const type = enumValueOf(APP_BUILDER_FIELD_TYPES, value) as AppBuilderFieldType | undefined;
-                  if (type) {
-                    updateField(fieldIndex, {
-                      type,
-                      ...(type === 'enum' ? { options: field.options?.length ? field.options : ['选项1'] } : {}),
-                      ...(type === 'relation' ? { targetModel: field.targetModel || '' } : {}),
-                    });
-                  }
-                }}
-              />
-              <Button
-                theme="borderless"
-                type="danger"
-                icon={<Trash2 size={14} />}
-                aria-label="删除字段"
-                onClick={() => removeField(fieldIndex)}
-              />
-            </div>
-            <div className="app-builder-field-row__meta">
-              <Checkbox
-                checked={Boolean(field.required)}
-                onChange={(event) => updateField(fieldIndex, { required: Boolean(event.target.checked) })}
-              >
-                必填
-              </Checkbox>
-              <Checkbox
-                checked={Boolean(field.unique)}
-                onChange={(event) => updateField(fieldIndex, { unique: Boolean(event.target.checked) })}
-              >
-                唯一
-              </Checkbox>
-              <Checkbox
-                checked={Boolean(field.indexed)}
-                onChange={(event) => updateField(fieldIndex, { indexed: Boolean(event.target.checked) || undefined })}
-              >
-                索引
-              </Checkbox>
+        <div className="app-builder-fields">
+          <div className="app-builder-field-row app-builder-field-row--head" aria-hidden="true">
+            <span>字段键</span>
+            <span>字段名称</span>
+            <span>字段类型</span>
+            <span>字段约束</span>
+            <span>类型配置</span>
+          </div>
+          {model.fields.map((field, fieldIndex) => (
+            <div key={fieldIndex} className="app-builder-field-row">
+              <EditorField label="字段键">
+                {(labelId) => (
+                  <Input
+                    value={field.key}
+                    placeholder="字段键，如 name"
+                    aria-labelledby={labelId}
+                    onChange={(value) => updateField(fieldIndex, { key: value.trim() })}
+                  />
+                )}
+              </EditorField>
+              <EditorField label="字段名称">
+                {(labelId) => (
+                  <Input
+                    value={field.label}
+                    placeholder="字段名称"
+                    aria-labelledby={labelId}
+                    onChange={(value) => updateField(fieldIndex, { label: value })}
+                  />
+                )}
+              </EditorField>
+              <EditorField label="字段类型">
+                {(labelId) => (
+                  <Select
+                    value={field.type}
+                    optionList={FIELD_TYPE_OPTIONS}
+                    aria-labelledby={labelId}
+                    onChange={(value) => {
+                      const type = enumValueOf(APP_BUILDER_FIELD_TYPES, value) as AppBuilderFieldType | undefined;
+                      if (type) {
+                        updateField(fieldIndex, {
+                          type,
+                          ...(type === 'enum' ? { options: field.options?.length ? field.options : ['选项1'] } : {}),
+                          ...(type === 'relation' ? { targetModel: field.targetModel || '' } : {}),
+                        });
+                      }
+                    }}
+                  />
+                )}
+              </EditorField>
+
+              <div className="app-builder-field-row__meta">
+                <Checkbox
+                  checked={Boolean(field.required)}
+                  onChange={(event) => updateField(fieldIndex, { required: Boolean(event.target.checked) })}
+                >
+                  必填
+                </Checkbox>
+                <Checkbox
+                  checked={Boolean(field.unique)}
+                  onChange={(event) => updateField(fieldIndex, { unique: Boolean(event.target.checked) })}
+                >
+                  唯一
+                </Checkbox>
+                <Checkbox
+                  checked={Boolean(field.indexed)}
+                  onChange={(event) => updateField(fieldIndex, { indexed: Boolean(event.target.checked) || undefined })}
+                >
+                  索引
+                </Checkbox>
+              </div>
               {field.type === 'relation' && (
                 <div className="app-builder-field-row__extra">
-                  <Select
-                    value={field.targetModel || undefined}
-                    style={{ width: '100%' }}
-                    placeholder="选择关联目标模型"
-                    optionList={modelOptions(definition, model.key)}
-                    filter
-                    onChange={(value) =>
-                      updateField(fieldIndex, { targetModel: typeof value === 'string' ? value : '' })
-                    }
-                  />
+                  <EditorField label="关联目标模型">
+                    {(labelId) => (
+                      <Select
+                        value={field.targetModel || undefined}
+                        aria-labelledby={labelId}
+                        placeholder="选择关联目标模型"
+                        optionList={modelOptions(definition, model.key)}
+                        filter
+                        onChange={(value) =>
+                          updateField(fieldIndex, { targetModel: typeof value === 'string' ? value : '' })
+                        }
+                      />
+                    )}
+                  </EditorField>
                 </div>
               )}
               {field.type === 'enum' && (
                 <div className="app-builder-field-row__extra">
-                  <EnumOptionsInput
-                    value={field.options ?? []}
-                    onChange={(options) => updateField(fieldIndex, { options })}
-                  />
+                  <EditorField label="枚举选项">
+                    {(labelId) => (
+                      <EnumOptionsInput
+                        labelId={labelId}
+                        value={field.options ?? []}
+                        onChange={(options) => updateField(fieldIndex, { options })}
+                      />
+                    )}
+                  </EditorField>
                 </div>
               )}
+              <EditorRemoveButton label="删除字段" onClick={() => removeField(fieldIndex)} />
             </div>
-          </div>
-        ))
+          ))}
+        </div>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -231,7 +252,7 @@ export function ModelsEditor({
   onChange: (next: AppBuilderDefinition) => void;
 }>) {
   return (
-    <div className="app-builder-model-section">
+    <div className="app-builder-editor">
       <div className="app-builder-inline-actions">
         <Button
           type="primary"
@@ -240,15 +261,12 @@ export function ModelsEditor({
         >
           添加模型
         </Button>
-        <Typography.Text type="tertiary" size="small">
-          每个模型包含字段、视图、权限策略和业务动作；修改后记得保存草稿。
-        </Typography.Text>
       </div>
       {definition.models.length === 0 ? (
         <Empty description="还没有业务模型，点击「添加模型」从空白开始搭建" />
       ) : (
         definition.models.map((model, modelIndex) => (
-          <ModelCard
+          <ModelSection
             key={modelIndex}
             definition={definition}
             model={model}
