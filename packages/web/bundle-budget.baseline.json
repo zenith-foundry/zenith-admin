@@ -42,11 +42,11 @@
   "exceptions": [
     {
       "metric": "index.html.maxTotalJsMB",
-      "value": 49.8,
+      "value": 50.2,
       "owner": "@frontend",
-      "reason": "v4.30.0 实测管理后台全部 JS 49.7 MB；v4.34.0 新增小程序管理，合并按需分包后按 CI 同配置实测 49.8 MB，低于 50 MB 硬预算",
+      "reason": "v4.37.0 新增应用搭建平台和运行页，生产构建实测管理后台全部 JS 50.1 MB",
       "expires": "2027-06-30",
-      "tracking": "React Compiler 全量接入 / v4.14.0 Command Kernel 客户端 / v4.21.0 全量依赖升级 / v4.30.0 安全修复 / v4.34.0 小程序管理"
+      "tracking": "v4.37.0 应用搭建平台"
     },
     {
       "metric": "approval.html.maxCriticalGzKB",
@@ -66,11 +66,11 @@
     },
     {
       "metric": "index.html.maxCriticalGzKB",
-      "value": 321.4,
+      "value": 323,
       "owner": "@frontend",
-      "reason": "v4.23.0 收敛登录关键路径（解耦入口请求客户端 / 懒加载 MFA 表单）后实测 321.4 KB gz；此前例外值 345 已无必要",
-      "expires": "2027-12-31",
-      "tracking": "② Phase3 WS reliable client / v3.86.0 TanStack Hotkeys 引入 / v4.17.0 命令恢复账本 / v4.18.0 自研滑动拼图验证码"
+      "reason": "v4.37.0 应用搭建固定路由纳入管理后台路由树后，生产构建实测登录关键路径 322.7 KB gz",
+      "expires": "2027-06-30",
+      "tracking": "v4.37.0 应用搭建平台"
     },
     {
       "metric": "member.html.maxCriticalGzKB",
@@ -98,11 +98,27 @@
     },
     {
       "metric": "approval.html.maxTotalJsChunks",
-      "value": 169,
+      "value": 172,
       "owner": "@frontend",
-      "reason": "v4.6.0 TanStack Router 入口分包与工作区直接依赖显式声明后 approval 入口全部 JS chunk 数实测 165；v4.20.0 浏览器 OpenTelemetry 按需加载新增 2 个 chunk，实测 167；v4.21.0 全量依赖升级后实测 168；v4.36.0 FileAttachment 懒加载 FilePreviewModal 新增 1 个按需 chunk，实测 169（预算上限 190）",
-      "expires": "2027-12-31",
-      "tracking": "v4.6.0 TanStack Router 入口预算例外 / v4.20.0 浏览器 OpenTelemetry 遥测 / v4.21.0 全量依赖升级 / v4.36.0 附件预览弹窗懒加载"
+      "reason": "v4.37.0 移动审批按需加载应用搭建审批视图，生产构建实测 171 个 JS chunk",
+      "expires": "2027-06-30",
+      "tracking": "v4.37.0 应用搭建平台"
+    },
+    {
+      "metric": "totals.maxJsChunks",
+      "value": 1106,
+      "owner": "@frontend",
+      "reason": "v4.37.0 新增应用设计、运行及审批业务视图，三入口生产构建实测共 1105 个 JS chunk",
+      "expires": "2027-06-30",
+      "tracking": "v4.37.0 应用搭建平台"
+    },
+    {
+      "metric": "index.html.maxTotalJsChunks",
+      "value": 870,
+      "owner": "@frontend",
+      "reason": "v4.37.0 新增应用设计、运行与预览入口，管理后台生产构建实测 869 个 JS chunk",
+      "expires": "2027-06-30",
+      "tracking": "v4.37.0 应用搭建平台"
     }
   ],
   "history": [

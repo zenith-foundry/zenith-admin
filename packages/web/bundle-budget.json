@@ -21,7 +21,7 @@
         "maxGzKB": 740
       },
       "maxTotalJsChunks": 880,
-      "maxTotalJsMB": 50
+      "maxTotalJsMB": 50.3
     },
     "member.html": {
       "maxCriticalFiles": 8,
