@@ -11,6 +11,7 @@ import './app-builder.css';
 export default function AppBuilderRuntimeCatalogPage() {
   const navigate = useNavigate();
   const query = useAppBuilderRuntimeApps();
+  const apps = query.data ?? [];
 
   const columns: ColumnProps<AppBuilderRuntimeApp>[] = [
     { title: '应用名称', dataIndex: 'name', minWidth: 220 },
@@ -40,16 +41,20 @@ export default function AppBuilderRuntimeCatalogPage() {
 
   return (
     <div className="page-container app-builder-page">
-      {query.isError ? <Banner type="danger" description="应用目录加载失败，请稍后重试" closeIcon={null} /> : null}
+      {query.isError && apps.length > 0 && (
+        <Banner type="danger" description="应用目录刷新失败，请稍后重试" closeIcon={null} />
+      )}
       <ConfigurableTable<AppBuilderRuntimeApp>
         columns={columns}
-        dataSource={query.data ?? []}
+        dataSource={apps}
         rowKey="id"
         loading={query.isLoading}
         onRefresh={() => void query.refetch()}
         refreshLoading={query.isFetching}
         pagination={false}
-        empty={<Empty description="当前账号没有可运行的已发布应用" />}
+        empty={
+          <Empty description={query.isError ? '应用目录加载失败，请刷新重试' : '当前账号没有可运行的已发布应用'} />
+        }
       />
     </div>
   );
