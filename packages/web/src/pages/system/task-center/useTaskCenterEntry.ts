@@ -1,4 +1,4 @@
-import { ASYNC_TASK_STATUSES, type AsyncTask, type AsyncTaskStatus } from '@zenith/shared/tasks';
+import { ASYNC_TASK_STATUSES, type AsyncTaskStatus } from '@zenith/shared/tasks';
 import { enumValueOf } from '@zenith/shared/core';
 import { useAsyncTaskDetail } from '@/hooks/queries/async-tasks';
 import { parseListDeepLinkId, useListDeepLink } from '@/hooks/useListDeepLink';
@@ -18,7 +18,7 @@ export function useTaskCenterEntry(
   activeTab: string,
   applyFilters: (filters: { keyword: string; status?: AsyncTaskStatus; taskType?: string }) => void,
 ) {
-  const [target, setTarget] = useTabScopedSelection<{ id: number; record?: AsyncTask }>(activeTab, 'tasks');
+  const [target, setTarget] = useTabScopedSelection<{ id: number }>(activeTab, 'tasks');
   const itemList = useListUrl(TASK_ITEMS_URL_KEY);
   const query = useAsyncTaskDetail(target?.id);
   useListDeepLink(
@@ -39,11 +39,11 @@ export function useTaskCenterEntry(
   );
   return {
     detailId: target?.id,
-    detailTask: query.isError ? undefined : (query.data ?? target?.record),
+    detailTask: query.isError ? undefined : query.data,
     detailError: query.isError,
-    openTask: (record: AsyncTask) => {
+    openTask: (record: { id: number }) => {
       itemList.update({ page: null }, true);
-      setTarget({ id: record.id, record });
+      setTarget({ id: record.id });
     },
     closeTask: () => {
       itemList.update({ page: null }, true);

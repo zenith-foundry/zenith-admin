@@ -3,6 +3,7 @@ import {
   batchIdsBody,
   dateRangeQuery,
   idParam,
+  idQuery,
   keywordQuery,
   paginated,
   paginationQuery,
@@ -45,6 +46,12 @@ export const asyncTaskSchema = z
   .meta({ id: 'AsyncTask' });
 
 export type AsyncTask = z.infer<typeof asyncTaskSchema>;
+
+export const asyncTaskSummarySchema = asyncTaskSchema
+  .omit({ payload: true, result: true })
+  .extend({ importEntity: z.string().nullable() })
+  .meta({ id: 'AsyncTaskSummary' });
+export type AsyncTaskSummary = z.infer<typeof asyncTaskSummarySchema>;
 
 /** 任务类型元信息（注册默认值 + 运行时策略合并后的生效值） */
 export const asyncTaskTypeMetaSchema = z
@@ -288,7 +295,7 @@ export const asyncTaskContract = defineContract(
     list: op.get('/', {
       access: { permission: 'system:async-task:list' },
       query: asyncTaskListQuery,
-      response: paginated(asyncTaskSchema),
+      response: paginated(asyncTaskSummarySchema),
       summary: '当前范围内的任务列表',
     }),
     cleanup: op.post('/cleanup', {
@@ -336,6 +343,13 @@ export const asyncTaskContract = defineContract(
       query: asyncTaskItemListQuery,
       response: paginated(asyncTaskItemSchema),
       summary: '任务项明细（行级状态，创建者本人或管理员）',
+    }),
+    itemWindow: op.get('/{id}/items/window', {
+      access: 'authenticated',
+      params: idParam,
+      query: z.object({ beforeId: idQuery('上一批最后一条任务项 ID') }),
+      response: z.object({ list: z.array(asyncTaskItemSchema), nextBeforeId: z.int().nullable() }),
+      summary: '按游标读取任务项明细',
     }),
     cancel: op.post('/{id}/cancel', {
       access: 'authenticated',

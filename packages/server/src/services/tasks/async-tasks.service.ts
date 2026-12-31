@@ -3,7 +3,7 @@ import { CMS_PUBLISH_TASK_TYPES } from '@zenith/shared/cms';
 import type { QueryOutputOf } from '@zenith/shared/core';
 import { listRows } from '../../lib/list-query';
 import { requireRow } from '../../lib/db-assert';
-import { and, desc, eq, exists, gte, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, exists, getTableColumns, gte, inArray, lt, sql } from 'drizzle-orm';
 import { HTTPException } from 'hono/http-exception';
 import dayjs from 'dayjs';
 import { ASYNC_TASK_TERMINAL_STATUSES, asyncTaskContract, type AsyncTaskStats } from '@zenith/shared/tasks';
@@ -187,6 +187,35 @@ export async function listAsyncTaskItems(taskId: number, query: QueryOutputOf<ty
         ? (row) => mapAsyncTaskItem({ ...row, data: null })
         : mapAsyncTaskItem,
   });
+}
+
+export async function listAsyncTaskItemWindow(
+  taskId: number,
+  query: QueryOutputOf<typeof asyncTaskContract.itemWindow>,
+) {
+  const { task, scope } = await ensureTaskAccessible(taskId, 'read');
+  const pageSize = 50;
+  const { data, ...columns } = getTableColumns(asyncTaskItems);
+  const privateImport = task.taskType === IMPORT_TASK_TYPE || task.taskType === IMPORT_PREVIEW_TASK_TYPE;
+  const rows = await db
+    .select({ ...columns, data: privateImport ? sql<null>`null` : data })
+    .from(asyncTaskItems)
+    .where(
+      buildWhere(
+        eq(asyncTaskItems.taskId, taskId),
+        exists(
+          db
+            .select({ id: asyncTasks.id })
+            .from(asyncTasks)
+            .where(and(eq(asyncTasks.id, asyncTaskItems.taskId), scope)),
+        ),
+        query.beforeId === undefined ? undefined : lt(asyncTaskItems.id, query.beforeId),
+      ),
+    )
+    .orderBy(desc(asyncTaskItems.id))
+    .limit(pageSize + 1);
+  const page = rows.slice(0, pageSize);
+  return { list: page.map(mapAsyncTaskItem), nextBeforeId: rows.length > pageSize ? page[page.length - 1].id : null };
 }
 
 /** 耗时分布档位（毫秒上界），最后一档为「以上」；顺序即展示顺序 */

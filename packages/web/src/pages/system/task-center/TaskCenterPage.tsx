@@ -26,7 +26,7 @@ import {
   asyncTaskSortFields,
   isAsyncTaskTerminal,
 } from '@zenith/shared/tasks';
-import type { AsyncTask, AsyncTaskItem, AsyncTaskTypeMeta, AsyncTaskTypeStat } from '@zenith/shared/tasks';
+import type { AsyncTaskSummary, AsyncTaskItem, AsyncTaskTypeMeta, AsyncTaskTypeStat } from '@zenith/shared/tasks';
 import { asyncTaskItemColumns, asyncTaskStatusColumn, taskErrorRowExpansion } from '@/components/async-task-columns';
 import { SearchToolbar } from '@/components/SearchToolbar';
 import ConfigurableTable from '@/components/ConfigurableTable';
@@ -108,7 +108,7 @@ const defaultSearchParams: SearchParams = {
   createdBy: '',
 };
 
-const EMPTY_TASKS: AsyncTask[] = [];
+const EMPTY_TASKS: AsyncTaskSummary[] = [];
 const EMPTY_TYPES: AsyncTaskTypeMeta[] = [];
 function renderJson(value: Record<string, unknown> | null) {
   if (!value || Object.keys(value).length === 0)
@@ -283,7 +283,11 @@ export default function TaskCenterPage() {
     ),
   );
 
-  const runAction = async (record: AsyncTask, action: 'cancel' | 'resume' | 'restart', successMsg: string) => {
+  const runAction = async (
+    record: Pick<AsyncTaskSummary, 'id'>,
+    action: 'cancel' | 'resume' | 'restart',
+    successMsg: string,
+  ) => {
     const mutation = action === 'cancel' ? cancelMutation : action === 'resume' ? resumeMutation : restartMutation;
     await mutation.mutateAsync({ params: { id: record.id } });
     Toast.success(successMsg);
@@ -322,7 +326,7 @@ export default function TaskCenterPage() {
     });
   };
 
-  const openDetail = (record: AsyncTask) => {
+  const openDetail = (record: Pick<AsyncTaskSummary, 'id'>) => {
     openTask(record);
     setItemFilter({ taskId: record.id, status: undefined });
   };
@@ -345,7 +349,7 @@ export default function TaskCenterPage() {
     setConfigType(null);
   };
 
-  const taskActions = (record: AsyncTask): ResponsiveTableAction[] => [
+  const taskActions = (record: Omit<AsyncTaskSummary, 'importEntity'>): ResponsiveTableAction[] => [
     {
       key: 'detail',
       label: '详情',
@@ -387,9 +391,9 @@ export default function TaskCenterPage() {
     },
   ];
 
-  const columns: ColumnProps<AsyncTask>[] = [
+  const columns: ColumnProps<AsyncTaskSummary>[] = [
     { title: '任务ID', dataIndex: 'id', width: 110 },
-    entityRelationColumn<AsyncTask>('tasks.async'),
+    entityRelationColumn<AsyncTaskSummary>('tasks.async'),
     { title: '任务名称', dataIndex: 'title', minWidth: 220, render: renderEllipsis },
     { title: '任务类型', dataIndex: 'taskType', width: 200, render: renderEllipsis },
     { title: '模块', dataIndex: 'module', width: 160, render: renderEllipsis },
@@ -397,7 +401,7 @@ export default function TaskCenterPage() {
       title: '进度',
       dataIndex: 'processedCount',
       width: 190,
-      render: (_: number, record: AsyncTask) => <AsyncTaskProgress task={record} noteDisplay="tooltip" />,
+      render: (_: number, record: AsyncTaskSummary) => <AsyncTaskProgress task={record} noteDisplay="tooltip" />,
     },
     {
       title: '数量',
@@ -405,7 +409,7 @@ export default function TaskCenterPage() {
       dataIndex: 'totalCount',
       ...sortColumn('totalCount'),
       width: 140,
-      render: (_: number | null, record: AsyncTask) => (
+      render: (_: number | null, record: AsyncTaskSummary) => (
         <Typography.Text size="small">
           {record.processedCount}
           {record.totalCount != null ? ` / ${record.totalCount}` : ''}
@@ -423,7 +427,7 @@ export default function TaskCenterPage() {
       dataIndex: 'attempts',
       ...sortColumn('attempts'),
       width: 116,
-      render: (value: number, record: AsyncTask) => (
+      render: (value: number, record: AsyncTaskSummary) => (
         <Typography.Text size="small">
           {value} / {record.maxAttempts}
         </Typography.Text>
@@ -435,10 +439,10 @@ export default function TaskCenterPage() {
       width: 120,
       render: (value: string | null) => value || EMPTY_PLACEHOLDER,
     },
-    { ...dateTimeColumn<AsyncTask>('提交时间', 'createdAt'), ...sortColumn('createdAt') },
+    { ...dateTimeColumn<AsyncTaskSummary>('提交时间', 'createdAt'), ...sortColumn('createdAt') },
     dateTimeColumn('完成时间', 'completedAt'),
-    asyncTaskStatusColumn<AsyncTask>(110),
-    createOperationColumn<AsyncTask>({
+    asyncTaskStatusColumn<AsyncTaskSummary>(110),
+    createOperationColumn<AsyncTaskSummary>({
       // 取消 / 断点恢复 / 重新开始 / 删除 随任务状态出现，统一进更多；行内只保留详情
       width: 120,
       desktopInlineKeys: ['detail'],

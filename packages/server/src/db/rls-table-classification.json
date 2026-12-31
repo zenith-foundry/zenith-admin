@@ -43,6 +43,7 @@
     "app_webhook_attempts",
     "app_webhook_deliveries",
     "app_webhook_subscriptions",
+    "async_task_configuration_snapshots",
     "async_task_items",
     "async_task_subjects",
     "async_tasks",

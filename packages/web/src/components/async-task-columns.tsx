@@ -47,7 +47,9 @@ export function renderAsyncTaskStatus(
 }
 
 /** 状态列：固定在操作列左侧 */
-export function asyncTaskStatusColumn<T extends AsyncTask = AsyncTask>(width = 110): ColumnProps<T> {
+export function asyncTaskStatusColumn<
+  T extends Pick<AsyncTask, 'status' | 'cancelRequested' | 'nextRunAt'> = AsyncTask,
+>(width = 110): ColumnProps<T> {
   return {
     title: '状态',
     dataIndex: 'status',

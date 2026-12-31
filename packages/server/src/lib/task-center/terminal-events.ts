@@ -1,6 +1,5 @@
-import { and, eq, type SQL } from 'drizzle-orm';
+import { inArray, type SQL } from 'drizzle-orm';
 import { asyncTasks, asyncTaskSubjects, type AsyncTaskRow } from '../../db/schema';
-import { exactTenantCondition } from '../tenant';
 import { recordDomainEventViaPort as recordDomainEvent } from '../ports/domain-event-port';
 import { commitTaskStateTransaction, settleTaskState } from './settlement';
 
@@ -18,14 +17,28 @@ export async function completeAsyncTasks(
   if (!where) throw new Error('Task completion requires a state transition condition');
   return commitTaskStateTransaction(async (tx) => {
     const rows = await tx.update(asyncTasks).set(values).where(where).returning();
+    if (rows.length === 0) return rows;
     await settleTaskState(tx, rows);
+    const references = await tx
+      .select({
+        taskId: asyncTaskSubjects.taskId,
+        tenantId: asyncTaskSubjects.tenantId,
+        type: asyncTaskSubjects.entityType,
+        key: asyncTaskSubjects.entityKey,
+        role: asyncTaskSubjects.role,
+      })
+      .from(asyncTaskSubjects)
+      .where(
+        inArray(
+          asyncTaskSubjects.taskId,
+          rows.map((row) => row.id),
+        ),
+      );
+    const byTask = Map.groupBy(references, (subject) => subject.taskId);
     for (const row of rows) {
-      const subjects = await tx
-        .select({ type: asyncTaskSubjects.entityType, key: asyncTaskSubjects.entityKey, role: asyncTaskSubjects.role })
-        .from(asyncTaskSubjects)
-        .where(
-          and(eq(asyncTaskSubjects.taskId, row.id), exactTenantCondition(asyncTaskSubjects.tenantId, row.tenantId)),
-        );
+      const subjects = (byTask.get(row.id) ?? [])
+        .filter((subject) => subject.tenantId === row.tenantId)
+        .map(({ type, key, role }) => ({ type, key, role }));
       const source = { type: 'tasks.async', key: String(row.id) } as const;
       await recordDomainEvent(tx, {
         eventType: TERMINAL_EVENTS[values.status],

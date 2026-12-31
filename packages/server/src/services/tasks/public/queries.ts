@@ -4,7 +4,7 @@ import { asc, desc, eq, getTableColumns, inArray, sql, type SQL } from 'drizzle-
 import { db } from '../../../db';
 import { asyncTasks, users } from '../../../db/schema';
 import { buildListResult, emptyListResult } from '../../../lib/list-query';
-import { mapAsyncTask } from '../../../lib/task-center/map';
+import { asyncTaskSummaryColumns, mapAsyncTask, mapAsyncTaskSummary } from '../../../lib/task-center/map';
 import { asyncTaskStatusCondition } from '../../../lib/task-center/status-filter';
 import { buildWhere, dateRangeConditions, keywordCondition, withPagination } from '../../../lib/where-helpers';
 import { asyncTaskScopedWhere } from './access';
@@ -67,7 +67,11 @@ async function queryTasks(
     rows: () =>
       withPagination(
         db
-          .select(asyncTaskWithCreator)
+          .select({
+            ...asyncTaskSummaryColumns,
+            importEntity: asyncTasks.importEntity,
+            createdByUser: asyncTaskWithCreator.createdByUser,
+          })
           .from(asyncTasks)
           .leftJoin(users, eq(users.id, asyncTasks.createdBy))
           .where(where)
@@ -76,7 +80,7 @@ async function queryTasks(
         page,
         pageSize,
       ),
-    map: mapAsyncTask,
+    map: mapAsyncTaskSummary,
   });
 }
 
@@ -124,5 +128,23 @@ export async function searchAsyncTasksForPalette(keyword: string, limit: number)
 /** 当前用户自己的任务列表（业务页面进度展示） */
 export async function listMyAsyncTasks(query: QueryOutputOf<typeof asyncTaskContract.mine>) {
   const { page, pageSize } = query;
-  return queryTasks(buildAsyncTaskWhere(query, await asyncTaskScopedWhere('own')), page, pageSize);
+  const where = buildAsyncTaskWhere(query, await asyncTaskScopedWhere('own'));
+  return buildListResult({
+    page,
+    pageSize,
+    count: () => db.$count(asyncTasks, where),
+    rows: () =>
+      withPagination(
+        db
+          .select(asyncTaskWithCreator)
+          .from(asyncTasks)
+          .leftJoin(users, eq(users.id, asyncTasks.createdBy))
+          .where(where)
+          .orderBy(desc(asyncTasks.id))
+          .$dynamic(),
+        page,
+        pageSize,
+      ),
+    map: mapAsyncTask,
+  });
 }

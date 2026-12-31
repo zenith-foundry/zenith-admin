@@ -15,7 +15,7 @@ import { isAsyncTaskTerminal, type AsyncTaskItem, type ImportDuplicateMode } fro
 import { ImportDuplicateModeField } from './ImportDuplicateModeField';
 import AsyncTaskProgress from '@/components/AsyncTaskProgress';
 import PageLoading from '@/components/PageLoading';
-import { useAllAsyncTaskItems } from '@/hooks/queries/async-tasks';
+import { useAsyncTaskItemWindow } from '@/hooks/queries/async-tasks';
 import {
   downloadImportErrorFile,
   downloadImportTemplate,
@@ -54,15 +54,24 @@ export function ImportProgressModal({ taskId, title, onClose, onFinished }: Read
   const taskQuery = useImportTaskPolling(activeTaskId);
   const task = taskQuery.data ?? null;
   const isTerminal = task ? isAsyncTaskTerminal(task.status) : false;
-  const itemsQuery = useAllAsyncTaskItems(activeTaskId, activeTaskId !== null);
-  const items = itemsQuery.data ?? [];
+  const [itemPage, setItemPage] = useState<{ taskId: number | null; cursors: number[] }>({ taskId, cursors: [] });
+  const cursors = itemPage.taskId === activeTaskId ? itemPage.cursors : [];
+  const itemsQuery = useAsyncTaskItemWindow(activeTaskId, cursors.at(-1));
+  const items = itemsQuery.data?.list ?? [];
+  const nextBeforeId = itemsQuery.data?.nextBeforeId ?? null;
 
   // 行级明细跟随任务进度刷新（items 查询本身无轮询）
-  const processedCount = task?.processedCount ?? 0;
+  const progress = task
+    ? `${task.id}:${task.attempts}:${task.processedCount}:${task.failedCount}:${task.status}`
+    : null;
+  const previousProgress = useRef<string | null>(null);
   const refetchItems = itemsQuery.refetch;
   useEffect(() => {
-    if (activeTaskId !== null) void refetchItems();
-  }, [activeTaskId, processedCount, refetchItems]);
+    if (previousProgress.current !== null && progress !== null && progress !== previousProgress.current) {
+      void refetchItems();
+    }
+    previousProgress.current = progress;
+  }, [progress, refetchItems]);
 
   // 换任务时重置终态通知标记
   useEffect(() => {
@@ -204,6 +213,23 @@ export function ImportProgressModal({ taskId, title, onClose, onFinished }: Read
                 virtualized={{ itemSize: 37 }}
                 scroll={{ x: 710, y: 360 }}
               />
+              <div className="flex justify-end gap-2">
+                <Button
+                  disabled={cursors.length === 0}
+                  onClick={() => setItemPage({ taskId: activeTaskId, cursors: cursors.slice(0, -1) })}
+                >
+                  上一批
+                </Button>
+                <Button
+                  disabled={nextBeforeId === null}
+                  onClick={() => {
+                    if (nextBeforeId !== null)
+                      setItemPage({ taskId: activeTaskId, cursors: [...cursors, nextBeforeId] });
+                  }}
+                >
+                  下一批
+                </Button>
+              </div>
               <Text type="tertiary" size="small">
                 可关闭本窗口后台运行，稍后在「任务中心」查看进度与全部明细。
               </Text>

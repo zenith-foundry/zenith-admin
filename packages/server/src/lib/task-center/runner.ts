@@ -9,6 +9,7 @@ import { requireRow } from '../db-assert';
 import { db } from '../../db';
 import { withDbScope, withSystemDbScope } from '../../db/scope';
 import { asyncTaskItems, asyncTaskSubjects, asyncTasks, asyncTaskTypeConfigs, users } from '../../db/schema';
+import { storeTaskConfigurationSnapshot } from './configuration-snapshot';
 import type { AsyncTaskRow } from '../../db/schema';
 import type { DbTransaction } from '../../db/types';
 import {
@@ -194,6 +195,7 @@ async function persistTaskForPrincipalWithResult(
   } else {
     [row] = await executor.insert(asyncTasks).values(values).returning();
   }
+  await storeTaskConfigurationSnapshot(executor, row.id, tenantId, input.configurationSnapshot);
   if (subjects.length > 0) {
     await executor.insert(asyncTaskSubjects).values(
       subjects.map((subject) => ({

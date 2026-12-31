@@ -73,12 +73,14 @@ describe('CMS standard publish pipeline behavior', () => {
           // publicRevision.
           expectedPublicRevision: 0,
           systemTriggered: true,
-          configurationCapture: expect.objectContaining({
+        }),
+        configurationSnapshot: {
+          capture: expect.objectContaining({
             baseGenerationId: null,
             items: [],
             snapshot: expect.objectContaining({ tables: {}, replaceAll: [] }),
           }),
-        }),
+        },
       }),
     );
     expect(mocks.enqueueAsyncTask).not.toHaveBeenCalled();

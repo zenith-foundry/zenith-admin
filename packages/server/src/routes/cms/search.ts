@@ -91,7 +91,8 @@ const reindexRoute = defineContractRoute(cmsSearchContract.reindex, {
         taskType: 'cms-search-reindex',
         title,
         tenantId: null,
-        payload: { siteId: siteId ?? null, configurationCaptures: captures },
+        payload: { siteId: siteId ?? null },
+        configurationSnapshot: { captures },
       });
     });
     await enqueueAsyncTask(row.id).catch(() => undefined);

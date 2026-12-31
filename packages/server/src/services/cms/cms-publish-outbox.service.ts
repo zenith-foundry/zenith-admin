@@ -105,8 +105,9 @@ async function insertCmsPublishOutboxInExecutor(
       submittedAt: formatDateTime(dayjs().toDate()),
       systemTriggered: true,
       dedupeFingerprint: `event:${eventKey}`,
-      ...(draft ? { configurationDraftId: draft.id } : { configurationCapture: capture }),
+      ...(draft ? { configurationDraftId: draft.id } : {}),
     },
+    configurationSnapshot: draft ? undefined : { capture },
     dedupeKey: draft ? `cms-configuration-draft:${draft.id}` : dedupeKey,
   });
   return mapAsyncTask(row);

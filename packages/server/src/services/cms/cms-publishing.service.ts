@@ -3,6 +3,7 @@ import { buildListResult } from '../../lib/list-query';
 import type { QueryOutputOf } from '@zenith/shared/core';
 import { and, desc, eq, getTableColumns, inArray, sql, type SQL } from 'drizzle-orm';
 import { HTTPException } from 'hono/http-exception';
+import { readTaskConfigurationSnapshot } from '../../lib/task-center/configuration-snapshot';
 import dayjs from 'dayjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { CMS_PUBLISH_TARGET_TYPE_LABELS, CMS_PUBLISH_TARGET_TYPES } from '@zenith/shared/cms';
@@ -598,10 +599,8 @@ export async function submitCmsPublishTask(
       return persistAsyncTask(tx, {
         ...taskInput,
         ...(draft ? { dedupeKey: `cms-configuration-draft:${draft.id}`, title: `CMS 配置草稿 #${draft.id}` } : {}),
-        payload: {
-          ...taskInput.payload,
-          ...(draft ? { configurationDraftId: draft.id } : { configurationCapture: capture }),
-        },
+        payload: draft ? { ...taskInput.payload, configurationDraftId: draft.id } : taskInput.payload,
+        configurationSnapshot: draft ? undefined : { capture },
       });
     };
     const row = options?.executor ? await persist(options.executor) : await db.transaction(persist);
@@ -794,8 +793,7 @@ export function registerCmsPublishingTaskHandler(): void {
       if (!systemTriggered && !(await hasPermission('cms:publish:build'))) {
         throw new Error('发布任务创建者的 CMS 发布权限已失效');
       }
-      // Existing configuration outboxes now submit an immutable release. They never
-      // write over the active generation's directory or expose partially rebuilt pages.
+      // Configuration outboxes publish an immutable release.
       if (CMS_PUBLISH_TARGET_TYPES.includes(input.targetType)) {
         if (typeof ctx.payload.configurationDraftId === 'number') {
           const releaseId = ctx.payload.configurationDraftId;
@@ -807,7 +805,9 @@ export function registerCmsPublishingTaskHandler(): void {
           return { releaseId, status: 'draft', drafted: true };
         }
         const { createCmsConfigurationRelease } = await import('./cms-releases.service');
-        const captured = ctx.payload.configurationCapture as CmsCapturedConfiguration | undefined;
+        const { capture: captured } = await readTaskConfigurationSnapshot<{ capture: CmsCapturedConfiguration }>(
+          ctx.taskId,
+        );
         if (!captured) throw new Error('配置任务缺少提交时快照，请重新提交发布');
         if (!captured.items.length) {
           await ctx.progress({ processed: 1, total: 1, note: '内容可见性变更已生效；没有需要另行构建的配置变更' });

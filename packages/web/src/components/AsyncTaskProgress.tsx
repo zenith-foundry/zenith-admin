@@ -3,7 +3,7 @@ import { HelpCircle } from 'lucide-react';
 import type { AsyncTask } from '@zenith/shared/tasks';
 
 interface AsyncTaskProgressProps {
-  task: AsyncTask;
+  task: Pick<AsyncTask, 'status' | 'processedCount' | 'totalCount' | 'progressNote'>;
   /** 说明文案展示方式：inline 常驻进度条下方（默认）；tooltip 收进问号图标悬浮查看，适合不允许换行的表格列 */
   noteDisplay?: 'inline' | 'tooltip';
   /** 进度条铺满容器宽度（默认固定 150px） */

@@ -12,6 +12,7 @@ const {
   deleteAsyncTask,
   getAsyncTask,
   getAsyncTaskStats,
+  listAsyncTaskItemWindow,
   listAsyncTaskItems,
   listAsyncTaskTypes,
   restartTask,
@@ -52,6 +53,11 @@ const getOneRoute = defineContractRoute(asyncTaskContract.detail, {
 
 const itemsRoute = defineContractRoute(asyncTaskContract.items, {
   handler: async (c) => c.json(okBody(await listAsyncTaskItems(c.req.valid('param').id, c.req.valid('query'))), 200),
+});
+
+const itemWindowRoute = defineContractRoute(asyncTaskContract.itemWindow, {
+  handler: async (c) =>
+    c.json(okBody(await listAsyncTaskItemWindow(c.req.valid('param').id, c.req.valid('query'))), 200),
 });
 
 const batchCancelRoute = defineContractRoute(asyncTaskContract.batchCancel, {
@@ -107,6 +113,7 @@ asyncTasksRoute.openapiRoutes([
   batchDeleteRoute,
   getOneRoute,
   itemsRoute,
+  itemWindowRoute,
   cancelRoute,
   resumeRoute,
   restartRoute,

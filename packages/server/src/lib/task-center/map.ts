@@ -1,5 +1,5 @@
-import { isAsyncTaskTerminal, type AsyncTask, type AsyncTaskItem } from '@zenith/shared/tasks';
-import type { AsyncTaskRow, asyncTaskItems } from '../../db/schema';
+import { isAsyncTaskTerminal, type AsyncTask, type AsyncTaskItem, type AsyncTaskSummary } from '@zenith/shared/tasks';
+import { asyncTasks, type AsyncTaskRow, type asyncTaskItems } from '../../db/schema';
 import { formatNullableDateTime, formatTimestamps } from '../datetime';
 import { sendToUser } from '../ws-manager';
 import { sendToUserReliable } from '../ws-outbox';
@@ -19,19 +19,43 @@ export function publicAsyncTaskPayload(payload: Record<string, unknown> | null |
   return visible;
 }
 
-export function mapAsyncTask(row: AsyncTaskRowWithCreator): AsyncTask {
+export const asyncTaskSummaryColumns = {
+  id: asyncTasks.id,
+  taskType: asyncTasks.taskType,
+  title: asyncTasks.title,
+  status: asyncTasks.status,
+  totalCount: asyncTasks.totalCount,
+  processedCount: asyncTasks.processedCount,
+  failedCount: asyncTasks.failedCount,
+  progressNote: asyncTasks.progressNote,
+  errorMessage: asyncTasks.errorMessage,
+  cancelRequested: asyncTasks.cancelRequested,
+  attempts: asyncTasks.attempts,
+  maxAttempts: asyncTasks.maxAttempts,
+  retryDelayMs: asyncTasks.retryDelayMs,
+  nextRunAt: asyncTasks.nextRunAt,
+  createdBy: asyncTasks.createdBy,
+  tenantId: asyncTasks.tenantId,
+  correlationId: asyncTasks.correlationId,
+  startedAt: asyncTasks.startedAt,
+  completedAt: asyncTasks.completedAt,
+  createdAt: asyncTasks.createdAt,
+  updatedAt: asyncTasks.updatedAt,
+};
+
+type TaskSummaryRow = Pick<AsyncTaskRowWithCreator, keyof typeof asyncTaskSummaryColumns | 'createdByUser'>;
+
+function mapAsyncTaskMetadata(row: TaskSummaryRow): Omit<AsyncTaskSummary, 'importEntity'> {
   return {
     id: row.id,
     taskType: row.taskType,
     title: row.title,
     module: getTaskTypeMeta(row.taskType)?.module ?? null,
     status: row.status,
-    payload: publicAsyncTaskPayload(row.payload),
     totalCount: row.totalCount ?? null,
     processedCount: row.processedCount,
     failedCount: row.failedCount,
     progressNote: row.progressNote ?? null,
-    result: row.result ?? null,
     errorMessage: row.errorMessage ?? null,
     cancelRequested: row.cancelRequested,
     attempts: row.attempts,
@@ -46,6 +70,14 @@ export function mapAsyncTask(row: AsyncTaskRowWithCreator): AsyncTask {
     completedAt: formatNullableDateTime(row.completedAt),
     ...formatTimestamps(row),
   };
+}
+
+export function mapAsyncTaskSummary(row: TaskSummaryRow & { importEntity: string | null }): AsyncTaskSummary {
+  return { ...mapAsyncTaskMetadata(row), importEntity: row.importEntity };
+}
+
+export function mapAsyncTask(row: AsyncTaskRowWithCreator): AsyncTask {
+  return { ...mapAsyncTaskMetadata(row), payload: publicAsyncTaskPayload(row.payload), result: row.result ?? null };
 }
 
 /** 任务子项（逐条处理明细）→ 契约实体；任务中心列表与 CMS 发布 / 分发的明细视图共用 */

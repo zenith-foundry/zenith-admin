@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Tabs, Tag, Typography } from '@douyinfe/semi-ui';
 import type { ColumnProps } from '@douyinfe/semi-ui/lib/es/table';
-import type { AsyncTask, ImportEntityMeta } from '@zenith/shared/tasks';
+import { IMPORT_PREVIEW_TASK_TYPE, type AsyncTaskSummary, type ImportEntityMeta } from '@zenith/shared/tasks';
 import { ASYNC_TASK_STATUSES, IMPORT_TASK_TYPES } from '@zenith/shared/tasks';
 import { enumValueOf } from '@zenith/shared/core';
 import { ImportProgressModal } from '@/components/ImportButton';
@@ -39,7 +39,7 @@ interface SearchParams {
 
 const defaultSearchParams: SearchParams = { entity: undefined, status: undefined, keyword: '' };
 const EMPTY_ENTITIES: ImportEntityMeta[] = [];
-const EMPTY_TASKS: AsyncTask[] = [];
+const EMPTY_TASKS: AsyncTaskSummary[] = [];
 
 const TASK_STATUS_META = {
   pending: { label: '排队中', color: 'grey' },
@@ -47,7 +47,7 @@ const TASK_STATUS_META = {
   success: { label: '成功', color: 'green' },
   failed: { label: '失败', color: 'red' },
   cancelled: { label: '已取消', color: 'grey' },
-} as const satisfies Record<AsyncTask['status'], { label: string; color: string }>;
+} as const satisfies Record<AsyncTaskSummary['status'], { label: string; color: string }>;
 
 const statusOptions = [
   { value: 'pending', label: '排队中' },
@@ -56,12 +56,6 @@ const statusOptions = [
   { value: 'failed', label: '失败' },
   { value: 'cancelled', label: '已取消' },
 ];
-
-/** 从任务 payload 提取实体标识与预检标记 */
-function parsePayload(task: AsyncTask): { entity: string | null; dryRun: boolean } {
-  const payload = task.payload as { entity?: string; dryRun?: boolean } | null;
-  return { entity: payload?.entity ?? null, dryRun: Boolean(payload?.dryRun) };
-}
 
 export default function ImportCenterPage() {
   const qc = useQueryClient();
@@ -110,7 +104,7 @@ export default function ImportCenterPage() {
 
   const entityOptions = useMemo(() => groupImportEntitiesByModule(entities), [entities]);
 
-  const columns: ColumnProps<AsyncTask>[] = [
+  const columns: ColumnProps<AsyncTaskSummary>[] = [
     { title: 'ID', dataIndex: 'id', width: 70 },
     {
       title: '任务',
@@ -126,8 +120,8 @@ export default function ImportCenterPage() {
     {
       title: '实体',
       width: 110,
-      render: (_: unknown, r: AsyncTask) => {
-        const { entity } = parsePayload(r);
+      render: (_: unknown, r: AsyncTaskSummary) => {
+        const entity = r.importEntity;
         if (!entity) return EMPTY_PLACEHOLDER;
         return entityMap.get(entity)?.title ?? entity;
       },
@@ -135,8 +129,8 @@ export default function ImportCenterPage() {
     {
       title: '模式',
       width: 80,
-      render: (_: unknown, r: AsyncTask) =>
-        parsePayload(r).dryRun ? (
+      render: (_: unknown, r: AsyncTaskSummary) =>
+        r.taskType === IMPORT_PREVIEW_TASK_TYPE ? (
           <Tag size="small" color="orange">
             预检
           </Tag>
@@ -150,7 +144,7 @@ export default function ImportCenterPage() {
       title: '状态',
       dataIndex: 'status',
       width: 90,
-      render: (v: AsyncTask['status']) => {
+      render: (v: AsyncTaskSummary['status']) => {
         const meta = TASK_STATUS_META[v] ?? { label: v, color: 'grey' as const };
         return (
           <Tag size="small" color={meta.color as 'grey'}>
@@ -162,11 +156,11 @@ export default function ImportCenterPage() {
     {
       title: '进度',
       width: 220,
-      render: (_: unknown, r: AsyncTask) => <AsyncTaskProgress task={r} noteDisplay="tooltip" />,
+      render: (_: unknown, r: AsyncTaskSummary) => <AsyncTaskProgress task={r} noteDisplay="tooltip" />,
     },
     { title: '提交人', dataIndex: 'createdByName', width: 110, render: (v: string | null) => v ?? EMPTY_PLACEHOLDER },
     { ...dateTimeColumn('提交时间', 'createdAt'), ...sortColumn('createdAt') },
-    createOperationColumn<AsyncTask>({
+    createOperationColumn<AsyncTaskSummary>({
       width: 120,
       desktopInlineKeys: ['detail'],
       actions: (record) => [
@@ -174,7 +168,7 @@ export default function ImportCenterPage() {
           key: 'detail',
           label: '查看明细',
           onClick: () => {
-            const { entity } = parsePayload(record);
+            const entity = record.importEntity;
             setProgressTask({ id: record.id, title: entityMap.get(entity ?? '')?.title ?? '数据' });
           },
         },

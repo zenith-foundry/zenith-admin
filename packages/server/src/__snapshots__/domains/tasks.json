@@ -8,6 +8,7 @@
   "GET /api/async-tasks",
   "GET /api/async-tasks/:id",
   "GET /api/async-tasks/:id/items",
+  "GET /api/async-tasks/:id/items/window",
   "GET /api/async-tasks/mine",
   "GET /api/async-tasks/stats",
   "GET /api/async-tasks/types",

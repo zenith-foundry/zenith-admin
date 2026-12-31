@@ -123,6 +123,9 @@ export const asyncTasks = pgTable(
       .$type<Record<string, unknown>>()
       .notNull()
       .default(sql`'{}'::jsonb`),
+    importEntity: text().generatedAlwaysAs(
+      sql`case when task_type in ('data-import', 'data-import-preview') then payload ->> 'entity' end`,
+    ),
     /** 总量；不可枚举的任务为 null（前端显示不定进度） */
     totalCount: integer(),
     processedCount: integer().notNull().default(0),
@@ -182,7 +185,10 @@ export const asyncTasks = pgTable(
     index('async_tasks_correlation_idx').on(t.correlationId),
     // payload / result 内容检索：jsonb 需先转 text 再挂 gin_trgm_ops
     // （pg_trgm 扩展由迁移基线 0001_baseline.sql 顶部创建）
-    index('async_tasks_payload_trgm_idx').using('gin', sql`(${t.payload}::text) gin_trgm_ops`),
+    index('async_tasks_search_payload_trgm_idx').using(
+      'gin',
+      sql`((${t.payload} - 'configurationCapture' - 'configurationCaptures')::text) gin_trgm_ops`,
+    ),
     index('async_tasks_result_trgm_idx').using('gin', sql`(${t.result}::text) gin_trgm_ops`),
     // 业务去重键限定在「租户 + 提交人 + 任务类型」内唯一。
     // tenant_id 可空（单租户模式恒为 null，多租户下平台级任务也为 null），而 PG 唯一约束
@@ -246,10 +252,18 @@ export const asyncTaskItems = pgTable(
   },
   (t) => [
     unique('uniq_async_task_item').on(t.taskId, t.itemKey),
-    index('async_task_items_task_idx').on(t.taskId),
+    index('async_task_items_task_cursor_idx').on(t.taskId, t.id),
     index('async_task_items_task_status_idx').on(t.taskId, t.status),
   ],
 );
+
+export const asyncTaskConfigurationSnapshots = pgTable('async_task_configuration_snapshots', {
+  taskId: integer()
+    .primaryKey()
+    .references(() => asyncTasks.id, { onDelete: 'cascade' }),
+  snapshot: jsonb().$type<Record<string, unknown>>().notNull(),
+  tenantId: tenantIdColumn(),
+});
 
 export type AsyncTaskItemRow = typeof asyncTaskItems.$inferSelect;
 
