@@ -10,7 +10,7 @@ import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { HTTPException } from 'hono/http-exception';
 import { db } from '../../db';
 import { withSystemDbScope } from '../../db/scope';
-import { appBuilderPublicationInputs, asyncTasks, users } from '../../db/schema';
+import { appBuilderPublicationInputs, asyncTasks, roles, userRoles, users } from '../../db/schema';
 import { currentUserOrNull, hasPermission, runWithCurrentUser } from '../../lib/context';
 import { getPgErrorCode } from '../../lib/db-errors';
 import { buildListResult } from '../../lib/list-query';
@@ -113,38 +113,56 @@ async function runPublication(ctx: TaskRunContext) {
       )
     : [];
   if (!actor || !user) throw new TaskNonRetryableError('提交人已停用或已不存在');
-  return runWithCurrentUser(isPlatformAdmin(actor) ? { ...actor, viewingTenantId: ctx.tenantId } : actor, async () => {
-    if (!(await hasPermission('app-builder:design:manage')))
-      throw new TaskNonRetryableError('提交人已失去应用设计权限');
-    const [job] = await db
-      .select()
-      .from(appBuilderPublicationInputs)
-      .where(
+  const activeRoles = await withSystemDbScope('app-builder-publication-roles', () =>
+    db
+      .select({ code: roles.code })
+      .from(userRoles)
+      .innerJoin(
+        roles,
         and(
-          eq(appBuilderPublicationInputs.taskId, ctx.taskId),
-          exactTenantCondition(appBuilderPublicationInputs.tenantId, ctx.tenantId),
+          eq(roles.id, userRoles.roleId),
+          eq(roles.status, 'enabled'),
+          exactTenantCondition(roles.tenantId, actor.tenantId),
         ),
-      );
-    if (!job) throw new TaskNonRetryableError('发布请求不存在');
-    const { cancelRequested } = await ctx.progress({ note: '校验草稿、锁定应用并执行事务迁移', total: null });
-    if (cancelRequested) throw new TaskCancelledError('发布任务已取消');
-    const task = { taskId: ctx.taskId, tenantId: ctx.tenantId };
-    try {
-      const released =
-        job.input.kind === 'restore'
-          ? await restoreAppBuilderRelease(job.appId, job.input.version, job.input, task)
-          : await publishAppBuilderApp(job.appId, job.input, task);
-      return { appId: job.appId, version: released.activeVersion, kind: job.input.kind };
-    } catch (error) {
-      if (error instanceof TaskExecutionLostError) throw error;
-      const retryable = ['55P03', '57014', '40P01', '40001'].includes(getPgErrorCode(error) ?? '');
-      if (error instanceof HTTPException && error.status < 500 && !retryable)
-        throw new TaskNonRetryableError(error.message);
-      throw new Error(
-        retryable ? '发布事务等待锁或执行超时，当前版本已保留' : '发布暂时失败，请检查数据库连接和发布执行日志',
-      );
-    }
-  });
+      )
+      .where(and(eq(userRoles.userId, actor.userId), exactTenantCondition(userRoles.tenantId, actor.tenantId))),
+  );
+  const principal = { ...actor, roles: activeRoles.map(({ code }) => code) };
+  return runWithCurrentUser(
+    isPlatformAdmin(principal) ? { ...principal, viewingTenantId: ctx.tenantId } : principal,
+    async () => {
+      if (!(await hasPermission('app-builder:design:manage')))
+        throw new TaskNonRetryableError('提交人已失去应用设计权限');
+      const [job] = await db
+        .select()
+        .from(appBuilderPublicationInputs)
+        .where(
+          and(
+            eq(appBuilderPublicationInputs.taskId, ctx.taskId),
+            exactTenantCondition(appBuilderPublicationInputs.tenantId, ctx.tenantId),
+          ),
+        );
+      if (!job) throw new TaskNonRetryableError('发布请求不存在');
+      const { cancelRequested } = await ctx.progress({ note: '校验草稿、锁定应用并执行事务迁移', total: null });
+      if (cancelRequested) throw new TaskCancelledError('发布任务已取消');
+      const task = { taskId: ctx.taskId, tenantId: ctx.tenantId };
+      try {
+        const released =
+          job.input.kind === 'restore'
+            ? await restoreAppBuilderRelease(job.appId, job.input.version, job.input, task)
+            : await publishAppBuilderApp(job.appId, job.input, task);
+        return { appId: job.appId, version: released.activeVersion, kind: job.input.kind };
+      } catch (error) {
+        if (error instanceof TaskExecutionLostError) throw error;
+        const retryable = ['55P03', '57014', '40P01', '40001'].includes(getPgErrorCode(error) ?? '');
+        if (error instanceof HTTPException && error.status < 500 && !retryable)
+          throw new TaskNonRetryableError(error.message);
+        throw new Error(
+          retryable ? '发布事务等待锁或执行超时，当前版本已保留' : '发布暂时失败，请检查数据库连接和发布执行日志',
+        );
+      }
+    },
+  );
 }
 
 export function registerAppBuilderPublicationTasks() {

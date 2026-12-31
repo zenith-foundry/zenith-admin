@@ -9,14 +9,17 @@ describe('application release cache', () => {
     const filteredList = appBuilderKeys.recordsQuery(7, 'asset', { page: 2, search: 'network' });
     const unrelatedRecord = appBuilderKeys.record(8, 'asset', 1);
     const unrelatedList = appBuilderKeys.recordsQuery(8, 'asset', { page: 2, search: 'network' });
-    const affectedKeys = [detail, filteredList, appBuilderKeys.runtimeApps];
+    const resetKeys = [detail, filteredList];
+    const affectedKeys = [appBuilderKeys.runtimeApps];
     client.setQueryData(appBuilderKeys.runtime(7), { version: 1 });
     const unaffectedKeys = [unrelatedRecord, unrelatedList, appBuilderKeys.runtime(8)];
 
-    for (const queryKey of [...affectedKeys, ...unaffectedKeys]) client.setQueryData(queryKey, { old: true });
+    for (const queryKey of [...resetKeys, ...affectedKeys, ...unaffectedKeys])
+      client.setQueryData(queryKey, { old: true });
 
     invalidateRuntimeAfterRelease(client, 7);
     expect(client.getQueryData(appBuilderKeys.runtime(7))).toBeUndefined();
+    for (const queryKey of resetKeys) expect(client.getQueryData(queryKey)).toBeUndefined();
 
     for (const queryKey of affectedKeys) expect(client.getQueryState(queryKey)?.isInvalidated).toBe(true);
     for (const queryKey of unaffectedKeys) expect(client.getQueryState(queryKey)?.isInvalidated).toBe(false);
