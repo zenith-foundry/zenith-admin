@@ -157,6 +157,70 @@ VITE_DEPLOYMENT_ID=zenith-admin pnpm run build
 | Worker 与实时推送 | 提交一项异步作业，检查执行结果与 WebSocket 进度通知 |
 | 观测 | 从运维网络访问各进程的 `/metrics`，按 `process_role` 查看指标与相应角色日志。 [观测体系](../ops/observability.md) |
 
+### Kubernetes 探针
+
+Kubernetes 在未配置探针时，只要容器主进程启动就会把 Pod 标记为 Ready，并不校验应用初始化、数据库或 Redis 连接。进入 Service 的 Pod 应同时配置三类探针：
+
+- `startupProbe` 使用 `startupz`：仅在后台注册表全部声明冻结且 pg-boss 调度器初始化完成后返回 200，启动期间返回 503。它成功前不会执行存活与就绪探针，超出失败阈值则重启容器。
+- `readinessProbe` 使用 `readyz`：进程、应用生命周期、数据库、Redis 和调度器均正常才返回 200；可选能力异常只显示 `degraded`，不会摘掉副本。失败仅将 Pod 移出 Service 端点，不重启容器。
+- `livenessProbe` 使用 `livez`：只确认进程仍能响应，不探测数据库、Redis 或调度器，避免依赖抖动触发重启。
+
+API / all 角色使用主端口（默认 `3300`）和 `/api/health/*` 路径：
+
+```yaml
+containers:
+  - name: api
+    ports:
+      - containerPort: 3300
+    startupProbe:
+      httpGet:
+        path: /api/health/startupz
+        port: 3300
+      periodSeconds: 2
+      failureThreshold: 60
+    readinessProbe:
+      httpGet:
+        path: /api/health/readyz
+        port: 3300
+      periodSeconds: 5
+      failureThreshold: 3
+    livenessProbe:
+      httpGet:
+        path: /api/health/livez
+        port: 3300
+      periodSeconds: 10
+      failureThreshold: 3
+```
+
+纯 Worker 角色使用 `WORKER_HEALTH_PORT`（默认 `3301`）且路径不带 `/api` 前缀：
+
+```yaml
+containers:
+  - name: worker
+    ports:
+      - containerPort: 3301
+    startupProbe:
+      httpGet:
+        path: /startupz
+        port: 3301
+      periodSeconds: 2
+      failureThreshold: 60
+    readinessProbe:
+      httpGet:
+        path: /readyz
+        port: 3301
+      periodSeconds: 5
+      failureThreshold: 3
+    livenessProbe:
+      httpGet:
+        path: /livez
+        port: 3301
+      periodSeconds: 10
+      failureThreshold: 3
+```
+
+滚动更新的完成条件依赖 Pod 的 Ready 状态与 `minReadySeconds`，因此 `kubectl rollout status` 只有在就绪探针通过后才报告新副本可用。探针各检查项的完整口径见 [健康探针与日志可见性](../ops/observability.md#健康探针与日志可见性)。
+
 ## 更新部署
 
 备份数据库及文件存储后，准备目标版本的服务端与静态产物。安排迁移窗口、执行目标版本的数据库迁移，并按需补齐 seed。启动 API 与 Worker，确认探针就绪后切换前端产物和流量，按上表核对入口、任务与推送。
