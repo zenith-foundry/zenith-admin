@@ -15,9 +15,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PgDialect } from 'drizzle-orm/pg-core';
 import { sql, type SQL } from 'drizzle-orm';
 
-const { execute, ensureSegmentAccessible, segmentMemberDistinctIdSubquery, tenantScope } = vi.hoisted(() => ({
+const { execute, ensureSegmentsAccessible, segmentMemberDistinctIdSubquery, tenantScope } = vi.hoisted(() => ({
   execute: vi.fn<(query: SQL) => Promise<unknown[]>>(async () => []),
-  ensureSegmentAccessible: vi.fn(async () => ({ id: 1, tenantId: null })),
+  ensureSegmentsAccessible: vi.fn(
+    async (ids: number[]) => new Map(ids.map((id) => [id, { id, tenantId: null, name: `segment-${id}` }])),
+  ),
   segmentMemberDistinctIdSubquery: vi.fn(
     () => sql`SELECT distinct_id FROM analytics_segment_members WHERE segment_id = 42`,
   ),
@@ -25,7 +27,7 @@ const { execute, ensureSegmentAccessible, segmentMemberDistinctIdSubquery, tenan
 }));
 
 vi.mock('../../db', () => ({ db: { execute } }));
-vi.mock('./analytics-segments.service', () => ({ ensureSegmentAccessible, segmentMemberDistinctIdSubquery }));
+vi.mock('./analytics-segments.service', () => ({ ensureSegmentsAccessible, segmentMemberDistinctIdSubquery }));
 vi.mock('../../lib/tenant', () => ({ tenantScope }));
 
 import { getFunnel, getRetention, retentionPeriodAxis } from './analytics-conversion.service';
@@ -120,7 +122,7 @@ describe('getFunnel — 有序转化漏斗', () => {
     expect(sqlText).toMatch(/\bs1\s+AS\s*\(/);
   });
 
-  it('applies a segment comparison only to the first step and validates tenant ownership via ensureSegmentAccessible', async () => {
+  it('applies a segment comparison only to the first step and validates tenant ownership via batch lookup', async () => {
     await getFunnel({
       steps: [
         { label: '浏览', eventName: 'view' },
@@ -128,7 +130,7 @@ describe('getFunnel — 有序转化漏斗', () => {
       ],
       comparison: { type: 'segments', segmentIds: [42] },
     } as never);
-    expect(ensureSegmentAccessible).toHaveBeenCalledWith(42);
+    expect(ensureSegmentsAccessible).toHaveBeenCalledWith([42]);
     expect(segmentMemberDistinctIdSubquery).toHaveBeenCalledWith(42);
     const { sqlText } = renderLastExecuteCall();
     // segment 子查询只应出现一次（仅首步 CTE 引用）：漏斗语义是「从同一批人出发」，
@@ -145,8 +147,8 @@ describe('getFunnel — 有序转化漏斗', () => {
       ],
       comparison: { type: 'segments', segmentIds: [1, 2, 3] },
     } as never);
-    expect(ensureSegmentAccessible).toHaveBeenCalledWith(1);
-    expect(ensureSegmentAccessible).toHaveBeenCalledWith(3);
+    expect(ensureSegmentsAccessible).toHaveBeenCalledTimes(1);
+    expect(ensureSegmentsAccessible).toHaveBeenCalledWith([1, 2, 3]);
     // 3 条序列 = 3 次漏斗查询（候选取值查询不涉及分群对比）
     expect(execute).toHaveBeenCalledTimes(3);
   });
@@ -158,7 +160,7 @@ describe('getFunnel — 有序转化漏斗', () => {
         { label: '下单', eventName: 'order' },
       ],
     } as never);
-    expect(ensureSegmentAccessible).not.toHaveBeenCalled();
+    expect(ensureSegmentsAccessible).not.toHaveBeenCalled();
     expect(segmentMemberDistinctIdSubquery).not.toHaveBeenCalled();
   });
 

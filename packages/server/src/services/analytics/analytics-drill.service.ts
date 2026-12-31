@@ -34,16 +34,10 @@ import {
   retentionPeriodAxis,
   topBreakdownValues,
 } from './analytics-conversion.service';
-import { ensureSegmentAccessible } from './analytics-segments.service';
 import { emptyListResult } from '../../lib/list-query';
 
 /** 路由解析后的请求体（page / pageSize 已补默认值），不再手写同形 interface */
 type DrillUsersBody = z.output<typeof analyticsDrillUsersSchema>;
-
-async function segmentDisplayName(segmentId: number): Promise<string> {
-  const row = await ensureSegmentAccessible(segmentId);
-  return row.name;
-}
 
 /**
  * 漏斗下钻：
@@ -136,10 +130,8 @@ export async function drillUsers(input: DrillUsersBody): Promise<AnalyticsDrillU
   const { context, page, pageSize } = input;
 
   // 对比轴的候选取值必须用与图表相同的时间窗统计，否则「其他」序列的边界会漂移
-  const series = await resolveComparisonSeries(
-    context.comparison,
-    (dimension) => topBreakdownValues(dimension, drillWindowStart(context)),
-    (segmentId) => segmentDisplayName(segmentId),
+  const series = await resolveComparisonSeries(context.comparison, (dimension) =>
+    topBreakdownValues(dimension, drillWindowStart(context)),
   );
   const target = findSeriesByKey(series, context.seriesKey);
 

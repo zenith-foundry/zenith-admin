@@ -27,9 +27,9 @@ import { buildWhere } from '../../lib/where-helpers';
 import { clampDays, startOfDaysAgo } from '../../lib/analytics-helpers';
 import { formatDate, parseDateRangeStart, startOfRecentDays } from '../../lib/datetime';
 import { localDate, localTrunc } from '../../lib/datetime-sql';
+import { mapWithConcurrency } from '../../lib/concurrency';
 import { buildJsonPropertyCondition } from './analytics-property-filter';
 import { breakdownValueSql, resolveComparisonSeries } from './analytics-breakdown';
-import { ensureSegmentAccessible } from './analytics-segments.service';
 import { analyticsEventScope, analyticsEventScopeFilters, type AnalyticsScope } from './analytics-scope';
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -66,15 +66,12 @@ export async function getFunnel(input: FunnelQuery): Promise<FunnelResult> {
   const comparison: AnalyticsComparison = input.comparison ?? { type: 'none' };
   if (!input.steps || input.steps.length === 0) return { series: [], comparison };
 
-  const series = await resolveComparisonSeries(
-    comparison,
-    (dimension) => topBreakdownValues(dimension, start),
-    (segmentId) => segmentDisplayName(segmentId),
-  );
+  const series = await resolveComparisonSeries(comparison, (dimension) => topBreakdownValues(dimension, start));
 
-  const results = await Promise.all(
-    series.map(async (s) => ({ meta: s, data: await runFunnel(input, start, windowHours, s.condition, input) })),
-  );
+  const results = await mapWithConcurrency(series, 4, async (s) => ({
+    meta: s,
+    data: await runFunnel(input, start, windowHours, s.condition, input),
+  }));
 
   return {
     series: results.map(({ meta, data }) => ({ key: meta.key, label: meta.label, ...data })),
@@ -211,11 +208,6 @@ export async function topBreakdownValues(dimension: AnalyticsBreakdownDimension,
 /** 候选取值扫描上限：只需判断「有没有长尾」，无需取回全部高基数取值 */
 const BREAKDOWN_CANDIDATE_LIMIT = 50;
 
-async function segmentDisplayName(segmentId: number): Promise<string> {
-  const row = await ensureSegmentAccessible(segmentId);
-  return row.name;
-}
-
 // ════════════════════════════════════════════════════════════════════════════
 // 留存分析（双口径：first_seen 全历史真实首访 / window_first 当前窗口首现）
 // ════════════════════════════════════════════════════════════════════════════
@@ -296,28 +288,22 @@ export async function getRetention(input: RetentionQuery): Promise<RetentionResu
   // 列数不能超过轴长度：否则最早队列之外的列对所有队列都是 null，只会撑宽表格
   const periods = Array.from({ length: Math.min(maxPeriods, axis.length) }, (_, i) => i);
 
-  const resolved = await resolveComparisonSeries(
-    comparison,
-    (dimension) => topBreakdownValues(dimension, start),
-    (segmentId) => segmentDisplayName(segmentId),
-  );
+  const resolved = await resolveComparisonSeries(comparison, (dimension) => topBreakdownValues(dimension, start));
 
-  const series = await Promise.all(
-    resolved.map(async (s) => {
-      const matrix = await loadRetentionMatrix({
-        mode,
-        periodType,
-        start,
-        axis,
-        seriesCondition: s.condition,
-        scope: input,
-        startEvent: input.startEvent,
-        returnEvent: input.returnEvent,
-      });
-      const cohorts = buildRetentionCohorts(axis, periods, matrix);
-      return { key: s.key, label: s.label, cohorts, ...summarizeRetention(cohorts, periods) };
-    }),
-  );
+  const series = await mapWithConcurrency(resolved, 4, async (s) => {
+    const matrix = await loadRetentionMatrix({
+      mode,
+      periodType,
+      start,
+      axis,
+      seriesCondition: s.condition,
+      scope: input,
+      startEvent: input.startEvent,
+      returnEvent: input.returnEvent,
+    });
+    const cohorts = buildRetentionCohorts(axis, periods, matrix);
+    return { key: s.key, label: s.label, cohorts, ...summarizeRetention(cohorts, periods) };
+  });
 
   return {
     series,

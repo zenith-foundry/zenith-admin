@@ -20,7 +20,7 @@ import {
   ANALYTICS_SERIES_OVERALL_LABEL,
 } from '@zenith/shared/analytics';
 import { userEvents } from '../../db/schema';
-import { ensureSegmentAccessible, segmentMemberDistinctIdSubquery } from './analytics-segments.service';
+import { ensureSegmentsAccessible, segmentMemberDistinctIdSubquery } from './analytics-segments.service';
 
 /**
  * 从 referrer URL 中取出主机名。
@@ -147,7 +147,6 @@ export const ANALYTICS_BREAKDOWN_OTHER_KEY = '__other__';
 export async function resolveComparisonSeries(
   comparison: AnalyticsComparison | undefined,
   topValues: (dimension: AnalyticsBreakdownDimension) => Promise<string[]>,
-  segmentNameOf: (segmentId: number) => Promise<string>,
 ): Promise<ResolvedSeries[]> {
   if (!comparison || comparison.type === 'none') return [OVERALL_SERIES];
 
@@ -176,16 +175,12 @@ export async function resolveComparisonSeries(
     return series;
   }
 
-  const series: ResolvedSeries[] = [];
-  for (const segmentId of comparison.segmentIds) {
-    await ensureSegmentAccessible(segmentId);
-    series.push({
-      key: segmentSeriesKey(segmentId),
-      label: await segmentNameOf(segmentId),
-      condition: inArray(userEvents.distinctId, segmentMemberDistinctIdSubquery(segmentId)),
-    });
-  }
-  return series;
+  const segments = await ensureSegmentsAccessible(comparison.segmentIds);
+  return comparison.segmentIds.map((segmentId) => ({
+    key: segmentSeriesKey(segmentId),
+    label: segments.get(segmentId)!.name,
+    condition: inArray(userEvents.distinctId, segmentMemberDistinctIdSubquery(segmentId)),
+  }));
 }
 
 /** 从已解析的序列里按 key 定位（下钻用）；找不到时回落到首条，保证下钻不会空手而归 */

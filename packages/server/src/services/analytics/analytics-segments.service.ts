@@ -7,7 +7,23 @@
  *  - AND 用 SQL INTERSECT、OR 用 SQL UNION，全部下推数据库执行
  *  - 所有读写强制 tenantScope / currentCreateTenantId，物化任务通过 ensureSegmentExists 在任务执行上下文重新校验归属
  */
-import { and, desc, eq, exists, gt, gte, isNotNull, isNull, lt, lte, ne, or, sql, type SQL } from 'drizzle-orm';
+import {
+  and,
+  desc,
+  eq,
+  exists,
+  gt,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  ne,
+  or,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import { listRows } from '../../lib/list-query';
 import { requireFirstRow } from '../../lib/db-assert';
 import { HTTPException } from 'hono/http-exception';
@@ -128,11 +144,31 @@ export async function ensureSegmentMaterializable(id: number): Promise<Analytics
 
 /** 供其他模块（漏斗 segmentId、事件分析 segmentId）复用的只读归属校验。 */
 export async function ensureSegmentAccessible(id: number): Promise<AnalyticsUserSegmentRow> {
-  const row = await ensureSegmentExists(id);
-  if (row.status !== 'enabled' || row.snapshotRuleVersion !== row.ruleVersion) {
-    throw new HTTPException(409, { message: '分群快照未就绪，请先重算成员' });
+  const rows = await ensureSegmentsAccessible([id]);
+  return rows.get(id)!;
+}
+
+/** 批量一次校验分群归属与快照可用性，避免对比轴按 segment 逐个查询。 */
+export async function ensureSegmentsAccessible(ids: readonly number[]): Promise<Map<number, AnalyticsUserSegmentRow>> {
+  const uniqueIds = [...new Set(ids)];
+  const result = new Map<number, AnalyticsUserSegmentRow>();
+  if (uniqueIds.length === 0) return result;
+  const rows = await db
+    .select()
+    .from(analyticsUserSegments)
+    .where(buildWhere(inArray(analyticsUserSegments.id, uniqueIds), tenantScope(analyticsUserSegments)))
+    .limit(uniqueIds.length);
+  if (rows.length !== uniqueIds.length) throw new HTTPException(404, { message: '分群不存在' });
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  for (const id of uniqueIds) {
+    const row = byId.get(id);
+    if (!row) throw new HTTPException(404, { message: '分群不存在' });
+    if (row.status !== 'enabled' || row.snapshotRuleVersion !== row.ruleVersion) {
+      throw new HTTPException(409, { message: '分群快照未就绪，请先重算成员' });
+    }
+    result.set(id, row);
   }
-  return row;
+  return result;
 }
 
 /** 分群成员 distinctId 子查询（用于 IN 过滤），调用方需先 ensureSegmentAccessible 校验归属。 */
