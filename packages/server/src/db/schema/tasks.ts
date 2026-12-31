@@ -257,13 +257,17 @@ export const asyncTaskItems = pgTable(
   ],
 );
 
-export const asyncTaskConfigurationSnapshots = pgTable('async_task_configuration_snapshots', {
-  taskId: integer()
-    .primaryKey()
-    .references(() => asyncTasks.id, { onDelete: 'cascade' }),
-  snapshot: jsonb().$type<Record<string, unknown>>().notNull(),
-  tenantId: tenantIdColumn(),
-});
+export const asyncTaskConfigurationSnapshots = pgTable(
+  'async_task_configuration_snapshots',
+  {
+    taskId: integer()
+      .primaryKey()
+      .references(() => asyncTasks.id, { onDelete: 'cascade' }),
+    snapshot: jsonb().$type<Record<string, unknown>>().notNull(),
+    tenantId: tenantIdColumn(),
+  },
+  (t) => [index('async_task_configuration_snapshots_tenant_idx').on(t.tenantId)],
+);
 
 export type AsyncTaskItemRow = typeof asyncTaskItems.$inferSelect;
 

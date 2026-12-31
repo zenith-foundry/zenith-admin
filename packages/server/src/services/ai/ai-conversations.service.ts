@@ -4,7 +4,13 @@ import { requireRow } from '../../lib/db-assert';
 import { db } from '../../db';
 import { aiConversations, aiMessages, users } from '../../db/schema';
 import { currentUser } from '../../lib/context';
-import { formatDateTime, formatFileTimestamp, formatNullableDateTime, formatTimestamps } from '../../lib/datetime';
+import {
+  formatDateTime,
+  formatFileTimestamp,
+  formatNullableDateTime,
+  formatTimestamps,
+  startOfRecentDays,
+} from '../../lib/datetime';
 import { buildWhere, dateRangeConditions, withPagination, keywordCondition } from '../../lib/where-helpers';
 import { streamToCsv } from '../../lib/excel-export';
 import { HTTPException } from 'hono/http-exception';
@@ -541,7 +547,11 @@ export async function listAuditMessages(params: QueryOutputOf<typeof aiAuditCont
     keywordCondition(params.keyword, [aiMessages.content], 'ilike'),
     params.role ? eq(aiMessages.role, params.role) : undefined,
     params.userId ? eq(aiConversations.userId, params.userId) : undefined,
-    ...dateRangeConditions(aiMessages.createdAt, params.startDate, params.endDate),
+    ...dateRangeConditions(
+      aiMessages.createdAt,
+      params.startDate ?? (params.endDate ? undefined : startOfRecentDays(30)),
+      params.endDate,
+    ),
   );
 
   const baseQuery = db

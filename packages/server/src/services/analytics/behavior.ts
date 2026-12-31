@@ -8,8 +8,8 @@ import type { AnalyticsEventSource, AnalyticsDeviceType, AnalyticsEnvironment } 
 import { ANALYTICS_RAGE_CLICK_EVENT, analyticsContract } from '@zenith/shared/analytics';
 import { exactTenantCondition, tenantScope } from '../../lib/tenant';
 import { requireRow } from '../../lib/db-assert';
-import { buildWhere, withPagination, keywordCondition } from '../../lib/where-helpers';
-import { formatNullableDateTime, formatDateTime } from '../../lib/datetime';
+import { buildWhere, dateRangeConditions, withPagination, keywordCondition } from '../../lib/where-helpers';
+import { formatNullableDateTime, formatDateTime, startOfRecentDays } from '../../lib/datetime';
 import { clampDays, clampLimit, startOfDaysAgo } from '../../lib/analytics-helpers';
 import { analyticsEventScope, analyticsSessionScope, analyticsEventScopeFilters } from './analytics-scope';
 import { uniqueVisitors, uniqueEventSessions } from './ingest';
@@ -309,7 +309,13 @@ export async function getUserStats(q: QueryOutputOf<typeof analyticsContract.use
 export async function listSessions(q: QueryOutputOf<typeof analyticsContract.sessions>) {
   const { page, pageSize } = q;
   const where = buildWhere(
-    keywordCondition(q.username, [analyticsSessions.username]),
+    q.username ? eq(analyticsSessions.username, q.username) : undefined,
+    q.userId ? eq(analyticsSessions.userId, q.userId) : undefined,
+    ...dateRangeConditions(
+      analyticsSessions.startedAt,
+      q.startTime ?? (q.endTime ? undefined : startOfRecentDays(7)),
+      q.endTime,
+    ),
     q.deviceType ? eq(analyticsSessions.deviceType, q.deviceType) : undefined,
     analyticsSessionScope(),
   );

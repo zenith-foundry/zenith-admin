@@ -82,7 +82,10 @@ export const members = pgTable(
     nickname: varchar({ length: 32 }).notNull(),
     avatar: varchar({ length: 256 }),
     gender: varchar({ length: 20 }),
-    birthday: varchar({ length: 20 }),
+    birthday: date({ mode: 'string' }),
+    birthdayMonthDay: integer().generatedAlwaysAs(
+      sql`extract(month from birthday)::integer * 100 + extract(day from birthday)::integer`,
+    ),
     status: memberStatusEnum().notNull().default('active'),
     levelId: integer().references((): AnyPgColumn => memberLevels.id, { onDelete: 'set null' }),
     /** 付费会员（VIP）有效期，null = 未开通；由自动续费扣款成功延长 */
@@ -109,6 +112,9 @@ export const members = pgTable(
   },
   (t) => [
     index('members_tenant_idx').on(t.tenantId),
+    index('members_active_birthday_idx')
+      .on(t.birthdayMonthDay)
+      .where(sql`${t.status} = 'active' and ${t.deletedAt} is null and ${t.deactivationRequestedAt} is null`),
     // 部分唯一索引：仅约束未删除的会员，软删除后手机号/邮箱/用户名可再次注册
     uniqueIndex('members_phone_unique')
       .on(t.phone)

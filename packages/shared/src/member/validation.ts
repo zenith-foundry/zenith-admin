@@ -91,7 +91,7 @@ export const memberUpdateProfileSchema = z.object({
   nickname: z.string().min(1).max(32).optional(),
   avatar: z.string().max(256).nullish(),
   gender: z.string().max(20).nullable().optional(),
-  birthday: z.string().max(20).nullable().optional(),
+  birthday: z.iso.date().nullable().optional(),
   email: z.email().nullish(),
 });
 

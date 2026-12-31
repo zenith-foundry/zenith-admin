@@ -185,7 +185,9 @@ export const analyticsSessionSortFields = ['startedAt', 'endedAt', 'durationMs',
 export const analyticsSessionListQuery = paginationQuery.extend({
   sortBy: z.enum(analyticsSessionSortFields).optional().meta({ description: '排序字段，默认按开始时间倒序' }),
   sortOrder: z.enum(['asc', 'desc']).optional().meta({ description: '排序方向，默认降序' }),
-  username: z.string().optional(),
+  username: keywordQuery('用户名', { max: 64, description: '精确匹配用户名' }),
+  userId: idQuery('用户 ID'),
+  ...dateRangeQuery('会话开始时间'),
   deviceType: queryEnum(ANALYTICS_DEVICE_TYPES),
   ...analyticsScopeQuery.shape,
 });
@@ -228,8 +230,10 @@ export const analyticsEventListQuery = paginationQuery.extend({
   sortOrder: z.enum(['asc', 'desc']).optional().meta({ description: '排序方向，默认降序' }),
   eventType: queryEnum(userBehaviorEventTypeEnum.options),
   eventName: z.string().optional(),
-  username: z.string().optional(),
-  pagePath: z.string().optional(),
+  username: keywordQuery('用户名', { max: 64, description: '精确匹配用户名' }),
+  userId: idQuery('用户 ID'),
+  pagePath: keywordQuery('页面路径', { max: 512, description: '默认按路径前缀匹配' }),
+  pathMatch: queryEnum(['prefix', 'contains'] as const, '页面路径匹配方式'),
   deviceType: queryEnum(ANALYTICS_DEVICE_TYPES),
   ...dateRangeQuery(),
 });

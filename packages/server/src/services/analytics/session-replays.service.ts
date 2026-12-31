@@ -538,9 +538,9 @@ export async function listReplaySessions(query: QueryOutputOf<typeof sessionRepl
     query.mode ? eq(replaySessions.mode, query.mode) : undefined,
     query.source ? eq(replaySessions.source, query.source) : undefined,
     query.hasError ? gte(replaySessions.errorCount, 1) : undefined,
-    // triggers jsonb 数组按类型匹配（@> 走 GIN 语义，量级可控走 seq scan 亦可）
+    // 只索引触发类型，原始事件留给回放详情。
     query.triggerType
-      ? sql`${replaySessions.triggers} @> ${JSON.stringify([{ type: query.triggerType }])}::jsonb`
+      ? sql`jsonb_path_query_array(${replaySessions.triggers}, '$[*].type') @> ${JSON.stringify([query.triggerType])}::jsonb`
       : undefined,
     // 内容检索：jsonb 数组元素模糊匹配（回放行数有限，EXISTS 子查询足够快）
     query.pagePath

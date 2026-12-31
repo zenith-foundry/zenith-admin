@@ -145,7 +145,7 @@ export const userEvents = pgTable(
     index('user_events_created_idx').on(t.createdAt),
     index('user_events_type_idx').on(t.eventType),
     index('user_events_name_idx').on(t.eventName),
-    index('user_events_page_idx').on(t.pagePath),
+    index('user_events_page_idx').on(t.pagePath.op('varchar_pattern_ops')),
     index('user_events_user_idx').on(t.userId),
     index('user_events_session_idx').on(t.sessionId),
     // 租户单列索引已移除：tenant 前缀由 tenant_test_created / tenant_created_* 复合索引覆盖。
@@ -926,6 +926,7 @@ export const replaySessions = pgTable(
     index('replay_sessions_tenant_idx').on(t.tenantId),
     index('replay_sessions_user_idx').on(t.userId),
     index('replay_sessions_member_idx').on(t.memberId),
+    index('replay_sessions_trigger_types_idx').using('gin', sql`jsonb_path_query_array(${t.triggers}, '$[*].type')`),
   ],
 );
 

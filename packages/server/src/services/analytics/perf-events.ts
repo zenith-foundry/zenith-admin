@@ -11,7 +11,7 @@ import {
 } from '@zenith/shared/analytics';
 import { tenantScope } from '../../lib/tenant';
 import { buildWhere, dateRangeConditions, withPagination, keywordCondition } from '../../lib/where-helpers';
-import { formatDateTime, formatDate, APP_TIME_ZONE, startOfDayAgo } from '../../lib/datetime';
+import { formatDateTime, formatDate, APP_TIME_ZONE, startOfDayAgo, startOfRecentDays } from '../../lib/datetime';
 import { localDate } from '../../lib/datetime-sql';
 import { clampDays, startOfDaysAgo } from '../../lib/analytics-helpers';
 import { rollupTenantScope } from './analytics-rollup.service';
@@ -255,13 +255,15 @@ export type EventListFilter = Omit<
 export type EventListQuery = EventListFilter & PaginationQuery;
 
 function buildEventListWhere(q: EventListFilter) {
+  const onlyRecent = q.startTime === undefined && q.endTime === undefined;
   return buildWhere(
     q.eventType ? eq(userEvents.eventType, q.eventType) : undefined,
     q.eventName ? eq(userEvents.eventName, q.eventName) : undefined,
-    keywordCondition(q.username, [userEvents.username]),
-    keywordCondition(q.pagePath, [userEvents.pagePath]),
+    q.username ? eq(userEvents.username, q.username) : undefined,
+    q.userId ? eq(userEvents.userId, q.userId) : undefined,
+    keywordCondition(q.pagePath, [userEvents.pagePath], 'like', q.pathMatch ?? 'prefix'),
     q.deviceType ? eq(userEvents.deviceType, q.deviceType) : undefined,
-    ...dateRangeConditions(userEvents.createdAt, q.startTime, q.endTime),
+    ...dateRangeConditions(userEvents.createdAt, onlyRecent ? startOfRecentDays(7) : q.startTime, q.endTime),
     tenantScope(userEvents),
   );
 }

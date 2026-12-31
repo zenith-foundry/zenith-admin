@@ -8,7 +8,7 @@
  * 会员登录日志的保留由 `data-retention` 任务按 `member_login_logs` 策略统一清理。
  */
 import dayjs from 'dayjs';
-import { and, eq, gt, inArray, isNull, like, lte } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, lte } from 'drizzle-orm';
 import { HTTPException } from 'hono/http-exception';
 import { db } from '../../db';
 import { memberCoupons, memberPointBatches, memberPointTransactions, members } from '../../db/schema';
@@ -56,9 +56,9 @@ export async function grantBirthdayGifts(): Promise<{ points: number; coupons: n
   const giftCouponId = birthdayCouponId ?? 0;
   if (giftPoints <= 0 && giftCouponId <= 0) return { points: 0, coupons: 0, skipped: 0 };
 
-  const monthDay = dayjs().format('MM-DD');
-  const year = String(dayjs().year());
-  // birthday 存储为 YYYY-MM-DD，按后 5 位匹配今天
+  const today = dayjs();
+  const monthDay = (today.month() + 1) * 100 + today.date();
+  const year = String(today.year());
   const birthdayMembers = await db
     .select({ id: members.id })
     .from(members)
@@ -67,7 +67,7 @@ export async function grantBirthdayGifts(): Promise<{ points: number; coupons: n
         eq(members.status, 'active'),
         isNull(members.deletedAt),
         isNull(members.deactivationRequestedAt),
-        like(members.birthday, `%-${monthDay}`),
+        eq(members.birthdayMonthDay, monthDay),
       ),
     );
   if (birthdayMembers.length === 0) return { points: 0, coupons: 0, skipped: 0 };
