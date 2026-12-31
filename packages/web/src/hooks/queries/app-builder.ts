@@ -116,6 +116,25 @@ export function useActivateAppBuilderRelease() {
   });
 }
 
+export function useAppBuilderRecoveryPreview(id: number, version: number | undefined) {
+  return useApiQuery(
+    appBuilderContract.previewRecovery,
+    { params: { id, version: version ?? 0 } },
+    { enabled: version !== undefined, retry: false, requestOptions: { silent: true } },
+  );
+}
+
+export function useRestoreAppBuilderRelease() {
+  return useApiMutation(appBuilderContract.restoreRelease, {
+    invalidate: (qc, _saved, { params }) => {
+      invalidateAfterAppBuilderAppChange(qc, params.id);
+      void qc.invalidateQueries({ queryKey: appBuilderKeys.releases(params.id) });
+      void qc.invalidateQueries({ queryKey: contractKey(appBuilderContract.previewRecovery, { params }) });
+      invalidateRuntimeAfterRelease(qc, params.id);
+    },
+  });
+}
+
 export function invalidateRuntimeAfterRelease(qc: QueryClient, appId: number): void {
   for (const queryKey of [
     appBuilderKeys.runtime(appId),

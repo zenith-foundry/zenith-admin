@@ -390,7 +390,7 @@ export default function AppBuilderDesignerPage() {
             />
             <div className="app-builder-panel">
               <div className="app-builder-panel__title">发布历史</div>
-              <ReleasesPanel app={app} />
+              <ReleasesPanel app={app} dirty={dirty} />
             </div>
           </div>
         </TabPane>

@@ -16,6 +16,8 @@ const {
   saveAppBuilderDraft,
   validateAppBuilderDraft,
   publishAppBuilderApp,
+  previewAppBuilderRecovery,
+  restoreAppBuilderRelease,
   listAppBuilderReleases,
   getAppBuilderRuntime,
   listAppBuilderRuntimeApps,
@@ -48,6 +50,18 @@ const extraRoutes = [
   }),
   defineContractRoute(appBuilderContract.releases, {
     handler: async (c) => c.json(okBody(await listAppBuilderReleases(c.req.valid('param').id)), 200),
+  }),
+  defineContractRoute(appBuilderContract.previewRecovery, {
+    handler: async (c) => {
+      const { id, version } = c.req.valid('param');
+      return c.json(okBody(await previewAppBuilderRecovery(id, version)), 200);
+    },
+  }),
+  defineContractRoute(appBuilderContract.restoreRelease, {
+    handler: async (c) => {
+      const { id, version } = c.req.valid('param');
+      return c.json(okBody(await restoreAppBuilderRelease(id, version, c.req.valid('json')), '恢复已发布'), 200);
+    },
   }),
   defineContractRoute(appBuilderContract.activateRelease, {
     handler: async (c) => {

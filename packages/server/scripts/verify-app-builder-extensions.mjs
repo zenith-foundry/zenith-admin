@@ -250,4 +250,46 @@ export async function verifyAppBuilderExtensions({
       (await read(record)).values.reference_no === '已补录',
     'failed conversion keeps the active release and original field value',
   );
+
+  const clean = await write(
+    appPath,
+    { expectedRevision: impossibleDraft.revision, draft: activated.draft },
+    token,
+    'PUT',
+  );
+  const late = await write(recordPath('asset'), {
+    values: {
+      asset_code: `REC-${suffix}`,
+      name: '迁移后新增设备',
+      status: 'active',
+      quantity: '4',
+      reference_no: '新增',
+    },
+  });
+  const recoveryUrl = `${appPath}/releases/${activated.activeVersion}/recovery`;
+  const preview = await read(recoveryUrl);
+  check(
+    preview.steps.some(
+      ({ destination, restoredRows, preservedRows }) =>
+        destination === 'vendor' && restoredRows === 2 && preservedRows === 1,
+    ),
+    'recovery preview separates historical and post-migration records',
+  );
+  const restored = await write(`${appPath}/releases/${activated.activeVersion}/restore`, {
+    expectedRevision: clean.revision,
+    fingerprint: preview.fingerprint,
+  });
+  const old = await read(record);
+  const added = await read(`${recordPath('asset')}/${late.id}`);
+  const vendors = await read(recordPath('vendor'));
+  check(
+    restored.activeVersion === activated.activeVersion + 1 &&
+      vendors.total > 0 &&
+      typeof old.values.quantity_recovered === 'number',
+    'recovery republishes deleted models and preserves original typed values',
+  );
+  check(
+    added.values.reference_no === '新增' && added.values.vendor === null && added.values.quantity === '4',
+    'recovery preserves data and identity of records inserted after the migration',
+  );
 }

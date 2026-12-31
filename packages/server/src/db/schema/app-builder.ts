@@ -14,7 +14,7 @@ import type {
   AppBuilderView,
 } from '@zenith/shared/app-builder';
 import { index, integer, jsonb, pgTable, unique, varchar } from './pg-core';
-import { idColumn, timestampColumns } from './common';
+import { idColumn, timestamptz, timestampColumns } from './common';
 import { auditColumns, tenantIdColumn } from './core';
 
 /** 编译后的字段元数据：`column` 是编译器生成并经过白名单校验的物理列名。 */
@@ -39,6 +39,12 @@ export interface AppBuilderCompiledManifest {
   compilerVersion: 1;
   appId: number;
   models: AppBuilderCompiledModel[];
+}
+
+export interface AppBuilderRecoverySource {
+  model: AppBuilderCompiledModel;
+  fields: string[];
+  removedModel: boolean;
 }
 
 export const appBuilderApps = pgTable(
@@ -83,6 +89,8 @@ export const appBuilderReleases = pgTable(
     manifest: jsonb().$type<AppBuilderCompiledManifest>().notNull(),
     checksum: varchar({ length: 64 }).notNull(),
     migration: jsonb().$type<AppBuilderMigrationPlan>(),
+    recovery: jsonb().$type<AppBuilderRecoverySource[]>(),
+    restoredFrom: integer(),
     ...auditColumns(),
     ...timestampColumns(),
   },
@@ -122,3 +130,20 @@ export const appBuilderModelTables = pgTable(
 
 export type AppBuilderModelTableRow = typeof appBuilderModelTables.$inferSelect;
 export type NewAppBuilderModelTable = typeof appBuilderModelTables.$inferInsert;
+
+export const appBuilderRecoveryRows = pgTable(
+  'app_builder_recovery_rows',
+  {
+    id: idColumn(),
+    tenantId: tenantIdColumn(),
+    appId: integer()
+      .notNull()
+      .references(() => appBuilderApps.id, { onDelete: 'cascade' }),
+    version: integer().notNull(),
+    modelKey: varchar({ length: 32 }).notNull(),
+    recordId: integer().notNull(),
+    snapshot: jsonb().notNull(),
+    createdAt: timestamptz().defaultNow().notNull(),
+  },
+  (table) => [unique('app_builder_recovery_row_unique').on(table.appId, table.version, table.modelKey, table.recordId)],
+);

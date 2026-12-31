@@ -68,6 +68,22 @@ export const appBuilderMigrationPlanSchema = z
   .meta({ id: 'AppBuilderMigrationPlan' });
 export type AppBuilderMigrationPlan = z.infer<typeof appBuilderMigrationPlanSchema>;
 
+export const appBuilderRecoveryPlanSchema = z
+  .object({
+    fingerprint: z.string(),
+    steps: z.array(
+      z.object({
+        model: appBuilderLabelSchema,
+        field: appBuilderLabelSchema.nullable(),
+        destination: appBuilderKeySchema.nullable(),
+        restoredRows: z.int().nonnegative(),
+        preservedRows: z.int().nonnegative(),
+      }),
+    ),
+  })
+  .meta({ id: 'AppBuilderRecoveryPlan' });
+export type AppBuilderRecoveryPlan = z.infer<typeof appBuilderRecoveryPlanSchema>;
+
 export const appBuilderReleaseSchema = z
   .object({
     version: z.int(),
@@ -76,6 +92,8 @@ export const appBuilderReleaseSchema = z
     publishedBy: z.int().nullable(),
     publishedAt: z.string(),
     migration: appBuilderMigrationPlanSchema.optional(),
+    recoverable: z.boolean(),
+    restoredFrom: z.int().nullable(),
   })
   .meta({ id: 'AppBuilderRelease' });
 export type AppBuilderRelease = z.infer<typeof appBuilderReleaseSchema>;
@@ -286,6 +304,20 @@ export const appBuilderContract = defineContract(
       params: idParam,
       response: z.array(appBuilderReleaseSchema),
       summary: '应用发布版本列表',
+    }),
+    previewRecovery: op.get('/apps/{id}/releases/{version}/recovery', {
+      access: { permission: 'app-builder:design:manage' },
+      params: idParam.extend({ version: idParam.shape.id }),
+      response: appBuilderRecoveryPlanSchema,
+      summary: '预览迁移恢复点与保留记录',
+    }),
+    restoreRelease: op.post('/apps/{id}/releases/{version}/restore', {
+      access: { permission: 'app-builder:design:manage' },
+      command: naturalSyncCommand('app-builder.apps.restore-release', 'state-idempotent'),
+      params: idParam.extend({ version: idParam.shape.id }),
+      body: z.object({ expectedRevision: z.int().positive(), fingerprint: z.string().regex(/^[0-9a-f]{64}$/) }),
+      response: appBuilderAppSchema,
+      summary: '合并恢复历史数据并发布新版本',
     }),
     activateRelease: op.post('/apps/{id}/releases/{version}/activate', {
       command: syncCommand('app-builder.apps.activate-release'),

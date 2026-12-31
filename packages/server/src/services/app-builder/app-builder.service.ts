@@ -35,6 +35,7 @@ import {
   type AppBuilderCompiledModel,
   type AppBuilderModelTableRow,
   type AppBuilderReleaseRow,
+  type AppBuilderRecoverySource,
 } from '../../db/schema';
 import { currentAuditUserId } from '../../lib/audit-context';
 import { currentUser } from '../../lib/context';
@@ -55,7 +56,13 @@ import {
 } from './app-builder-authorization';
 import { dynamicTableExists, throwAppBuilderPgError } from './app-builder-runtime-sql';
 import { writeAppBuilderAudit } from './app-builder-audit';
-import { applyAppBuilderMigration, prepareAppBuilderMigration } from './app-builder-migration';
+import {
+  applyAppBuilderMigration,
+  prepareAppBuilderMigration,
+  type PreparedAppBuilderMigration,
+} from './app-builder-migration';
+import { captureAppBuilderRecovery, prepareAppBuilderRecovery, restoreAppBuilderRows } from './app-builder-recovery';
+import { stableStringify } from '@zenith/shared/core';
 import { appBuilderWorkflowBindingIssues } from './app-builder-workflow-definitions';
 
 export interface AppBuilderRuntimeReleaseContext {
@@ -91,6 +98,8 @@ export function mapAppBuilderRelease(row: AppBuilderReleaseRow): AppBuilderRelea
     publishedBy: row.createdBy ?? null,
     publishedAt: formatDateTime(row.createdAt),
     migration: row.migration ?? undefined,
+    recoverable: !!row.recovery?.length,
+    restoredFrom: row.restoredFrom,
   };
 }
 
@@ -433,92 +442,112 @@ export async function publishAppBuilderApp(appId: number, input: PublishAppBuild
       const pendingIssues = await pendingMigrationIssues(tx, app);
       if (pendingIssues.length) throw new HTTPException(409, { message: formatIssuesMessage(pendingIssues) });
     }
+    const version = await nextAppBuilderRelease(tx, app);
+    const recovery = await captureAppBuilderRecovery(tx, app, version, plan, existingByKey);
     try {
       await applyAppBuilderMigration(tx, plan);
     } catch (error) {
       mapPublishDdlError(error);
     }
-
-    const [maxVersionRow] = await tx
-      .select({ value: max(appBuilderReleases.version) })
-      .from(appBuilderReleases)
-      .where(
-        and(eq(appBuilderReleases.appId, app.id), exactTenantCondition(appBuilderReleases.tenantId, app.tenantId)),
-      );
-    const version = Number(maxVersionRow?.value ?? 0) + 1;
-
-    if (plan.removedModels.length) {
-      await tx.delete(appBuilderModelTables).where(
-        and(
-          eq(appBuilderModelTables.appId, app.id),
-          exactTenantCondition(appBuilderModelTables.tenantId, app.tenantId),
-          inArray(
-            appBuilderModelTables.modelKey,
-            plan.removedModels.map((model) => model.key),
-          ),
-        ),
-      );
-    }
-
-    for (const model of manifest.models) {
-      const existing = existingRows.find((row) => row.modelKey === model.key);
-      if (existing) {
-        await tx
-          .update(appBuilderModelTables)
-          .set({ model, releaseVersion: version })
-          .where(
-            and(
-              eq(appBuilderModelTables.id, existing.id),
-              exactTenantCondition(appBuilderModelTables.tenantId, app.tenantId),
-            ),
-          );
-      } else {
-        await tx.insert(appBuilderModelTables).values({
-          tenantId: app.tenantId,
-          appId: app.id,
-          modelKey: model.key,
-          tableName: model.tableName,
-          model,
-          releaseVersion: version,
-        });
-      }
-    }
-
-    const checksum = createHash('sha256').update(JSON.stringify(compiled.definition)).digest('hex');
-    await tx.insert(appBuilderReleases).values({
-      tenantId: app.tenantId,
-      appId: app.id,
-      version,
-      revision: app.revision,
-      definition: compiled.definition,
-      manifest,
-      checksum,
-      migration: plan.summary,
-    });
-
-    const [updated] = await tx
-      .update(appBuilderApps)
-      .set({ activeVersion: version, revision: sql`${appBuilderApps.revision} + 1` })
-      .where(
-        and(
-          eq(appBuilderApps.id, app.id),
-          eq(appBuilderApps.revision, app.revision),
-          exactTenantCondition(appBuilderApps.tenantId, app.tenantId),
-        ),
-      )
-      .returning();
-    if (!updated) throw new HTTPException(409, { message: '应用草稿已更新，请刷新后重试发布' });
-
-    await writeAppBuilderAudit(tx, {
-      tenantId: app.tenantId,
-      appId: app.id,
+    return persistAppBuilderRelease(tx, app, version, compiled.definition, manifest, existingRows, plan, {
       actorId,
-      event: 'app.release.published',
+      recovery,
     });
-    return mapAppBuilderApp(updated);
   });
   if (committedExecutor) await flushTransactionEffects(committedExecutor);
   return result;
+}
+
+async function nextAppBuilderRelease(tx: DbTransaction, app: AppBuilderAppRow) {
+  const [maxVersionRow] = await tx
+    .select({ value: max(appBuilderReleases.version) })
+    .from(appBuilderReleases)
+    .where(and(eq(appBuilderReleases.appId, app.id), exactTenantCondition(appBuilderReleases.tenantId, app.tenantId)));
+  return Number(maxVersionRow?.value ?? 0) + 1;
+}
+
+async function persistAppBuilderRelease(
+  tx: DbTransaction,
+  app: AppBuilderAppRow,
+  version: number,
+  definition: AppBuilderDefinition,
+  manifest: AppBuilderCompiledManifest,
+  existingRows: AppBuilderModelTableRow[],
+  plan: PreparedAppBuilderMigration,
+  details: { actorId: number | null; recovery?: AppBuilderRecoverySource[]; restoredFrom?: number },
+) {
+  const actorId = details.actorId;
+  if (plan.removedModels.length) {
+    await tx.delete(appBuilderModelTables).where(
+      and(
+        eq(appBuilderModelTables.appId, app.id),
+        exactTenantCondition(appBuilderModelTables.tenantId, app.tenantId),
+        inArray(
+          appBuilderModelTables.modelKey,
+          plan.removedModels.map((model) => model.key),
+        ),
+      ),
+    );
+  }
+
+  for (const model of manifest.models) {
+    const existing = existingRows.find((row) => row.modelKey === model.key);
+    if (existing) {
+      await tx
+        .update(appBuilderModelTables)
+        .set({ model, releaseVersion: version })
+        .where(
+          and(
+            eq(appBuilderModelTables.id, existing.id),
+            exactTenantCondition(appBuilderModelTables.tenantId, app.tenantId),
+          ),
+        );
+    } else {
+      await tx.insert(appBuilderModelTables).values({
+        tenantId: app.tenantId,
+        appId: app.id,
+        modelKey: model.key,
+        tableName: model.tableName,
+        model,
+        releaseVersion: version,
+      });
+    }
+  }
+
+  const checksum = createHash('sha256').update(JSON.stringify(definition)).digest('hex');
+  await tx.insert(appBuilderReleases).values({
+    tenantId: app.tenantId,
+    appId: app.id,
+    version,
+    revision: app.revision,
+    definition: definition,
+    manifest,
+    checksum,
+    migration: plan.summary,
+    recovery: details.recovery,
+    restoredFrom: details.restoredFrom,
+  });
+
+  const [updated] = await tx
+    .update(appBuilderApps)
+    .set({ draft: definition, activeVersion: version, revision: sql`${appBuilderApps.revision} + 1` })
+    .where(
+      and(
+        eq(appBuilderApps.id, app.id),
+        eq(appBuilderApps.revision, app.revision),
+        exactTenantCondition(appBuilderApps.tenantId, app.tenantId),
+      ),
+    )
+    .returning();
+  if (!updated) throw new HTTPException(409, { message: '应用草稿已更新，请刷新后重试发布' });
+
+  await writeAppBuilderAudit(tx, {
+    tenantId: app.tenantId,
+    appId: app.id,
+    actorId,
+    event: details.restoredFrom ? 'app.release.restored' : 'app.release.published',
+  });
+  return mapAppBuilderApp(updated);
 }
 
 export async function listAppBuilderReleases(appId: number): Promise<AppBuilderRelease[]> {
@@ -529,6 +558,81 @@ export async function listAppBuilderReleases(appId: number): Promise<AppBuilderR
     .where(and(eq(appBuilderReleases.appId, app.id), exactTenantCondition(appBuilderReleases.tenantId, app.tenantId)))
     .orderBy(desc(appBuilderReleases.version));
   return rows.map(mapAppBuilderRelease);
+}
+
+async function loadRecoveryRelease(tx: DbTransaction, app: AppBuilderAppRow, version: number) {
+  if (app.activeVersion !== version) throw new HTTPException(409, { message: '只能恢复当前生效版本的迁移恢复点' });
+  const { release } = await loadActiveReleaseContext(tx, app);
+  if (!release.recovery?.length) throw new HTTPException(404, { message: '该版本没有迁移恢复点' });
+  if (stableStringify(app.draft) !== stableStringify(release.definition)) {
+    throw new HTTPException(409, { message: '当前草稿有独立变更，请先处理或导出草稿再恢复' });
+  }
+  const [pending] = await pendingMigrationIssues(tx, app);
+  if (pending) throw new HTTPException(409, { message: pending.message });
+  await applyAppBuilderFence(tx, app);
+  return release;
+}
+
+export async function previewAppBuilderRecovery(appId: number, version: number) {
+  const publisher = appBuilderPublishExecutor();
+  if (!publisher) throw new HTTPException(503, { message: '应用发布连接尚未配置' });
+  return publisher.transaction(async (tx) => {
+    const app = await loadVisibleAppRow(tx, appId, { forShare: true });
+    const release = await loadRecoveryRelease(tx, app, version);
+    return (await prepareAppBuilderRecovery(tx, app, release)).summary;
+  });
+}
+
+export async function restoreAppBuilderRelease(
+  appId: number,
+  version: number,
+  input: { expectedRevision: number; fingerprint: string },
+) {
+  const publisher = appBuilderPublishExecutor();
+  if (!publisher) throw new HTTPException(503, { message: '应用发布连接尚未配置' });
+  let committedExecutor: DbTransaction | undefined;
+  const result = await publisher.transaction(async (tx) => {
+    committedExecutor = tx;
+    await tx.execute(sql`SET LOCAL lock_timeout = '5s'`);
+    await tx.execute(sql`SET LOCAL statement_timeout = '20s'`);
+    await tx.execute(sql`SET LOCAL standard_conforming_strings = on`);
+    const app = await loadVisibleAppRow(tx, appId, { forUpdate: true });
+    if (app.revision !== input.expectedRevision)
+      throw new HTTPException(409, { message: '应用已更新，请重新预览恢复' });
+    const release = await loadRecoveryRelease(tx, app, version);
+    const recovery = await prepareAppBuilderRecovery(tx, app, release);
+    if (recovery.summary.fingerprint !== input.fingerprint)
+      throw new HTTPException(409, { message: '恢复范围已变化，请重新预览' });
+    const compiled = compileAppBuilderDefinition(recovery.definition);
+    if (!compiled.ok) throw new HTTPException(409, { message: formatIssuesMessage(compiled.issues) });
+    const workflowIssues = await appBuilderWorkflowBindingIssues(tx, compiled.definition, app.tenantId);
+    if (workflowIssues.length) throw new HTTPException(409, { message: formatIssuesMessage(workflowIssues) });
+    const manifest = compileAppBuilderManifest(app.id, compiled.definition);
+    const existing = await loadExistingModelRows(tx, app);
+    const plan = await prepareAppBuilderMigration(
+      tx,
+      manifest,
+      new Map(existing.map(({ modelKey, model }) => [modelKey, model])),
+    );
+    if (plan.issues.length) throw new HTTPException(409, { message: formatIssuesMessage(plan.issues) });
+    try {
+      await applyAppBuilderMigration(tx, plan, () => restoreAppBuilderRows(tx, app, version, recovery, plan.target));
+    } catch (error) {
+      mapPublishDdlError(error);
+    }
+    return persistAppBuilderRelease(
+      tx,
+      app,
+      await nextAppBuilderRelease(tx, app),
+      compiled.definition,
+      manifest,
+      existing,
+      plan,
+      { actorId: currentAuditUserId(), restoredFrom: version },
+    );
+  });
+  if (committedExecutor) await flushTransactionEffects(committedExecutor);
+  return result;
 }
 
 export async function activateAppBuilderRelease(appId: number, version: number, input: PublishAppBuilderInput) {

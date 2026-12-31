@@ -298,7 +298,11 @@ async function migrateField(tx: DbExecutor, change: FieldMigration) {
   await runDdl(tx, buildFieldConstraintsAndIndex(model, field));
 }
 
-export async function applyAppBuilderMigration(tx: DbTransaction, plan: PreparedAppBuilderMigration) {
+export async function applyAppBuilderMigration(
+  tx: DbTransaction,
+  plan: PreparedAppBuilderMigration,
+  restoreRows?: () => Promise<void>,
+) {
   for (const model of plan.removedModels)
     for (const field of model.fields) {
       if (field.type === 'relation') await runDdl(tx, removeFieldDependencies({ model, field }));
@@ -312,6 +316,7 @@ export async function applyAppBuilderMigration(tx: DbTransaction, plan: Prepared
     await tx.execute(sql`ALTER TABLE ${tableRef(model.tableName)} DROP COLUMN ${columnRef(field.column)}`);
   for (const model of plan.newModels) await runDdl(tx, buildCreateModelTableStatements(model));
   for (const change of plan.fields) await migrateField(tx, change);
+  await restoreRows?.();
   const relations = [
     ...plan.fields,
     ...plan.newModels.flatMap((model) => model.fields.map((field) => ({ model, field }))),
