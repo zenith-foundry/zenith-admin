@@ -8,11 +8,13 @@ import '@douyinfe/semi-ui/lib/es/_base/base.css';
 import { createRoot } from 'react-dom/client';
 import ApprovalApp from './App-approval';
 import { initWebTelemetry } from '@/lib/telemetry';
+import { installChunkReloadRecovery } from '@/lib/chunk-reload';
 import { ThemeProvider } from '@/providers/ThemeProvider';
 import '../styles/global.css';
 import './styles/approval.css';
 
 function bootstrap() {
+  installChunkReloadRecovery('approval');
   void initWebTelemetry({ entry: 'approval', captureGlobalErrors: true });
   createRoot(document.getElementById('approval-root')!).render(
     <ThemeProvider>

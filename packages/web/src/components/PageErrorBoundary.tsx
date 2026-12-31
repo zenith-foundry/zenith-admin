@@ -6,7 +6,7 @@ import { formatDateTime } from '@/utils/date';
 import { copyTextWithToast } from '@/utils/clipboard';
 import { captureWebTelemetryError } from '@/lib/telemetry';
 import { emptyIllustration } from '@/components/EmptyIllustration';
-import { isChunkLoadError } from '@/router/route-fallbacks';
+import { attemptChunkReload, isChunkLoadError } from '@/lib/chunk-reload';
 
 interface Props {
   children: React.ReactNode;
@@ -63,6 +63,7 @@ export class PageErrorBoundary extends React.Component<Props, State> {
       stack: error.stack,
       componentStack: info.componentStack ?? undefined,
     });
+    if (attemptChunkReload(error)) return;
     this.setState({ componentStack: info.componentStack ?? null });
   }
 

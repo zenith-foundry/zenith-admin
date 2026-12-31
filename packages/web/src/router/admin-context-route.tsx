@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import FullPageRetry from '@/components/FullPageRetry';
 import PageLoading from '@/components/PageLoading';
 import { loadPageRegistry, readPageRegistry } from '@/lib/shell-prefetch';
+import { attemptChunkReload } from '@/lib/chunk-reload';
 import NotFoundOrForbidden from '@/layouts/admin/NotFoundOrForbidden';
 
 function LazyRegistryContextPage({ component }: Readonly<{ component: string }>) {
@@ -18,7 +19,8 @@ function LazyRegistryContextPage({ component }: Readonly<{ component: string }>)
         if (!cancelled) setRegistry(next);
       },
       (reason: unknown) => {
-        if (!cancelled) setError(reason instanceof Error ? reason : new Error(String(reason)));
+        if (cancelled || attemptChunkReload(reason)) return;
+        setError(reason instanceof Error ? reason : new Error(String(reason)));
       },
     );
     return () => {

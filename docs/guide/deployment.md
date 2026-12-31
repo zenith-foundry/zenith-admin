@@ -139,6 +139,7 @@ VITE_DEPLOYMENT_ID=zenith-admin pnpm run build
 - `/api` 按原路径反代，转发 WebSocket Upgrade 和代理来源头。TLS 终结层启用 HTTPS 与 HTTP/2。
 - 启用浏览器 OpenTelemetry 时，将 `/otel/v1/{traces,metrics,logs}` 的 `POST` 请求去掉 `/otel` 前缀转发到 Collector 的 `4318` 端口（如 `http://otel-collector:4318`），并限制方法、请求体大小与来源 IP 限流；浏览器不暴露 Collector 地址与凭证。参考 `docker/nginx.conf`。 [OpenTelemetry 观测](../ops/opentelemetry.md)
 - 管理后台前端路由回退到 `index.html`，`member.html` 和 `approval.html` 直接提供对应入口。HTML 使用 `Cache-Control: no-cache, must-revalidate`，带哈希的静态资源可以长缓存。
+- `/assets/`、`/assets-member/`、`/assets-approval/` 下的构建资源使用 `try_files $uri =404`，缺失文件返回 404，禁止回退到 `index.html`；Web 在动态模块加载失败时于冷却窗口内自动整页刷新一次获取新版本。缺失资源若回退成 HTML 会掩盖真实原因。
 - `gzip_static on` 可利用预生成的 `.gz`，其余响应按代理配置动态压缩。`.br` 需要支持 Brotli 的 Nginx 模块。
 - Mastra Studio 使用 `/studio/` 的静态入口和 `/api/mastra`。CMS 自定义域名站点应在代理层转发给 Server 渲染。 [CMS 渲染与静态化](../cms/static-and-render.md)
 - CMS 站点启用会员互动时，站点的公开域名同时提供 Web 构建产物中的 `/member.html` 和 `/assets-member/`，并将 `/api` 与 CMS 页面请求代理给 Server。会员 SPA 与 CMS 页面共用浏览器 Origin 和相同的 `VITE_DEPLOYMENT_ID`，以读取同一会员会话。开发联调从 Web 的 `/__cms/{siteCode}/` 入口访问。

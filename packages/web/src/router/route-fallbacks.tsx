@@ -1,28 +1,28 @@
-export function isChunkLoadError(error: Error): boolean {
-  return (
-    error.name === 'ChunkLoadError' ||
-    /Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed/i.test(
-      error.message,
-    )
-  );
-}
+import { useEffect } from 'react';
+import { attemptChunkReload, isChunkLoadError } from '@/lib/chunk-reload';
 
 export function RouteErrorFallback({ error, reset }: Readonly<{ error: unknown; reset: () => void }>) {
-  const message =
-    error instanceof Error
+  const chunkError = isChunkLoadError(error);
+  const message = chunkError
+    ? '可能是网络不稳定，或系统刚刚发布了新版本，请重新加载获取最新页面。'
+    : error instanceof Error
       ? error.message
       : typeof error === 'string' && error
         ? error
         : '当前路由遇到意外错误，请重试。';
-  const reload = error instanceof Error && isChunkLoadError(error);
+
+  useEffect(() => {
+    if (chunkError) attemptChunkReload(error);
+  }, [chunkError, error]);
+
   return (
     <div style={{ minHeight: '60vh', display: 'grid', placeItems: 'center', padding: 24, textAlign: 'center' }}>
       <div>
-        <h3 style={{ margin: '0 0 8px', fontSize: 18 }}>页面加载出错</h3>
+        <h3 style={{ margin: '0 0 8px', fontSize: 18 }}>{chunkError ? '页面资源加载失败' : '页面加载出错'}</h3>
         <p style={{ margin: '0 0 16px', color: 'var(--semi-color-text-2)' }}>{message}</p>
         <button
           type="button"
-          onClick={reload ? () => globalThis.location.reload() : reset}
+          onClick={chunkError ? () => globalThis.location.reload() : reset}
           style={{
             border: 'none',
             borderRadius: 'var(--semi-border-radius-medium)',
@@ -32,7 +32,7 @@ export function RouteErrorFallback({ error, reset }: Readonly<{ error: unknown; 
             color: '#fff',
           }}
         >
-          重试
+          {chunkError ? '重新加载' : '重试'}
         </button>
       </div>
     </div>

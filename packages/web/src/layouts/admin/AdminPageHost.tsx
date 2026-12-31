@@ -18,6 +18,7 @@ import type { RouteAnimation } from '@/hooks/usePreferences';
 import { useMenuPaths } from '@/hooks/queries/menus';
 import { flattenMenus, isKnownMenuRoute } from '@/lib/menu-routes';
 import { loadPageRegistry, readPageRegistry } from '@/lib/shell-prefetch';
+import { attemptChunkReload } from '@/lib/chunk-reload';
 import PageLoading from '@/components/PageLoading';
 import FullPageRetry from '@/components/FullPageRetry';
 import RouteSuspense from '@/layouts/RouteSuspense';
@@ -146,6 +147,7 @@ export default function AdminPageHost({
   const startRegistry = useCallback(() => {
     setRegistryError(undefined);
     void loadPageRegistry().then(setRegistry, (error) => {
+      if (attemptChunkReload(error)) return;
       setRegistryError(error instanceof Error ? error : new Error(String(error)));
     });
   }, []);

@@ -10,6 +10,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import App from './App';
 import { queryClient } from './lib/query';
 import { prefetchAdminShell } from './lib/shell-prefetch';
+import { installChunkReloadRecovery } from './lib/chunk-reload';
 import { AuthProvider } from './providers/AuthProvider';
 import { CommandRecoveryProvider } from './components/CommandRecoveryProvider';
 import { request } from './utils/request';
@@ -17,6 +18,7 @@ import { initWebTelemetry } from './lib/telemetry';
 import './styles/global.css';
 
 function bootstrap() {
+  installChunkReloadRecovery('admin');
   void initWebTelemetry({ entry: 'admin' });
 
   prefetchAdminShell(queryClient);

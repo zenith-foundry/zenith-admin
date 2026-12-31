@@ -10,6 +10,7 @@ import { MEMBER_TOKEN_KEY } from '@zenith/shared/core';
 import { scheduleTrackerInit } from '@/lib/tracker-boot';
 import { getAccessToken } from '@/utils/auth-session';
 import { initWebTelemetry } from '@/lib/telemetry';
+import { installChunkReloadRecovery } from '@/lib/chunk-reload';
 import MemberApp from './App-member';
 import '../styles/global.css';
 import './styles/member.css';
@@ -20,6 +21,7 @@ import { hasMemberAnalyticsConsent } from './hooks/useAnalyticsConsent';
 initMemberTheme();
 
 function bootstrap() {
+  installChunkReloadRecovery('member');
   void initWebTelemetry({ entry: 'member', captureGlobalErrors: true });
   scheduleTrackerInit({
     tokenKey: MEMBER_TOKEN_KEY,

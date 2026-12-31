@@ -137,9 +137,11 @@ export default function App() {
   if (showMaintenance && maintenance) {
     return (
       <AppChrome>
-        <React.Suspense fallback={<PageLoading inline />}>
-          <MaintenanceOverlay info={maintenance} onAdminLogin={handleMaintenanceAdminLogin} />
-        </React.Suspense>
+        <PageErrorBoundary>
+          <React.Suspense fallback={<PageLoading inline />}>
+            <MaintenanceOverlay info={maintenance} onAdminLogin={handleMaintenanceAdminLogin} />
+          </React.Suspense>
+        </PageErrorBoundary>
       </AppChrome>
     );
   }

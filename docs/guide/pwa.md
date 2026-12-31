@@ -47,6 +47,6 @@ pnpm --filter @zenith/web run build
 
 1. 在目标 Origin 的浏览器开发工具中查看 Manifest 的 `start_url`、Service Worker scope 和 Cache Storage。多个同源项目要使用各自的部署标识和路径。 [子路径部署与存储隔离](./browser-storage-isolation.md)
 2. 检查安装后的管理后台和真实 API 请求。同一个 scope 如需访问 `member.html`、`approval.html` 或其他独立页面，将相应路径加入 `navigateFallbackDenylist`，由静态站点提供这些页面。
-3. 给入口 HTML、Manifest 和 Service Worker 脚本设置可重新验证的缓存响应。使用仓库 Nginx 模板时，请给 `sw.js` 设置单独的缓存策略，避免落入静态 JS 的长期缓存规则。
+3. 给入口 HTML、Manifest 和 Service Worker 脚本设置可重新验证的缓存响应。仓库 Nginx 模板为 `sw.js` 配置独立的 `no-cache` 策略，避免落入静态 JS 的长期缓存规则；自定义代理采用相同配置。
 
 Electron 安装包使用桌面客户端的更新机制。 [Electron 桌面客户端](./electron.md)
