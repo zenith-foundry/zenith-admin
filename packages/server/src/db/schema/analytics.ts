@@ -142,7 +142,7 @@ export const userEvents = pgTable(
   },
   (t) => [
     uniqueIndex('user_events_event_id_uq').on(t.eventId),
-    index('user_events_created_idx').on(t.createdAt),
+    index('user_events_created_idx').on(t.createdAt, t.id),
     index('user_events_type_idx').on(t.eventType),
     index('user_events_name_idx').on(t.eventName),
     index('user_events_page_idx').on(t.pagePath.op('varchar_pattern_ops')),
@@ -152,7 +152,7 @@ export const userEvents = pgTable(
     index('user_events_distinct_idx').on(t.distinctId),
     index('user_events_member_idx').on(t.memberId),
     // 趋势/概览/维度分析主查询路径（tenant + 时间范围 + 事件类型过滤）
-    index('user_events_tenant_created_type_idx').on(t.tenantId, t.createdAt, t.eventType),
+    index('user_events_tenant_created_type_idx').on(t.tenantId, t.createdAt, t.id, t.eventType),
     // 事件字典 / Tracking Plan 质量分析主查询路径（tenant + 时间范围 + 事件名）
     index('user_events_tenant_created_name_idx').on(t.tenantId, t.createdAt, t.eventName),
     index('user_events_tenant_distinct_created_idx').on(t.tenantId, t.distinctId, t.createdAt, t.id),
@@ -880,7 +880,6 @@ const bytea = customType<{ data: Buffer }>({
   },
 });
 
-// 回放会话：id 为客户端生成 UUID（幂等重试锚点），首分片到达时 upsert
 export const replaySessions = pgTable(
   'replay_sessions',
   {

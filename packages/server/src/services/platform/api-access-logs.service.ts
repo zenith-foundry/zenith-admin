@@ -13,6 +13,7 @@ import { isPlatformAdmin, tenantCondition } from '../../lib/tenant';
 import type { JwtPayload } from '../../middleware/auth';
 import { config } from '../../config';
 import { deleteLogRows } from './log-cleanup';
+import { startOfRecentDays } from '../../lib/datetime';
 
 export type ApiAccessLogsListFilter = Omit<QueryOutputOf<typeof apiAccessLogContract.list>, 'page' | 'pageSize'>;
 
@@ -62,7 +63,11 @@ export function buildApiAccessLogsWhere(q: ApiAccessLogsListFilter, user: JwtPay
       ? and(gte(apiAccessLogs.responseCode, 200), lte(apiAccessLogs.responseCode, 399))
       : undefined,
     q.status === 'fail' ? gte(apiAccessLogs.responseCode, 400) : undefined,
-    ...dateRangeConditions(apiAccessLogs.createdAt, q.startTime, q.endTime),
+    ...dateRangeConditions(
+      apiAccessLogs.createdAt,
+      q.startTime ?? (q.content && !q.endTime ? startOfRecentDays(7) : undefined),
+      q.endTime,
+    ),
     q.minDurationMs != null ? gte(apiAccessLogs.durationMs, q.minDurationMs) : undefined,
     q.maxDurationMs != null ? lte(apiAccessLogs.durationMs, q.maxDurationMs) : undefined,
     tenantCondition(apiAccessLogs, user),

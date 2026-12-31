@@ -2,7 +2,6 @@ import { pushGenEvent, finishGeneration, isCancelRequested } from '../../lib/ai/
 import {
   saveAssistantMessage,
   saveMessages,
-  getActivePathLeafId,
   getActivePathLastUserId,
   getActivePathRaw,
 } from './ai-conversations.service';
@@ -141,7 +140,7 @@ export async function runGeneration(params: StartGenerationParams): Promise<void
       // 编辑重发:回放至被编辑消息的父节点(含),新 user 输入挂其后
       await rebuildThreadMirror(conversation.id, userId, { upToMsgId: parentMsgId });
     } else {
-      userParentId = await getActivePathLeafId(conversation.id, conversation.activeLeafMsgId);
+      userParentId = conversation.activeLeafMsgId;
     }
 
     // 知识库检索：一次性上下文(context),进入本轮请求但不写入记忆与账本

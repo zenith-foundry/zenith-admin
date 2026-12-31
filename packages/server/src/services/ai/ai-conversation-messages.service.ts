@@ -5,6 +5,7 @@ import { db } from '../../db';
 import { aiMessages } from '../../db/schema';
 import { requireRow } from '../../lib/db-assert';
 import { formatDateTime } from '../../lib/datetime';
+import { exactTenantCondition } from '../../lib/tenant';
 import { ensureConversationOwner } from './ai-conversations.service';
 
 const MESSAGE_WINDOW_SIZE = 40;
@@ -67,7 +68,7 @@ export async function listMessages(
 }
 
 export async function getMessageDetails(conversationId: number, messageId: number) {
-  await ensureConversationOwner(conversationId);
+  const conversation = await ensureConversationOwner(conversationId);
   const [row] = await db
     .select({
       reasoning: aiMessages.reasoning,
@@ -76,7 +77,13 @@ export async function getMessageDetails(conversationId: number, messageId: numbe
       trace: aiMessages.trace,
     })
     .from(aiMessages)
-    .where(and(eq(aiMessages.conversationId, conversationId), eq(aiMessages.id, messageId)))
+    .where(
+      and(
+        eq(aiMessages.conversationId, conversationId),
+        eq(aiMessages.id, messageId),
+        exactTenantCondition(aiMessages.tenantId, conversation.tenantId),
+      ),
+    )
     .limit(1);
   return requireRow(row, '消息不存在');
 }

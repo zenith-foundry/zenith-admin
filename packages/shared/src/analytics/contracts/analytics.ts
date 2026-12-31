@@ -9,6 +9,8 @@ import {
   queryEnum,
   idQuery,
   requiredIdQuery,
+  seekPage,
+  seekPageQuery,
 } from '../../core/api-schemas';
 import { defineContract, op } from '../../core/contract';
 import { userBehaviorEventTypeEnum } from '../validation';
@@ -225,7 +227,7 @@ export const analyticsSavedReportListQuery = z.object({
 
 export const analyticsEventSortFields = ['createdAt', 'durationMs'] as const;
 
-export const analyticsEventListQuery = paginationQuery.extend({
+export const analyticsEventListQuery = seekPageQuery.extend({
   sortBy: z.enum(analyticsEventSortFields).optional().meta({ description: '排序字段，默认按发生时间倒序' }),
   sortOrder: z.enum(['asc', 'desc']).optional().meta({ description: '排序方向，默认降序' }),
   eventType: queryEnum(userBehaviorEventTypeEnum.options),
@@ -236,6 +238,7 @@ export const analyticsEventListQuery = paginationQuery.extend({
   pathMatch: queryEnum(['prefix', 'contains'] as const, '页面路径匹配方式'),
   deviceType: queryEnum(ANALYTICS_DEVICE_TYPES),
   ...dateRangeQuery(),
+  includeTotal: queryBool('统计匹配事件总数'),
 });
 
 export const analyticsCleanQuery = z.object({
@@ -486,7 +489,7 @@ export const analyticsContract = defineContract(
     events: op.get('/events', {
       access: { permission: 'analytics:data:view' },
       query: analyticsEventListQuery,
-      response: paginated(eventListItemSchema),
+      response: seekPage(eventListItemSchema),
       summary: '埋点事件列表',
     }),
     eventDetail: op.get('/events/{id}', {

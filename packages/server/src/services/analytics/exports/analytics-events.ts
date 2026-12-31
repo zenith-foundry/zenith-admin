@@ -1,6 +1,6 @@
 import { listEventsForExport, countEventsForExport, type EventListFilter } from '../analytics.service';
 import { parseDateRangeEnd, parseDateRangeStart } from '../../../lib/datetime';
-import { asString } from '../../../lib/export-center/query-normalize';
+import { asPositiveInt, asString } from '../../../lib/export-center/query-normalize';
 import { defineExport } from '../../../lib/export-center/registry';
 import { RETENTION_7_DAYS } from '../../../lib/export-center/presets';
 import type { ExportColumn } from '../../../lib/export-center/types';
@@ -10,7 +10,9 @@ function normalizeQuery(query: Record<string, unknown>): EventListFilter {
     eventType: asString(query.eventType) as EventListFilter['eventType'],
     eventName: asString(query.eventName),
     username: asString(query.username),
+    userId: asPositiveInt(query.userId),
     pagePath: asString(query.pagePath),
+    pathMatch: query.pathMatch === 'contains' ? 'contains' : 'prefix',
     deviceType: asString(query.deviceType) as EventListFilter['deviceType'],
     startTime: parseDateRangeStart(asString(query.startTime)) ?? undefined,
     endTime: parseDateRangeEnd(asString(query.endTime)) ?? undefined,

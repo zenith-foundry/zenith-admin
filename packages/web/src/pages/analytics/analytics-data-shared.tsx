@@ -70,7 +70,9 @@ export interface EventSearchParams {
   eventType?: string;
   eventName: string;
   username: string;
+  userId: string;
   pagePath: string;
+  pathMatch?: 'prefix' | 'contains';
   deviceType?: string;
   timeRange: [Date, Date] | null;
 }
@@ -101,6 +103,7 @@ export const defaultEventSearch: EventSearchParams = {
   eventType: undefined,
   eventName: '',
   username: '',
+  userId: '',
   pagePath: '',
   deviceType: undefined,
   timeRange: null,

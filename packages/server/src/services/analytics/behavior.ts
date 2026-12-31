@@ -8,10 +8,15 @@ import type { AnalyticsEventSource, AnalyticsDeviceType, AnalyticsEnvironment } 
 import { ANALYTICS_RAGE_CLICK_EVENT, analyticsContract } from '@zenith/shared/analytics';
 import { exactTenantCondition, tenantScope } from '../../lib/tenant';
 import { requireRow } from '../../lib/db-assert';
-import { buildWhere, dateRangeConditions, withPagination, keywordCondition } from '../../lib/where-helpers';
+import { buildWhere, dateRangeConditions, withPagination } from '../../lib/where-helpers';
 import { formatNullableDateTime, formatDateTime, startOfRecentDays } from '../../lib/datetime';
 import { clampDays, clampLimit, startOfDaysAgo } from '../../lib/analytics-helpers';
-import { analyticsEventScope, analyticsSessionScope, analyticsEventScopeFilters } from './analytics-scope';
+import {
+  analyticsEventScope,
+  analyticsSessionScope,
+  analyticsEventScopeFilters,
+  analyticsSessionScopeFilters,
+} from './analytics-scope';
 import { uniqueVisitors, uniqueEventSessions } from './ingest';
 
 const HEATMAP_EVENT_TYPES = ['area_click', 'feature_use'] as const;
@@ -318,6 +323,7 @@ export async function listSessions(q: QueryOutputOf<typeof analyticsContract.ses
     ),
     q.deviceType ? eq(analyticsSessions.deviceType, q.deviceType) : undefined,
     analyticsSessionScope(),
+    ...analyticsSessionScopeFilters(q),
   );
 
   return buildListResult({

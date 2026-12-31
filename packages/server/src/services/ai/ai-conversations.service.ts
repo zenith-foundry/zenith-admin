@@ -1,5 +1,5 @@
-import { asc, eq, desc, and, or, exists, inArray, gt, lte, sql, arrayContains } from 'drizzle-orm';
-import { buildListResult } from '../../lib/list-query';
+import { eq, desc, and, or, exists, inArray, gt, lte, sql, arrayContains } from 'drizzle-orm';
+import { seekOrder, seekPageResult } from '../../lib/seek-page';
 import { requireRow } from '../../lib/db-assert';
 import { db } from '../../db';
 import { aiConversations, aiMessages, users } from '../../db/schema';
@@ -11,7 +11,7 @@ import {
   formatTimestamps,
   startOfRecentDays,
 } from '../../lib/datetime';
-import { buildWhere, dateRangeConditions, withPagination, keywordCondition } from '../../lib/where-helpers';
+import { buildWhere, dateRangeConditions, keywordCondition } from '../../lib/where-helpers';
 import { streamToCsv } from '../../lib/excel-export';
 import { HTTPException } from 'hono/http-exception';
 import { resolveAgentForChat, incrementAgentUsage } from './ai-agents.service';
@@ -112,20 +112,6 @@ async function loadAncestorMessages(conversationId: number, leafId: number | nul
     from path join ai_messages message on message.id = path.id order by path.depth desc
   `);
   return result.map(({ created_at, ...row }) => ({ ...row, createdAt: created_at }));
-}
-
-/** 当前激活路径的叶子消息 ID（发送新消息时作为 user 消息的父节点） */
-export async function getActivePathLeafId(
-  conversationId: number,
-  activeLeafMsgId: number | null,
-): Promise<number | null> {
-  if (activeLeafMsgId === null) return null;
-  const [leaf] = await db
-    .select({ id: aiMessages.id })
-    .from(aiMessages)
-    .where(and(eq(aiMessages.conversationId, conversationId), eq(aiMessages.id, activeLeafMsgId)))
-    .limit(1);
-  return leaf?.id ?? null;
 }
 
 /** 激活路径末条 user 消息 ID（重新生成时 assistant 兄弟分支的父节点） */
@@ -542,7 +528,14 @@ export async function deleteMessageCascade(conversationId: number, messageId: nu
  * 管理员：对话内容合规审计检索（跨用户全量消息，支持关键词 / 用户 / 角色 / 时间过滤）。
  */
 export async function listAuditMessages(params: QueryOutputOf<typeof aiAuditContract.messages>) {
-  const { page, pageSize } = params;
+  const { pageSize } = params;
+  const { orderBy, after, cursorValue } = seekOrder(
+    aiMessages.createdAt,
+    aiMessages.id,
+    'time',
+    params.sortOrder === 'asc',
+    params.cursor,
+  );
   const where = buildWhere(
     keywordCondition(params.keyword, [aiMessages.content], 'ilike'),
     params.role ? eq(aiMessages.role, params.role) : undefined,
@@ -557,6 +550,8 @@ export async function listAuditMessages(params: QueryOutputOf<typeof aiAuditCont
   const baseQuery = db
     .select({
       message: feedbackListMessageColumns,
+      id: aiMessages.id,
+      cursorValue,
       conversationTitle: aiConversations.title,
       userId: aiConversations.userId,
       username: users.username,
@@ -565,15 +560,9 @@ export async function listAuditMessages(params: QueryOutputOf<typeof aiAuditCont
     .from(aiMessages)
     .innerJoin(aiConversations, eq(aiMessages.conversationId, aiConversations.id))
     .leftJoin(users, eq(aiConversations.userId, users.id))
-    .where(where)
-    .orderBy(
-      params.sortBy
-        ? params.sortOrder === 'asc'
-          ? asc(aiMessages.createdAt)
-          : desc(aiMessages.createdAt)
-        : desc(aiMessages.createdAt),
-      desc(aiMessages.id),
-    );
+    .where(buildWhere(where, after))
+    .orderBy(...orderBy)
+    .limit(pageSize + 1);
 
   const countQuery = db
     .select({ count: sql<number>`count(*)::int` })
@@ -581,12 +570,14 @@ export async function listAuditMessages(params: QueryOutputOf<typeof aiAuditCont
     .innerJoin(aiConversations, eq(aiMessages.conversationId, aiConversations.id))
     .where(where);
 
-  return buildListResult({
-    page,
+  const [rows, total] = await Promise.all([
+    baseQuery,
+    params.includeTotal ? countQuery.then((matches) => matches[0]?.count ?? 0) : undefined,
+  ]);
+  return seekPageResult(
+    rows,
     pageSize,
-    count: () => countQuery.then((rows) => rows[0]?.count ?? 0),
-    rows: () => withPagination(baseQuery.$dynamic(), page, pageSize),
-    map: (row) => ({
+    (row) => ({
       ...mapFeedbackListMessage(row.message),
       conversationTitle: row.conversationTitle ?? null,
       userId: row.userId ?? null,
@@ -594,7 +585,8 @@ export async function listAuditMessages(params: QueryOutputOf<typeof aiAuditCont
       nickname: row.nickname ?? null,
       question: null,
     }),
-  });
+    total,
+  );
 }
 
 /**

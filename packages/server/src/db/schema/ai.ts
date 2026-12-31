@@ -154,7 +154,7 @@ export const aiMessages = pgTable(
       foreignColumns: [t.conversationId, t.id],
     }),
     check('ai_messages_parent_precedes_child', sql`${t.parentId} < ${t.id}`),
-    index('ai_messages_created_at_idx').on(t.createdAt),
+    index('ai_messages_created_at_idx').on(t.createdAt, t.id),
   ],
 );
 

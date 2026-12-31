@@ -15,16 +15,19 @@ import {
   USER_BEHAVIOR_EVENT_TYPE_LABELS,
   analyticsSessionSortFields,
 } from '@zenith/shared/analytics';
-import { FilterSelect, KeywordInput } from '@/components/search-filters';
+import { DateRangeFilter, FilterSelect, KeywordInput } from '@/components/search-filters';
+import { formatDateTimeRangeValuesForApi } from '@/utils/date';
 import { msToReadable, sectionStyle, type DeviceFilter } from './analytics-format';
 import { useListPage } from '@/hooks/useListPage';
 
 interface SearchParams {
   username: string;
+  userId: string;
+  range: [Date, Date] | null;
   deviceType?: DeviceFilter;
 }
 
-const defaultSearchParams: SearchParams = { username: '', deviceType: undefined };
+const defaultSearchParams: SearchParams = { username: '', userId: '', range: null, deviceType: undefined };
 
 // 标签取 shared SSOT；颜色是时间轴 UI 表现，留在页面侧
 const TIMELINE_EVENT_META: Record<
@@ -126,7 +129,16 @@ export default function AnalyticsSessionsTab() {
     pageSize: 20,
     params: { siteId, appId, environment },
     useList: useAnalyticsSessions,
-    toQuery: (s) => ({ username: s.username.trim(), deviceType: s.deviceType }),
+    toQuery: (s) => {
+      const [startTime, endTime] = formatDateTimeRangeValuesForApi(s.range);
+      return {
+        username: s.username,
+        userId: Number(s.userId) || undefined,
+        startTime,
+        endTime,
+        deviceType: s.deviceType,
+      };
+    },
     extraQuery: sort,
   });
   const scopeKey = JSON.stringify([siteId, appId, environment]);
@@ -187,14 +199,18 @@ export default function AnalyticsSessionsTab() {
   return (
     <div style={sectionStyle}>
       <ListSearchToolbar
-        keyword={<KeywordInput placeholder="用户名" {...bindKeyword('username')} width={200} />}
+        keyword={<KeywordInput placeholder="用户名（精确）" {...bindKeyword('username')} width={200} />}
         filters={
-          <FilterSelect
-            placeholder="全部设备"
-            items={ANALYTICS_DEVICE_TYPE_OPTIONS}
-            {...bind('deviceType')}
-            width={150}
-          />
+          <>
+            <KeywordInput placeholder="用户 ID" {...bindKeyword('userId')} width={110} />
+            <FilterSelect
+              placeholder="全部设备"
+              items={ANALYTICS_DEVICE_TYPE_OPTIONS}
+              {...bind('deviceType')}
+              width={150}
+            />
+            <DateRangeFilter {...bind('range')} />
+          </>
         }
         onSearch={handleSearch}
         onReset={handleReset}

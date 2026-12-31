@@ -181,7 +181,14 @@ describe('API access log filtering and projection', () => {
     );
     expect(compiled.sql).toContain('"query_params"::text ilike');
     expect(compiled.sql).toContain('"request_body"::text ilike');
-    expect(compiled.params).toEqual(['%/api/100\\%\\_x%', 'req\\_7%', '%50\\%\\_\\\\%', '%50\\%\\_\\\\%']);
+    expect(compiled.params).toEqual([
+      '%/api/100\\%\\_x%',
+      'req\\_7%',
+      '%50\\%\\_\\\\%',
+      '%50\\%\\_\\\\%',
+      expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+    ]);
+    expect(compiled.sql).toContain('"created_at" >=');
   });
 
   it('keeps success status and date bounds inclusive through the entire end date', () => {

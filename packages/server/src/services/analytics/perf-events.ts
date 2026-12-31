@@ -1,8 +1,8 @@
-import { and, asc, eq, gte, lt, isNotNull, sql, desc } from 'drizzle-orm';
+import { and, eq, gte, lt, isNotNull, sql, desc } from 'drizzle-orm';
 import { db } from '../../db';
-import { buildListResult } from '../../lib/list-query';
+import { seekOrder, seekPageResult } from '../../lib/seek-page';
 import { userEvents, analyticsSessions, analyticsDailyRollup } from '../../db/schema';
-import type { PaginationQuery, QueryOutputOf } from '@zenith/shared/core';
+import type { QueryOutputOf } from '@zenith/shared/core';
 import type { AnalyticsEnvironment } from '@zenith/shared/analytics';
 import {
   analyticsContract,
@@ -10,7 +10,7 @@ import {
   ANALYTICS_ENVIRONMENT_LABELS,
 } from '@zenith/shared/analytics';
 import { tenantScope } from '../../lib/tenant';
-import { buildWhere, dateRangeConditions, withPagination, keywordCondition } from '../../lib/where-helpers';
+import { buildWhere, dateRangeConditions, keywordCondition } from '../../lib/where-helpers';
 import { formatDateTime, formatDate, APP_TIME_ZONE, startOfDayAgo, startOfRecentDays } from '../../lib/datetime';
 import { localDate } from '../../lib/datetime-sql';
 import { clampDays, startOfDaysAgo } from '../../lib/analytics-helpers';
@@ -249,10 +249,11 @@ export async function getRealtime(q: { siteId?: number; appId?: string; environm
 /** 事件列表筛选：字段由契约派生，时间范围由路由 / 导出定义经 parseDateRangeStart / End 预解析为 Date */
 export type EventListFilter = Omit<
   QueryOutputOf<typeof analyticsContract.events>,
-  'page' | 'pageSize' | 'startTime' | 'endTime'
+  'cursor' | 'includeTotal' | 'pageSize' | 'startTime' | 'endTime'
 > & { startTime?: Date; endTime?: Date };
 
-export type EventListQuery = EventListFilter & PaginationQuery;
+export type EventListQuery = EventListFilter &
+  Pick<QueryOutputOf<typeof analyticsContract.events>, 'pageSize' | 'cursor' | 'includeTotal'>;
 
 function buildEventListWhere(q: EventListFilter) {
   const onlyRecent = q.startTime === undefined && q.endTime === undefined;
@@ -269,67 +270,64 @@ function buildEventListWhere(q: EventListFilter) {
 }
 
 export async function listAnalyticsEvents(q: EventListQuery) {
-  const { page, pageSize } = q;
   const where = buildEventListWhere(q);
-
-  return buildListResult({
-    page,
-    pageSize,
-    count: () => db.$count(userEvents, where),
-    rows: () =>
-      withPagination(
-        db
-          .select({
-            id: userEvents.id,
-            userId: userEvents.userId,
-            username: userEvents.username,
-            eventType: userEvents.eventType,
-            eventName: userEvents.eventName,
-            pagePath: userEvents.pagePath,
-            pageTitle: userEvents.pageTitle,
-            elementKey: userEvents.elementKey,
-            elementLabel: userEvents.elementLabel,
-            componentArea: userEvents.componentArea,
-            durationMs: userEvents.durationMs,
-            browser: userEvents.browser,
-            os: userEvents.os,
-            deviceType: userEvents.deviceType,
-            region: userEvents.region,
-            sessionId: userEvents.sessionId,
-            createdAt: userEvents.createdAt,
-            memberId: userEvents.memberId,
-            source: userEvents.source,
-            appId: userEvents.appId,
-            environment: userEvents.environment,
-            isTest: userEvents.isTest,
-            properties: userEvents.properties,
-          })
-          .from(userEvents)
-          .where(where)
-          .orderBy(
-            ...(q.sortBy
-              ? [
-                  sql`${q.sortOrder === 'asc' ? asc(userEvents[q.sortBy]) : desc(userEvents[q.sortBy])} nulls last`,
-                  desc(userEvents.id),
-                ]
-              : [desc(userEvents.createdAt), desc(userEvents.id)]),
-          )
-          .$dynamic(),
-        page,
-        pageSize,
-      ),
-    map: ({ properties, ...r }) => {
-      // $api 事件行内摘要：免去逐条点开详情排查接口问题
-      const props = (properties ?? null) as { url?: unknown; status?: unknown } | null;
-      const isApi = r.eventType === 'api_request';
-      return {
-        ...r,
-        createdAt: formatDateTime(r.createdAt),
-        apiUrl: isApi && typeof props?.url === 'string' ? props.url.slice(0, 512) : null,
-        apiStatus: isApi && typeof props?.status === 'number' ? props.status : null,
-      };
-    },
-  });
+  const duration = q.sortBy === 'durationMs';
+  const { orderBy, after, cursorValue } = seekOrder(
+    duration ? userEvents.durationMs : userEvents.createdAt,
+    userEvents.id,
+    duration ? 'integer' : 'time',
+    q.sortOrder === 'asc',
+    q.cursor,
+  );
+  const [rows, total] = await Promise.all([
+    db
+      .select({
+        id: userEvents.id,
+        userId: userEvents.userId,
+        username: userEvents.username,
+        eventType: userEvents.eventType,
+        eventName: userEvents.eventName,
+        pagePath: userEvents.pagePath,
+        pageTitle: userEvents.pageTitle,
+        elementKey: userEvents.elementKey,
+        elementLabel: userEvents.elementLabel,
+        componentArea: userEvents.componentArea,
+        durationMs: userEvents.durationMs,
+        browser: userEvents.browser,
+        os: userEvents.os,
+        deviceType: userEvents.deviceType,
+        region: userEvents.region,
+        sessionId: userEvents.sessionId,
+        createdAt: userEvents.createdAt,
+        memberId: userEvents.memberId,
+        source: userEvents.source,
+        appId: userEvents.appId,
+        environment: userEvents.environment,
+        isTest: userEvents.isTest,
+        apiUrl: sql<
+          string | null
+        >`case when ${userEvents.eventType} = 'api_request' and jsonb_typeof(${userEvents.properties}->'url') = 'string' then left(${userEvents.properties} ->> 'url', 512) end`,
+        apiStatus: sql<
+          number | null
+        >`case when ${userEvents.eventType} = 'api_request' and jsonb_typeof(${userEvents.properties}->'status') = 'number'
+              and (${userEvents.properties} ->> 'status') ~ '^-?[0-9]{1,9}$' then (${userEvents.properties} ->> 'status')::integer end`,
+        cursorValue,
+      })
+      .from(userEvents)
+      .where(buildWhere(where, after))
+      .orderBy(...orderBy)
+      .limit(q.pageSize + 1),
+    q.includeTotal ? db.$count(userEvents, where) : undefined,
+  ]);
+  return seekPageResult(
+    rows,
+    q.pageSize,
+    ({ cursorValue: _cursor, createdAt, ...row }) => ({
+      ...row,
+      createdAt: formatDateTime(createdAt),
+    }),
+    total,
+  );
 }
 
 export async function getEventDetail(id: number) {

@@ -353,8 +353,8 @@ export function useAnalyticsHeatmap(
 
 // ─── 事件数据管理 ─────────────────────────────────────────────────────────────
 
-export function useAnalyticsEvents(params: AnalyticsEventsParams) {
-  return useApiQuery(analyticsContract.events, { query: params }, { placeholderData: keepPreviousData });
+export function useAnalyticsEvents(params: AnalyticsEventsParams, enabled = true) {
+  return useApiQuery(analyticsContract.events, { query: params }, { enabled });
 }
 
 export function useAnalyticsEventDetail(id: number | undefined, enabled = true) {

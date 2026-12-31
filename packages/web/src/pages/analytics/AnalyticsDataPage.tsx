@@ -33,12 +33,11 @@ import { createOperationColumn } from '@/components/ResponsiveTableActions';
 import { SearchToolbar } from '@/components/SearchToolbar';
 import ExportButton from '@/components/ExportButton';
 import AppModal from '@/components/AppModal';
-import { formatDateTime, formatDateTimeRangeValuesForApi } from '@/utils/date';
+import { formatDateTime } from '@/utils/date';
 import {
   eventMetaReferencesQueryOptions,
   useAnalyticsEventDetail,
   useAnalyticsEventMeta,
-  useAnalyticsEvents,
   useAnalyticsRollup,
   useCleanAnalyticsEvents,
   useDeleteAnalyticsEventMeta,
@@ -53,13 +52,7 @@ import type {
   EventListItem,
   UserBehaviorEventType,
 } from '@zenith/shared/analytics';
-import {
-  ANALYTICS_DEVICE_TYPES,
-  USER_BEHAVIOR_EVENT_TYPE_LABELS,
-  USER_BEHAVIOR_EVENT_TYPE_OPTIONS,
-  userBehaviorEventTypeEnum,
-} from '@zenith/shared/analytics';
-import { enumValueOf } from '@zenith/shared/core';
+import { USER_BEHAVIOR_EVENT_TYPE_LABELS, USER_BEHAVIOR_EVENT_TYPE_OPTIONS } from '@zenith/shared/analytics';
 import { usePermission } from '@/hooks/usePermission';
 import { useUrlTabState } from '@/hooks/useUrlTabState';
 import { useTabScopedSelection } from '@/hooks/useTabScopedSelection';
@@ -74,15 +67,7 @@ import { confirmDanger, confirmDelete } from '@/utils/confirm';
 import { useEditModal } from '@/hooks/useEditModal';
 import { abortSubmit } from '@/lib/abort-submit';
 import { toUserOptions } from '@/hooks/queries/users';
-import {
-  EMPTY_PLACEHOLDER,
-  copyableNoColumn,
-  dateColumn,
-  dateTimeColumn,
-  renderEllipsis,
-  useServerTableSort,
-} from '@/utils/table-columns';
-import { analyticsEventSortFields } from '@zenith/shared/analytics';
+import { EMPTY_PLACEHOLDER, copyableNoColumn, dateColumn, dateTimeColumn, renderEllipsis } from '@/utils/table-columns';
 import { dateTimeSorter, numberSorter } from '@/utils/table-sorters';
 import { JsonBlock } from '@/components/JsonBlock';
 import { msToReadable, nullableText, trimToNull } from './analytics-format';
@@ -105,7 +90,8 @@ import {
   type EventMetaPayload,
   type SettingsPayload,
 } from './analytics-data-shared';
-import { useAnalyticsDataSearch } from './useAnalyticsDataSearch';
+import { useAnalyticsDataSearch, useAnalyticsEventWindow } from './useAnalyticsDataSearch';
+import { CursorPagination } from '@/components/list-page/CursorPagination';
 
 export default function AnalyticsDataPage() {
   const queryClient = useQueryClient();
@@ -121,28 +107,8 @@ export default function AnalyticsDataPage() {
 
   const { submittedParams: submittedMetaSearch } = metaList;
 
-  // 已提交筛选 → 契约查询参数：列表与导出共用同一份映射
-  const [startTime, endTime] = formatDateTimeRangeValuesForApi(submittedEventSearch.timeRange);
-  const eventFilterQuery = useFilterQuery({
-    eventType: enumValueOf(userBehaviorEventTypeEnum.options, submittedEventSearch.eventType),
-    eventName: submittedEventSearch.eventName,
-    username: submittedEventSearch.username,
-    pagePath: submittedEventSearch.pagePath,
-    deviceType: enumValueOf(ANALYTICS_DEVICE_TYPES, submittedEventSearch.deviceType),
-    startTime,
-    endTime,
-  });
-
-  const { sort, sortColumn, changeSort } = useServerTableSort(analyticsEventSortFields, {
-    urlKey: 'eventList',
-    defaultSort: { sortBy: 'createdAt', sortOrder: 'desc' },
-  });
-  const eventsQuery = useAnalyticsEvents({
-    page: eventList.page,
-    pageSize: eventList.pageSize,
-    ...eventFilterQuery,
-    ...sort,
-  });
+  const { eventsQuery, eventTotal, eventNavigation, eventFilterQuery, sortColumn, changeSort } =
+    useAnalyticsEventWindow(submittedEventSearch, eventList.pageSize, activeTab === 'events');
   const detailQuery = useAnalyticsEventDetail(detailEventId, detailEventId !== undefined && canReadDetail);
   const eventDetail = detailQuery.data ?? null;
   const detailLoading = detailQuery.isFetching;
@@ -229,7 +195,7 @@ export default function AnalyticsDataPage() {
       onOk: async () => {
         await cleanMutation.mutateAsync({ query: { days } });
         Toast.success('清除成功');
-        eventList.setPage(1);
+        eventNavigation.reset();
       },
     });
   };
@@ -894,8 +860,17 @@ export default function AnalyticsDataPage() {
                   {...eventList.bind('eventType')}
                   width={150}
                 />
-                <KeywordInput placeholder="用户名" {...eventList.bindKeyword('username')} width={140} />
+                <KeywordInput placeholder="用户名（精确）" {...eventList.bindKeyword('username')} width={140} />
+                <KeywordInput placeholder="用户 ID" {...eventList.bindKeyword('userId')} width={100} />
                 <KeywordInput placeholder="页面路径" {...eventList.bindKeyword('pagePath')} width={180} />
+                <FilterSelect
+                  placeholder="路径前缀"
+                  items={[
+                    { value: 'prefix', label: '路径前缀' },
+                    { value: 'contains', label: '路径包含' },
+                  ]}
+                  {...eventList.bind('pathMatch')}
+                />
                 <FilterSelect placeholder="全部设备" items={DEVICE_OPTIONS} {...eventList.bind('deviceType')} />
                 <DateRangeFilter {...eventList.bind('timeRange')} />
               </>
@@ -964,8 +939,21 @@ export default function AnalyticsDataPage() {
 
           <ConfigurableTable
             columns={eventColumns}
-            onChange={(change) => changeSort(change, () => eventList.setPage(1))}
-            {...listTableProps(eventsQuery, { pagination: eventList.buildPagination, empty: '暂无数据' })}
+            onChange={(change) => changeSort(change, eventNavigation.reset)}
+            dataSource={eventsQuery.data?.list ?? []}
+            loading={eventsQuery.isPending}
+            refreshLoading={eventsQuery.isFetching}
+            onRefresh={() => void eventsQuery.refetch()}
+            pagination={false}
+            rowKey="id"
+            empty="暂无数据"
+          />
+          <CursorPagination
+            navigation={eventNavigation}
+            nextCursor={eventsQuery.data?.nextCursor ?? null}
+            loading={eventsQuery.isFetching}
+            counting={eventTotal.isFetching}
+            total={eventTotal.data?.total}
           />
 
           <SideSheet

@@ -3,7 +3,6 @@ import { Tag, Typography } from '@douyinfe/semi-ui';
 import type { ColumnProps } from '@douyinfe/semi-ui/lib/es/table';
 import { aiAuditContract, aiAuditSortFields } from '@zenith/shared/ai';
 import type { AiFeedbackItem } from '@zenith/shared/ai';
-import { keepPreviousData } from '@tanstack/react-query';
 import type { QueryOf } from '@zenith/shared/core';
 import { enumValueOf } from '@zenith/shared/core';
 import { formatDateRangeValuesForApi } from '@/utils/date';
@@ -16,7 +15,8 @@ import { contractKey, useApiQuery } from '@/lib/contract-query';
 import { DateRangeFilter, FilterSelect, KeywordInput } from '@/components/search-filters';
 import { AiMessageSnippet, AiUserCell } from '../ai-display';
 import { ListSearchToolbar } from '@/components/list-page';
-import { useListPage } from '@/hooks/useListPage';
+import { useListSearch } from '@/hooks/useListSearch';
+import { CursorPagination, useCursorPagination } from '@/components/list-page/CursorPagination';
 
 const { Text } = Typography;
 
@@ -28,8 +28,8 @@ const auditKeys = {
   lists: contractKey(aiAuditContract.messages),
 };
 
-function useAuditList(params: AuditParams) {
-  return useApiQuery(aiAuditContract.messages, { query: params }, { placeholderData: keepPreviousData });
+function useAuditList(params: AuditParams, enabled = true) {
+  return useApiQuery(aiAuditContract.messages, { query: params }, { enabled });
 }
 
 function useAuditContext(msgId: number | null) {
@@ -54,18 +54,24 @@ export default function AiAuditPage() {
     urlKey: 'list',
     defaultSort: { sortBy: 'createdAt', sortOrder: 'desc' },
   });
-  const { bind, bindKeyword, handleSearch, handleReset, resetPage, tableProps } = useListPage({
+  const { bind, bindKeyword, handleSearch, handleReset, submittedParams, pageSize } = useListSearch({
     urlKey: 'list',
-    pageSizeOpts: [10, 20, 50],
+    pageSize: 20,
     defaults: defaultSearchParams,
     listKey: auditKeys.lists,
-    useList: useAuditList,
-    toQuery: (s) => {
-      const [startDate, endDate] = formatDateRangeValuesForApi(s.range);
-      return { keyword: s.keyword, role: enumValueOf(AUDIT_ROLES, s.role), startDate, endDate };
-    },
-    extraQuery: sort,
   });
+  const [startDate, endDate] = formatDateRangeValuesForApi(submittedParams.range);
+  const query = {
+    keyword: submittedParams.keyword,
+    role: enumValueOf(AUDIT_ROLES, submittedParams.role),
+    startDate,
+    endDate,
+    pageSize,
+    ...sort,
+  };
+  const navigation = useCursorPagination(query);
+  const list = useAuditList({ ...query, cursor: navigation.cursor });
+  const count = useAuditList({ ...query, pageSize: 1, includeTotal: true }, navigation.wantsCount);
   const [contextMsgId, setContextMsgId] = useState<number | null>(null);
   const [traceMsg, setTraceMsg] = useState<AiFeedbackItem | null>(null);
   const contextQuery = useAuditContext(contextMsgId);
@@ -142,8 +148,20 @@ export default function AiAuditPage() {
       />
       <ConfigurableTable<AiFeedbackItem>
         columns={columns}
-        onChange={(change) => changeSort(change, resetPage)}
-        {...tableProps}
+        onChange={(change) => changeSort(change, navigation.reset)}
+        dataSource={list.data?.list ?? []}
+        loading={list.isPending}
+        refreshLoading={list.isFetching}
+        onRefresh={() => void list.refetch()}
+        pagination={false}
+        rowKey="id"
+      />
+      <CursorPagination
+        navigation={navigation}
+        nextCursor={list.data?.nextCursor ?? null}
+        loading={list.isFetching}
+        counting={count.isFetching}
+        total={count.data?.total}
       />
       <AiConversationContextModal
         visible={contextMsgId !== null}

@@ -84,7 +84,7 @@ export function dictQuery(dict: string, description?: string) {
 
 /** 分页查询参数；列表接口用 `paginationQuery.extend({ ... })` 追加筛选字段 */
 export const paginationQuery = z.object({
-  page: z.coerce.number().int().min(1).default(1).meta({ description: '页码（从 1 开始）', example: 1 }),
+  page: z.coerce.number().int().min(1).max(5000).default(1).meta({ description: '页码（1–5000）', example: 1 }),
   pageSize: z.coerce
     .number()
     .int()
@@ -96,6 +96,19 @@ export const paginationQuery = z.object({
 
 /** 契约解析后的分页参数（page / pageSize 已补默认值并限界），作为服务层列表函数的入参类型 */
 export type PaginationQuery = z.infer<typeof paginationQuery>;
+
+/** Ordered lists send the previous row's exact sort value and unique ID. */
+export const seekPageQuery = paginationQuery.pick({ pageSize: true }).extend({
+  cursor: z
+    .string()
+    .max(100)
+    .regex(/^\d{1,10}\|(?:null|-?\d{1,10}|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z)$/)
+    .optional(),
+});
+
+export function seekPage<T extends z.ZodType>(item: T) {
+  return z.object({ list: z.array(item), nextCursor: z.string().nullable(), total: z.int().optional() });
+}
 
 /**
  * 时间范围端点参数（`startTime` / `endTime` 等）。
