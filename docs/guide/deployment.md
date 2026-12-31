@@ -56,7 +56,7 @@ VITE_DEPLOYMENT_ID=zenith-admin
 | `api` | HTTP、WebSocket、IoT 和 CMS 接入，向后台队列投递任务 | `http://localhost:3300/api/health/readyz` |
 | `worker` | 任务中心、业务 Cron、系统周期任务和后台队列消费 | `http://localhost:3301/readyz` |
 
-生产环境必须显式声明角色。拆分部署时给两类进程分别设置 `ZENITH_ROLES`，让它们连接同一个数据库和 Redis。纯 Worker 的监听端口由 `WORKER_HEALTH_PORT` 控制。表中就绪探针只列出默认地址，启动、存活探针与判定口径见[健康探针与日志可见性](../ops/observability.md#健康探针与日志可见性)。进程管理器的停机时限须大于 `SHUTDOWN_GRACE_MS`，默认 API / all 为 15 秒，纯 Worker 为 120 秒。
+生产环境必须显式声明角色。拆分部署时给两类进程分别设置 `ZENITH_ROLES`，让它们连接同一个数据库和 Redis。纯 Worker 的监听端口由 `WORKER_HEALTH_PORT` 控制。表中就绪探针只列出默认地址，启动、存活探针与判定口径见[健康探针与日志可见性](../ops/observability.md#健康探针与日志可见性)。进程管理器的停机时限须大于 `SHUTDOWN_GRACE_MS`，默认 API / all 为 15 秒，纯 Worker 为 120 秒；Kubernetes 的终止宽限与 `preStop` 配置见[Kubernetes 优雅停机](#kubernetes-优雅停机)。
 
 API 在共享投递通道可用后就绪，可以先接收并持久化任务。没有活跃 Worker 时，API 就绪信息的 `checks.workers` 显示 `degraded`，任务由上线后的 Worker 领取。Worker 完成目录装配、队列校验和执行器绑定后就绪。节点亲和任务由资源所在进程执行。 [系统调度](../backend/cron-jobs.md)
 
@@ -220,6 +220,27 @@ containers:
 ```
 
 滚动更新的完成条件依赖 Pod 的 Ready 状态与 `minReadySeconds`，因此 `kubectl rollout status` 只有在就绪探针通过后才报告新副本可用。
+
+### Kubernetes 优雅停机
+
+进程收到 SIGTERM / SIGINT 后停止接入、排空作业并关闭数据库、Redis 与 OpenTelemetry，整个流程受 `SHUTDOWN_GRACE_MS` 硬闸限制（API / `all` 默认 15 秒，纯 Worker 默认 120 秒）。Kubernetes 的 `terminationGracePeriodSeconds` 从开始终止时计时并覆盖 `preStop` 与停机全过程，须大于 `preStop` 时长、`SHUTDOWN_GRACE_MS` 与退出缓冲之和：默认值下 API 建议至少 30 秒，纯 Worker 建议至少 140 秒。
+
+- `preStop` 等待 5 秒，让 Service / Ingress 端点摘除生效，避免请求继续进入正在关闭的 Pod：
+
+```yaml
+terminationGracePeriodSeconds: 140   # API 使用 30
+containers:
+  - name: worker
+    lifecycle:
+      preStop:
+        exec:
+          command: ['/bin/sh', '-c', 'sleep 5']
+```
+
+- 调整 `SHUTDOWN_GRACE_MS` 时同步调整 `terminationGracePeriodSeconds`，并保持后者更大。
+- 容器入口必须以 `exec` 启动 Node，确保 SIGTERM 送达主进程；Server 镜像入口使用 `exec node dist/index.js`。
+- `all` 角色默认按 API 的 15 秒硬闸停机；运行后台作业的生产负载拆分 `api` 与 `worker` 角色，或显式调大 `SHUTDOWN_GRACE_MS` 与 `terminationGracePeriodSeconds`。
+- 停机开始后关闭监听与 WebSocket 连接（关闭码 1001）；在途 HTTP 请求最多等待 10 秒，超出排空预算的 pg-boss 作业由租约过期后恢复。
 
 ## 更新部署
 
