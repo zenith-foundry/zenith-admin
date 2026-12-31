@@ -193,6 +193,23 @@ export async function notifyWithin<K extends NotificationEventKey>(
   return executor.transaction((tx) => persistNotification(tx, eventKey, input));
 }
 
+/** 批量登记无业务对象引用的通知，返回本次实际插入的去重键。 */
+export async function notifyManyWithin<K extends NotificationEventKey>(
+  executor: DbExecutor,
+  eventKey: K,
+  inputs: readonly (Omit<NotifyInput<K>, 'subjectRefs' | 'dedupeKey'> & { dedupeKey: string })[],
+): Promise<Set<string>> {
+  if (!isNotificationEventKey(eventKey)) throw new Error(`未注册的通知事件：${String(eventKey)}`);
+  const values = inputs.filter((input) => input.recipients.length > 0).map((input) => buildValues(eventKey, input));
+  if (values.length === 0) return new Set();
+  const rows = await executor
+    .insert(notificationOutbox)
+    .values(values)
+    .onConflictDoNothing()
+    .returning({ dedupeKey: notificationOutbox.dedupeKey });
+  return new Set(rows.flatMap(({ dedupeKey }) => (dedupeKey === null ? [] : [dedupeKey])));
+}
+
 async function persistNotification<K extends NotificationEventKey>(
   executor: DbTransaction,
   eventKey: K,

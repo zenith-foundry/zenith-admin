@@ -1,3 +1,4 @@
+import { loadAccessibleSubtree } from './drive-subtree';
 import { HTTPException } from 'hono/http-exception';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { Readable } from 'node:stream';
@@ -31,13 +32,7 @@ import { saveGeneratedManagedFile } from '../files/files.service';
 import { ensureNodeRoleOnAll, loadDriveSubjects, resolveNodeRoles } from './drive-access.service';
 import { logDriveActivity } from './drive-activity.service';
 import { scheduleNodeRenditions, isTextIndexCandidate, isThumbnailCandidate } from './drive-renditions.service';
-import {
-  copySubtree,
-  loadAccessibleSubtree,
-  loadNodesByIds,
-  purgeExpiredRecycleNodes,
-  resolveWritableParent,
-} from './drive-nodes.service';
+import { copySubtree, loadNodesByIds, purgeExpiredRecycleNodes, resolveWritableParent } from './drive-nodes.service';
 import { notifyBatchDownloadReady } from './drive-notify.service';
 import { recalcSpaceUsage } from './drive-spaces.service';
 import { getDriveSettings } from './drive-settings.service';

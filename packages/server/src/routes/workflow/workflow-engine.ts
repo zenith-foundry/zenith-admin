@@ -1,6 +1,6 @@
 import { OpenAPIHono } from '@hono/zod-openapi';
 import { workflowEngineContract } from '@zenith/shared/workflow';
-import { defineContractRoute } from '../../lib/contract-route';
+import { defineAutoDurableContractRoute, defineContractRoute } from '../../lib/contract-route';
 import { okBody, validationHook } from '../../lib/openapi-schemas';
 import { lazyService } from '../../lib/lazy-service';
 const { requirePlatformWorkflowAccess } = lazyService(() => import('../../services/workflow/workflow-access'));
@@ -18,7 +18,6 @@ const {
   skipWorkflowJob,
   getWorkflowJobsSummary,
   batchRetryWorkflowJobs,
-  batchSkipWorkflowJobs,
   replayDeadJobs,
   previewReplayJobs,
   getJobFailureClusters,
@@ -109,19 +108,7 @@ const jobsBatchRetryRoute = defineContractRoute(workflowEngineContract.batchRetr
   },
 });
 
-const jobsBatchSkipRoute = defineContractRoute(workflowEngineContract.batchSkipJobs, {
-  handler: async (c) => {
-    const { ids } = c.req.valid('json');
-    const result = await batchSkipWorkflowJobs(ids);
-    return c.json(
-      okBody(
-        result,
-        `已跳过 ${result.success} 项${result.skipped > 0 ? `，${result.skipped} 项状态不满足已跳过` : ''}`,
-      ),
-      200,
-    );
-  },
-});
+const jobsBatchSkipRoute = defineAutoDurableContractRoute(workflowEngineContract.batchSkipJobs, {});
 
 const jobsReplayDeadRoute = defineContractRoute(workflowEngineContract.replayDeadJobs, {
   handler: async (c) => {

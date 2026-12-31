@@ -1,6 +1,6 @@
 import { HTTPException } from 'hono/http-exception';
 import { requireTenantUser } from '../../lib/user-nicknames';
-import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, sql } from 'drizzle-orm';
+import { and, desc, eq, exists, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import type { QueryOutputOf } from '@zenith/shared/core';
 import type { ImportWikiDocsInput, WikiGovernanceKind } from '@zenith/shared/wiki';
 import { wikiGovernanceContract } from '@zenith/shared/wiki';
@@ -12,6 +12,7 @@ import {
   wikiDocs,
   wikiReviewRecords,
   wikiSearchLogs,
+  wikiSpaceMembers,
   wikiSpaces,
 } from '../../db/schema';
 import { currentUser, currentUserId } from '../../lib/context';
@@ -21,8 +22,7 @@ import logger from '../../lib/logger';
 import { getSettings } from '../../lib/settings';
 import { getCreateTenantId, tenantCondition } from '../../lib/tenant';
 import { buildWhere, withPagination } from '../../lib/where-helpers';
-import { notify } from '../messaging/notification-outbox.service';
-import { filterRecipientsWithSpaceAccess } from './notifications.service';
+import { notify, notifyManyWithin } from '../messaging/notification-outbox.service';
 import { reconcileWikiAiSync, removeWikiDocFromAiKb, syncPublishedWikiDocToAiKb } from './ai-sync.service';
 import { wikiSpaceAccessCondition } from './access';
 import { ensureSpaceRole } from './spaces.service';
@@ -162,39 +162,40 @@ async function pickGovernedIds(ids: number[]): Promise<number[]> {
  * 同文档同收件人同日去重（手动与 tick 共用按天语义），返回当次实际通知的唯一收件人数。
  */
 export async function remindGovernanceOwners(ids: number[]) {
-  const governed = await pickGovernedIds(ids);
-  if (governed.length === 0) return 0;
-  const rows = await db
-    .select({
-      id: wikiDocs.id,
-      title: wikiDocs.title,
-      tenantId: wikiDocs.tenantId,
-      spaceId: wikiDocs.spaceId,
-      targetId: sql<number | null>`coalesce(${wikiDocs.ownerId}, ${wikiDocs.createdBy})`,
-    })
-    .from(wikiDocs)
-    .where(buildWhere(inArray(wikiDocs.id, governed), eq(wikiDocs.isArchived, false)));
-
   const today = formatDateTime(new Date()).slice(0, 10);
-  // 手动提醒按「文档+收件人+日」去重，tick 按「文档+日」去重：同日手动与 tick 可能各发一条（事件源不同，刻意独立）
-  const notified = new Set<number>();
-  for (const row of rows) {
-    if (row.targetId === null) continue;
-    const recipients = await filterRecipientsWithSpaceAccess(
-      { id: row.id, title: row.title, tenantId: row.tenantId, createdBy: row.targetId, spaceId: row.spaceId },
-      [row.targetId],
-    );
-    if (recipients.length === 0) continue;
-    const outboxId = await notify('wiki.governance.maintenance_due', {
-      recipients: [{ type: 'user', id: row.targetId }],
+  return db.transaction(async (tx) => {
+    const members = tx
+      .select({ userId: wikiSpaceMembers.userId })
+      .from(wikiSpaceMembers)
+      .where(and(eq(wikiSpaceMembers.spaceId, wikiDocs.spaceId), eq(wikiSpaceMembers.userId, users.id)));
+    const rows = await tx
+      .select({ id: wikiDocs.id, title: wikiDocs.title, tenantId: wikiDocs.tenantId, targetId: users.id })
+      .from(wikiDocs)
+      .innerJoin(wikiSpaces, eq(wikiSpaces.id, wikiDocs.spaceId))
+      .innerJoin(users, eq(users.id, sql`coalesce(${wikiDocs.ownerId}, ${wikiDocs.createdBy})`))
+      .where(
+        buildWhere(
+          inArray(wikiDocs.id, ids),
+          governanceScope(),
+          eq(wikiDocs.isArchived, false),
+          eq(wikiSpaces.status, 'enabled'),
+          eq(users.status, 'enabled'),
+          sql`${users.tenantId} is not distinct from ${wikiDocs.tenantId}`,
+          or(eq(wikiSpaces.visibility, 'public'), exists(members)),
+        ),
+      );
+    // 手动提醒与定时提醒使用不同去重键。
+    const notices = rows.map((row) => ({
+      recipients: [{ type: 'user' as const, id: row.targetId }],
       vars: { docId: row.id, docTitle: row.title },
       tenantId: row.tenantId ?? null,
       dedupeKey: `wiki-governance-manual:${row.id}:${row.targetId}:${today}`,
       link: `/wiki/docs/${row.id}`,
-    });
-    if (outboxId !== null) notified.add(row.targetId);
-  }
-  return notified.size;
+    }));
+    const inserted = await notifyManyWithin(tx, 'wiki.governance.maintenance_due', notices);
+    return new Set(notices.filter((notice) => inserted.has(notice.dedupeKey)).map((notice) => notice.recipients[0].id))
+      .size;
+  });
 }
 
 export async function archiveGovernanceDocs(ids: number[], archived: boolean) {

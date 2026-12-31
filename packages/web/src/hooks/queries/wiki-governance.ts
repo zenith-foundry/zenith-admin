@@ -3,7 +3,6 @@ import { keepPreviousData, useMutation, useQueryClient, type QueryClient } from 
 import {
   wikiGovernanceContract,
   type WikiGovernanceArchiveInput,
-  type WikiGovernanceBatchInput,
   type WikiGovernanceKind,
   type WikiGovernanceOwnerInput,
   type WikiGovernanceReviewInput,
@@ -39,15 +38,8 @@ function invalidateGovernance(qc: QueryClient) {
   void qc.invalidateQueries({ queryKey: wikiGovernanceKeys.lists });
 }
 
-/** 提醒是纯通知副作用，不改变任何列表数据，无需失效；回传后端计数文案（去重后实际提醒人数） */
 export function useRemindGovernanceOwners() {
-  return useMutation({
-    mutationFn: async (body: WikiGovernanceBatchInput) => {
-      const res = await apiRaw(wikiGovernanceContract.remind, { body });
-      unwrap(res);
-      return res.message;
-    },
-  });
+  return useApiMutation(wikiGovernanceContract.remind);
 }
 
 /** 归档影响治理清单、文档列表与目录树（归档后从树 / 列表 / 收藏 / 搜索隐藏），详情同步失效；回传后端实际处理数文案 */

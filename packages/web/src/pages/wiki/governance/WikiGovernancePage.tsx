@@ -119,7 +119,14 @@ function GovernancePane({ kind }: { kind: WikiGovernanceKind }) {
               <Button
                 icon={<BellRing size={14} />}
                 loading={remindMutation.isPending}
-                onClick={() => remindMutation.mutate({ ids: selectedRowKeys }, { onSuccess: (msg) => afterBatch(msg) })}
+                onClick={() =>
+                  remindMutation.mutate(
+                    { body: { ids: selectedRowKeys } },
+                    {
+                      onSuccess: ({ sent }) => afterBatch(`已提醒 ${sent} 人（负责人/作者）`),
+                    },
+                  )
+                }
               >
                 提醒负责人 ({selectedRowKeys.length})
               </Button>

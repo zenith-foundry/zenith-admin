@@ -1,3 +1,4 @@
+import { loadAccessibleSubtrees, loadSubtree } from './drive-subtree';
 import { HTTPException } from 'hono/http-exception';
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, sql, type SQL } from 'drizzle-orm';
 import type { QueryOutputOf } from '@zenith/shared/core';
@@ -49,7 +50,6 @@ import {
   resolveNodeRole,
   resolveNodeRoles,
   visibleNodeCondition,
-  type DriveSubjectSet,
 } from './drive-access.service';
 import { childAclOf, ownAclOf } from './drive-acl';
 import {
@@ -402,50 +402,6 @@ export async function assertSubtreeNotLockedByOthers(roots: DriveNodeRow[]) {
   if (locked) throw new HTTPException(423, { message: `子目录中的「${locked.name}」已被他人签出锁定` });
 }
 
-// ─── 子树加载（含 ACL 裁剪）───────────────────────────────────────────────────
-
-/** 加载子树（含根，未删除），按深度升序 */
-export async function loadSubtree(
-  executor: DbExecutor,
-  rootId: number,
-  opts: { includeDeleted?: boolean; where?: SQL } = {},
-): Promise<DriveNodeRow[]> {
-  return executor
-    .select()
-    .from(driveNodes)
-    .where(
-      buildWhere(
-        sql`(${driveNodes.id} = ${rootId} OR ${driveNodes.ancestorIds} @> ARRAY[${rootId}]::integer[])`,
-        opts.includeDeleted ? undefined : isNull(driveNodes.deletedAt),
-        opts.where,
-      ),
-    )
-    .orderBy(asc(driveNodes.depth), asc(driveNodes.id));
-}
-
-/**
- * 按主体视角加载可访问子树：SQL 精确过滤角色 ≥ minRole 的节点，
- * 再剪掉父节点不可达的"悬空"后代（不允许穿过不可见文件夹拿到里面的文件）。
- * 根节点自身不可达时返回空数组。
- */
-export async function loadAccessibleSubtree(
-  rootId: number,
-  minRole: DriveRole,
-  subjects: DriveSubjectSet,
-  executor: DbExecutor = db,
-): Promise<DriveNodeRow[]> {
-  const rows = await loadSubtree(executor, rootId, { where: visibleNodeCondition(subjects, minRole) });
-  const reachable = new Set<number>();
-  const result: DriveNodeRow[] = [];
-  for (const row of rows) {
-    if (row.id === rootId || (row.parentId !== null && reachable.has(row.parentId))) {
-      reachable.add(row.id);
-      result.push(row);
-    }
-  }
-  return result;
-}
-
 // ─── 移动 / 复制 ──────────────────────────────────────────────────────────────
 
 export async function moveDriveNodes(data: MoveDriveNodesInput): Promise<number> {
@@ -678,7 +634,11 @@ export async function copyDriveNodes(data: CopyDriveNodesInput): Promise<DriveCo
   }
   // 子树按当前用户视角裁剪：断开继承且未授权的子目录不会随复制"越权带出"
   const subjects = await loadDriveSubjects();
-  const subtrees = await Promise.all(rows.map((r) => loadAccessibleSubtree(r.id, 'downloader', subjects)));
+  const subtrees = await loadAccessibleSubtrees(
+    rows.map((row) => row.id),
+    'downloader',
+    subjects,
+  );
   const totalNodes = subtrees.reduce((n, s) => n + s.length, 0);
   if (totalNodes > DRIVE_SYNC_COPY_MAX_NODES) {
     const { submitAsyncTask } = await import('../../lib/task-center');

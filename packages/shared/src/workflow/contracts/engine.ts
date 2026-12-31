@@ -1,15 +1,7 @@
 import * as z from 'zod';
-import {
-  batchIdsBody,
-  idParam,
-  idQuery,
-  keywordQuery,
-  paginated,
-  paginationQuery,
-  queryEnum,
-} from '../../core/api-schemas';
+import { idParam, idQuery, keywordQuery, paginated, paginationQuery, queryEnum } from '../../core/api-schemas';
 import { defineContract, op } from '../../core/contract';
-import { naturalSyncCommand, syncCommand } from '../../core/command';
+import { durableCommand, naturalSyncCommand, syncCommand } from '../../core/command';
 import { systemSchedulerTaskBaseSchema } from '../../platform/contracts';
 import {
   WORKFLOW_DEFINITION_STATUSES,
@@ -29,6 +21,7 @@ import {
 import {
   workflowEngineActionFilterSchema,
   workflowJobBatchRetrySchema,
+  workflowJobBatchIdsSchema,
   workflowJobReplayFilterSchema,
   workflowJobReplaySchema,
   workflowJobRetrySchema,
@@ -691,10 +684,10 @@ export const workflowEngineContract = defineContract(
     batchSkipJobs: op.post('/jobs/batch-skip', {
       access: { permission: 'workflow:engine:operate' },
       audit: '批量跳过工作流作业',
-      body: batchIdsBody,
+      body: workflowJobBatchIdsSchema,
       response: workflowJobBatchResultSchema,
       summary: '批量跳过作业',
-      command: syncCommand('workflows.engine.jobs.batch.skip.post'),
+      command: durableCommand('workflows.engine.jobs.batch.skip.post'),
     }),
     replayDeadJobs: op.post('/jobs/replay-dead', {
       access: { permission: 'workflow:engine:operate' },

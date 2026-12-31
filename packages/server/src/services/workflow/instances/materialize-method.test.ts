@@ -9,7 +9,7 @@ vi.mock('../workflow-assignee-resolver.service', () => ({
   resolveAssigneeIds: async () => state.users,
   resolveAdminUserId: async () => 1,
 }));
-vi.mock('../workflow-delegations.service', () => ({ resolveActiveDelegate: async () => null }));
+vi.mock('../workflow-delegations.service', () => ({ resolveActiveDelegates: async () => new Map() }));
 vi.mock('./assignees', () => ({ applyAssigneeRuntimeStrategies: async () => ({ ids: state.users, excluded: [] }) }));
 vi.mock('./async-jobs', () => ({ armNewTasksAsyncJobs: async () => undefined }));
 import { advanceAndMaterialize } from './materialize';

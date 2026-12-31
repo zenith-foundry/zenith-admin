@@ -1,6 +1,6 @@
 import { workflowDelegationContract, workflowDelegationSchema } from '@zenith/shared/workflow';
 import type { QueryOutputOf } from '@zenith/shared/core';
-import { and, asc, desc, eq, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import { db } from '../../db';
 import { workflowDelegations } from '../../db/schema';
 import { HTTPException } from 'hono/http-exception';
@@ -52,30 +52,47 @@ export async function resolveActiveDelegate(
   principalId: number,
   definitionId: number,
   now = new Date(),
-): Promise<{ delegateId: number; mode: 'full' | 'suggest' } | null> {
+): Promise<ActiveDelegation | null> {
+  return (await resolveActiveDelegates(exec, [principalId], definitionId, now)).get(principalId) ?? null;
+}
+
+type ActiveDelegation = { delegateId: number; mode: 'full' | 'suggest' };
+
+export async function resolveActiveDelegates(
+  exec: DbExecutor,
+  principalIds: number[],
+  definitionId: number,
+  now = new Date(),
+): Promise<Map<number, ActiveDelegation>> {
+  if (principalIds.length === 0) return new Map();
   const rows = await exec
-    .select({
+    .selectDistinctOn([workflowDelegations.principalId], {
+      principalId: workflowDelegations.principalId,
       delegateId: workflowDelegations.delegateId,
-      definitionId: workflowDelegations.definitionId,
       mode: workflowDelegations.mode,
-      enabled: workflowDelegations.enabled,
-      startAt: workflowDelegations.startAt,
-      endAt: workflowDelegations.endAt,
     })
     .from(workflowDelegations)
     .where(
       and(
-        eq(workflowDelegations.principalId, principalId),
+        inArray(workflowDelegations.principalId, principalIds),
         eq(workflowDelegations.enabled, true),
         or(isNull(workflowDelegations.definitionId), eq(workflowDelegations.definitionId, definitionId)),
+        or(isNull(workflowDelegations.startAt), lte(workflowDelegations.startAt, now)),
+        or(isNull(workflowDelegations.endAt), gte(workflowDelegations.endAt, now)),
       ),
+    )
+    .orderBy(
+      workflowDelegations.principalId,
+      sql`${workflowDelegations.definitionId} desc nulls last`,
+      desc(workflowDelegations.id),
     );
-  const active = rows.filter((r) => isActive(r, now));
-  if (active.length === 0) return null;
-  // 流程专属委托优先于全局委托
-  active.sort((a, b) => (b.definitionId ?? -1) - (a.definitionId ?? -1));
-  const hit = active[0];
-  return hit.delegateId === principalId ? null : { delegateId: hit.delegateId, mode: hit.mode ?? 'full' };
+  const delegates = new Map<number, ActiveDelegation>();
+  for (const row of rows) {
+    if (row.delegateId !== row.principalId) {
+      delegates.set(row.principalId, { delegateId: row.delegateId, mode: row.mode ?? 'full' });
+    }
+  }
+  return delegates;
 }
 
 async function ensureUserExists(id: number, msg: string) {

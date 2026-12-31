@@ -1049,8 +1049,13 @@ export const workflowJobRetrySchema = z.object({
 });
 
 /** 批量重试作业：选中的作业 id + 可选限流速率 */
-export const workflowJobBatchRetrySchema = z.object({
-  ids: z.array(z.number().int().positive()).min(1),
+export const WORKFLOW_JOB_BATCH_LIMIT = 500;
+
+export const workflowJobBatchIdsSchema = z.object({
+  ids: z.array(z.int().positive()).min(1).max(WORKFLOW_JOB_BATCH_LIMIT),
+});
+
+export const workflowJobBatchRetrySchema = workflowJobBatchIdsSchema.extend({
   ratePerSecond: z.number().int().min(1).max(200).optional(),
 });
 

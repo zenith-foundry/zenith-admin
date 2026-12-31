@@ -2,7 +2,7 @@ import { HTTPException } from 'hono/http-exception';
 import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
 import { and, asc, eq, gt, inArray, isNull, lte, ne, notInArray, or, sql, type SQL } from 'drizzle-orm';
-import type { WorkflowJobType } from '@zenith/shared/workflow';
+import { workflowJobCapabilities, type WorkflowJobType } from '@zenith/shared/workflow';
 import { db } from '../../db';
 import { withDbScope } from '../../db/scope';
 import {
@@ -34,13 +34,13 @@ import { isIndeterminateExternalStatus } from './external-effects';
 import { currentWorkflowJobContext, ownedJobCondition, runWithWorkflowJobContext } from './lease';
 import { flushWorkflowJobEffects } from './execution-context';
 import { publishWorkflowJobPickup, rememberWorkflowJobPickup, scheduleJobPickup } from './publication';
+import { cancelValues, clearedLease, executionDurationMs, retryValues } from './operator-batch';
 import { withAsyncSpan, withPersistedBusinessSpan } from '../telemetry-context';
 import { jobValues } from './job-values';
 export { scheduleJobPickup, flushWorkflowJobPickups } from './publication';
 export { WORKFLOW_ADVANCING_JOB_TYPES } from '@zenith/shared/workflow';
 
 const WORKER_ID = `${hostname()}:${process.pid}`.slice(0, 64);
-const clearedLease = { leaseToken: null, leaseUntil: null, executionDeadline: null, lockedAt: null, lockedBy: null };
 const dbNow = sql`clock_timestamp()`;
 
 export interface EnqueueJobInput {
@@ -114,7 +114,7 @@ async function closeExecution(
                   : ('confirmed_failure' as const),
           }
         : {}),
-      durationMs: sql`greatest(0, floor(extract(epoch from (clock_timestamp() - ${workflowJobExecutions.startedAt})) * 1000))::integer`,
+      durationMs: executionDurationMs,
       ...(detail.requestUrl !== undefined ? { requestUrl: detail.requestUrl } : {}),
       ...(detail.requestMethod !== undefined ? { requestMethod: detail.requestMethod } : {}),
       ...(detail.requestBody !== undefined ? { requestBody: detail.requestBody } : {}),
@@ -294,13 +294,7 @@ export async function retryJob(
       const [row] = await executor
         .update(workflowJobs)
         .set({
-          status: 'pending',
-          generation: sql`${workflowJobs.generation} + 1`,
-          attempts: 0,
-          lastError: null,
-          result: null,
-          pausedRemainingMs: null,
-          ...clearedLease,
+          ...retryValues,
           runAt: opts?.runAt ?? new Date(),
           ...(opts?.payload
             ? { payload: opts.payload, operationKey: randomUUID(), effectStatus: 'not_started' as const }
@@ -327,17 +321,10 @@ export async function retryJob(
 export async function skipJob(id: number): Promise<WorkflowJobRow | null> {
   return db.transaction(async (tx) => {
     const [job] = await tx.select().from(workflowJobs).where(eq(workflowJobs.id, id)).for('update');
-    if (!job || !['pending', 'running', 'paused', 'failed', 'dead'].includes(job.status)) return null;
-    const [row] = await tx
-      .update(workflowJobs)
-      .set({
-        status: 'canceled',
-        generation: sql`${workflowJobs.generation} + 1`,
-        pausedRemainingMs: null,
-        ...clearedLease,
-      })
-      .where(eq(workflowJobs.id, id))
-      .returning();
+    if (!job) return null;
+    if (job.effectStatus === 'sent_unknown') throw new HTTPException(409, { message: '请先核对外部操作结果' });
+    if (!workflowJobCapabilities(job).cancel) return null;
+    const [row] = await tx.update(workflowJobs).set(cancelValues).where(eq(workflowJobs.id, id)).returning();
     await closeExecution(tx, job.leaseToken, 'canceled', { errorMessage: 'Job canceled by operator' });
     if (row) await runJobSettlement(tx, row);
     return row;

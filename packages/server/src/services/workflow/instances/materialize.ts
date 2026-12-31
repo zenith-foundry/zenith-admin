@@ -9,7 +9,7 @@ import { createDeptTree, resolveAssigneeIds } from '../workflow-assignee-resolve
 import { decide } from '../../platform/rules-runtime.service';
 import type { DbExecutor, DbTransaction } from '../../../db/types';
 import { randomBytes } from 'node:crypto';
-import { resolveActiveDelegate } from '../workflow-delegations.service';
+import { resolveActiveDelegates } from '../workflow-delegations.service';
 import { resolveAdminUserId } from '../workflow-assignee-resolver.service';
 import { notifyWithin } from '../../messaging/notification-outbox.service';
 import { applyAssigneeRuntimeStrategies } from './assignees';
@@ -40,6 +40,7 @@ async function expandTasksToRows(tasks: TaskAction[], ctx: ExpandTasksContext): 
 
   // 审批代理（离岗委托）：按需懒加载本实例的 definitionId，将待办自动转交给代理人
   let cachedDefinitionId: number | null = ctx.definitionId ?? null;
+  const delegationTime = new Date();
   const resolveDefinitionId = async (): Promise<number> => {
     if (cachedDefinitionId == null) {
       const [r] = await ctx.executor
@@ -57,6 +58,9 @@ async function expandTasksToRows(tasks: TaskAction[], ctx: ExpandTasksContext): 
     Array<{ assigneeId: number; delegatedFromId: number | null; delegationMode: 'full' | 'suggest' | null }>
   > => {
     const definitionId = await resolveDefinitionId();
+    const delegates = definitionId
+      ? await resolveActiveDelegates(ctx.executor, userIds, definitionId, delegationTime)
+      : undefined;
     const result: Array<{
       assigneeId: number;
       delegatedFromId: number | null;
@@ -64,7 +68,7 @@ async function expandTasksToRows(tasks: TaskAction[], ctx: ExpandTasksContext): 
     }> = [];
     const seen = new Set<number>();
     for (const uid of userIds) {
-      const delegate = definitionId ? await resolveActiveDelegate(ctx.executor, uid, definitionId) : null;
+      const delegate = delegates?.get(uid);
       const finalId = delegate?.delegateId ?? uid;
       if (seen.has(finalId)) continue;
       seen.add(finalId);

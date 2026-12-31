@@ -1,3 +1,4 @@
+import { ensureNodesWithinShare, ensureNodeWithinShare, loadAccessibleSubtrees } from './drive-subtree';
 import { createHash, randomBytes } from 'node:crypto';
 import { HTTPException } from 'hono/http-exception';
 import { tryGetContext } from 'hono/context-storage';
@@ -27,6 +28,7 @@ import {
   type UpdateDriveShareLinkInput,
 } from '@zenith/shared/drive';
 import { db } from '../../db';
+import type { DbExecutor } from '../../db/types';
 import {
   driveCollectSubmissions,
   driveNodes,
@@ -72,12 +74,7 @@ import {
 } from './drive-access.service';
 import { drivePublicShareUrl, extensionOf, loadDriveActorPayload, resolveUserNames } from './drive-common';
 import { logDriveActivity } from './drive-activity.service';
-import {
-  copySubtree,
-  ensureDriveNodeExists,
-  loadAccessibleSubtree,
-  resolveWritableParent,
-} from './drive-nodes.service';
+import { copySubtree, ensureDriveNodeExists, resolveWritableParent } from './drive-nodes.service';
 import { notifyCollectReceived } from './drive-notify.service';
 import { ensureDriveLogPartitions } from './drive-partitions.service';
 import { ensureDriveSpaceExists } from './drive-spaces.service';
@@ -848,44 +845,6 @@ async function resolveShareSession(token: string, sessionToken: string, action: 
 }
 
 /** 外链子树内的节点：必须是根节点自身或其后代 */
-async function ensureNodeWithinShare(
-  root: DriveNodeRow,
-  nodeId: number,
-  subjects: DriveSubjectSet,
-  minRole: DriveRole = 'viewer',
-): Promise<DriveNodeRow> {
-  const [maybeNode] =
-    nodeId === root.id
-      ? [root]
-      : await db
-          .select()
-          .from(driveNodes)
-          .where(
-            and(
-              eq(driveNodes.id, nodeId),
-              sql`${driveNodes.ancestorIds} @> ARRAY[${root.id}]::integer[]`,
-              isNull(driveNodes.deletedAt),
-            ),
-          )
-          .limit(1);
-  const node = requireRow(maybeNode, '文件不存在');
-  const path = [...node.ancestorIds, node.id];
-  const ids = path.slice(path.indexOf(root.id));
-  const accessible = await db
-    .select({ id: driveNodes.id })
-    .from(driveNodes)
-    .where(
-      and(
-        inArray(driveNodes.id, ids),
-        eq(driveNodes.spaceId, root.spaceId),
-        isNull(driveNodes.deletedAt),
-        visibleNodeCondition(subjects, minRole),
-      ),
-    );
-  if (accessible.length !== ids.length) throw new HTTPException(404, { message: '文件不存在或不可分享' });
-  return node;
-}
-
 export async function listDrivePublicChildren(
   token: string,
   sessionToken: string,
@@ -957,14 +916,18 @@ export async function saveFromDriveShare(
   const { share, node: root, subjects } = await resolveShareSession(token, sessionToken, 'save');
   if (!share.capabilities.includes('download'))
     throw new HTTPException(403, { message: '该外链仅允许在线预览，不能转存' });
-  const sources = data.nodeIds?.length
-    ? await Promise.all(data.nodeIds.map((id) => ensureNodeWithinShare(root, id, subjects, 'downloader')))
-    : [root];
+  const requested = data.nodeIds?.length ? [...new Set(data.nodeIds)] : [root.id];
   const { space, parent, ancestorIds } = await resolveWritableParent(data.targetSpaceId, data.targetParentId);
-  const subtrees = await Promise.all(sources.map((s) => loadAccessibleSubtree(s.id, 'downloader', subjects)));
-  await claimShareDownload(share);
   const settings = await getDriveSettings();
   const copied = await db.transaction(async (tx) => {
+    const sources = await ensureNodesWithinShare(tx, root, requested, subjects, 'downloader');
+    const subtrees = await loadAccessibleSubtrees(
+      sources.map((source) => source.id),
+      'downloader',
+      subjects,
+      tx,
+    );
+    await claimShareDownload(share, tx);
     let count = 0;
     for (const subtree of subtrees) count += await copySubtree(tx, subtree, space, parent, ancestorIds, settings);
     return count;
@@ -1112,8 +1075,8 @@ async function admitShareDownload(share: DriveShareLinkRow, receipt: string): Pr
   }
 }
 
-async function claimShareDownload(share: DriveShareLinkRow): Promise<void> {
-  const [claimed] = await db
+async function claimShareDownload(share: DriveShareLinkRow, executor: DbExecutor = db): Promise<void> {
+  const [claimed] = await executor
     .update(driveShareLinks)
     .set({ downloadCount: sql`${driveShareLinks.downloadCount} + 1` })
     .where(

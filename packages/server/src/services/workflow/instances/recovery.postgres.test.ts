@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { and, eq } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import { db, closeDb } from '../../../db';
+import { withSystemDbScope } from '../../../db/scope';
 import {
   users,
   workflowDefinitions,
@@ -16,12 +17,15 @@ import { runWithCurrentUser } from '../../../lib/context';
 import { handleNodeExecutionError, resumeInstanceForCompensation } from './failure-policy';
 import { rejectTaskCore } from './task-actions';
 import { registerEventConsumer, sealEventConsumerRegistry } from '../../../lib/domain-events/registry';
+import { registerDomainEventRecorder } from '../../../lib/ports/domain-event-port';
+import { recordDomainEvent, recordNewDomainEvents } from '../../platform/relations/events.service';
 import { getWorkflowAnalytics, listOverdueTasks } from '../workflow-analytics.service';
 import { suspendInstance, resumeInstance } from './admin-ops';
 import { armTaskAsyncJobs } from './async-jobs';
 import { getWorkflowHealthSummary } from '../workflow-health.service';
 import {
   batchRetryWorkflowJobs,
+  batchSkipWorkflowJobs,
   confirmWorkflowExternalResult,
   previewReplayJobs,
   retryWorkflowJob,
@@ -37,14 +41,19 @@ integration('workflow recovery on real PostgreSQL constraints', () => {
   let userId: number;
   const actor = () => ({ userId, name: 'recovery QA' });
   const asAdmin = <T>(fn: () => Promise<T>) =>
-    runWithCurrentUser({ userId, username: 'admin', roles: ['super_admin'], tenantId: null }, fn);
+    runWithCurrentUser({ userId, username: 'admin', roles: ['super_admin'], tenantId: null }, () =>
+      withSystemDbScope('workflow-recovery-qa-admin', fn),
+    );
   beforeAll(async () => {
+    registerDomainEventRecorder({ record: recordDomainEvent, recordNewBatch: recordNewDomainEvents });
     registerEventConsumer({ key: 'qa-receipt', matches: () => true, handle: async () => ({ outcome: 'completed' }) });
     sealEventConsumerRegistry();
-    const [user] = await db
-      .insert(users)
-      .values({ username: 'admin', nickname: 'recovery QA', password: 'unused-test-fixture' })
-      .returning();
+    const [user] = await withSystemDbScope('workflow-recovery-qa-fixture', () =>
+      db
+        .insert(users)
+        .values({ username: `recovery-qa-${process.pid}`, nickname: 'recovery QA', password: 'unused-test-fixture' })
+        .returning(),
+    );
     userId = user.id;
   });
   afterAll(async () => closeDb());
@@ -308,5 +317,46 @@ integration('workflow recovery on real PostgreSQL constraints', () => {
       expect(done.status).toBe('succeeded');
       expect(done.operationKey).toBe('stable-qa-operation');
       expect(done.result).toMatchObject({ reconciled: true });
+    }));
+
+  it('stages 500 retries at the configured rate and cancels them once', async () =>
+    asAdmin(async () => {
+      const { instance } = await fixture('trigger');
+      const jobs = await db
+        .insert(workflowJobs)
+        .values(
+          Array.from({ length: 500 }, () => ({
+            instanceId: instance.id,
+            jobType: 'webhook_delivery' as const,
+            status: 'dead' as const,
+            attempts: 1,
+          })),
+        )
+        .returning({ id: workflowJobs.id });
+      const ids = jobs.map(({ id }) => id);
+      await expect(batchRetryWorkflowJobs(ids, { ratePerSecond: 20 })).resolves.toEqual({
+        total: 500,
+        success: 500,
+        skipped: 0,
+      });
+      const read = () =>
+        db
+          .select({
+            status: workflowJobs.status,
+            attempts: workflowJobs.attempts,
+            generation: workflowJobs.generation,
+            runAt: workflowJobs.runAt,
+          })
+          .from(workflowJobs)
+          .where(inArray(workflowJobs.id, ids))
+          .orderBy(asc(workflowJobs.id));
+      const pending = await read();
+      expect(
+        pending.every(({ status, attempts, generation }) => status === 'pending' && attempts === 0 && generation === 1),
+      ).toBe(true);
+      expect(pending[499].runAt.getTime() - pending[0].runAt.getTime()).toBe(24_000);
+      await expect(batchSkipWorkflowJobs(ids)).resolves.toEqual({ total: 500, success: 500, skipped: 0 });
+      await expect(batchSkipWorkflowJobs(ids)).resolves.toEqual({ total: 500, success: 0, skipped: 500 });
+      expect((await read()).every(({ status, generation }) => status === 'canceled' && generation === 2)).toBe(true);
     }));
 });

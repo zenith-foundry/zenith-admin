@@ -1,6 +1,7 @@
 import * as z from 'zod';
 import { paginated, paginationQuery, queryEnum } from '../../core/api-schemas';
 import { defineContract, op } from '../../core/contract';
+import { durableCommand } from '../../core/command';
 import { WIKI_DOC_STATUSES, WIKI_GOVERNANCE_KINDS } from '../constants';
 import {
   importWikiDocsSchema,
@@ -76,13 +77,9 @@ export const wikiGovernanceContract = defineContract(
       access: { permission: 'wiki:governance:remind' },
       audit: '提醒文档负责人',
       body: wikiGovernanceBatchSchema,
+      response: z.object({ sent: z.int() }),
       summary: '批量提醒负责人',
-      command: {
-        type: 'wiki.governance.remind.post',
-        execution: 'sync',
-        idempotency: 'required',
-        maxExecutionMs: 2000,
-      },
+      command: durableCommand('wiki.governance.remind.post'),
     }),
     archive: op.post('/archive', {
       access: { permission: 'wiki:governance:archive' },

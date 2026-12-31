@@ -156,13 +156,14 @@ export async function listPlans(q: QueryOutputOf<typeof billingPlanContract.list
     page,
     pageSize,
     count: () => db.$count(billingPlans, where),
-    rows: () =>
-      withPagination(
+    rows: async () => {
+      const rows = await withPagination(
         db.select().from(billingPlans).where(where).orderBy(asc(billingPlans.sort), desc(billingPlans.id)).$dynamic(),
         page,
         pageSize,
-      ),
-    map: async (row: BillingPlanRow) => (await attachPlanSummary(db, [row]))[0],
+      );
+      return attachPlanSummary(db, rows);
+    },
   });
 }
 

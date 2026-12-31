@@ -1,6 +1,6 @@
 import { OpenAPIHono } from '@hono/zod-openapi';
 import { wikiGovernanceContract } from '@zenith/shared/wiki';
-import { defineContractRoute } from '../../lib/contract-route';
+import { defineAutoDurableContractRoute, defineContractRoute } from '../../lib/contract-route';
 import { validationHook, okBody } from '../../lib/openapi-schemas';
 import { lazyService } from '../../lib/lazy-service';
 const {
@@ -8,7 +8,6 @@ const {
   importWikiDocs,
   listGovernanceDocs,
   listNoResultKeywords,
-  remindGovernanceOwners,
   setGovernanceOwner,
   setGovernanceReview,
 } = lazyService(() => import('../../services/wiki/governance.service'));
@@ -23,13 +22,7 @@ const noResultRoute = defineContractRoute(wikiGovernanceContract.noResultKeyword
   handler: async (c) => c.json(okBody(await listNoResultKeywords()), 200),
 });
 
-const remindRoute = defineContractRoute(wikiGovernanceContract.remind, {
-  handler: async (c) => {
-    const { ids } = c.req.valid('json');
-    const sent = await remindGovernanceOwners(ids);
-    return c.json(okBody(null, `已提醒 ${sent} 人（负责人/作者）`), 200);
-  },
-});
+const remindRoute = defineAutoDurableContractRoute(wikiGovernanceContract.remind, {});
 
 const archiveRoute = defineContractRoute(wikiGovernanceContract.archive, {
   handler: async (c) => {

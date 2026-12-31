@@ -7,7 +7,12 @@ import { workflowEngineContract, type WorkflowJobRuntimeStatus } from '@zenith/s
 import type { QueryOutputOf } from '@zenith/shared/core';
 import type { JobStuckItem } from '@zenith/shared/platform';
 import { percentOf } from '@zenith/shared/core';
-import { WORKFLOW_JOB_TYPES, summarizeWorkflowJobChain, workflowJobCapabilities } from '@zenith/shared/workflow';
+import {
+  WORKFLOW_JOB_BATCH_LIMIT,
+  WORKFLOW_JOB_TYPES,
+  summarizeWorkflowJobChain,
+  workflowJobCapabilities,
+} from '@zenith/shared/workflow';
 import {
   and,
   asc,
@@ -37,8 +42,8 @@ import {
 import type { WorkflowJobRow, WorkflowJobExecutionRow } from '../../db/schema';
 import { buildWhere, keywordCondition, withPagination } from '../../lib/where-helpers';
 import { formatDateTime, formatNullableDateTime, formatTimestamps } from '../../lib/datetime';
-import { retryJob, skipJob } from '../../lib/workflow-jobs/engine';
-import { expiredWorkflowJobCondition } from '../../lib/workflow-jobs/engine';
+import { expiredWorkflowJobCondition, retryJob, skipJob } from '../../lib/workflow-jobs/engine';
+import { retryJobs, skipJobs } from '../../lib/workflow-jobs/operator-batch';
 import { buildListResult } from '../../lib/list-query';
 import { requireRow } from '../../lib/db-assert';
 import { WORKFLOW_JOB_QUEUES } from '../../lib/workflow-jobs/types';
@@ -353,7 +358,11 @@ export interface WorkflowJobBatchResult {
 }
 
 /** 重放限流默认值：默认 20 条/秒错峰入队，单次最多 500 条，避免瞬时涌入压垮连接器/DB。 */
-export const REPLAY_DEFAULTS = { ratePerSecond: 20, maxBatch: 500, maxRatePerSecond: 200 } as const;
+export const REPLAY_DEFAULTS = {
+  ratePerSecond: 20,
+  maxBatch: WORKFLOW_JOB_BATCH_LIMIT,
+  maxRatePerSecond: 200,
+} as const;
 
 export function clampRate(v?: number): number {
   const n = Math.floor(Number(v));
@@ -376,23 +385,21 @@ export function staggeredRunAt(index: number, ratePerSecond: number, fromMs: num
  * 按速率错峰重试一批作业：第 i 个作业的 runAt = now + floor(i / ratePerSecond) 秒，
  * 让 pg-boss pickup 与下游连接器/DB 压力平摊到时间窗内，而非全部立即入队。
  */
-async function throttledRetry(ids: number[], ratePerSecond: number): Promise<number> {
-  const details = await Promise.all(ids.map((id) => getWorkflowJobDetail(id)));
-  if (details.some((detail) => detail.effectStatus === 'sent_unknown'))
-    throw new HTTPException(409, { message: '选中作业包含外部结果未知项，请先核对' });
+async function throttledRetry(
+  ids: number[],
+  ratePerSecond: number,
+  generations?: ReadonlyMap<number, number>,
+): Promise<number> {
   const from = Date.now();
-  let success = 0;
-  for (let i = 0; i < ids.length; i += 1) {
-    if (await retryJob(ids[i], { runAt: staggeredRunAt(i, ratePerSecond, from) })) success += 1;
-  }
-  return success;
+  const times = new Map([...new Set(ids)].map((id, index) => [id, staggeredRunAt(index, ratePerSecond, from)]));
+  return retryJobs(times, await workflowJobScope(), generations);
 }
 
 export interface WorkflowJobBatchRetryOptions {
   ratePerSecond?: number;
 }
 
-/** 批量重试：按速率错峰逐个 retryJob，不满足条件（非 failed/dead/canceled）计入 skipped。 */
+/** 批量重试：按速率错峰，不满足条件的作业计入 skipped。 */
 export async function batchRetryWorkflowJobs(
   ids: number[],
   opts?: WorkflowJobBatchRetryOptions,
@@ -401,16 +408,8 @@ export async function batchRetryWorkflowJobs(
   return { total: ids.length, success, skipped: ids.length - success };
 }
 
-/** 批量跳过：逐个调用 skipJob，不满足条件（非 pending/failed/dead）计入 skipped。 */
 export async function batchSkipWorkflowJobs(ids: number[]): Promise<WorkflowJobBatchResult> {
-  const details = await Promise.all(ids.map((id) => getWorkflowJobDetail(id)));
-  if (details.some((detail) => detail.effectStatus === 'sent_unknown'))
-    throw new HTTPException(409, { message: '选中作业包含外部结果未知项，请先核对' });
-  let success = 0;
-  for (const id of ids) {
-    const row = await skipJob(id);
-    if (row) success += 1;
-  }
+  const success = await skipJobs(ids, await workflowJobScope());
   return { total: ids.length, success, skipped: ids.length - success };
 }
 
@@ -537,6 +536,7 @@ export async function replayDeadJobs(
   const success = await throttledRetry(
     rows.map((r) => r.id),
     rate,
+    new Map(rows.map((row) => [row.id, row.generation])),
   );
   return { total: rows.length, success, skipped: rows.length - success, matched, ratePerSecond: rate, limit };
 }
