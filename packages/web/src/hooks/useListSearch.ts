@@ -1,9 +1,18 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { useRouter, type AnyRouter } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import type { QueryKey } from '@tanstack/react-query';
 import { usePagination, type UsePaginationReturn } from '@/hooks/usePagination';
-import { useOptionalPreferences } from '@/hooks/usePreferences';
+import { RememberListFiltersContext } from '@/hooks/usePreferences';
 import { clearListFilterSnapshot, readListFilterSnapshot, writeListFilterSnapshot } from '@/lib/list-filter-memory';
 import { readRelationListSnapshot, registerRelationList } from '@/lib/entity-relation-navigation';
 import { decodeListFilters, encodeListFilters } from '@/lib/list-url-state';
@@ -162,10 +171,12 @@ export function useListSearch<T>({
 
   // 偏好「记住列表筛选条件」：首次挂载用会话内上次提交的条件替代 defaults；查询写入、重置清除。
   // 偏好与 listKey 经 ref 读取：不进 callback 依赖，避免 listKey 字面量每次渲染换引用
-  const preferences = useOptionalPreferences()?.preferences;
-  const remember = !listUrl.active && (preferences?.rememberListFilters ?? false);
+  const rememberListFilters = useContext(RememberListFiltersContext);
+  const remember = !listUrl.active && rememberListFilters;
   const memoryRef = useRef({ remember, listKey });
-  memoryRef.current = { remember, listKey };
+  useLayoutEffect(() => {
+    memoryRef.current = { remember, listKey };
+  }, [remember, listKey]);
   const [initialParams] = useState<T>(() => {
     const base = typeof defaults === 'function' ? (defaults as () => T)() : defaults;
     if (!remember) return base;
@@ -203,12 +214,14 @@ export function useListSearch<T>({
     page: pagination.page,
     pageSize: pagination.pageSize,
   });
-  relationSnapshot.current = {
-    draft: draftParams,
-    submitted: submittedParams,
-    page: pagination.page,
-    pageSize: pagination.pageSize,
-  };
+  useLayoutEffect(() => {
+    relationSnapshot.current = {
+      draft: draftParams,
+      submitted: submittedParams,
+      page: pagination.page,
+      pageSize: pagination.pageSize,
+    };
+  }, [draftParams, submittedParams, pagination.page, pagination.pageSize]);
   useLayoutEffect(() => {
     if (!pathname) return;
     return registerRelationList(pathname, relationListKey, () => relationSnapshot.current);

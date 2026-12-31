@@ -331,11 +331,14 @@ async function countMyPendingConsults(user: ReturnType<typeof currentUser>): Pro
   );
 }
 
-async function countWorkbenchPending(user: ReturnType<typeof currentUser>) {
+async function countWorkbenchPending(user: ReturnType<typeof currentUser>, includeRevision: boolean) {
   const [row] = await db
     .select({
       total: count(),
       overdue: sql`count(*) FILTER (WHERE ${workflowTasks.slaDeadline} <= now())`.mapWith(Number),
+      revision: includeRevision
+        ? sql<string>`concat(coalesce(sum(${workflowTasks.id}), 0), ':', max(greatest(${workflowTasks.updatedAt}, ${workflowInstances.updatedAt})))`
+        : sql<null>`null`,
     })
     .from(workflowTasks)
     .innerJoin(workflowInstances, eq(workflowTasks.instanceId, workflowInstances.id))
@@ -347,7 +350,7 @@ async function countWorkbenchPending(user: ReturnType<typeof currentUser>) {
  * 发起工作台概览：七项计数一次返回。每项与其对应列表 / 角标接口同源，
  * 并按该列表的权限门控——缺权限的项返回 null，前端据此不渲染卡片。
  */
-export async function getWorkbenchSummary(): Promise<WorkflowWorkbenchSummary> {
+export async function getWorkbenchSummary(includePendingRevision = false): Promise<WorkflowWorkbenchSummary> {
   const user = currentUser();
   const [canHandle, canList, canCreate] = await Promise.all([
     hasPermission('workflow:task:list', 'workflow:task:handle'),
@@ -360,7 +363,7 @@ export async function getWorkbenchSummary(): Promise<WorkflowWorkbenchSummary> {
   if (canCreate) statuses.push('returned', 'draft');
   if (canList) statuses.push('running');
   const [pending, consultsPending, ccUnread, instanceCounts] = await Promise.all([
-    gated(canHandle, () => countWorkbenchPending(user)),
+    gated(canHandle, () => countWorkbenchPending(user, includePendingRevision)),
     gated(canHandle, () => countMyPendingConsults(user)),
     gated(canList, countMyCcUnread),
     statuses.length ? countMyInstancesByStatus(user, statuses) : [],
@@ -368,6 +371,7 @@ export async function getWorkbenchSummary(): Promise<WorkflowWorkbenchSummary> {
   const byStatus = new Map(instanceCounts.map(({ status, total }) => [status, total]));
   return {
     pending: pending?.total ?? null,
+    ...(includePendingRevision ? { pendingRevision: pending?.revision ?? null } : {}),
     pendingOverdue: pending?.overdue ?? null,
     consultsPending,
     ccUnread,

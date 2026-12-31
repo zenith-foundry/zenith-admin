@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useRouter } from '@tanstack/react-router';
-import { useOptionalPreferences } from '@/hooks/usePreferences';
+import { ListUrlPreferencesContext } from '@/hooks/usePreferences';
 import { useReplaceRouterSearch } from '@/hooks/useReplaceRouterSearch';
 import { usePageLocation } from './page-route-context';
 import { buildLocationHref, searchParamsFromLocation } from './router-core';
@@ -39,9 +39,7 @@ const LocalListStateContext = createContext<{ search: string; update: UpdateList
 /** One state per mounted admin page, shared by its search, pagination and sorting hooks. */
 export function ListPageStateProvider({ children }: Readonly<{ children: ReactNode }>) {
   const { pathname, search } = usePageLocation();
-  const preferences = useOptionalPreferences();
-  const sync = preferences?.preferences.syncListStateToUrl ?? false;
-  const ready = preferences?.ready ?? true;
+  const { sync, ready } = useContext(ListUrlPreferencesContext);
   const replaceSearch = useReplaceRouterSearch();
   const incoming = useMemo(() => readListFields(searchParamsFromLocation(search)).toString(), [search]);
   const [state, setState] = useState(() => ({
@@ -86,7 +84,9 @@ export function ListPageStateProvider({ children }: Readonly<{ children: ReactNo
     [state.publish, state.search, sync, update],
   );
   const relationListSearch = useRef(local?.search);
-  relationListSearch.current = local?.search;
+  useLayoutEffect(() => {
+    relationListSearch.current = local?.search;
+  }, [local?.search]);
   useLayoutEffect(() => registerRelationLocalListSearch(pathname, () => relationListSearch.current), [pathname]);
 
   return <LocalListStateContext.Provider value={local}>{children}</LocalListStateContext.Provider>;

@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { RouterProvider } from '@tanstack/react-router';
-import { useAuth } from '@/hooks/useAuth';
+import { AuthRefreshContext, useAuth } from '@/hooks/useAuth';
 import { PageErrorBoundary } from '@/components/PageErrorBoundary';
 import FullPageRetry from '@/components/FullPageRetry';
 import { useGlobalErrorHandler } from '@/hooks/useGlobalErrorHandler';
@@ -41,7 +41,8 @@ export default function App() {
   useGlobalErrorHandler();
   const queryClient = useQueryClient();
   const auth = useAuth();
-  const { user, status, refreshing, error, logout, refresh } = auth;
+  const { user, status, error, logout, refresh } = auth;
+  const refreshing = useContext(AuthRefreshContext);
   const handleLogout = useCallback(() => {
     trackerPrepareLogout();
     logout();

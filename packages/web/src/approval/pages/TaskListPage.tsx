@@ -34,7 +34,6 @@ import {
   useApprovalDelegations,
   useApprovalList,
   useApprovalMe,
-  useApprovalNotificationUnreadCount,
   useApprovalNotifications,
   useApprovalUsers,
   useBatchApprove,
@@ -161,7 +160,36 @@ function TaskListContent() {
   const [online, setOnline] = useState(() => navigator.onLine);
   const [unreadRetry, setUnreadRetry] = useState<number[]>([]);
   const notificationsQuery = useApprovalNotifications(notificationsVisible);
-  const notificationUnreadQuery = useApprovalNotificationUnreadCount();
+  const notificationUnread = countsQuery.data?.notificationUnread ?? 0;
+  const visibleRevision =
+    tab === 'pending'
+      ? (countsQuery.data?.pendingRevision ?? countsQuery.data?.pending)
+      : tab === 'cc'
+        ? countsQuery.data?.ccUnread
+        : undefined;
+  const previousCounts = useRef<{ tab: string; revision: string | number | null | undefined }>({
+    tab,
+    revision: undefined,
+  });
+  const { refetch: refreshList } = listQuery;
+  useEffect(() => {
+    const previous = previousCounts.current;
+    if (
+      previous.tab === tab &&
+      previous.revision != null &&
+      visibleRevision != null &&
+      previous.revision !== visibleRevision
+    ) {
+      void refreshList();
+    }
+    previousCounts.current = { tab, revision: visibleRevision };
+  }, [refreshList, tab, visibleRevision]);
+  const lastUnread = useRef(notificationUnread);
+  const { refetch: refreshNotifications } = notificationsQuery;
+  useEffect(() => {
+    if (notificationsVisible && notificationUnread !== lastUnread.current) void refreshNotifications();
+    lastUnread.current = notificationUnread;
+  }, [notificationUnread, notificationsVisible, refreshNotifications]);
   const markNotificationRead = useMarkApprovalNotificationRead();
   const markAllNotificationsRead = useMarkAllApprovalNotificationsRead();
   const delegationsQuery = useApprovalDelegations(delegationsVisible);
@@ -418,11 +446,11 @@ function TaskListContent() {
           className="ap-header__notification"
           icon={<Bell size={17} />}
           onClick={() => setNotificationsVisible(true)}
-          aria-label={`审批通知${(notificationUnreadQuery.data?.count ?? 0) > 0 ? `，${notificationUnreadQuery.data?.count} 条未读` : ''}`}
+          aria-label={`审批通知${notificationUnread > 0 ? `，${notificationUnread} 条未读` : ''}`}
         >
-          {(notificationUnreadQuery.data?.count ?? 0) > 0 && (
+          {notificationUnread > 0 && (
             <span className="ap-header__notification-badge" aria-hidden="true">
-              {(notificationUnreadQuery.data?.count ?? 0) > 99 ? '99+' : notificationUnreadQuery.data?.count}
+              {notificationUnread > 99 ? '99+' : notificationUnread}
             </span>
           )}
         </Button>
@@ -781,7 +809,7 @@ function TaskListContent() {
       <SideSheet
         placement="bottom"
         height="75%"
-        title={`审批通知${(notificationUnreadQuery.data?.count ?? 0) > 0 ? ` · ${notificationUnreadQuery.data?.count} 条未读` : ''}`}
+        title={`审批通知${notificationUnread > 0 ? ` · ${notificationUnread} 条未读` : ''}`}
         visible={notificationsVisible}
         onCancel={() => setNotificationsVisible(false)}
         className="ap-sheet"
@@ -794,7 +822,7 @@ function TaskListContent() {
             <Button
               size="small"
               theme="borderless"
-              disabled={!notificationUnreadQuery.data?.count}
+              disabled={!notificationUnread}
               loading={markAllNotificationsRead.isPending}
               onClick={() => {
                 void markAllNotificationsRead

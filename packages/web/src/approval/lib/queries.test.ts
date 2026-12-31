@@ -9,7 +9,7 @@ vi.mock('@/lib/contract-query', async (importOriginal) => ({
 }));
 
 it.each([
-  { pages: 1, polling: [1] },
+  { pages: 1, polling: [] },
   { pages: 5, polling: [] },
   { pages: 20, polling: [] },
 ])('待办载入 $pages 页时定时刷新请求 $polling，手动刷新保留全部分页', async ({ pages, polling }) => {
@@ -38,6 +38,7 @@ it.each([
     expect(client.getQueryData(options.queryKey)?.pages).toHaveLength(pages);
 
     calls.length = 0;
+    await client.invalidateQueries({ queryKey: options.queryKey, refetchType: 'none' });
     await client.fetchInfiniteQuery(options);
     expect(calls).toEqual(expected);
   } finally {

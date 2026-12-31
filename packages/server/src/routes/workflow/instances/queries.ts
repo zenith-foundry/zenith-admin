@@ -36,6 +36,7 @@ const { listWorkflowSelectableDepartments, listWorkflowSelectableUsers } = lazyS
 const { listMyWorkflowSignGroups } = lazyService(
   () => import('../../../services/workflow/workflow-sign-groups.service'),
 );
+const { unreadCount } = lazyService(() => import('../../../services/messaging/in-app-messages.service'));
 
 export const searchSelectableUsersRoute = defineContractRoute(workflowInstanceContract.searchUsers, {
   handler: async (c) => c.json(okBody(await workflowIdentity().searchSelectableUsers(c.req.valid('query'))), 200),
@@ -92,7 +93,14 @@ export const ccUnreadCountRoute = defineContractRoute(workflowInstanceContract.c
 });
 
 export const workbenchSummaryRoute = defineContractRoute(workflowInstanceContract.workbenchSummary, {
-  handler: async (c) => c.json(okBody(await getWorkbenchSummary()), 200),
+  handler: async (c) => {
+    const { includeNotificationUnread } = c.req.valid('query');
+    const [summary, unread] = await Promise.all([
+      getWorkbenchSummary(includeNotificationUnread === true),
+      includeNotificationUnread ? unreadCount({ eventGroup: 'workflow' }) : undefined,
+    ]);
+    return c.json(okBody({ ...summary, ...(unread ? { notificationUnread: unread.count } : {}) }), 200);
+  },
 });
 
 export const relationOptionsRoute = defineContractRoute(workflowInstanceContract.relationOptions, {

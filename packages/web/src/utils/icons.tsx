@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import React, { useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useSyncExternalStore } from 'react';
 
 /**
  * 按名字渲染图标的平台能力（菜单 / 标签栏 / 面包屑 / 命令面板 / 工作流模板与自定义表单……）。
@@ -20,10 +20,19 @@ let allNames: string[] = [];
 let loadPromise: Promise<void> | null = null;
 let version = 0;
 const listeners = new Set<() => void>();
+const iconListeners = new Map<string, Set<() => void>>();
+
+function lookupIcon(name: string): LucideIcon | undefined {
+  if (menuIcons && Object.hasOwn(menuIcons, name)) return menuIcons[name];
+  return registry && Object.hasOwn(registry, name) ? registry[name] : undefined;
+}
 
 function notifyIconUpdate(): void {
   version += 1;
   listeners.forEach((listener) => listener());
+  for (const [name, subscribers] of iconListeners) {
+    if (lookupIcon(name)) subscribers.forEach((listener) => listener());
+  }
 }
 
 function ensureMenuIcons(): Promise<void> {
@@ -98,10 +107,37 @@ export function useAllIconNames(): string[] {
   return allNames;
 }
 
+export function useLucideIcon(name: string | null | undefined): LucideIcon | undefined {
+  const subscribeIcon = useCallback(
+    (listener: () => void) => {
+      if (!name) return () => {};
+      const subscribers = iconListeners.get(name) ?? new Set();
+      subscribers.add(listener);
+      iconListeners.set(name, subscribers);
+      return () => {
+        subscribers.delete(listener);
+        if (subscribers.size === 0) iconListeners.delete(name);
+      };
+    },
+    [name],
+  );
+  const Icon = useSyncExternalStore(
+    subscribeIcon,
+    () => (name ? lookupIcon(name) : undefined),
+    () => undefined,
+  );
+  useEffect(() => {
+    if (name && !Icon)
+      void ensureMenuIcons()
+        .then(() => (lookupIcon(name) ? undefined : ensureLucideIcons()))
+        .catch(() => {});
+  }, [name, Icon]);
+  return Icon;
+}
+
 /** 渲染指定名称的 lucide 图标；注册表未就绪（自动触发加载）或找不到时返回 null */
 export function renderLucideIcon(name: string, size = 16): React.ReactElement | null {
-  const icons = registry ?? menuIcons;
-  const Icon = icons && Object.hasOwn(icons, name) ? icons[name] : undefined;
+  const Icon = lookupIcon(name);
   if (!Icon) {
     if (!menuIcons && !registry) warmMenuIcons();
     else if (!registry) void ensureLucideIcons().catch(() => {});

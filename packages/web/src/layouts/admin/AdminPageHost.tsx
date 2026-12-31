@@ -108,7 +108,6 @@ interface CacheEntry {
   element: ReactElement | null;
   location: Location;
   version: number;
-  scrollTop: number;
 }
 
 function pageScore(pattern: string): number {
@@ -200,9 +199,9 @@ export default function AdminPageHost({
     return { kind: 'notFound' };
   }, [active, embedRoutes, pathname, registry, registryError, routeIndex]);
 
-  const cacheRef = useRef(new Map<string, CacheEntry>());
+  const [committedCache, setCommittedCache] = useState(() => new Map<string, CacheEntry>());
+  const scrollPositions = useRef(new Map<string, number>());
   const prevPathRef = useRef<string | null>(null);
-  const cache = cacheRef.current;
   const currentVersion = refreshVersion[pathname] ?? 0;
   const isCacheable = active && cacheEnabled && resolution.kind === 'page' && keepAlivePaths.has(pathname);
 
@@ -221,45 +220,62 @@ export default function AdminPageHost({
     );
   }, []);
 
-  if (isCacheable) {
-    const existing = cache.get(pathname);
-    if (!existing || existing.version !== currentVersion || existing.location !== location) {
-      cache.delete(pathname);
-      cache.set(pathname, {
-        element: resolution.kind === 'page' ? createElement(resolution.page, pathname, location) : null,
-        location,
-        version: currentVersion,
-        scrollTop: existing?.scrollTop ?? 0,
-      });
-    } else {
-      cache.delete(pathname);
-      cache.set(pathname, existing);
+  const cache = useMemo(() => {
+    const next = new Map(committedCache);
+    for (const key of next.keys()) {
+      if (!cacheEnabled || !keepAlivePaths.has(key) || (key !== pathname && !openPaths.has(key))) next.delete(key);
     }
-  } else if (active) {
-    cache.delete(pathname);
-  }
+    if (active) {
+      const existing = next.get(pathname);
+      next.delete(pathname);
+      if (isCacheable && resolution.kind === 'page') {
+        next.set(
+          pathname,
+          existing && existing.version === currentVersion && existing.location === location
+            ? existing
+            : { element: createElement(resolution.page, pathname, location), location, version: currentVersion },
+        );
+      }
+    }
+    while (next.size > MAX_CACHE) {
+      const oldest = next.keys().next();
+      if (oldest.done) break;
+      next.delete(oldest.value);
+    }
+    const previous = [...committedCache.keys()];
+    if (
+      next.size === previous.length &&
+      [...next].every(([key, value], index) => key === previous[index] && committedCache.get(key) === value)
+    ) {
+      return committedCache;
+    }
+    return next;
+  }, [
+    active,
+    cacheEnabled,
+    committedCache,
+    createElement,
+    currentVersion,
+    isCacheable,
+    keepAlivePaths,
+    location,
+    openPaths,
+    pathname,
+    resolution,
+  ]);
 
-  for (const key of [...cache.keys()]) {
-    if (key !== pathname && !openPaths.has(key)) cache.delete(key);
-  }
-  while (cache.size > MAX_CACHE) {
-    const oldest = [...cache.keys()].find((key) => key !== pathname);
-    if (!oldest) break;
-    cache.delete(oldest);
-  }
+  useLayoutEffect(() => setCommittedCache(cache), [cache]);
 
   useLayoutEffect(() => {
     const container = document.querySelector<HTMLElement>('.admin-content');
     const prev = prevPathRef.current;
-    if (container && prev && prev !== pathname) {
-      const prevEntry = cache.get(prev);
-      if (prevEntry) prevEntry.scrollTop = container.scrollTop;
-    }
-    if (container) {
-      container.scrollTop = cache.get(pathname)?.scrollTop ?? 0;
-    }
+    if (container && prev && prev !== pathname && openPaths.has(prev))
+      scrollPositions.current.set(prev, container.scrollTop);
+    if (container && prev !== pathname) container.scrollTop = scrollPositions.current.get(pathname) ?? 0;
+    for (const key of scrollPositions.current.keys())
+      if (key !== pathname && !openPaths.has(key)) scrollPositions.current.delete(key);
     prevPathRef.current = pathname;
-  }, [pathname, cache]);
+  }, [pathname, openPaths]);
 
   const currentContent = useMemo<ReactNode>(() => {
     if (resolution.kind === 'page') {

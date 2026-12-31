@@ -113,7 +113,7 @@ import {
   type CmsEditorFieldLocation,
 } from './cms-editor-fields';
 import CmsEditorialPanel from './CmsEditorialPanel';
-import { captureCmsBodyAnchor, findCmsBodyAnchorElement } from './cms-body-anchors';
+import { findCmsBodyAnchorElement } from './cms-body-anchors';
 import CmsContentReviewPanel from './CmsContentReviewPanel';
 import { useAllUsers } from '@/hooks/queries/users';
 import { ApiError } from '@/lib/query';
@@ -126,14 +126,13 @@ import {
   BusinessWorkflowPanel,
   EDIT_LOCK_HEARTBEAT_MS,
   contentEditSearch,
-  editorLoadingFallback,
   flattenFormErrors,
   FormCmsAsset,
   FormContentReference,
   FormTaxonomyInput,
   ModelFieldControl,
-  RichTextEditor,
 } from './content-edit-helpers';
+import { CmsBodyEditor, createCmsBodyDraft } from './CmsBodyEditor';
 import './ContentEditPage.css';
 
 export default function ContentEditPage() {
@@ -198,11 +197,9 @@ export default function ContentEditPage() {
     }
   }
 
-  const [body, setBody] = useState('');
-  const [selectedBodyAnchor, setSelectedBodyAnchor] = useState<CmsDocumentAnchor | null>(null);
+  const [bodyDraft] = useState(createCmsBodyDraft);
   const [annotationAnchor, setAnnotationAnchor] = useState<CmsDocumentAnchor | null>(null);
   useEffect(() => {
-    setSelectedBodyAnchor(null);
     setAnnotationAnchor(null);
   }, [id]);
   const [selectedModelId, setSelectedModelId] = useState<number | null | undefined>(undefined);
@@ -300,7 +297,7 @@ export default function ContentEditPage() {
     dirty: dirtyRef,
     getDraft: () => ({
       values: formApi.current?.getValues() ?? {},
-      body,
+      body: bodyDraft.get(),
       albumImages,
       attachments,
       version: versionRef.current,
@@ -311,9 +308,14 @@ export default function ContentEditPage() {
     if (!editorTouchedRef.current || applyingSavedResources.current) return;
     dirtyRef.current = true;
     editSequenceRef.current += 1;
-    setSaveState((state) => (state === 'conflict' ? state : 'dirty'));
+    if (saveState !== 'conflict' && saveState !== 'dirty') setSaveState('dirty');
     recovery.checkpoint();
   }
+  const markBodyDirty = useEventCallback(markDirty);
+  const annotateBodySelection = useEventCallback((anchor: CmsDocumentAnchor) => {
+    setAnnotationAnchor({ ...anchor });
+    setActiveTab('collaboration');
+  });
   function selectResource(resource: CmsResource | null) {
     if (resource) resourceSelections.select(resource.id);
     markDirty();
@@ -322,7 +324,7 @@ export default function ContentEditPage() {
     const draft = recovery.pending;
     if (!draft) return;
     formApi.current?.setValues(draft.values);
-    setBody(draft.body);
+    bodyDraft.set(draft.body);
     setAlbumImages(draft.albumImages ?? []);
     setAttachments(draft.attachments ?? []);
     if (draft.version !== undefined) versionRef.current = draft.version;
@@ -353,7 +355,7 @@ export default function ContentEditPage() {
       editorTouchedRef.current = false;
       setFormRecord(record);
       setFormEpoch((value) => value + 1);
-      setBody(record.body ?? '');
+      bodyDraft.set(record.body ?? '');
       setSelectedChannelId(record.channelId);
       setSelectedModelId(record.modelId);
       setExternalLink(record.externalLink ?? '');
@@ -596,7 +598,11 @@ export default function ContentEditPage() {
       }
       return null;
     }
-    const payload: Record<string, unknown> = { ...values, body, saveMode: opts?.silent ? 'autosave' : 'manual' };
+    const payload: Record<string, unknown> = {
+      ...values,
+      body: bodyDraft.get(),
+      saveMode: opts?.silent ? 'autosave' : 'manual',
+    };
     if (values.dueAt instanceof Date) payload.dueAt = formatDateTimeForApi(values.dueAt);
     if (!values.dueAt) payload.dueAt = null;
     payload.ownerId = values.ownerId ?? null;
@@ -720,16 +726,15 @@ export default function ContentEditPage() {
       if (savingRef.current === pending) savingRef.current = null;
     }
   }
-  const saveRef = useRef(save);
-  saveRef.current = save;
+  const saveLatest = useEventCallback(save);
   const canAutosave = !isReadOnly && saveState !== 'conflict' && !recovery.pending;
   useEffect(() => {
     if (!canAutosave) return;
     const timer = setInterval(() => {
-      if (dirtyRef.current && !savingRef.current) void saveRef.current({ silent: true });
+      if (dirtyRef.current && !savingRef.current) void saveLatest({ silent: true });
     }, AUTO_SAVE_INTERVAL_MS);
     return () => clearInterval(timer);
-  }, [canAutosave]);
+  }, [canAutosave, saveLatest]);
 
   async function handleSaveDraft() {
     const savedId = await save();
@@ -788,7 +793,7 @@ export default function ContentEditPage() {
   // ─── 词库检查（敏感词 + 易错词）────────────────────────────────────────────
   function collectCheckText(): string {
     const values = formApi.current?.getValues() ?? {};
-    const plainBody = body.replace(/<[^>]+>/g, ' ');
+    const plainBody = bodyDraft.get().replace(/<[^>]+>/g, ' ');
     return [values.title, values.subTitle, values.summary, plainBody].filter(Boolean).join('\n');
   }
 
@@ -806,7 +811,8 @@ export default function ContentEditPage() {
       const v = api.getValue(field);
       if (typeof v === 'string' && v.includes(word)) api.setValue(field, v.replaceAll(word, correction));
     }
-    if (body.includes(word)) setBody(body.replaceAll(word, correction));
+    const body = bodyDraft.get();
+    if (body.includes(word)) bodyDraft.set(body.replaceAll(word, correction));
     markDirty();
     setCheckResult((prev) => (prev ? { ...prev, errorProne: prev.errorProne.filter((h) => h.word !== word) } : prev));
     Toast.success(`已替换「${word}」→「${correction}」`);
@@ -1408,56 +1414,23 @@ export default function ContentEditPage() {
                     ) : null}
                     {contentType !== 'link' ? (
                       <Form.Slot noLabel>
-                        <div
-                          ref={bodyBlockRef}
-                          data-cms-field="body"
-                          onMouseUp={() => {
-                            if (bodyBlockRef.current) {
-                              const selected = captureCmsBodyAnchor(
-                                bodyBlockRef.current,
-                                formRecord?.bodyDocument ?? detail?.bodyDocument,
-                              );
-                              if (selected) setSelectedBodyAnchor(selected);
-                            }
-                          }}
-                        >
-                          {selectedBodyAnchor && (
-                            <Space style={{ marginBottom: 8 }}>
-                              <Typography.Text type="tertiary">已选中段落文字</Typography.Text>
-                              <Button
-                                size="small"
-                                disabled={saveState !== 'saved'}
-                                onClick={() => {
-                                  setAnnotationAnchor({ ...selectedBodyAnchor });
-                                  setActiveTab('collaboration');
-                                }}
-                              >
-                                批注所选文字
-                              </Button>
-                            </Space>
-                          )}
-                          <Suspense fallback={editorLoadingFallback(bodyEditorHeight)}>
-                            <RichTextEditor
-                              value={body}
-                              onChange={(v) => {
-                                setBody(v);
-                                setSelectedBodyAnchor(null);
-                                markDirty();
-                              }}
-                              /* 保存中不锁定编辑器：readOnly 翻转会触发 wangeditor disable/enable + 工具栏显隐，
-                        每次自动保存（5s 一次）编辑区闪一次、还会丢光标；保存中的并发输入由 editSequence 与 CAS 版本兜底 */
-                              readOnly={isReadOnly}
-                              height={bodyEditorHeight}
-                              enablePageBreak={contentType === 'article'}
-                              placeholder={contentType === 'article' ? '请输入正文内容...' : '图文说明（可选）'}
-                              uploadServer={
-                                siteId && canUploadResources
-                                  ? `${appConfig.apiBaseUrl}${cmsImageUploadUrl(siteId)}`
-                                  : undefined
-                              }
-                            />
-                          </Suspense>
-                        </div>
+                        <CmsBodyEditor
+                          key={formEpoch}
+                          draft={bodyDraft}
+                          blockRef={bodyBlockRef}
+                          document={formRecord?.bodyDocument ?? detail?.bodyDocument}
+                          saved={saveState === 'saved'}
+                          readOnly={isReadOnly}
+                          height={bodyEditorHeight}
+                          article={contentType === 'article'}
+                          uploadServer={
+                            siteId && canUploadResources
+                              ? `${appConfig.apiBaseUrl}${cmsImageUploadUrl(siteId)}`
+                              : undefined
+                          }
+                          onEdit={markBodyDirty}
+                          onAnnotate={annotateBodySelection}
+                        />
                       </Form.Slot>
                     ) : null}
                     {contentType !== 'link' ? (
@@ -2002,7 +1975,7 @@ export default function ContentEditPage() {
         <CmsContentConflictView
           base={baseDraftRef.current}
           server={detail}
-          local={{ ...formApi.current?.getValues(), body, attachments, albumImages }}
+          local={{ ...formApi.current?.getValues(), body: bodyDraft.get(), attachments, albumImages }}
           fields={modelFields}
           channels={treeQuery.data}
           models={models}

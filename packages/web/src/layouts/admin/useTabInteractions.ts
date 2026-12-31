@@ -88,6 +88,7 @@ export function useTabInteractions({
   setIsContentFullscreen: Dispatch<SetStateAction<boolean>>;
 }>) {
   const dragSrcKey = useRef<string | null>(null);
+  const [dragSource, setDragSource] = useState<string | null>(null);
   const [dragOverKey, setDragOverKey] = useState<string | null>(null);
   const [exitingTabKeys, setExitingTabKeys] = useState<Set<string>>(new Set());
   const [enteringTabKeys, setEnteringTabKeys] = useState<Set<string>>(new Set());
@@ -119,6 +120,7 @@ export function useTabInteractions({
   // ─── Tabs 拖拽排序 ──────────────────────────────────────────────────────────
   const handleDragStart = useCallback((key: string) => {
     dragSrcKey.current = key;
+    setDragSource(key);
   }, []);
 
   const handleDragOver = useCallback((e: React.DragEvent, key: string) => {
@@ -133,6 +135,7 @@ export function useTabInteractions({
         reorderTabs(dragSrcKey.current, key);
       }
       dragSrcKey.current = null;
+      setDragSource(null);
       setDragOverKey(null);
     },
     [reorderTabs],
@@ -140,6 +143,7 @@ export function useTabInteractions({
 
   const handleDragEnd = useCallback(() => {
     dragSrcKey.current = null;
+    setDragSource(null);
     setDragOverKey(null);
   }, []);
 
@@ -344,7 +348,7 @@ export function useTabInteractions({
     ],
   );
   return {
-    dragSrcKey,
+    dragSource,
     dragOverKey,
     exitingTabKeys,
     enteringTabKeys,

@@ -32,7 +32,6 @@ export interface AuthContextValue {
   status: AuthStatus;
   loading: boolean;
   /** 会话正在（重新）校验：unavailable 页据此显示重试进度而不整页切回加载态 */
-  refreshing: boolean;
   error: Error | null;
   /** 停靠中的其他已登录账号（按最近使用倒序） */
   parkedAccounts: StoredAccount[];
@@ -83,6 +82,7 @@ export interface AuthContextValue {
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null);
+export const AuthRefreshContext = createContext(false);
 
 export function useAuth() {
   const context = useContext(AuthContext);

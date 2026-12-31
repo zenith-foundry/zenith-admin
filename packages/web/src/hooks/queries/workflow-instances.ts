@@ -50,11 +50,15 @@ export function useMyWorkflowInstances(params: WorkflowInstanceListParams) {
  * 任务与实例变化经 WebSocket 与动作成功后的失效链路即时回源；60s 轮询兜底（与移动审批端角标同量级）。
  */
 export function useWorkflowWorkbenchSummary() {
-  return useApiQuery(workflowInstanceContract.workbenchSummary, {
-    staleTime: 30_000,
-    refetchInterval: 60_000,
-    requestOptions: { silent: true },
-  });
+  return useApiQuery(
+    workflowInstanceContract.workbenchSummary,
+    { query: {} },
+    {
+      staleTime: 30_000,
+      refetchInterval: 60_000,
+      requestOptions: { silent: true },
+    },
+  );
 }
 
 export function useHandledWorkflowInstances(params: WorkflowInstanceKeywordListParams) {

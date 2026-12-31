@@ -59,7 +59,6 @@ export const approvalKeys = {
   ) => ['approval', 'next-approvers', taskId, search ?? null, pendingFormData ?? null] as const,
   users: ['approval', 'users'] as const,
   notifications: contractKey(inAppMessageContract.list, { query: { eventGroup: 'workflow' } }),
-  notificationUnread: contractKey(inAppMessageContract.unreadCount, { query: { eventGroup: 'workflow' } }),
   delegations: contractKey(workflowDelegationContract.list),
 };
 
@@ -115,9 +114,8 @@ export function approvalListQueryOptions(
       pages.reduce((n, p) => n + p.list.length, 0) < last.total ? pages.length + 1 : undefined,
     enabled,
     placeholderData: keepPreviousData,
-    // 按 offset 分页，单独重拉第一页会和已载入的后续页错位。
-    // 用户继续浏览后保留整组分页，角标轮询、手动刷新及操作后失效各自继续工作。
-    refetchInterval: (query) => (tab === 'pending' && (query.state.data?.pages.length ?? 0) <= 1 ? 30_000 : false),
+    staleTime: 30_000,
+    refetchOnWindowFocus: true,
   });
 }
 
@@ -159,7 +157,11 @@ export function useApprovalCounts() {
   return useQuery({
     queryKey: approvalKeys.counts,
     queryFn: async () => {
-      const summary = await api(workflowInstanceContract.workbenchSummary, silentClient);
+      const summary = await api(
+        workflowInstanceContract.workbenchSummary,
+        { query: { includeNotificationUnread: true } },
+        silentClient,
+      );
       return { ...summary, drafts: summary.myDrafts };
     },
     refetchInterval: 30_000,
@@ -181,7 +183,6 @@ export function useApprovalNotifications(enabled: boolean) {
       pages.reduce((count, page) => count + page.list.length, 0) < last.total ? pages.length + 1 : undefined,
     enabled,
     staleTime: 15_000,
-    refetchInterval: enabled ? 30_000 : false,
   });
   return {
     list: [...new Map((result.data?.pages.flatMap((page) => page.list) ?? []).map((item) => [item.id, item])).values()],
@@ -196,22 +197,13 @@ export function useApprovalNotifications(enabled: boolean) {
   };
 }
 
-export function useApprovalNotificationUnreadCount() {
-  return useQuery({
-    queryKey: approvalKeys.notificationUnread,
-    queryFn: () => api(inAppMessageContract.unreadCount, { query: { eventGroup: 'workflow' } }, silentClient),
-    refetchInterval: 30_000,
-    retry: false,
-  });
-}
-
 export function useMarkAllApprovalNotificationsRead() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: () => api(inAppMessageContract.markAllRead, { body: { eventGroup: 'workflow' } }, silentClient),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: approvalKeys.notifications });
-      void qc.invalidateQueries({ queryKey: approvalKeys.notificationUnread });
+      void qc.invalidateQueries({ queryKey: approvalKeys.counts });
     },
   });
 }
@@ -222,7 +214,7 @@ export function useMarkApprovalNotificationRead() {
     mutationFn: (id: number) => api(inAppMessageContract.markRead, { params: { id } }, silentClient),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: approvalKeys.notifications });
-      void qc.invalidateQueries({ queryKey: approvalKeys.notificationUnread });
+      void qc.invalidateQueries({ queryKey: approvalKeys.counts });
     },
   });
 }

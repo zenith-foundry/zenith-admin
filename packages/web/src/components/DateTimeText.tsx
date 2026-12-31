@@ -1,6 +1,6 @@
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
 import { Tooltip } from '@douyinfe/semi-ui';
-import { useOptionalPreferences, type TimeDisplay } from '@/hooks/usePreferences';
+import { TimeDisplayContext, type TimeDisplay } from '@/hooks/usePreferences';
 import { useNowTick } from '@/hooks/useNowTick';
 import { formatDateTime, formatRelativeTime } from '@/utils/date';
 import { EMPTY_PLACEHOLDER } from '@/utils/empty-placeholder';
@@ -35,7 +35,7 @@ function RelativeDateTime({ value, className }: Readonly<{ value: Date | string 
  * `formatDateTime()` 只用于数据语义（导出文件名、拼接文本、表单值）。
  */
 export default function DateTimeText({ value, empty = EMPTY_PLACEHOLDER, mode, className }: DateTimeTextProps) {
-  const preferred = useOptionalPreferences()?.preferences.timeDisplay ?? 'absolute';
+  const preferred = useContext(TimeDisplayContext);
   if (value === null || value === undefined || value === '') return <>{empty}</>;
   const effective = mode ?? preferred;
   if (effective === 'relative') return <RelativeDateTime value={value} className={className} />;

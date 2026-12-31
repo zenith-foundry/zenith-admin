@@ -8,6 +8,7 @@ import {
   keywordQuery,
   paginated,
   paginationQuery,
+  queryBool,
 } from '../../core/api-schemas';
 import { defineContract, op } from '../../core/contract';
 import { syncCommand } from '../../core/command';
@@ -547,6 +548,8 @@ export const workflowWorkbenchSummarySchema = z
     myReturned: workbenchCount('我发起且被退回待修改的申请（需 workflow:instance:create）'),
     myDrafts: workbenchCount('我的草稿（需 workflow:instance:create）'),
     myRunning: workbenchCount('我发起且审批中的申请（需 workflow:instance:list）'),
+    notificationUnread: z.int().optional().meta({ description: '当前用户未读审批通知数' }),
+    pendingRevision: z.string().nullable().optional().meta({ description: '当前待办列表变化标记' }),
   })
   .meta({ id: 'WorkflowWorkbenchSummary' });
 
@@ -836,6 +839,7 @@ export const workflowInstanceContract = defineContract(
           'workflow:instance:create',
         ],
       },
+      query: z.object({ includeNotificationUnread: queryBool('包含审批通知未读数') }),
       response: workflowWorkbenchSummarySchema,
       summary: '发起工作台概览：待我审批 / 协办 / 抄送未读 / 退回 / 草稿 / 审批中计数',
     }),

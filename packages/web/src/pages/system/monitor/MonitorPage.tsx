@@ -39,6 +39,7 @@ import {
 import DateTimeText from '@/components/DateTimeText';
 import PageLoading from '@/components/PageLoading';
 import { formatSecondsHuman } from '@/utils/format';
+import { useNowTick } from '@/hooks/useNowTick';
 import { TABLE_PAGE_SIZE_OPTIONS, usePagination } from '@/hooks/usePagination';
 import { useMonitorRefreshController } from './useMonitorRefreshController';
 import {
@@ -79,6 +80,10 @@ import type { MonitorHistoryRange } from '@zenith/shared/platform';
 import { useMonitorHistorySearch } from './useMonitorHistorySearch';
 const { Text } = Typography;
 
+function ConnectionDuration({ startedAt }: Readonly<{ startedAt: number }>) {
+  return formatSecondsHuman((useNowTick() - startedAt) / 1000);
+}
+
 export default function MonitorPage() {
   const palette = useChartPalette();
   const navigate = useNavigate();
@@ -94,8 +99,6 @@ export default function MonitorPage() {
     savedTab && MONITOR_TABS.includes(savedTab) ? savedTab : 'overview',
   );
   const { historyRange, setHistoryRange, historyStat, setHistoryStat } = useMonitorHistorySearch(prefsRef.current);
-  /** WS Tab 时长列 30s 自刷新 tick */
-  const [, setDurationTick] = useState(0);
   /** GC 速率（基于两次快照 delta 估算） */
   const gcPrevRef = useRef<{ at: number; totalCount: number; totalDurationMs: number } | null>(null);
   const [gcRate, setGcRate] = useState<{ countPerMin: number; durationMsPerMin: number } | null>(null);
@@ -170,13 +173,6 @@ export default function MonitorPage() {
       setActiveTab('overview');
     }
   }, [activeTab, data, setActiveTab]);
-
-  // WS Tab 打开时每 30s tick 一次，让「已持续 / 最近活动」列自动更新
-  useEffect(() => {
-    if (activeTab !== 'ws') return;
-    const t = setInterval(() => setDurationTick((n) => n + 1), 30_000);
-    return () => clearInterval(t);
-  }, [activeTab]);
 
   // GC 速率估算：快照间 delta 换算为每分钟次数/耗时
   useEffect(() => {
@@ -1875,7 +1871,7 @@ export default function MonitorPage() {
                         dataIndex: 'connectedAt',
                         align: 'right' as const,
                         key: 'duration',
-                        render: (v: number) => formatSecondsHuman((Date.now() - v) / 1000),
+                        render: (v: number) => <ConnectionDuration startedAt={v} />,
                       },
                       {
                         title: '发送',

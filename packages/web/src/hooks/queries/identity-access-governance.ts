@@ -53,8 +53,7 @@ export function useGovernanceRequestWorkflow(id: number | null) {
 export function useAccessWorkflowOptions(enabled = true, client?: ApiClient) {
   return useApiQuery(accessGovernanceContract.workflowOptions, undefined, {
     enabled,
-    staleTime: 0,
-    refetchOnMount: 'always',
+    staleTime: 30_000,
     requestOptions: { client },
   });
 }
@@ -65,8 +64,7 @@ export function useAssignmentScope(target: 'role' | 'user', id: number | undefin
     { query: { target, id: id ?? 0 } },
     {
       enabled: enabled && id !== undefined,
-      staleTime: 0,
-      refetchOnMount: 'always',
+      staleTime: 15_000,
     },
   );
 }
@@ -76,15 +74,14 @@ export function useAccessWorkflowPreview(
   enabled: boolean,
   client?: ApiClient,
 ) {
-  // 审批人与策略由服务端按当前组织/权限实时解析；回到页面或网络恢复时强制重算，避免表单一直展示旧的阻断提示。
+  // 组织或权限变化通过查询失效传播，焦点和重连刷新过期的预览。
   return useApiQuery(
     accessGovernanceContract.workflowPreview,
     { body },
     {
       enabled,
-      staleTime: 0,
-      refetchOnWindowFocus: 'always',
-      refetchOnReconnect: 'always',
+      staleTime: 15_000,
+      refetchOnWindowFocus: true,
       requestOptions: { client },
     },
   );

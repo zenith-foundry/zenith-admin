@@ -19,7 +19,13 @@ import { readPreferenceCache, writePreferenceCache } from '@/lib/preference-cach
 import { settingsProjectionKeys as settingsKeys, useMySettings } from './queries/settings-projections';
 import { preferencesKey, usePersonalPreferences, useSavePersonalPreferences } from './queries/preferences';
 import { subscribeWsStatus, useWebSocket } from './useWebSocket';
-import { PreferencesContext, type PreferenceChangeResult } from './usePreferences';
+import {
+  PreferencesContext,
+  ListUrlPreferencesContext,
+  RememberListFiltersContext,
+  TimeDisplayContext,
+  type PreferenceChangeResult,
+} from './usePreferences';
 
 export function PreferencesProvider({ children }: Readonly<{ children: ReactNode }>) {
   const [cached] = useState(readPreferenceCache);
@@ -33,10 +39,14 @@ export function PreferencesProvider({ children }: Readonly<{ children: ReactNode
   const overrides = draft ?? personal.data?.overrides ?? cached.overrides;
   const preferences = useMemo(() => resolvePreferences(policy, overrides), [policy, overrides]);
   const ready = personal.isFetched && settings.isFetched;
+  const syncListState = preferences.syncListStateToUrl ?? false;
+  const listUrlPreferences = useMemo(() => ({ sync: syncListState, ready }), [syncListState, ready]);
   // 缓存只用于渲染，策略和个人数据未成功读取时不允许写入。
   const writable = Boolean(personal.data && settings.data);
   const current = useRef({ policy, overrides, writable });
-  current.current = { policy, overrides, writable };
+  useLayoutEffect(() => {
+    current.current = { policy, overrides, writable };
+  }, [policy, overrides, writable]);
 
   // DatePicker 的 defaultProps 必须在子树构造前更新，动态加载也由 applyWeekStart 同步。
   void applyWeekStart(preferences.weekStart);
@@ -239,5 +249,13 @@ export function PreferencesProvider({ children }: Readonly<{ children: ReactNode
       ready,
     ],
   );
-  return <PreferencesContext.Provider value={value}>{children}</PreferencesContext.Provider>;
+  return (
+    <PreferencesContext.Provider value={value}>
+      <TimeDisplayContext.Provider value={preferences.timeDisplay}>
+        <RememberListFiltersContext.Provider value={preferences.rememberListFilters}>
+          <ListUrlPreferencesContext.Provider value={listUrlPreferences}>{children}</ListUrlPreferencesContext.Provider>
+        </RememberListFiltersContext.Provider>
+      </TimeDisplayContext.Provider>
+    </PreferencesContext.Provider>
+  );
 }

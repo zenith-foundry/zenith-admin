@@ -27,6 +27,7 @@ import {
 import { apiRaw } from '@/lib/contract-query';
 import {
   AuthContext,
+  AuthRefreshContext,
   type AuthContextValue,
   type AuthResponse,
   type AuthStatus,
@@ -736,7 +737,6 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
       permissions: session?.permissions ?? [],
       status,
       loading: status === 'checking',
-      refreshing: sessionQuery.isFetching,
       error: sessionQuery.error,
       parkedAccounts,
       canAddAccount: parkedAccounts.length + (session?.user ? 1 : 0) < MAX_STORED_ACCOUNTS,
@@ -769,7 +769,6 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
       resolveSessionConflict,
       session,
       sessionQuery.error,
-      sessionQuery.isFetching,
       startImpersonation,
       status,
       switchAccount,
@@ -780,7 +779,11 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
 
   return (
     <AuthContext.Provider value={value}>
-      <PermissionContext.Provider value={value.permissions}>{children}</PermissionContext.Provider>
+      <PermissionContext.Provider value={value.permissions}>
+        <AuthRefreshContext.Provider value={status !== 'authenticated' && sessionQuery.isFetching}>
+          {children}
+        </AuthRefreshContext.Provider>
+      </PermissionContext.Provider>
     </AuthContext.Provider>
   );
 }

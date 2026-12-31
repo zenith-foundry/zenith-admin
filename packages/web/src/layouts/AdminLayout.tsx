@@ -494,7 +494,7 @@ export default function AdminLayout({ user, onLogout, menus: menuTree }: AdminLa
   );
 
   const {
-    dragSrcKey,
+    dragSource,
     dragOverKey,
     exitingTabKeys,
     enteringTabKeys,
@@ -831,7 +831,7 @@ export default function AdminLayout({ user, onLogout, menus: menuTree }: AdminLa
                 isActive={tab.key === activeKey}
                 isEntering={enteringTabKeys.has(tab.key)}
                 isExiting={exitingTabKeys.has(tab.key)}
-                isDragging={dragSrcKey.current === tab.key}
+                isDragging={dragSource === tab.key}
                 isDragOver={dragOverKey === tab.key}
                 hasClosableLeft={tabClosableFlags[tabIndex].hasClosableLeft}
                 hasClosableRight={tabClosableFlags[tabIndex].hasClosableRight}

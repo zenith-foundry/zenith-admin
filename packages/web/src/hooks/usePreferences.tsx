@@ -86,6 +86,9 @@ export interface PreferencesContextValue {
 }
 
 export const PreferencesContext = createContext<PreferencesContextValue | null>(null);
+export const TimeDisplayContext = createContext<UserPreferences['timeDisplay']>('absolute');
+export const RememberListFiltersContext = createContext(false);
+export const ListUrlPreferencesContext = createContext({ sync: false, ready: true });
 
 export function useOptionalPreferences() {
   return useContext(PreferencesContext);
