@@ -16,6 +16,7 @@ const {
   createAppBuilderApp,
   saveAppBuilderDraft,
   getAppBuilderRuntime,
+  getAppBuilderPreviewRuntime,
   listAppBuilderRuntimeApps,
 } = lazyService(() => import('../../services/app-builder/app-builder.service'));
 const {
@@ -93,6 +94,9 @@ const extraRoutes = [
   }),
   defineContractRoute(appBuilderContract.runtime, {
     handler: async (c) => c.json(okBody(await getAppBuilderRuntime(c.req.valid('param').id)), 200),
+  }),
+  defineContractRoute(appBuilderContract.previewRuntime, {
+    handler: async (c) => c.json(okBody(await getAppBuilderPreviewRuntime(c.req.valid('param').id)), 200),
   }),
 ];
 

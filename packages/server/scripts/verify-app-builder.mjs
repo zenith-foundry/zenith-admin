@@ -194,7 +194,45 @@ function buildDefinition(actorRoles) {
   }));
 
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
+    forms: [
+      {
+        key: 'asset_create',
+        label: '新增设备',
+        model: 'asset',
+        operation: 'create',
+        fields: assetFields.map((key, index) => {
+          const field = [
+            { key: 'asset_code', label: '资产编码', required: true },
+            { key: 'name', label: '资产名称', required: true },
+            { key: 'quantity', label: '数量', required: true },
+            { key: 'price', label: '原值', required: false },
+            { key: 'status', label: '状态', required: true },
+            { key: 'vendor', label: '供应商', required: false },
+          ].find((item) => item.key === key);
+          return {
+            key,
+            label: field?.label ?? key,
+            order: index + 1,
+            hidden: false,
+            readOnly: false,
+            required: Boolean(field?.required),
+          };
+        }),
+      },
+    ],
+    pages: [
+      {
+        key: 'asset_list',
+        label: '设备列表',
+        component: 'list',
+        model: 'asset',
+        viewKey: 'asset_default',
+        createFormKey: 'asset_create',
+      },
+    ],
+    navigation: [{ key: 'nav_asset', label: '设备列表', pageKey: 'asset_list' }],
+    home: { defaultPageKey: 'asset_list', roleEntries: [] },
     models: [
       {
         key: 'asset',
@@ -746,7 +784,7 @@ check(
   pkg.format === 'zenith-app-builder' &&
     pkg.version === 1 &&
     pkg.key === appKey &&
-    pkg.definition.schemaVersion === 1 &&
+    pkg.definition.schemaVersion === 2 &&
     pkg.definition.models.length === 2 &&
     pkg.definition.models.find((model) => model.key === 'asset')?.fields.some((field) => field.key === 'remark'),
   'exportPackage returns canonical v2 package',

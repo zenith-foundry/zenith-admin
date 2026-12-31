@@ -3,7 +3,9 @@ import { stableStringify } from '@zenith/shared/core';
 import {
   APP_BUILDER_PACKAGE_FORMAT,
   APP_BUILDER_PACKAGE_VERSION,
+  collectAppBuilderRoles,
   compileAppBuilderDefinition,
+  remapAppBuilderRoles,
   type AppBuilderApp,
   type AppBuilderPackage,
   type AppBuilderPackageBindings,
@@ -74,15 +76,15 @@ async function bindAppBuilderPackage(tx: DbTransaction, tenantId: number | null,
   if (flowBindings.size !== workflowIds.size || [...workflowIds].some((id) => !flowBindings.has(id))) {
     throw new HTTPException(422, { message: '请为应用包中的每个工作流绑定目标环境中的已发布流程' });
   }
-  const declaredRoles = new Set(definition.models.flatMap((model) => model.policies.map((policy) => policy.role)));
+  const declaredRoles = new Set(collectAppBuilderRoles(definition));
   if ([...roleBindings.keys()].some((role) => !declaredRoles.has(role))) {
     throw new HTTPException(422, { message: '角色映射包含应用包未声明的角色' });
   }
+  const mapped = remapAppBuilderRoles(definition, roleBindings);
   const compiled = compileAppBuilderDefinition({
-    ...definition,
-    models: definition.models.map((model) => ({
+    ...mapped,
+    models: mapped.models.map((model) => ({
       ...model,
-      policies: model.policies.map((policy) => ({ ...policy, role: roleBindings.get(policy.role) ?? policy.role })),
       actions: model.actions.map((action) =>
         action.workflowDefinitionId === undefined
           ? action

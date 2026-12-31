@@ -50,7 +50,26 @@ function model(key: string, overrides: Partial<AppBuilderModel> = {}): AppBuilde
 }
 
 function definition(models: AppBuilderModel[]): AppBuilderDefinition {
-  return { schemaVersion: 1, models };
+  const first = models[0];
+  const pageModel = models.find((item) => item.views.length > 0) ?? first;
+  return {
+    schemaVersion: 2,
+    models,
+    forms: [],
+    pages: pageModel
+      ? [
+          {
+            key: 'home_list',
+            label: '首页',
+            component: 'list',
+            model: pageModel.key,
+            viewKey: pageModel.views[0]!.key,
+          },
+        ]
+      : [],
+    navigation: [],
+    home: { defaultPageKey: 'home_list', roleEntries: [] },
+  };
 }
 
 describe('app-builder compiler', () => {

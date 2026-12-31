@@ -131,6 +131,43 @@ export async function getAppBuilderRecord(
   });
 }
 
+export async function createAppBuilderRecordInContext(
+  ctx: AppBuilderTransactionContext,
+  model: AppBuilderCompiledModel,
+  values: AppBuilderRecordValues,
+): Promise<AppBuilderRecord> {
+  assertOperationGranted(model, ctx.actor, 'create');
+  const rowMeta = { ownerId: ctx.actor.userId, departmentId: ctx.departmentId };
+  const prepared = prepareWriteValues(model, ctx.actor, 'create', values, ctx.departmentId, rowMeta);
+  assertCreateRequiredFields(model, ctx.actor, ctx.departmentId, rowMeta, prepared);
+  await validatePreparedRelations(ctx.tx, ctx, model, prepared, ctx.actor, ctx.departmentId);
+  const query = buildInsertRecordSql({
+    model,
+    app: ctx.app,
+    actor: ctx.actor,
+    actorId: ctx.actor.userId,
+    departmentId: ctx.departmentId,
+    values: prepared,
+  });
+  let row: AppBuilderRawRecordRow | undefined;
+  try {
+    [row] = await executeRows<AppBuilderRawRecordRow>(ctx.tx, query);
+  } catch (error) {
+    throwAppBuilderPgError(error, model);
+  }
+  if (!row) throw new HTTPException(500, { message: '记录创建失败' });
+  await writeAppBuilderAudit(ctx.tx, {
+    tenantId: ctx.app.tenantId,
+    appId: ctx.app.id,
+    actorId: ctx.actor.userId,
+    model: model.key,
+    recordId: Number(row.id),
+    event: 'record.created',
+  });
+  const { record } = await finalizeRecordView(ctx.tx, ctx, model, row);
+  return record;
+}
+
 export async function createAppBuilderRecord(
   appId: number,
   modelKey: string,
@@ -138,37 +175,55 @@ export async function createAppBuilderRecord(
 ): Promise<AppBuilderRecord> {
   return withAppBuilderRuntimeTransaction(appId, async (ctx) => {
     const model = getRuntimeModel(ctx.modelsByKey, modelKey);
-    assertOperationGranted(model, ctx.actor, 'create');
-    const rowMeta = { ownerId: ctx.actor.userId, departmentId: ctx.departmentId };
-    const prepared = prepareWriteValues(model, ctx.actor, 'create', input.values, ctx.departmentId, rowMeta);
-    assertCreateRequiredFields(model, ctx.actor, ctx.departmentId, rowMeta, prepared);
-    await validatePreparedRelations(ctx.tx, ctx, model, prepared, ctx.actor, ctx.departmentId);
-    const query = buildInsertRecordSql({
-      model,
-      app: ctx.app,
-      actor: ctx.actor,
-      actorId: ctx.actor.userId,
-      departmentId: ctx.departmentId,
-      values: prepared,
-    });
-    let row: AppBuilderRawRecordRow | undefined;
-    try {
-      [row] = await executeRows<AppBuilderRawRecordRow>(ctx.tx, query);
-    } catch (error) {
-      throwAppBuilderPgError(error, model);
-    }
-    if (!row) throw new HTTPException(500, { message: '记录创建失败' });
-    await writeAppBuilderAudit(ctx.tx, {
-      tenantId: ctx.app.tenantId,
-      appId: ctx.app.id,
-      actorId: ctx.actor.userId,
-      model: model.key,
-      recordId: Number(row.id),
-      event: 'record.created',
-    });
-    const { record } = await finalizeRecordView(ctx.tx, ctx, model, row);
-    return record;
+    return createAppBuilderRecordInContext(ctx, model, input.values);
   });
+}
+
+export async function updateAppBuilderRecordInContext(
+  ctx: AppBuilderTransactionContext,
+  model: AppBuilderCompiledModel,
+  recordId: number,
+  input: UpdateAppBuilderRecordInput,
+): Promise<AppBuilderRecord> {
+  assertOperationGranted(model, ctx.actor, 'update');
+  const predicate = operationScopePredicateSql(model, ctx.actor, 'update', ctx.departmentId);
+  const row = await loadRawRecordRow(ctx.tx, ctx, model, recordId, { predicate, lock: true });
+  if (Number(row.revision) !== input.expectedRevision) {
+    throw new HTTPException(409, { message: '记录已被更新，请刷新后重试' });
+  }
+  const existingValues = allFieldValues(model, row);
+  const rowMeta = rowScopeMetaOf(row);
+  const prepared = prepareWriteValues(model, ctx.actor, 'update', input.values, ctx.departmentId, rowMeta);
+  assertReservedFieldsUnchanged(model, prepared, existingValues);
+  await validatePreparedRelations(ctx.tx, ctx, model, prepared, ctx.actor, ctx.departmentId);
+  const updateQuery = buildUpdateRecordSql({
+    model,
+    app: ctx.app,
+    actor: ctx.actor,
+    actorId: ctx.actor.userId,
+    departmentId: ctx.departmentId,
+    recordId,
+    expectedRevision: input.expectedRevision,
+    values: prepared,
+    scopePredicate: predicate,
+  });
+  let updatedRow: AppBuilderRawRecordRow | undefined;
+  try {
+    [updatedRow] = await executeRows<AppBuilderRawRecordRow>(ctx.tx, updateQuery);
+  } catch (error) {
+    throwAppBuilderPgError(error, model);
+  }
+  if (!updatedRow) throw new HTTPException(409, { message: '记录已被更新，请刷新后重试' });
+  await writeAppBuilderAudit(ctx.tx, {
+    tenantId: ctx.app.tenantId,
+    appId: ctx.app.id,
+    actorId: ctx.actor.userId,
+    model: model.key,
+    recordId,
+    event: 'record.updated',
+  });
+  const { record } = await finalizeRecordView(ctx.tx, ctx, model, updatedRow);
+  return record;
 }
 
 export async function updateAppBuilderRecord(
@@ -179,45 +234,7 @@ export async function updateAppBuilderRecord(
 ): Promise<AppBuilderRecord> {
   return withAppBuilderRuntimeTransaction(appId, async (ctx) => {
     const model = getRuntimeModel(ctx.modelsByKey, modelKey);
-    assertOperationGranted(model, ctx.actor, 'update');
-    const predicate = operationScopePredicateSql(model, ctx.actor, 'update', ctx.departmentId);
-    const row = await loadRawRecordRow(ctx.tx, ctx, model, recordId, { predicate, lock: true });
-    if (Number(row.revision) !== input.expectedRevision) {
-      throw new HTTPException(409, { message: '记录已被更新，请刷新后重试' });
-    }
-    const existingValues = allFieldValues(model, row);
-    const rowMeta = rowScopeMetaOf(row);
-    const prepared = prepareWriteValues(model, ctx.actor, 'update', input.values, ctx.departmentId, rowMeta);
-    assertReservedFieldsUnchanged(model, prepared, existingValues);
-    await validatePreparedRelations(ctx.tx, ctx, model, prepared, ctx.actor, ctx.departmentId);
-    const updateQuery = buildUpdateRecordSql({
-      model,
-      app: ctx.app,
-      actor: ctx.actor,
-      actorId: ctx.actor.userId,
-      departmentId: ctx.departmentId,
-      recordId,
-      expectedRevision: input.expectedRevision,
-      values: prepared,
-      scopePredicate: predicate,
-    });
-    let updatedRow: AppBuilderRawRecordRow | undefined;
-    try {
-      [updatedRow] = await executeRows<AppBuilderRawRecordRow>(ctx.tx, updateQuery);
-    } catch (error) {
-      throwAppBuilderPgError(error, model);
-    }
-    if (!updatedRow) throw new HTTPException(409, { message: '记录已被更新，请刷新后重试' });
-    await writeAppBuilderAudit(ctx.tx, {
-      tenantId: ctx.app.tenantId,
-      appId: ctx.app.id,
-      actorId: ctx.actor.userId,
-      model: model.key,
-      recordId,
-      event: 'record.updated',
-    });
-    const { record } = await finalizeRecordView(ctx.tx, ctx, model, updatedRow);
-    return record;
+    return updateAppBuilderRecordInContext(ctx, model, recordId, input);
   });
 }
 
@@ -383,20 +400,29 @@ async function submitActionApproval(
   return { record: null, change: presentAppBuilderChange(saved, grants.readFields) };
 }
 
+export async function executeAppBuilderActionInContext(
+  ctx: AppBuilderTransactionContext,
+  model: AppBuilderCompiledModel,
+  recordId: number,
+  input: ExecuteAppBuilderActionInput,
+): Promise<AppBuilderActionOutcome> {
+  const action = findAction(model, input.action);
+  if (action.approval) {
+    return submitActionApproval(ctx, model, action, recordId, input);
+  }
+  const record = await executeDirectAction(ctx, model, action, recordId, input);
+  return { record, change: null };
+}
+
 export async function executeAppBuilderAction(
   appId: number,
   modelKey: string,
   recordId: number,
   input: ExecuteAppBuilderActionInput,
 ): Promise<AppBuilderActionOutcome> {
-  return withAppBuilderRecordTransaction(appId, modelKey, recordId, async (ctx) => {
-    const action = findAction(ctx.model, input.action);
-    if (action.approval) {
-      return submitActionApproval(ctx, ctx.model, action, recordId, input);
-    }
-    const record = await executeDirectAction(ctx, ctx.model, action, recordId, input);
-    return { record, change: null };
-  });
+  return withAppBuilderRecordTransaction(appId, modelKey, recordId, async (ctx) =>
+    executeAppBuilderActionInContext(ctx, ctx.model, recordId, input),
+  );
 }
 
 export async function exportAppBuilderRecords(

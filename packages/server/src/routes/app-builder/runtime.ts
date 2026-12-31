@@ -17,6 +17,7 @@ const {
   executeAppBuilderAction,
   exportAppBuilderRecords,
 } = lazyService(() => import('../../services/app-builder/app-builder-runtime.service'));
+const { submitAppBuilderForm } = lazyService(() => import('../../services/app-builder/app-builder-form-runtime'));
 
 const runtimeRouter = new OpenAPIHono({ defaultHook: validationHook });
 
@@ -66,6 +67,21 @@ const routes = [
         valuesRedacted: true,
       });
       return c.json(okBody(record, '记录已更新'), 200);
+    },
+  }),
+  defineContractRoute(appBuilderContract.submitForm, {
+    handler: async (c) => {
+      const { id, formKey } = c.req.valid('param');
+      const outcome = await submitAppBuilderForm(id, formKey, c.req.valid('json'));
+      setAuditAfterData(c, {
+        appId: id,
+        formKey,
+        recordId: outcome.record?.id ?? null,
+        recordRevision: outcome.record?.revision ?? null,
+        changeId: outcome.change?.id ?? null,
+        valuesRedacted: true,
+      });
+      return c.json(okBody(outcome, outcome.change ? '已提交审批' : '表单已提交'), 200);
     },
   }),
   defineContractRoute(appBuilderContract.executeAction, {

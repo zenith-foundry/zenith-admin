@@ -143,6 +143,9 @@ export default function DefinitionPreview({
     { label: '视图', value: summary.views },
     { label: '策略', value: summary.policies },
     { label: '动作', value: summary.actions },
+    { label: '表单', value: summary.forms },
+    { label: '页面', value: summary.pages },
+    { label: '菜单', value: summary.navigation },
   ];
   const rows = permissionRows(definition);
   const columns: ColumnProps<PermissionPreviewRow>[] = [

@@ -2,9 +2,27 @@
 import { useId, useState, type ReactNode } from 'react';
 import { Button, Input, Typography } from '@douyinfe/semi-ui';
 import { Plus, Trash2 } from 'lucide-react';
-import type { AppBuilderDefinition, AppBuilderModel } from '@zenith/shared/app-builder';
+import { collectAppBuilderRoles, type AppBuilderDefinition, type AppBuilderModel } from '@zenith/shared/app-builder';
+import { useAllRoles } from '@/hooks/queries/roles';
 import { confirmDanger } from '@/utils/confirm';
 import { parseOptionsText } from './definition-utils';
+
+export function buildAppBuilderRoleOptions(
+  roles: readonly { code: string; name: string }[],
+  definition: AppBuilderDefinition,
+) {
+  const options = new Map<string, string>();
+  for (const role of roles) options.set(role.code, `${role.name}（${role.code}）`);
+  for (const role of collectAppBuilderRoles(definition)) {
+    if (!options.has(role)) options.set(role, role);
+  }
+  return [...options].map(([value, label]) => ({ value, label }));
+}
+
+export function useAppBuilderRoleOptions(definition: AppBuilderDefinition) {
+  const query = useAllRoles();
+  return buildAppBuilderRoleOptions(query.data ?? [], definition);
+}
 
 export function asString(value: unknown): string {
   return typeof value === 'string' ? value : '';

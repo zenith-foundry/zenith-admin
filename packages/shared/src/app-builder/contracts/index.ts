@@ -6,11 +6,15 @@ import { asyncTaskSchema } from '../../tasks/contracts/async-tasks';
 import { APP_BUILDER_CHANGE_STATUSES, APP_BUILDER_LIMITS, APP_BUILDER_VIEW_SORT_DIRECTIONS } from '../constants';
 import {
   appBuilderDefinitionSchema,
+  appBuilderFormSchema,
   appBuilderKeySchema,
   appBuilderLabelSchema,
   appBuilderModelSchema,
+  appBuilderNavigationSchema,
+  appBuilderPageSchema,
 } from '../definition';
 import {
+  appBuilderFormSubmitSchema,
   appBuilderPackageSchema,
   appBuilderPackageBindingsSchema,
   appBuilderDeliverySchema,
@@ -29,6 +33,7 @@ import {
 } from '../validation';
 
 export {
+  appBuilderFormSubmitSchema,
   appBuilderPackageSchema,
   createAppBuilderRecordSchema,
   createAppBuilderAppSchema,
@@ -108,8 +113,12 @@ export const appBuilderRuntimeSchema = z
   .object({
     appId: z.int(),
     appName: z.string(),
-    version: z.int(),
+    version: z.int().nonnegative(),
     models: z.array(appBuilderModelSchema),
+    forms: z.array(appBuilderFormSchema),
+    pages: z.array(appBuilderPageSchema),
+    navigation: z.array(appBuilderNavigationSchema),
+    homePageKey: appBuilderKeySchema.nullable(),
   })
   .meta({ id: 'AppBuilderRuntime' });
 export type AppBuilderRuntime = z.infer<typeof appBuilderRuntimeSchema>;
@@ -400,6 +409,12 @@ export const appBuilderContract = defineContract(
       response: appBuilderRuntimeSchema,
       summary: '获取当前用户可用的应用运行时定义',
     }),
+    previewRuntime: op.get('/apps/{id}/preview', {
+      access: { permission: 'app-builder:design:manage' },
+      params: idParam,
+      response: appBuilderRuntimeSchema,
+      summary: '获取当前草稿的预览运行时配置（不写入业务数据）',
+    }),
     listRecords: op.get('/apps/{id}/models/{model}/records', {
       access: { permission: 'app-builder:runtime:access' },
       params: modelParam,
@@ -437,6 +452,17 @@ export const appBuilderContract = defineContract(
       body: updateAppBuilderRecordSchema,
       response: appBuilderRecordSchema,
       summary: '更新业务记录（乐观锁）',
+    }),
+    submitForm: op.post('/apps/{id}/forms/{formKey}/submit', {
+      command: syncCommand('app-builder.forms.submit'),
+      access: { permission: 'app-builder:runtime:access' },
+      audit: { description: '按配置表单提交业务数据', recordBody: false, recordResponseBody: false },
+      params: idParam.extend({
+        formKey: appBuilderKeySchema.meta({ description: '已发布定义中的表单键' }),
+      }),
+      body: appBuilderFormSubmitSchema,
+      response: appBuilderActionOutcomeSchema,
+      summary: '按已发布定义的表单提交新增、编辑或业务动作',
     }),
     executeAction: op.post('/apps/{id}/models/{model}/records/{recordId}/actions', {
       command: syncCommand('app-builder.records.execute-action'),

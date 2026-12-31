@@ -54,6 +54,7 @@ const AppBuilderAppsPage = lazyRouteComponent(() => import('@/pages/app-builder/
 const AppBuilderDesignerPage = lazyRouteComponent(() => import('@/pages/app-builder/DesignerPage'));
 const AppBuilderRuntimeCatalogPage = lazyRouteComponent(() => import('@/pages/app-builder/RuntimeCatalogPage'));
 const AppBuilderRuntimePage = lazyRouteComponent(() => import('@/pages/app-builder/RuntimePage'));
+const AppBuilderPreviewPage = lazyRouteComponent(() => import('@/pages/app-builder/PreviewPage'));
 
 function RootRoute() {
   return (
@@ -355,6 +356,30 @@ const adminAppBuilderRuntimeRoute = createRoute({
   component: AppBuilderRuntimePage,
 });
 
+const adminAppBuilderRuntimePageRoute = createRoute({
+  getParentRoute: () => adminShellRoute,
+  path: 'app-builder/$appId/runtime/$pageKey',
+  beforeLoad: createAdminContextRouteGuard('/app-builder/:appId/runtime/:pageKey'),
+  notFoundComponent: NotFoundOrForbidden,
+  component: AppBuilderRuntimePage,
+});
+
+const adminAppBuilderPreviewRoute = createRoute({
+  getParentRoute: () => adminShellRoute,
+  path: 'app-builder/$appId/preview',
+  beforeLoad: createAdminContextRouteGuard('/app-builder/:appId/preview'),
+  notFoundComponent: NotFoundOrForbidden,
+  component: AppBuilderPreviewPage,
+});
+
+const adminAppBuilderPreviewPageRoute = createRoute({
+  getParentRoute: () => adminShellRoute,
+  path: 'app-builder/$appId/preview/$pageKey',
+  beforeLoad: createAdminContextRouteGuard('/app-builder/:appId/preview/:pageKey'),
+  notFoundComponent: NotFoundOrForbidden,
+  component: AppBuilderPreviewPage,
+});
+
 const adminContextRoutes = [
   adminWorkflowLaunchRoute,
   adminWorkflowInstanceRoute,
@@ -367,6 +392,9 @@ const adminContextRoutes = [
   adminAppBuilderCatalogRoute,
   adminAppBuilderDesignerRoute,
   adminAppBuilderRuntimeRoute,
+  adminAppBuilderRuntimePageRoute,
+  adminAppBuilderPreviewRoute,
+  adminAppBuilderPreviewPageRoute,
 ];
 
 /** 服务端菜单驱动的动态页面、外链内嵌菜单与登录后可见的开放平台隐藏入口由后台壳层内的分发器承载。 */

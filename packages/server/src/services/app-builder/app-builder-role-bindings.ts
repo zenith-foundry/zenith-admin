@@ -1,4 +1,4 @@
-import type { AppBuilderDefinition } from '@zenith/shared/app-builder';
+import { collectAppBuilderRoles, type AppBuilderDefinition } from '@zenith/shared/app-builder';
 import { and, eq, inArray } from 'drizzle-orm';
 import { roles } from '../../db/schema';
 import type { DbTransaction } from '../../db/types';
@@ -9,7 +9,7 @@ export async function appBuilderRoleBindingIssues(
   definition: AppBuilderDefinition,
   tenantId: number | null,
 ) {
-  const requested = [...new Set(definition.models.flatMap(({ policies }) => policies.map(({ role }) => role)))].sort();
+  const requested = collectAppBuilderRoles(definition);
   if (!requested.length) return [];
   const available = new Set(
     (

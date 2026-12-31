@@ -3,9 +3,9 @@ import { and, asc, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { stableStringify, type QueryOutputOf } from '@zenith/shared/core';
 import {
   appBuilderDefinitionSchema,
+  compileAppBuilderDefinition,
+  createEmptyAppBuilderDefinition,
   type AppBuilderApp,
-  type AppBuilderDefinition,
-  type AppBuilderModel,
   type AppBuilderRelease,
   type AppBuilderRuntime,
   type AppBuilderRuntimeApp,
@@ -31,14 +31,10 @@ import { formatDateTime, formatTimestamps } from '../../lib/datetime';
 import { listRows } from '../../lib/list-query';
 import { exactTenantCondition, currentCreateTenantId, tenantScope } from '../../lib/tenant';
 import { buildWhere, keywordCondition } from '../../lib/where-helpers';
-import {
-  actorFromUser,
-  matchingModelPolicies,
-  resolveEffectiveReadFields,
-  resolveEffectiveWriteFields,
-  type AppBuilderActor,
-} from './app-builder-authorization';
+import { actorFromUser, type AppBuilderActor } from './app-builder-authorization';
 import { writeAppBuilderAudit } from './app-builder-audit';
+import { compileAppBuilderManifest } from './app-builder-compiler';
+import { buildAppBuilderRuntimeConfig } from './app-builder-runtime-view';
 
 export interface AppBuilderRuntimeReleaseContext {
   readonly app: AppBuilderAppRow;
@@ -216,7 +212,7 @@ export async function listAppBuilderApps(
 }
 
 export async function createAppBuilderApp(input: CreateAppBuilderAppInput): Promise<AppBuilderApp> {
-  const draftResult = appBuilderDefinitionSchema.safeParse(input.draft ?? { schemaVersion: 1, models: [] });
+  const draftResult = appBuilderDefinitionSchema.safeParse(input.draft ?? createEmptyAppBuilderDefinition());
   if (!draftResult.success) {
     const issue = draftResult.error.issues[0];
     throw new HTTPException(400, { message: issue?.message ?? '应用定义格式不正确' });
@@ -295,57 +291,43 @@ export async function saveAppBuilderDraft(appId: number, input: SaveAppBuilderDr
   });
 }
 
-function filterRuntimeModel(
-  model: AppBuilderDefinition['models'][number],
-  compiled: AppBuilderCompiledModel,
-  actor: AppBuilderActor,
-  modelsByKey: ReadonlyMap<string, AppBuilderCompiledModel>,
-): AppBuilderModel | null {
-  const policies = matchingModelPolicies(compiled, actor);
-  if (policies.length === 0) return null;
-  const readFields = resolveEffectiveReadFields(compiled, actor, modelsByKey);
-  const createFields = resolveEffectiveWriteFields(compiled, actor, 'create');
-  const updateFields = resolveEffectiveWriteFields(compiled, actor, 'update');
-  const writeFields = new Set([...createFields, ...updateFields]);
-  const operations = new Set(policies.flatMap((policy) => policy.operations));
-  return {
-    ...model,
-    fields: model.fields.filter((field) => readFields.has(field.key) || writeFields.has(field.key)),
-    policies: policies.map((policy) => ({
-      ...policy,
-      readFields: policy.readFields.filter((field) => readFields.has(field)),
-      writeFields: policy.writeFields.filter((field) => writeFields.has(field)),
-    })),
-    views: model.views.map(({ columns, filters, sort, ...view }) => ({
-      ...view,
-      columns: columns.filter((field) => readFields.has(field)),
-      filters: filters.filter((field) => readFields.has(field)),
-      ...(sort && readFields.has(sort.field) ? { sort } : {}),
-    })),
-    actions: model.actions.flatMap((action) => {
-      if (!operations.has(action.kind)) return [];
-      const fields = action.fields.filter((field) => updateFields.has(field));
-      return action.kind === 'archive' || fields.length ? [{ ...action, fields }] : [];
-    }),
-  };
-}
-
 export async function getAppBuilderRuntime(appId: number): Promise<AppBuilderRuntime> {
   const app = await loadVisibleAppRow(db, appId);
-  const { release, modelsByKey } = await loadActiveReleaseContext(db, app);
-  const actor = currentAppBuilderActor();
-  const models: AppBuilderModel[] = [];
-  for (const model of release.definition.models) {
-    const compiled = modelsByKey.get(model.key);
-    if (!compiled) continue;
-    const filtered = filterRuntimeModel(model, compiled, actor, modelsByKey);
-    if (filtered) models.push(filtered);
-  }
-  if (!models.length) throw new HTTPException(404, { message: '应用不存在或当前角色无法访问' });
-  return { appId: app.id, appName: app.name, version: release.version, models };
+  const { release, manifest } = await loadActiveReleaseContext(db, app);
+  const runtime = buildAppBuilderRuntimeConfig({
+    appId: app.id,
+    appName: app.name,
+    version: release.version,
+    definition: release.definition,
+    manifest,
+    actor: currentAppBuilderActor(),
+  });
+  if (!runtime.models.length) throw new HTTPException(404, { message: '应用不存在或当前角色无法访问' });
+  return runtime;
 }
 
-/** 仅运行权限用户的已发布应用目录：只返回命中当前 actor 策略的应用摘要。 */
+/** 草稿预览运行时配置：只读编译当前草稿，不访问业务表、不产生业务写入。 */
+export async function getAppBuilderPreviewRuntime(appId: number): Promise<AppBuilderRuntime> {
+  const app = await loadVisibleAppRow(db, appId);
+  const compiled = compileAppBuilderDefinition(app.draft);
+  if (!compiled.ok) {
+    const issue = compiled.issues[0];
+    throw new HTTPException(400, {
+      message: issue ? `草稿定义未通过校验：${issue.path} ${issue.message}` : '草稿定义未通过校验',
+    });
+  }
+  const manifest = compileAppBuilderManifest(app.id, compiled.definition);
+  return buildAppBuilderRuntimeConfig({
+    appId: app.id,
+    appName: app.name,
+    version: app.activeVersion ?? 0,
+    definition: compiled.definition,
+    manifest,
+    actor: currentAppBuilderActor(),
+  });
+}
+
+/** 仅运行权限用户的已发布应用目录：只返回命中当前 actor 且存在可见页面与应用摘要。 */
 export async function listAppBuilderRuntimeApps(): Promise<AppBuilderRuntimeApp[]> {
   const actor = currentAppBuilderActor();
   const apps = await db
@@ -366,6 +348,7 @@ export async function listAppBuilderRuntimeApps(): Promise<AppBuilderRuntimeApp[
       version: appBuilderReleases.version,
       tenantId: appBuilderReleases.tenantId,
       manifest: appBuilderReleases.manifest,
+      definition: appBuilderReleases.definition,
     })
     .from(appBuilderReleases)
     .where(
@@ -380,8 +363,15 @@ export async function listAppBuilderRuntimeApps(): Promise<AppBuilderRuntimeApp[
     if (app.activeVersion === null) continue;
     const release = releasesByKey.get(`${app.id}:${app.activeVersion}`);
     if (!release || release.tenantId !== app.tenantId) continue;
-    const matched = release.manifest.models.some((model) => matchingModelPolicies(model, actor).length > 0);
-    if (!matched) continue;
+    const runtime = buildAppBuilderRuntimeConfig({
+      appId: app.id,
+      appName: app.name,
+      version: app.activeVersion,
+      definition: release.definition,
+      manifest: release.manifest,
+      actor,
+    });
+    if (!runtime.models.length || !runtime.pages.length) continue;
     result.push({ id: app.id, key: app.key, name: app.name, version: app.activeVersion });
   }
   return result;

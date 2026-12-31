@@ -13,7 +13,10 @@ import {
   FIELD_TYPE_OPTIONS,
   createStarterField,
   createStarterModel,
+  removeFormFieldReference,
+  removeModel,
   removeModelField,
+  renameFormFieldReference,
   renameModelKey,
   updateModelField,
   withModel,
@@ -39,7 +42,15 @@ function ModelSection({
   );
 
   const updateField = (fieldIndex: number, patch: Partial<AppBuilderField>) => {
-    updateModel((current) => updateModelField(current, fieldIndex, patch));
+    const previousKey = model.fields[fieldIndex]?.key;
+    const nextModel = updateModelField(model, fieldIndex, patch);
+    const nextFieldKey = nextModel.fields[fieldIndex]?.key;
+    const nextDefinition = withModel(definition, modelIndex, () => nextModel);
+    onChange(
+      previousKey !== undefined && nextFieldKey !== undefined && previousKey !== nextFieldKey
+        ? renameFormFieldReference(nextDefinition, model.key, previousKey, nextFieldKey)
+        : nextDefinition,
+    );
   };
 
   const addField = () => {
@@ -65,7 +76,9 @@ function ModelSection({
       '删除字段',
       `删除字段「${field.label || field.key}」后，视图、策略与动作中的引用会同步清理，确认删除？`,
       () => {
-        updateModel((current) => removeModelField(current, fieldIndex));
+        const nextModel = removeModelField(model, fieldIndex);
+        const nextDefinition = withModel(definition, modelIndex, () => nextModel);
+        onChange(removeFormFieldReference(nextDefinition, model.key, field.key));
       },
     );
   };
@@ -84,7 +97,7 @@ function ModelSection({
               '删除模型',
               `删除模型「${model.label || model.key}」会同时移除其字段、视图、策略与动作，确认删除？`,
               () => {
-                onChange({ ...definition, models: definition.models.filter((_, index) => index !== modelIndex) });
+                onChange(removeModel(definition, modelIndex));
               },
             )
           }

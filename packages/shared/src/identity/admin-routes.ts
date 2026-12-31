@@ -105,6 +105,24 @@ export const ADMIN_CONTEXT_ROUTES: readonly ContextRoute[] = [
     feature: 'app-builder',
     anyPermission: ['app-builder:runtime:access'],
   },
+  {
+    path: '/app-builder/:appId/runtime/:pageKey',
+    component: 'app-builder/RuntimePage',
+    feature: 'app-builder',
+    anyPermission: ['app-builder:runtime:access'],
+  },
+  {
+    path: '/app-builder/:appId/preview',
+    component: 'app-builder/PreviewPage',
+    feature: 'app-builder',
+    anyPermission: ['app-builder:design:manage'],
+  },
+  {
+    path: '/app-builder/:appId/preview/:pageKey',
+    component: 'app-builder/PreviewPage',
+    feature: 'app-builder',
+    anyPermission: ['app-builder:design:manage'],
+  },
 ];
 
 export const ADMIN_SHELL_ROUTES = new Set(['/', '/profile', '/announcements', '/inbox', '/search']);

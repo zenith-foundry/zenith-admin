@@ -17,7 +17,25 @@ import {
 } from './app-builder-authorization';
 
 function def(models: AppBuilderModel[]): AppBuilderDefinition {
-  return { schemaVersion: 1, models };
+  const pageModel = models.find((item) => item.views.length > 0) ?? models[0];
+  return {
+    schemaVersion: 2,
+    models,
+    forms: [],
+    pages: pageModel
+      ? [
+          {
+            key: 'home_list',
+            label: '首页',
+            component: 'list',
+            model: pageModel.key,
+            viewKey: pageModel.views[0]!.key,
+          },
+        ]
+      : [],
+    navigation: [],
+    home: { defaultPageKey: 'home_list', roleEntries: [] },
+  };
 }
 
 function model(key: string, overrides: Partial<AppBuilderModel> = {}): AppBuilderModel {

@@ -3,11 +3,14 @@ import {
   APP_BUILDER_ACTION_KINDS,
   APP_BUILDER_CHANGE_STATUSES,
   APP_BUILDER_FIELD_TYPES,
+  APP_BUILDER_FORM_OPERATIONS,
+  APP_BUILDER_PAGE_COMPONENTS,
   APP_BUILDER_POLICY_OPERATIONS,
   APP_BUILDER_POLICY_SCOPES,
   APP_BUILDER_VIEW_SORT_DIRECTIONS,
   appBuilderPackageSchema,
   compileAppBuilderDefinition,
+  createEmptyAppBuilderDefinition,
   type AppBuilderAction,
   type AppBuilderActionKind,
   type AppBuilderChangeStatus,
@@ -15,8 +18,14 @@ import {
   type AppBuilderDefinitionIssue,
   type AppBuilderField,
   type AppBuilderFieldType,
+  type AppBuilderForm,
+  type AppBuilderFormField,
+  type AppBuilderFormOperation,
   type AppBuilderModel,
+  type AppBuilderNavigation,
   type AppBuilderPackage,
+  type AppBuilderPage,
+  type AppBuilderPageComponent,
   type AppBuilderPolicy,
   type AppBuilderPolicyOperation,
   type AppBuilderPolicyScope,
@@ -81,12 +90,30 @@ export const CHANGE_STATUS_LABELS: Record<AppBuilderChangeStatus, string> = {
 
 export const CHANGE_STATUS_OPTIONS = createLabelOptionsFromMap(CHANGE_STATUS_LABELS);
 
+export const FORM_OPERATION_LABELS: Record<AppBuilderFormOperation, string> = {
+  create: '新增记录',
+  edit: '编辑记录',
+  action: '业务动作',
+};
+
+export const FORM_OPERATION_OPTIONS = createLabelOptionsFromMap(FORM_OPERATION_LABELS);
+
+export const PAGE_COMPONENT_LABELS: Record<AppBuilderPageComponent, string> = {
+  list: '列表页',
+  detail: '详情页',
+  form: '表单页',
+};
+
+export const PAGE_COMPONENT_OPTIONS = createLabelOptionsFromMap(PAGE_COMPONENT_LABELS);
+
 export const ALL_POLICY_OPERATIONS = APP_BUILDER_POLICY_OPERATIONS;
 export const FIELD_TYPES = APP_BUILDER_FIELD_TYPES;
 export const POLICY_SCOPES = APP_BUILDER_POLICY_SCOPES;
 export const ACTION_KINDS = APP_BUILDER_ACTION_KINDS;
 export const CHANGE_STATUSES = APP_BUILDER_CHANGE_STATUSES;
 export const SORT_DIRECTIONS = APP_BUILDER_VIEW_SORT_DIRECTIONS;
+export const FORM_OPERATIONS = APP_BUILDER_FORM_OPERATIONS;
+export const PAGE_COMPONENTS = APP_BUILDER_PAGE_COMPONENTS;
 
 export function fieldTypeLabel(type: string): string {
   return enumValueOf(APP_BUILDER_FIELD_TYPES, type) ? FIELD_TYPE_LABELS[type as AppBuilderFieldType] : type;
@@ -99,7 +126,7 @@ export function policyOperationLabel(operation: string): string {
 }
 
 export function createEmptyDefinition(): AppBuilderDefinition {
-  return { schemaVersion: 1, models: [] };
+  return createEmptyAppBuilderDefinition();
 }
 
 export function cloneDefinition(definition: AppBuilderDefinition): AppBuilderDefinition {
@@ -177,11 +204,186 @@ export function createStarterModel(definition: AppBuilderDefinition): AppBuilder
   };
 }
 
+export function nextFormKey(definition: AppBuilderDefinition): string {
+  return nextUniqueKey(
+    `form_${definition.forms.length + 1}`,
+    definition.forms.map((form) => form.key),
+  );
+}
+
+export function nextPageKey(definition: AppBuilderDefinition): string {
+  return nextUniqueKey(
+    `page_${definition.pages.length + 1}`,
+    definition.pages.map((page) => page.key),
+  );
+}
+
+export function nextNavigationKey(definition: AppBuilderDefinition): string {
+  return nextUniqueKey(
+    `menu_${definition.navigation.length + 1}`,
+    definition.navigation.map((item) => item.key),
+  );
+}
+
+export function createStarterFormField(field: AppBuilderField, order: number): AppBuilderFormField {
+  return {
+    key: field.key,
+    label: field.label || field.key,
+    order,
+    hidden: false,
+    readOnly: false,
+    required: Boolean(field.required),
+  };
+}
+
+export function createStarterForm(definition: AppBuilderDefinition, modelKey?: string): AppBuilderForm {
+  const model = definition.models.find((item) => item.key === modelKey) ?? definition.models[0];
+  return {
+    key: nextFormKey(definition),
+    label: `表单 ${definition.forms.length + 1}`,
+    model: model?.key ?? '',
+    operation: 'create',
+    fields: model ? model.fields.map((field, index) => createStarterFormField(field, index + 1)) : [],
+  };
+}
+
+export function createStarterPage(definition: AppBuilderDefinition): AppBuilderPage {
+  const model = definition.models[0];
+  const key = nextPageKey(definition);
+  return {
+    key,
+    label: `页面 ${definition.pages.length + 1}`,
+    component: 'list',
+    model: model?.key ?? '',
+    viewKey: model?.views[0]?.key,
+  };
+}
+
+export function createStarterNavigation(definition: AppBuilderDefinition): AppBuilderNavigation {
+  return {
+    key: nextNavigationKey(definition),
+    label: `菜单 ${definition.navigation.length + 1}`,
+    pageKey: definition.pages[0]?.key ?? '',
+  };
+}
+
 export function createStarterDefinition(): AppBuilderDefinition {
   const definition = createEmptyDefinition();
+  const model = createStarterModel(definition);
+  definition.models = [model];
+  const form = createStarterForm(definition, model.key);
+  definition.forms = [form];
+  const page = createStarterPage(definition);
+  page.createFormKey = form.key;
+  definition.pages = [page];
+  definition.home = { defaultPageKey: page.key, roleEntries: [] };
+  return definition;
+}
+
+export function removeModel(definition: AppBuilderDefinition, modelIndex: number): AppBuilderDefinition {
+  const removed = definition.models[modelIndex];
+  if (!removed) return definition;
+  const remainingModels = definition.models.filter((_, index) => index !== modelIndex);
+  const removedFormKeys = new Set(
+    definition.forms.filter((form) => form.model === removed.key).map((form) => form.key),
+  );
+  const remainingForms = definition.forms.filter((form) => form.model !== removed.key);
+  const removedPageKeys = new Set(
+    definition.pages.filter((page) => page.model === removed.key).map((page) => page.key),
+  );
+  const remainingPages = definition.pages
+    .filter((page) => page.model !== removed.key)
+    .map((page) => {
+      const next = { ...page };
+      if (page.createFormKey && removedFormKeys.has(page.createFormKey)) next.createFormKey = undefined;
+      if (page.editFormKey && removedFormKeys.has(page.editFormKey)) next.editFormKey = undefined;
+      if (page.formKey && removedFormKeys.has(page.formKey)) next.formKey = undefined;
+      if (page.actionFormKeys) {
+        const nextActionForms = page.actionFormKeys.filter((key) => !removedFormKeys.has(key));
+        next.actionFormKeys = nextActionForms.length ? nextActionForms : undefined;
+      }
+      if (page.detailPageKey && removedPageKeys.has(page.detailPageKey)) next.detailPageKey = undefined;
+      return next;
+    });
+  const pageKeys = new Set(remainingPages.map((page) => page.key));
+  const navigation = definition.navigation.filter((item) => pageKeys.has(item.pageKey));
+  const roleEntries = definition.home.roleEntries.filter((entry) => pageKeys.has(entry.pageKey));
   return {
-    schemaVersion: 1,
-    models: [createStarterModel(definition)],
+    ...definition,
+    models: remainingModels,
+    forms: remainingForms,
+    pages: remainingPages,
+    navigation,
+    home: {
+      defaultPageKey: pageKeys.has(definition.home.defaultPageKey)
+        ? definition.home.defaultPageKey
+        : (remainingPages[0]?.key ?? 'home'),
+      roleEntries,
+    },
+  };
+}
+
+export function removeForm(definition: AppBuilderDefinition, formIndex: number): AppBuilderDefinition {
+  const removed = definition.forms[formIndex];
+  if (!removed) return definition;
+  const forms = definition.forms.filter((_, index) => index !== formIndex);
+  const pages = definition.pages.map((page) => {
+    const next = { ...page };
+    if (page.createFormKey === removed.key) next.createFormKey = undefined;
+    if (page.editFormKey === removed.key) next.editFormKey = undefined;
+    if (page.formKey === removed.key) next.formKey = undefined;
+    if (page.actionFormKeys?.includes(removed.key)) {
+      const actionFormKeys = page.actionFormKeys.filter((key) => key !== removed.key);
+      next.actionFormKeys = actionFormKeys.length ? actionFormKeys : undefined;
+    }
+    return next;
+  });
+  return { ...definition, forms, pages };
+}
+
+export function removePage(definition: AppBuilderDefinition, pageIndex: number): AppBuilderDefinition {
+  const removed = definition.pages[pageIndex];
+  if (!removed) return definition;
+  const pages = definition.pages
+    .filter((_, index) => index !== pageIndex)
+    .map((page) => (page.detailPageKey === removed.key ? { ...page, detailPageKey: undefined } : page));
+  const navigation = definition.navigation.filter((item) => item.pageKey !== removed.key);
+  const roleEntries = definition.home.roleEntries.filter((entry) => entry.pageKey !== removed.key);
+  return {
+    ...definition,
+    pages,
+    navigation,
+    home: {
+      defaultPageKey:
+        definition.home.defaultPageKey === removed.key ? (pages[0]?.key ?? 'home') : definition.home.defaultPageKey,
+      roleEntries,
+    },
+  };
+}
+
+export function renamePageKey(
+  definition: AppBuilderDefinition,
+  pageIndex: number,
+  nextKey: string,
+): AppBuilderDefinition {
+  const previousKey = definition.pages[pageIndex]?.key;
+  if (previousKey === undefined || previousKey === nextKey) return definition;
+  const replace = (key: string | undefined) => (key === previousKey ? nextKey : key);
+  return {
+    ...definition,
+    pages: definition.pages.map((page, index) => ({
+      ...page,
+      key: index === pageIndex ? nextKey : page.key,
+      detailPageKey: replace(page.detailPageKey),
+    })),
+    navigation: definition.navigation.map((item) => ({ ...item, pageKey: replace(item.pageKey) ?? item.pageKey })),
+    home: {
+      defaultPageKey: replace(definition.home.defaultPageKey) ?? definition.home.defaultPageKey,
+      roleEntries: definition.home.roleEntries.map((entry) => ({
+        ...entry,
+        pageKey: replace(entry.pageKey) ?? entry.pageKey,
+      })),
+    },
   };
 }
 
@@ -249,6 +451,40 @@ export function renameModelKey(definition: AppBuilderDefinition, modelIndex: num
         field.targetModel === previousKey ? { ...field, targetModel: nextKey } : field,
       ),
     })),
+    forms: definition.forms.map((form) => (form.model === previousKey ? { ...form, model: nextKey } : form)),
+    pages: definition.pages.map((page) => (page.model === previousKey ? { ...page, model: nextKey } : page)),
+  };
+}
+
+export function renameFormFieldReference(
+  definition: AppBuilderDefinition,
+  modelKey: string,
+  previousKey: string,
+  nextKey: string,
+): AppBuilderDefinition {
+  return {
+    ...definition,
+    forms: definition.forms.map((form) =>
+      form.model !== modelKey
+        ? form
+        : {
+            ...form,
+            fields: form.fields.map((field) => (field.key === previousKey ? { ...field, key: nextKey } : field)),
+          },
+    ),
+  };
+}
+
+export function removeFormFieldReference(
+  definition: AppBuilderDefinition,
+  modelKey: string,
+  removedKey: string,
+): AppBuilderDefinition {
+  return {
+    ...definition,
+    forms: definition.forms.map((form) =>
+      form.model !== modelKey ? form : { ...form, fields: form.fields.filter((field) => field.key !== removedKey) },
+    ),
   };
 }
 
@@ -363,6 +599,9 @@ export function definitionSummary(definition: AppBuilderDefinition) {
     views: definition.models.reduce((total, model) => total + model.views.length, 0),
     policies: definition.models.reduce((total, model) => total + model.policies.length, 0),
     actions: definition.models.reduce((total, model) => total + model.actions.length, 0),
+    forms: definition.forms.length,
+    pages: definition.pages.length,
+    navigation: definition.navigation.length,
   };
 }
 

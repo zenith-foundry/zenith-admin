@@ -17,6 +17,9 @@ const ADMIN_APP_BUILDER_PATHS = [
   '/app-builder/catalog',
   '/app-builder/:appId',
   '/app-builder/:appId/runtime',
+  '/app-builder/:appId/runtime/:pageKey',
+  '/app-builder/:appId/preview',
+  '/app-builder/:appId/preview/:pageKey',
 ];
 
 export function isAdminFixedPath(pathname: string): boolean {

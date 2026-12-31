@@ -6,6 +6,7 @@
  */
 export * from './constants';
 export * from './definition';
+export * from './definition-compiler';
 export * from './validation';
 export * from './contracts';
 export * from './permissions';

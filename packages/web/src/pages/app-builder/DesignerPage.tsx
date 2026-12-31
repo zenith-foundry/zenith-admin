@@ -1,7 +1,7 @@
 import { createElement, useEffect, useMemo, useRef, useState } from 'react';
 import { getRouteApi, useNavigate } from '@tanstack/react-router';
 import { Button, Empty, Modal, TabPane, Tabs, Tag, Toast, Tooltip, Typography } from '@douyinfe/semi-ui';
-import { ArrowLeft, CheckCircle2, Play, Rocket, Save } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Eye, Play, Rocket, Save } from 'lucide-react';
 import PageLoading from '@/components/PageLoading';
 import { ExclusiveHotkeyScope } from '@/components/ExclusiveHotkeyScope';
 import { usePermission } from '@/hooks/usePermission';
@@ -22,6 +22,9 @@ import { ModelsEditor } from './model-editor';
 import { ViewsEditor } from './view-editor';
 import { PoliciesEditor } from './policy-editor';
 import { ActionsEditor } from './action-editor';
+import { FormsEditor } from './form-editor';
+import { PagesEditor } from './page-editor';
+import { NavigationEditor } from './navigation-editor';
 import DefinitionPreview from './definition-preview';
 import ReleasesPanel from './releases-panel';
 import ChangesPanel from './changes-panel';
@@ -33,7 +36,17 @@ import './app-builder.css';
 
 const designerRoute = getRouteApi('/protected/admin-shell/app-builder/$appId');
 
-const DESIGNER_TABS = ['models', 'views', 'policies', 'actions', 'publish', 'changes', 'audit'] as const;
+const DESIGNER_TABS = [
+  'models',
+  'views',
+  'policies',
+  'actions',
+  'forms',
+  'pages',
+  'publish',
+  'changes',
+  'audit',
+] as const;
 type DesignerTab = (typeof DESIGNER_TABS)[number];
 
 interface ServerValidationState {
@@ -306,6 +319,21 @@ export default function AppBuilderDesignerPage() {
             发布版本
           </Button>
           <Tooltip
+            content={dirty ? '预览已保存草稿，当前有未保存修改' : '使用运行同一渲染逻辑预览草稿，不写入业务数据'}
+          >
+            <Button
+              icon={<Eye size={14} />}
+              onClick={() => {
+                void navigate({
+                  to: '/app-builder/$appId/preview',
+                  params: { appId: String(app.id) },
+                });
+              }}
+            >
+              预览
+            </Button>
+          </Tooltip>
+          <Tooltip
             content={
               !canUseRuntime
                 ? '当前账号没有运行时访问权限'
@@ -349,6 +377,15 @@ export default function AppBuilderDesignerPage() {
         </TabPane>
         <TabPane tab="业务动作" itemKey="actions">
           <ActionsEditor definition={definition} onChange={handleDefinitionChange} />
+        </TabPane>
+        <TabPane tab="表单设计" itemKey="forms">
+          <FormsEditor definition={definition} onChange={handleDefinitionChange} />
+        </TabPane>
+        <TabPane tab="页面与菜单" itemKey="pages">
+          <div className="app-builder-editor">
+            <PagesEditor definition={definition} onChange={handleDefinitionChange} />
+            <NavigationEditor definition={definition} onChange={handleDefinitionChange} />
+          </div>
         </TabPane>
         <TabPane tab="预检与发布" itemKey="publish">
           <div className="app-builder-editor">

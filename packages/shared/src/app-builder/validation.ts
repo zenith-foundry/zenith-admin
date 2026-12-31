@@ -1,9 +1,11 @@
 import * as z from 'zod';
 import { APP_BUILDER_CHANGE_DECISIONS, APP_BUILDER_PACKAGE_FORMAT, APP_BUILDER_PACKAGE_VERSION } from './constants';
-import { appBuilderDefinitionSchema, appBuilderKeySchema, appBuilderLabelSchema } from './definition';
-
-export const appBuilderDynamicValueSchema = z.union([z.string(), z.number(), z.boolean(), z.null()]);
-export type AppBuilderDynamicValue = z.infer<typeof appBuilderDynamicValueSchema>;
+import {
+  appBuilderDefinitionSchema,
+  appBuilderDynamicValueSchema,
+  appBuilderKeySchema,
+  appBuilderLabelSchema,
+} from './definition';
 
 export const appBuilderRecordValuesSchema = z.record(appBuilderKeySchema, appBuilderDynamicValueSchema);
 export type AppBuilderRecordValues = z.infer<typeof appBuilderRecordValuesSchema>;
@@ -146,6 +148,17 @@ export const executeAppBuilderActionSchema = z
   .strict()
   .meta({ id: 'ExecuteAppBuilderAction' });
 export type ExecuteAppBuilderActionInput = z.infer<typeof executeAppBuilderActionSchema>;
+
+export const appBuilderFormSubmitSchema = z
+  .object({
+    pageKey: appBuilderKeySchema.meta({ description: '提交来源页面键，必须引用当前表单' }),
+    recordId: z.int().positive().optional().meta({ description: '编辑或业务动作表单的目标记录 ID' }),
+    expectedRevision: z.int().positive().optional().meta({ description: '目标记录修订号，用于乐观锁校验' }),
+    values: appBuilderRecordValuesSchema,
+  })
+  .strict()
+  .meta({ id: 'AppBuilderFormSubmit' });
+export type AppBuilderFormSubmitInput = z.infer<typeof appBuilderFormSubmitSchema>;
 
 export const decideAppBuilderChangeSchema = z
   .object({

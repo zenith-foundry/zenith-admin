@@ -11,6 +11,7 @@ import {
 import {
   appBuilderKeySchema,
   appBuilderLabelSchema,
+  collectAppBuilderRoles,
   type AppBuilderApp,
   type AppBuilderPackageUpgradePreview,
 } from '@zenith/shared/app-builder';
@@ -42,13 +43,7 @@ export default function ImportPackageModal({
   const [targetRoles, setTargetRoles] = useState<Record<string, string>>({});
   const [workflowBindings, setWorkflowBindings] = useState<Record<string, number>>({});
   const parsedPackage = parseAppBuilderPackageText(text);
-  const sourceRoles = parsedPackage.ok
-    ? [
-        ...new Set(
-          parsedPackage.data.definition.models.flatMap((model) => model.policies.map((policy) => policy.role)),
-        ),
-      ].sort()
-    : [];
+  const sourceRoles = parsedPackage.ok ? collectAppBuilderRoles(parsedPackage.data.definition) : [];
   const sourceWorkflows = parsedPackage.ok
     ? [
         ...new Set(

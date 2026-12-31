@@ -20,6 +20,8 @@ export const appBuilderKeys = {
   runtimeApps: contractKey(appBuilderContract.runtimeApps),
   runtime: (id: number) => contractKey(appBuilderContract.runtime, { params: { id } }),
   runtimePrefix: contractKey(appBuilderContract.runtime),
+  previewRuntime: (id: number) => contractKey(appBuilderContract.previewRuntime, { params: { id } }),
+  previewRuntimePrefix: contractKey(appBuilderContract.previewRuntime),
   recordsPrefix: contractKey(appBuilderContract.listRecords),
   recordsForApp: (id: number) => [...contractKey(appBuilderContract.listRecords), { params: { id } }],
   records: (id: number, model: string) => contractKey(appBuilderContract.listRecords, { params: { id, model } }),
@@ -77,6 +79,7 @@ export function useStageAppBuilderPackageUpgrade() {
 export function invalidateAfterAppBuilderAppChange(qc: QueryClient, id: number): void {
   void qc.invalidateQueries({ queryKey: appBuilderKeys.detail(id) });
   void qc.invalidateQueries({ queryKey: appBuilderKeys.lists });
+  void qc.invalidateQueries({ queryKey: appBuilderKeys.previewRuntime(id) });
 }
 
 /** 保存草稿只改变应用实体（草稿 / revision / updatedAt）与列表摘要 */
@@ -175,6 +178,14 @@ export function useAppBuilderRuntime(id: number | undefined) {
   return useApiQuery(appBuilderContract.runtime, { params: { id: id ?? 0 } }, { enabled: id !== undefined && id > 0 });
 }
 
+export function useAppBuilderPreviewRuntime(id: number | undefined) {
+  return useApiQuery(
+    appBuilderContract.previewRuntime,
+    { params: { id: id ?? 0 } },
+    { enabled: id !== undefined && id > 0 },
+  );
+}
+
 type RecordListQuery = QueryOf<typeof appBuilderContract.listRecords>;
 type ExportRecordsQuery = QueryOf<typeof appBuilderContract.exportRecords>;
 
@@ -227,6 +238,17 @@ export function useExecuteAppBuilderAction() {
     invalidate: (qc, _outcome, { params }) => {
       invalidateAfterRecordChange(qc, params.id, params.model, params.recordId);
       void qc.invalidateQueries({ queryKey: appBuilderKeys.changes(params.id) });
+    },
+  });
+}
+
+export function useSubmitAppBuilderForm() {
+  return useApiMutation(appBuilderContract.submitForm, {
+    invalidate: (qc, _outcome, { params }) => {
+      void qc.invalidateQueries({ queryKey: appBuilderKeys.recordsForApp(params.id) });
+      void qc.invalidateQueries({ queryKey: appBuilderKeys.detailsForApp(params.id) });
+      void qc.invalidateQueries({ queryKey: appBuilderKeys.changes(params.id) });
+      void qc.invalidateQueries({ queryKey: appBuilderKeys.audit(params.id) });
     },
   });
 }
