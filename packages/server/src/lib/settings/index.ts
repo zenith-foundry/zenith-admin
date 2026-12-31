@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import * as z from 'zod';
 import { HTTPException } from 'hono/http-exception';
 import {
@@ -148,14 +148,11 @@ export function settingsDefinition(module: SettingsModuleKey) {
   return definition;
 }
 
-async function loadRows(
-  module: SettingsModuleKey,
-  tenantId: number | null,
-  executor: DbExecutor = db,
-): Promise<{ platform: SettingsLayerRow | null; tenant: SettingsLayerRow | null }> {
+function selectSettingsRows(modules: readonly SettingsModuleKey[], tenantId: number | null, executor: DbExecutor = db) {
   const scope = inheritedTenantCondition(systemSettings.tenantId, tenantId);
-  const rows = await executor
+  return executor
     .select({
+      module: systemSettings.module,
       id: systemSettings.id,
       tenantId: systemSettings.tenantId,
       currentRevisionId: systemSettings.currentRevisionId,
@@ -165,11 +162,18 @@ async function loadRows(
     })
     .from(systemSettings)
     .leftJoin(systemSettingsRevisions, eq(systemSettings.currentRevisionId, systemSettingsRevisions.id))
-    .where(and(eq(systemSettings.module, module), scope));
+    .where(and(inArray(systemSettings.module, modules), scope));
+}
+
+function settingsLayers(rows: readonly SettingsLayerRow[], tenantId: number | null) {
   return {
     platform: rows.find((row) => row.tenantId === null) ?? null,
     tenant: tenantId === null ? null : (rows.find((row) => row.tenantId === tenantId) ?? null),
   };
+}
+
+async function loadRows(module: SettingsModuleKey, tenantId: number | null, executor: DbExecutor = db) {
+  return settingsLayers(await selectSettingsRows([module], tenantId, executor), tenantId);
 }
 
 function resolveLogged<M extends SettingsModuleKey>(
@@ -259,6 +263,27 @@ async function loadEntry<M extends SettingsModuleKey>(module: M, tenantId: numbe
   return cacheOf(module).get(scopeKey(tenantId), async () =>
     buildEntry(module, tenantId, await loadRows(module, tenantId)),
   ) as Promise<SettingsEntry<M>>;
+}
+
+async function loadEntries(
+  entries: readonly { module: SettingsModuleKey; tenantId: number | null }[],
+  tenantId: number | null,
+) {
+  let pending: Promise<Map<string, SettingsLayerRow[]>> | undefined;
+  return Promise.all(
+    entries.map(({ module, tenantId: moduleScope }) =>
+      cacheOf(module).get(scopeKey(moduleScope), async () => {
+        pending ??= Promise.resolve(
+          selectSettingsRows(
+            entries.map((entry) => entry.module),
+            tenantId,
+          ),
+        ).then((rows) => Map.groupBy(rows, (row) => row.module));
+        const layers = settingsLayers((await pending).get(module) ?? [], moduleScope);
+        return buildEntry(module, moduleScope, layers);
+      }),
+    ),
+  );
 }
 
 // ─── 作用域解析 ──────────────────────────────────────────────────────────────
@@ -486,11 +511,14 @@ async function tenantIdFromCode(tenantCode: string | undefined): Promise<number 
 /** 匿名投影：登录 / 注册页需要的开关与密码规则；`tenantCode` 无效时返回平台值（不泄露租户是否存在） */
 export async function getPublicSettings(tenantCode?: string): Promise<PublicSettings> {
   const tenantId = await tenantIdFromCode(tenantCode);
-  const result: Record<string, unknown> = {};
-  for (const module of Object.keys(publicSettingsSchema.shape) as SettingsModuleKey[]) {
-    result[module] = pickSettingsFields(module, await getSettings(module, { tenantId }), ['public']);
-  }
-  return result as PublicSettings;
+  const modules = Object.keys(publicSettingsSchema.shape) as SettingsModuleKey[];
+  const entries = await loadEntries(
+    modules.map((module) => ({ module, tenantId: readTenantId(module, { tenantId }) })),
+    tenantId,
+  );
+  return Object.fromEntries(
+    modules.map((module, index) => [module, pickSettingsFields(module, entries[index].effective, ['public'])]),
+  ) as PublicSettings;
 }
 
 async function moduleAvailable(def: SettingsModuleDef, tenantId: number | null): Promise<boolean> {
@@ -504,18 +532,24 @@ async function moduleAvailable(def: SettingsModuleDef, tenantId: number | null):
 export async function getMySettings(): Promise<MySettings> {
   const user = currentUserOrNull();
   const tenantId = user ? getEffectiveTenantId(user) : (currentMemberOrNull()?.tenantId ?? null);
-  const result: Record<string, unknown> = {};
-  for (const module of Object.keys(mySettingsSchema.shape) as SettingsModuleKey[]) {
-    const def: SettingsModuleDef = SETTINGS_MODULES[module];
-    if (!(await moduleAvailable(def, tenantId))) continue;
-    result[module] = pickSettingsFields(module, await getSettings(module), ['public', 'authenticated']);
-  }
-  return result as MySettings;
+  const modules = Object.keys(mySettingsSchema.shape) as SettingsModuleKey[];
+  const available = await Promise.all(modules.map((module) => moduleAvailable(SETTINGS_MODULES[module], tenantId)));
+  const visible = modules.filter((_module, index) => available[index]);
+  const entries = await loadEntries(
+    visible.map((module) => ({ module, tenantId: readTenantId(module) })),
+    tenantId,
+  );
+  return Object.fromEntries(
+    visible.map((module, index) => [
+      module,
+      pickSettingsFields(module, entries[index].effective, ['public', 'authenticated']),
+    ]),
+  ) as MySettings;
 }
 
 // ─── 模块清单 ────────────────────────────────────────────────────────────────
 
-async function canRead(def: SettingsModuleDef, user: JwtPayload, permissions: string[] | null): Promise<boolean> {
+function canRead(def: SettingsModuleDef, user: JwtPayload, permissions: string[] | null): boolean {
   if (def.platformOnly && config.multiTenantMode && !isPlatformAdmin(user)) return false;
   if (def.readPermission === null || isSuperAdmin(user)) return true;
   return (permissions ?? []).includes(def.readPermission);
@@ -525,14 +559,18 @@ async function canRead(def: SettingsModuleDef, user: JwtPayload, permissions: st
 export async function listSettingsModules(user: JwtPayload): Promise<SettingsModuleMeta[]> {
   const permissions = isSuperAdmin(user) ? null : await getUserPermissions(user.userId);
   const tenantId = getEffectiveTenantId(user);
-  const result: SettingsModuleMeta[] = [];
-  for (const module of SETTINGS_MODULE_KEYS) {
+  const modules = SETTINGS_MODULE_KEYS.filter((module) => canRead(SETTINGS_MODULES[module], user, permissions));
+  const available = await Promise.all(modules.map((module) => moduleAvailable(SETTINGS_MODULES[module], tenantId)));
+  const visible = modules.filter((_module, index) => available[index]);
+  const entries = await loadEntries(
+    visible.map((module) => ({ module, tenantId: settingsReadScope(module, user) })),
+    tenantId,
+  );
+  const result: SettingsModuleMeta[] = visible.map((module, index) => {
     const def: SettingsModuleDef = SETTINGS_MODULES[module];
-    if (!(await canRead(def, user, permissions))) continue;
-    if (!(await moduleAvailable(def, tenantId))) continue;
-    const entry = await loadEntry(module, settingsReadScope(module, user));
+    const entry = entries[index];
     const canWrite = isSuperAdmin(user) || (permissions ?? []).includes(def.writePermission);
-    result.push({
+    return {
       module,
       path: SETTINGS_MODULE_PATHS[module],
       title: def.title,
@@ -544,8 +582,8 @@ export async function listSettingsModules(user: JwtPayload): Promise<SettingsMod
       version: entry.version,
       overriddenCount: settingsOverriddenPaths(entry.own).length,
       updatedAt: formatNullableDateTime(entry.updatedAt),
-    });
-  }
+    };
+  });
   return result.sort((a, b) => SETTINGS_MODULES[a.module].sort - SETTINGS_MODULES[b.module].sort);
 }
 

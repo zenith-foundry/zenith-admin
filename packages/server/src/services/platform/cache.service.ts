@@ -5,6 +5,9 @@ import { config } from '../../config';
 import { HTTPException } from 'hono/http-exception';
 import { getRedisInfo } from './monitor.service';
 import { scanKeys } from '../../lib/redis-scan';
+import { mapWithConcurrency } from '../../lib/concurrency';
+import type { QueryOutputOf } from '@zenith/shared/core';
+import type { cacheContract } from '@zenith/shared/platform';
 
 export { scanKeys };
 
@@ -39,11 +42,9 @@ export async function getKeyMeta(key: string) {
 
   try {
     if (type === 'string') {
-      const raw = await redis.get(key);
-      if (raw !== null) {
-        size = Buffer.byteLength(raw, 'utf8');
-        value = raw.length > 200 ? `${raw.slice(0, 200)}…` : raw;
-      }
+      const [raw, length] = await Promise.all([redis.getrange(key, 0, 799), redis.strlen(key)]);
+      size = length;
+      value = raw.length > 200 || size > 800 ? `${raw.slice(0, 200)}…` : raw;
     } else if (type === 'list') {
       size = await redis.llen(key);
     } else if (type === 'set') {
@@ -69,12 +70,40 @@ export async function getKeyMeta(key: string) {
   };
 }
 
-export async function getCacheList(keyword?: string) {
-  let keys = await scanKeys(`${keyPrefix}*`);
-  if (keyword) keys = keys.filter((k) => k.includes(keyword));
-  keys.sort((a, b) => a.localeCompare(b));
-  const items = await Promise.all(keys.map(getKeyMeta));
-  return { list: items, total: items.length };
+export async function getCacheList(query: QueryOutputOf<typeof cacheContract.list>) {
+  const escapeGlob = (value: string) => value.replace(/[[\]\\?*]/g, '\\$&');
+  const pattern = `${escapeGlob(keyPrefix)}${escapeGlob(query.segment ?? '')}*`;
+  let cursor = query.cursor ?? '0';
+  const matches = new Set<string>();
+  for (let round = 0; round < 8; round += 1) {
+    const [next, keys] = await redis.scan(cursor, 'MATCH', pattern, 'COUNT', 80);
+    for (const key of keys) {
+      if (query.segment !== undefined && getSegment(key) !== query.segment) continue;
+      if (!query.keyword || key.slice(keyPrefix.length).includes(query.keyword)) matches.add(key);
+    }
+    cursor = next;
+    if (cursor === '0' || matches.size >= 50) break;
+  }
+  const items = await mapWithConcurrency(
+    [...matches].sort((a, b) => a.localeCompare(b)),
+    8,
+    getKeyMeta,
+  );
+  return { list: items.filter((item) => item.type !== 'none'), nextCursor: cursor === '0' ? null : cursor };
+}
+
+export async function getCacheCategories() {
+  const counts = new Map<string, number>();
+  let cursor = '0';
+  do {
+    const [next, keys] = await redis.scan(cursor, 'MATCH', `${keyPrefix}*`, 'COUNT', 500);
+    cursor = next;
+    for (const key of keys) {
+      const segment = getSegment(key);
+      counts.set(segment, (counts.get(segment) ?? 0) + 1);
+    }
+  } while (cursor !== '0');
+  return [...counts].map(([segment, count]) => ({ segment, count, category: getCacheCategoryLabel(segment) }));
 }
 
 // string 直接返回原值；hash/list/set/zset 序列化为 JSON 字符串（编辑仍仅支持 string）

@@ -5,13 +5,18 @@ import { contractKey, useApiMutation, useApiQuery } from '@/lib/contract-query';
 export const cacheKeys = {
   all: [resourceKeyOf(cacheContract.basePath)] as const,
   lists: contractKey(cacheContract.list),
+  categories: contractKey(cacheContract.categories),
   overview: contractKey(cacheContract.overview),
   value: (key: string | undefined) => contractKey(cacheContract.value, { query: { key: key ?? '' } }),
 };
 
 /** 全量 key 列表：关键词筛选在页面按分类 / displayKey 本地完成 */
-export function useCacheList() {
-  return useApiQuery(cacheContract.list, { query: {} });
+export function useCacheList(segment: string | undefined, keyword: string, cursor: string | undefined) {
+  return useApiQuery(cacheContract.list, { query: { segment, keyword, cursor } }, { enabled: segment !== undefined });
+}
+
+export function useCacheCategories() {
+  return useApiQuery(cacheContract.categories, { staleTime: 30_000 });
 }
 
 export function useCacheOverview() {

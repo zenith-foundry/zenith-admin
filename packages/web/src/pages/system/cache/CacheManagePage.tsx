@@ -36,6 +36,7 @@ import {
   useBatchDeleteCacheKeys,
   useCacheValue,
   useCacheList,
+  useCacheCategories,
   useCacheOverview,
   useClearAllCache,
   useDeleteCacheCategory,
@@ -138,7 +139,7 @@ export default function CacheManagePage() {
   // 显式选中的分类以 `?category=` 同步到 URL（深链/刷新/页签直达）；选中对象按 key 派生
   const [selectedCategoryKey, setSelectedCategoryKey] = useUrlSelectionState('category');
   // 全量键列表 + 客户端过滤 / 客户端分页：submittedParams 进过滤谓词，「查询 / 重置」仍回源刷新
-  const { pageSize, bindKeyword, submittedParams, handleSearch, handleReset } = useListSearch<SearchParams>({
+  const { bindKeyword, submittedParams, handleSearch, handleReset } = useListSearch<SearchParams>({
     urlKey: 'list',
     defaults: defaultSearchParams,
     listKey: cacheKeys.lists,
@@ -152,12 +153,10 @@ export default function CacheManagePage() {
   const [ttlEditItem, setTtlEditItem] = useState<CacheItem | null>(null);
   const [ttlMode, setTtlMode] = useState<'persist' | 'custom'>('custom');
   const [ttlSeconds, setTtlSeconds] = useState<number>(3600);
-  const listQuery = useCacheList();
+  const categoriesQuery = useCacheCategories();
   const overviewQuery = useCacheOverview();
   const valueQuery = useCacheValue(viewingItem?.key, !!viewingItem);
-  const data = listQuery.data?.list ?? [];
   const overview: CacheOverview | null = overviewQuery.data ?? null;
-  const loading = listQuery.isFetching;
   const overviewLoading = overviewQuery.isFetching;
   const deleteKeyMutation = useDeleteCacheKey();
   const batchDeleteMutation = useBatchDeleteCacheKeys();
@@ -180,55 +179,27 @@ export default function CacheManagePage() {
   }, [viewingItem, valueQuery.data]);
 
   const refreshAll = () => {
+    setItemWindow({ key: windowKey, cursors: [] });
     void queryClient.invalidateQueries({ queryKey: cacheKeys.all });
   };
 
-  useEffect(() => {
-    setSelectedKeys([]);
-  }, [listQuery.data]);
-
-  // 按分类聚合
-  const categoryRows: CategoryRow[] = (() => {
-    const map = new Map<string, CategoryRow>();
-    data.forEach((item) => {
-      const existing = map.get(item.category);
-      if (existing) {
-        existing.count += 1;
-      } else {
-        map.set(item.category, { category: item.category, segment: item.segment, count: 1 });
-      }
-    });
-    return [...map.values()].sort((a, b) => a.category.localeCompare(b.category));
-  })();
-
-  // 默认选中第一个分类。单栏（窄屏）下 showDetail 由 selectedCategory 驱动，
-  // 若沿用该默认会直接落到缓存条目详情，分类列表反而要点返回才能看到。
-  // 布局形态参与选中派生，故用 state。
+  const categoryRows = (categoriesQuery.data ?? []).toSorted(
+    (a, b) => a.category.localeCompare(b.category) || a.segment.localeCompare(b.segment),
+  );
   const [isNarrowLayout, setIsNarrowLayout] = useState(false);
-
-  // 选中派生：URL 深链值优先；无深链时桌面端回退首个分类（默认选中不入 URL），窄屏不自动选中
-  const explicitCategory = selectedCategoryKey
-    ? (categoryRows.find((r) => r.category === selectedCategoryKey) ?? null)
-    : null;
-  const selectedCategory = explicitCategory ?? (isNarrowLayout ? null : (categoryRows[0] ?? null));
-
-  // 深链校验：数据就绪后分类不存在则清参，回退默认行为
-  useEffect(() => {
-    const list = listQuery.data?.list;
-    if (!list) return;
-    setSelectedCategoryKey((prev) => (prev && !list.some((item) => item.category === prev) ? null : prev));
-  }, [listQuery.data, setSelectedCategoryKey]);
-
-  // 右侧：当前选中分类的全部 key，关键词仅在分类内过滤
-  const categoryItems = selectedCategory ? data.filter((item) => item.category === selectedCategory.category) : [];
-  const displayedItems = keyword ? categoryItems.filter((item) => item.displayKey.includes(keyword)) : categoryItems;
-  // 分类统计摘要：按分类全量计算，不受关键词过滤影响
-  const categorySummary = summarizeCategory(categoryItems);
-
-  // 切换分类时清空批量选择
-  useEffect(() => {
-    setSelectedKeys([]);
-  }, [selectedCategory?.category]);
+  const selectedCategory =
+    (selectedCategoryKey === null ? undefined : categoryRows.find((row) => row.segment === selectedCategoryKey)) ??
+    (isNarrowLayout ? null : (categoryRows[0] ?? null));
+  const segment = selectedCategory?.segment;
+  const windowKey = JSON.stringify([segment, keyword]);
+  const [itemWindow, setItemWindow] = useState<{ key: string; cursors: string[] }>({ key: '', cursors: [] });
+  const cursors = itemWindow.key === windowKey ? itemWindow.cursors : [];
+  const listQuery = useCacheList(segment, keyword, cursors.at(-1));
+  const displayedItems = listQuery.data?.list ?? [];
+  const loading = listQuery.isFetching;
+  const nextCursor = listQuery.data?.nextCursor ?? null;
+  const categorySummary = summarizeCategory(displayedItems);
+  useEffect(() => setSelectedKeys([]), [windowKey, listQuery.data]);
 
   const handleBatchDelete = () => {
     if (selectedKeys.length === 0) return;
@@ -247,7 +218,7 @@ export default function CacheManagePage() {
       run: () => deleteCategoryMutation.mutateAsync({ body: { segment: row.segment } }),
       successMessage: (res) => `已删除 ${res.count ?? 0} 条缓存`,
       onDeleted: () => {
-        if (selectedCategory?.category === row.category) {
+        if (selectedCategory?.segment === row.segment) {
           setSelectedCategoryKey(null);
         }
       },
@@ -429,7 +400,10 @@ export default function CacheManagePage() {
       </div>
 
       <StatGrid minItemWidth={150} gap={12}>
-        <StatCard title="命名空间 Key" value={String(data.length)} />
+        <StatCard
+          title="命名空间 Key"
+          value={String(categoryRows.reduce((total, category) => total + category.count, 0))}
+        />
         <StatCard title="Redis 总 Key" value={String(overview.totalKeys)} />
         <StatCard title="内存占用" value={overview.usedMemoryHuman || `${overview.usedMemory} B`} />
         <StatCard
@@ -495,9 +469,9 @@ export default function CacheManagePage() {
         dataSource={categoryRows}
         renderItem={(row) => (
           <NavListItem
-            key={row.category}
-            active={selectedCategory?.category === row.category}
-            onClick={() => setSelectedCategoryKey(row.category)}
+            key={row.segment}
+            active={selectedCategory?.segment === row.segment}
+            onClick={() => setSelectedCategoryKey(row.segment)}
             icon={
               <span
                 style={{
@@ -510,7 +484,7 @@ export default function CacheManagePage() {
                 }}
               />
             }
-            primary={row.category}
+            primary={row.category === '其他' ? row.segment : row.category}
             secondary={<Badge count={row.count} overflowCount={9999} type="primary" />}
             extraAlwaysVisible
             extra={
@@ -549,9 +523,9 @@ export default function CacheManagePage() {
             </Tag>
             <Badge count={displayedItems.length} overflowCount={9999} type="primary" />
             <div className="cache-category-stats">
-              <CategoryStat label="类型" value={categorySummary.types} />
-              <CategoryStat label="容量" value={categorySummary.capacity} />
-              <CategoryStat label="平均 TTL" value={categorySummary.avgTtl} />
+              <CategoryStat label="本批类型" value={categorySummary.types} />
+              <CategoryStat label="本批容量" value={categorySummary.capacity} />
+              <CategoryStat label="本批平均 TTL" value={categorySummary.avgTtl} />
               {categorySummary.permanent > 0 && <CategoryStat label="永久" value={categorySummary.permanent} />}
               {categorySummary.expiring > 0 && (
                 <CategoryStat label="即将过期" value={categorySummary.expiring} tone="warning" />
@@ -577,7 +551,6 @@ export default function CacheManagePage() {
               )}
             </div>
             <ConfigurableTable<CacheItem>
-              clientPaginationKey="list"
               bordered
               size="small"
               columns={keyColumns}
@@ -594,9 +567,25 @@ export default function CacheManagePage() {
                     }
                   : undefined
               }
-              pagination={{ pageSize }}
+              pagination={false}
               empty="该分类暂无缓存数据"
             />
+            <div className="flex justify-end gap-2">
+              <Button
+                disabled={loading || cursors.length === 0}
+                onClick={() => setItemWindow({ key: windowKey, cursors: cursors.slice(0, -1) })}
+              >
+                上一批
+              </Button>
+              <Button
+                disabled={loading || nextCursor === null}
+                onClick={() => {
+                  if (nextCursor !== null) setItemWindow({ key: windowKey, cursors: [...cursors, nextCursor] });
+                }}
+              >
+                下一批
+              </Button>
+            </div>
           </>
         ) : (
           <div

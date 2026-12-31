@@ -22,7 +22,7 @@ export type CacheItem = z.infer<typeof cacheItemSchema>;
 export const cacheListSchema = z
   .object({
     list: z.array(cacheItemSchema),
-    total: z.int(),
+    nextCursor: z.string().nullable(),
   })
   .meta({ id: 'CacheList' });
 
@@ -60,6 +60,11 @@ export type CacheCountResult = z.infer<typeof cacheCountResultSchema>;
 
 export const cacheListQuery = z.object({
   keyword: keywordQuery().meta({ example: 'session' }),
+  segment: z.string().max(512).optional(),
+  cursor: z
+    .string()
+    .regex(/^\d{1,20}$/)
+    .optional(),
 });
 
 export const cacheKeyQuery = z.object({
@@ -101,7 +106,12 @@ export const cacheContract = defineContract(
       access: { permission: 'system:cache:list', platformOnly: 'multi-tenant' },
       query: cacheListQuery,
       response: cacheListSchema,
-      summary: '列出所有缓存 key（可按关键词过滤）',
+      summary: '按 Redis 游标列出一批缓存键',
+    }),
+    categories: op.get('/categories', {
+      access: { permission: 'system:cache:list', platformOnly: 'multi-tenant' },
+      response: z.array(z.object({ segment: z.string(), category: z.string(), count: z.int() })),
+      summary: '缓存键分类与数量',
     }),
     overview: op.get('/overview', {
       access: { permission: 'system:cache:list', platformOnly: 'multi-tenant' },

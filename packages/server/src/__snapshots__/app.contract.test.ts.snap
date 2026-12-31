@@ -501,6 +501,7 @@ exports[`路由表快照 > 完整路由表保持不变 1`] = `
   "GET /api/business-files/managed/:fileId",
   "GET /api/business-files/managed/:fileId/content",
   "GET /api/cache",
+  "GET /api/cache/categories",
   "GET /api/cache/overview",
   "GET /api/cache/value",
   "GET /api/channels/:id/auto-replies",

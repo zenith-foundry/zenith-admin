@@ -6,6 +6,7 @@ import { okBody, validationHook } from '../../lib/openapi-schemas';
 import { lazyService } from '../../lib/lazy-service';
 const {
   getCacheList,
+  getCacheCategories,
   deleteCacheKey,
   deleteCacheByCategory,
   deleteAllCache,
@@ -23,7 +24,11 @@ const {
 const cacheRouter = new OpenAPIHono({ defaultHook: validationHook });
 
 const listRoute = defineContractRoute(cacheContract.list, {
-  handler: async (c) => c.json(okBody(await getCacheList(c.req.valid('query').keyword), 'success'), 200),
+  handler: async (c) => c.json(okBody(await getCacheList(c.req.valid('query'))), 200),
+});
+
+const categoriesRoute = defineContractRoute(cacheContract.categories, {
+  handler: async (c) => c.json(okBody(await getCacheCategories()), 200),
 });
 
 const overviewRoute = defineContractRoute(cacheContract.overview, {
@@ -103,6 +108,7 @@ const deleteAllRoute = defineContractRoute(cacheContract.removeAll, {
 
 cacheRouter.openapiRoutes([
   listRoute,
+  categoriesRoute,
   overviewRoute,
   getValueRoute,
   updateTtlRoute,

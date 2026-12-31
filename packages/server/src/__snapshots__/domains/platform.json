@@ -33,6 +33,7 @@
   "GET /api/api-access-logs",
   "GET /api/api-access-logs/:id",
   "GET /api/cache",
+  "GET /api/cache/categories",
   "GET /api/cache/overview",
   "GET /api/cache/value",
   "GET /api/commands/:id",

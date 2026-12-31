@@ -31,7 +31,7 @@ const dbMock = vi.mocked(db);
 // oxlint-disable-next-line typescript/no-explicit-any
 function createChain(result: unknown[]): any {
   const chain: Record<string, unknown> = {};
-  for (const m of ['from', 'innerJoin', 'where', 'orderBy', 'limit']) chain[m] = vi.fn(() => chain);
+  for (const m of ['from', 'leftJoin', 'where', 'orderBy', 'limit']) chain[m] = vi.fn(() => chain);
   chain.then = (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
     Promise.resolve(result).then(resolve, reject);
   return chain;
@@ -43,36 +43,26 @@ interface SubscriptionFixture {
   versionStatus?: string;
 }
 
-/**
- * 按 loadFeatureSet 的查询顺序排好 mock：
- * 1) tenants 存在性；2) 最新订阅 JOIN 版本/套餐；3) 活跃订阅再查功能键。
- */
 function arrangeFeatureLoad(input: {
   tenantExists?: boolean;
   subscription?: SubscriptionFixture | null;
   features?: string[];
 }) {
-  if (input.tenantExists === false) {
+  const subscription = input.subscription;
+  if (input.tenantExists === false || !subscription) {
     dbMock.select.mockReturnValueOnce(createChain([]));
     return;
   }
-  dbMock.select.mockReturnValueOnce(createChain([{ id: 1 }]));
-  if (!input.subscription) {
-    dbMock.select.mockReturnValueOnce(createChain([]));
-    return;
-  }
-  const subscription = {
-    status: input.subscription.status,
-    planVersionId: 10,
-    planStatus: input.subscription.planStatus ?? 'enabled',
-    versionStatus: input.subscription.versionStatus ?? 'published',
-  };
-  dbMock.select.mockReturnValueOnce(createChain([subscription]));
-  const active =
-    subscription.planStatus !== 'disabled' && ['trialing', 'active', 'past_due'].includes(subscription.status);
-  if (active) {
-    dbMock.select.mockReturnValueOnce(createChain((input.features ?? []).map((featureKey) => ({ featureKey }))));
-  }
+  const featureKeys = input.features?.length ? input.features : [null];
+  dbMock.select.mockReturnValueOnce(
+    createChain(
+      featureKeys.map((featureKey) => ({
+        status: subscription.status,
+        planStatus: subscription.planStatus ?? 'enabled',
+        featureKey,
+      })),
+    ),
+  );
 }
 
 beforeEach(() => {
@@ -107,21 +97,21 @@ describe('getTenantPackageFeatureSet', () => {
     const set = await getTenantPackageFeatureSet(1);
     expect(set).toBeInstanceOf(Set);
     expect(set!.size).toBe(0);
-    expect(dbMock.select).toHaveBeenCalledTimes(2);
+    expect(dbMock.select).toHaveBeenCalledTimes(1);
   });
 
   it.each(['suspended', 'expired', 'canceled'])('订阅状态 %s 时返回空集', async (status) => {
     arrangeFeatureLoad({ subscription: { status } });
     const set = await getTenantPackageFeatureSet(1);
     expect(set!.size).toBe(0);
-    expect(dbMock.select).toHaveBeenCalledTimes(2);
+    expect(dbMock.select).toHaveBeenCalledTimes(1);
   });
 
   it.each(['trialing', 'active', 'past_due'])('订阅状态 %s 且套餐启用时返回套餐版本功能集', async (status) => {
     arrangeFeatureLoad({ subscription: { status }, features: ['wiki', 'workflow'] });
     const set = await getTenantPackageFeatureSet(1);
     expect([...set!].sort()).toEqual(['wiki', 'workflow']);
-    expect(dbMock.select).toHaveBeenCalledTimes(3);
+    expect(dbMock.select).toHaveBeenCalledTimes(1);
   });
 
   it('套餐被禁用时返回空集（fail-closed，而不是 null）', async () => {
@@ -145,16 +135,17 @@ describe('getTenantPackageFeatureSet - 进程内副本', () => {
     arrangeFeatureLoad({ subscription: { status: 'active' }, features: ['drive'] });
     expect([...(await getTenantPackageFeatureSet(1))!]).toEqual(['wiki']);
     expect([...(await getTenantPackageFeatureSet(1))!]).toEqual(['wiki']);
-    expect(dbMock.select).toHaveBeenCalledTimes(3);
+    expect(await getTenantBillingStatus(1)).toBe('active');
+    expect(dbMock.select).toHaveBeenCalledTimes(1);
     expect([...(await getTenantPackageFeatureSet(2))!]).toEqual(['drive']);
-    expect(dbMock.select).toHaveBeenCalledTimes(6);
+    expect(dbMock.select).toHaveBeenCalledTimes(2);
   });
 
   it('空集结果同样缓存，未订阅的租户不会反复回源', async () => {
     arrangeFeatureLoad({ subscription: null });
     expect((await getTenantPackageFeatureSet(1))!.size).toBe(0);
     expect((await getTenantPackageFeatureSet(1))!.size).toBe(0);
-    expect(dbMock.select).toHaveBeenCalledTimes(2);
+    expect(dbMock.select).toHaveBeenCalledTimes(1);
   });
 
   it('billing_subscriptions 回调按键失效对应租户副本', async () => {
@@ -169,7 +160,7 @@ describe('getTenantPackageFeatureSet - 进程内副本', () => {
     expect([...(await getTenantPackageFeatureSet(1))!]).toEqual(['ai']);
     // 租户 2 的副本未受影响
     expect([...(await getTenantPackageFeatureSet(2))!]).toEqual(['drive']);
-    expect(dbMock.select).toHaveBeenCalledTimes(9);
+    expect(dbMock.select).toHaveBeenCalledTimes(3);
   });
 
   it('billing_plan_versions / billing_plan_version_features 广播 → 全部副本清空', async () => {
@@ -183,7 +174,7 @@ describe('getTenantPackageFeatureSet - 进程内副本', () => {
     arrangeFeatureLoad({ subscription: { status: 'active' }, features: ['wiki', 'drive'] });
     dispatchInvalidation({ topic: 'billing_plan_version_features', key: '10' });
     expect((await getTenantPackageFeatureSet(1))!.size).toBe(2);
-    expect(dbMock.select).toHaveBeenCalledTimes(8);
+    expect(dbMock.select).toHaveBeenCalledTimes(3);
   });
 
   it('resetTenantPackageFeatureCache 清空后重新回源', async () => {
@@ -192,7 +183,7 @@ describe('getTenantPackageFeatureSet - 进程内副本', () => {
     resetTenantPackageFeatureCache();
     arrangeFeatureLoad({ subscription: { status: 'active' }, features: ['wiki'] });
     await getTenantPackageFeatureSet(1);
-    expect(dbMock.select).toHaveBeenCalledTimes(6);
+    expect(dbMock.select).toHaveBeenCalledTimes(2);
   });
 });
 
