@@ -119,6 +119,22 @@
       "reason": "v4.37.0 新增应用设计、运行与预览入口，管理后台生产构建实测 869 个 JS chunk",
       "expires": "2027-06-30",
       "tracking": "v4.37.0 应用搭建平台"
+    },
+    {
+      "metric": "index.html.routes.AdminLayout.maxGzKB",
+      "value": 395,
+      "owner": "@frontend",
+      "reason": "v4.38.0 表格偏好拆分独立上下文后，生产构建实测 AdminLayout 394.7 KB gz（预算上限 410）",
+      "expires": "2027-06-30",
+      "tracking": "v4.38.0 偏好按字段订阅"
+    },
+    {
+      "metric": "index.html.routes.DashboardPage.maxGzKB",
+      "value": 338,
+      "owner": "@frontend",
+      "reason": "v4.38.0 表格偏好拆分独立上下文后，生产构建实测 DashboardPage 337.7 KB gz（预算上限 350）",
+      "expires": "2027-06-30",
+      "tracking": "v4.38.0 偏好按字段订阅"
     }
   ],
   "history": [
