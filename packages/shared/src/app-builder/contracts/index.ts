@@ -2,6 +2,7 @@ import * as z from 'zod';
 import { idParam, keywordQuery, paginated, paginationQuery, queryEnum } from '../../core/api-schemas';
 import { naturalSyncCommand, syncCommand } from '../../core/command';
 import { defineContract, op } from '../../core/contract';
+import { asyncTaskSchema } from '../../tasks/contracts/async-tasks';
 import { APP_BUILDER_CHANGE_STATUSES, APP_BUILDER_LIMITS, APP_BUILDER_VIEW_SORT_DIRECTIONS } from '../constants';
 import {
   appBuilderDefinitionSchema,
@@ -11,6 +12,7 @@ import {
 } from '../definition';
 import {
   appBuilderPackageSchema,
+  appBuilderPublicationInputSchema,
   appBuilderRecordValuesSchema,
   createAppBuilderRecordSchema,
   createAppBuilderAppSchema,
@@ -318,6 +320,22 @@ export const appBuilderContract = defineContract(
       body: z.object({ expectedRevision: z.int().positive(), fingerprint: z.string().regex(/^[0-9a-f]{64}$/) }),
       response: appBuilderAppSchema,
       summary: '合并恢复历史数据并发布新版本',
+    }),
+    submitPublication: op.post('/apps/{id}/publication-tasks', {
+      access: { permission: 'app-builder:design:manage' },
+      command: syncCommand('app-builder.apps.submit-publication'),
+      params: idParam,
+      body: appBuilderPublicationInputSchema,
+      response: asyncTaskSchema,
+      audit: { description: '提交应用发布任务', recordBody: false, recordResponseBody: false },
+      summary: '提交应用发布或恢复任务',
+    }),
+    publicationTasks: op.get('/apps/{id}/publication-tasks', {
+      access: { permission: 'app-builder:design:manage' },
+      params: idParam,
+      query: paginationQuery,
+      response: paginated(asyncTaskSchema),
+      summary: '按应用查询发布和恢复任务',
     }),
     activateRelease: op.post('/apps/{id}/releases/{version}/activate', {
       command: syncCommand('app-builder.apps.activate-release'),

@@ -5,7 +5,7 @@ import {
   useActivateAppBuilderRelease,
   useAppBuilderRecoveryPreview,
   useAppBuilderReleases,
-  useRestoreAppBuilderRelease,
+  useSubmitAppBuilderPublication,
 } from '@/hooks/queries/app-builder';
 import ConfigurableTable from '@/components/ConfigurableTable';
 import AppModal from '@/components/AppModal';
@@ -24,7 +24,7 @@ export default function ReleasesPanel({ app, dirty }: Readonly<{ app: AppBuilder
   const [viewing, setViewing] = useState<AppBuilderRelease | null>(null);
   const [recoveryVersion, setRecoveryVersion] = useState<number>();
   const recovery = useAppBuilderRecoveryPreview(app.id, recoveryVersion);
-  const restore = useRestoreAppBuilderRelease();
+  const restore = useSubmitAppBuilderPublication();
   const releases = releasesQuery.data ?? [];
 
   const columns: ColumnProps<AppBuilderRelease>[] = [
@@ -157,12 +157,17 @@ export default function ReleasesPanel({ app, dirty }: Readonly<{ app: AppBuilder
             onOk={async () => {
               if (!recoveryVersion || !recovery.data) return;
               try {
-                const saved = await restore.mutateAsync({
-                  params: { id: app.id, version: recoveryVersion },
-                  body: { expectedRevision: app.revision, fingerprint: recovery.data.fingerprint },
+                await restore.mutateAsync({
+                  params: { id: app.id },
+                  body: {
+                    kind: 'restore',
+                    version: recoveryVersion,
+                    expectedRevision: app.revision,
+                    fingerprint: recovery.data.fingerprint,
+                  },
                 });
                 setRecoveryVersion(undefined);
-                Toast.success(`恢复已发布 v${saved.activeVersion}`);
+                Toast.success('恢复任务已提交，可在发布任务中查看进度');
               } catch {
                 void recovery.refetch();
               }

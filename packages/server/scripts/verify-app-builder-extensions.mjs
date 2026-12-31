@@ -292,4 +292,29 @@ export async function verifyAppBuilderExtensions({
     added.values.reference_no === '新增' && added.values.vendor === null && added.values.quantity === '4',
     'recovery preserves data and identity of records inserted after the migration',
   );
+
+  const publicationTask = await write(`${appPath}/publication-tasks`, {
+    kind: 'publish',
+    expectedRevision: restored.revision,
+  });
+  check(
+    publicationTask.payload.appId === restored.id && Object.keys(publicationTask.payload).length === 2,
+    'publication task exposes only its public scope',
+  );
+  const deadline = Date.now() + 40_000;
+  let published;
+  while (Date.now() < deadline) {
+    published = await read(`/api/async-tasks/${publicationTask.id}`);
+    if (!['pending', 'running'].includes(published.status)) break;
+    await new Promise((resolve) => setTimeout(resolve, 800));
+  }
+  check(
+    published?.status === 'success' && published.result.version === restored.activeVersion + 1,
+    `worker publishes exactly one release (${published?.errorMessage ?? published?.status})`,
+  );
+  const listing = await read(`${appPath}/publication-tasks`);
+  check(
+    listing.list.some(({ id, status }) => id === publicationTask.id && status === 'success'),
+    'publication console reports the final status',
+  );
 }

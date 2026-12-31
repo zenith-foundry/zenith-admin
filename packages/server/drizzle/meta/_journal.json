@@ -71,6 +71,13 @@
       "when": 1798678125150,
       "tag": "0009_huge_mastermind",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798678962789,
+      "tag": "0010_conscious_cerebro",
+      "breakpoints": true
     }
   ]
 }

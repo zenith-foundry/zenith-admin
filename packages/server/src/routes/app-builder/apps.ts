@@ -7,6 +7,7 @@ import { appBuilderContract } from '@zenith/shared/app-builder';
 import { defineContractRoute } from '../../lib/contract-route';
 import { lazyService } from '../../lib/lazy-service';
 import { okBody, validationHook } from '../../lib/openapi-schemas';
+import { setAuditAfterData } from '../../middleware/guard';
 import { mountCrud } from '../_crud';
 
 const {
@@ -14,22 +15,40 @@ const {
   listAppBuilderApps,
   createAppBuilderApp,
   saveAppBuilderDraft,
+  getAppBuilderRuntime,
+  listAppBuilderRuntimeApps,
+} = lazyService(() => import('../../services/app-builder/app-builder.service'));
+const {
   validateAppBuilderDraft,
   publishAppBuilderApp,
   previewAppBuilderRecovery,
   restoreAppBuilderRelease,
   listAppBuilderReleases,
-  getAppBuilderRuntime,
-  listAppBuilderRuntimeApps,
   activateAppBuilderRelease,
-} = lazyService(() => import('../../services/app-builder/app-builder.service'));
+} = lazyService(() => import('../../services/app-builder/app-builder-publication.service'));
 
 const appsRouter = new OpenAPIHono({ defaultHook: validationHook });
+const { submitAppBuilderPublication, listAppBuilderPublicationTasks } = lazyService(
+  () => import('../../services/app-builder/app-builder-publication-tasks'),
+);
 const { listAppBuilderWorkflowOptions } = lazyService(
   () => import('../../services/app-builder/app-builder-workflow-definitions'),
 );
 
 const extraRoutes = [
+  defineContractRoute(appBuilderContract.publicationTasks, {
+    handler: async (c) =>
+      c.json(okBody(await listAppBuilderPublicationTasks(c.req.valid('param').id, c.req.valid('query'))), 200),
+  }),
+  defineContractRoute(appBuilderContract.submitPublication, {
+    handler: async (c) => {
+      const { id } = c.req.valid('param');
+      const input = c.req.valid('json');
+      const task = await submitAppBuilderPublication(id, input);
+      setAuditAfterData(c, { appId: id, taskId: task.id, kind: input.kind });
+      return c.json(okBody(task, '发布任务已提交'), 200);
+    },
+  }),
   defineContractRoute(appBuilderContract.workflowOptions, {
     handler: async (c) => c.json(okBody(await listAppBuilderWorkflowOptions()), 200),
   }),

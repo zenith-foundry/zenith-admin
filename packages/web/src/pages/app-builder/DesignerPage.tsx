@@ -8,7 +8,7 @@ import { usePermission } from '@/hooks/usePermission';
 import { useUrlTabState } from '@/hooks/useUrlTabState';
 import {
   useAppBuilderApp,
-  usePublishAppBuilderApp,
+  useSubmitAppBuilderPublication,
   useSaveAppBuilderDraft,
   useValidateAppBuilderApp,
 } from '@/hooks/queries/app-builder';
@@ -27,6 +27,7 @@ import ReleasesPanel from './releases-panel';
 import ChangesPanel from './changes-panel';
 import AuditPanel from './audit-panel';
 import MigrationEditor, { MigrationSteps } from './migration-editor';
+import PublicationTasksPanel from './publication-tasks-panel';
 import { cloneDefinition, validateDefinitionLocal } from './definition-utils';
 import './app-builder.css';
 
@@ -52,7 +53,7 @@ export default function AppBuilderDesignerPage() {
 
   const saveDraft = useSaveAppBuilderDraft();
   const validateApp = useValidateAppBuilderApp();
-  const publishApp = usePublishAppBuilderApp();
+  const publishApp = useSubmitAppBuilderPublication();
 
   const [activeTab, setActiveTab] = useUrlTabState<DesignerTab>(DESIGNER_TABS, 'models');
   const [definition, setDefinition] = useState<AppBuilderDefinition | null>(null);
@@ -172,14 +173,19 @@ export default function AppBuilderDesignerPage() {
             revision = saved.revision;
             applySavedApp(saved);
           }
-          const published = await publishApp.mutateAsync({
+          await publishApp.mutateAsync({
             params: { id: app.id },
-            body: { expectedRevision: revision, migrationBackfills, migrationFingerprint: migration?.fingerprint },
+            body: {
+              kind: 'publish',
+              expectedRevision: revision,
+              migrationBackfills,
+              migrationFingerprint: migration?.fingerprint,
+            },
           });
-          applySavedApp(published);
           setMigrationBackfills([]);
           setServerValidation({ checked: false });
-          Toast.success(`已发布 v${published.activeVersion ?? ''}`);
+          setActiveTab('publish');
+          Toast.success('发布任务已提交，可在发布任务中查看进度');
         } catch {
           // 请求层已提示错误
         }
@@ -388,6 +394,10 @@ export default function AppBuilderDesignerPage() {
                 setServerValidation({ checked: false });
               }}
             />
+            <div className="app-builder-panel">
+              <div className="app-builder-panel__title">发布任务</div>
+              <PublicationTasksPanel app={app} />
+            </div>
             <div className="app-builder-panel">
               <div className="app-builder-panel__title">发布历史</div>
               <ReleasesPanel app={app} dirty={dirty} />

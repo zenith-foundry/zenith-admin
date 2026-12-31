@@ -7,6 +7,7 @@ import {
   type CreateAppBuilderAppInput,
 } from '@zenith/shared/app-builder';
 import { api, contractKey, useApiMutation, useApiQuery, type ApiClient } from '@/lib/contract-query';
+import { isAsyncTaskTerminal } from '@zenith/shared/tasks';
 
 export const appBuilderKeys = {
   lists: contractKey(appBuilderContract.list),
@@ -15,6 +16,7 @@ export const appBuilderKeys = {
   detailPrefix: contractKey(appBuilderContract.get),
   releases: (id: number) => contractKey(appBuilderContract.releases, { params: { id } }),
   releasesPrefix: contractKey(appBuilderContract.releases),
+  publications: (id: number) => contractKey(appBuilderContract.publicationTasks, { params: { id } }),
   runtimeApps: contractKey(appBuilderContract.runtimeApps),
   runtime: (id: number) => contractKey(appBuilderContract.runtime, { params: { id } }),
   runtimePrefix: contractKey(appBuilderContract.runtime),
@@ -97,14 +99,23 @@ export function useAppBuilderWorkflowChange(changeId: number, instanceId: number
 }
 
 /** 发布会更新应用 activeVersion、列表摘要、版本历史与运行时视图 */
-export function usePublishAppBuilderApp() {
-  return useApiMutation(appBuilderContract.publish, {
+export function useSubmitAppBuilderPublication() {
+  return useApiMutation(appBuilderContract.submitPublication, {
     invalidate: (qc, _saved, { params }) => {
-      invalidateAfterAppBuilderAppChange(qc, params.id);
-      void qc.invalidateQueries({ queryKey: appBuilderKeys.releases(params.id) });
-      invalidateRuntimeAfterRelease(qc, params.id);
+      void qc.invalidateQueries({ queryKey: appBuilderKeys.publications(params.id) });
     },
   });
+}
+
+export function useAppBuilderPublicationTasks(id: number) {
+  return useApiQuery(
+    appBuilderContract.publicationTasks,
+    { params: { id }, query: { page: 1, pageSize: 20 } },
+    {
+      refetchInterval: (query) =>
+        query.state.data?.list.some((task) => !isAsyncTaskTerminal(task.status)) ? 1500 : false,
+    },
+  );
 }
 
 export function useActivateAppBuilderRelease() {
@@ -122,17 +133,6 @@ export function useAppBuilderRecoveryPreview(id: number, version: number | undef
     { params: { id, version: version ?? 0 } },
     { enabled: version !== undefined, retry: false, requestOptions: { silent: true } },
   );
-}
-
-export function useRestoreAppBuilderRelease() {
-  return useApiMutation(appBuilderContract.restoreRelease, {
-    invalidate: (qc, _saved, { params }) => {
-      invalidateAfterAppBuilderAppChange(qc, params.id);
-      void qc.invalidateQueries({ queryKey: appBuilderKeys.releases(params.id) });
-      void qc.invalidateQueries({ queryKey: contractKey(appBuilderContract.previewRecovery, { params }) });
-      invalidateRuntimeAfterRelease(qc, params.id);
-    },
-  });
 }
 
 export function invalidateRuntimeAfterRelease(qc: QueryClient, appId: number): void {

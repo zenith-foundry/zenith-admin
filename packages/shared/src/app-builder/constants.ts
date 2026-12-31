@@ -45,3 +45,4 @@ export const APP_BUILDER_LIMITS = {
   filtersLength: 8_000,
   exportRecords: 5_000,
 } as const;
+export const APP_BUILDER_PUBLICATION_TASK = 'app-builder-publication';

@@ -51,6 +51,19 @@ export const publishAppBuilderSchema = z
   .meta({ id: 'PublishAppBuilderApp' });
 export type PublishAppBuilderInput = z.infer<typeof publishAppBuilderSchema>;
 
+export const appBuilderPublicationInputSchema = z.discriminatedUnion('kind', [
+  publishAppBuilderSchema.extend({ kind: z.literal('publish') }),
+  z
+    .object({
+      kind: z.literal('restore'),
+      version: z.int().positive(),
+      expectedRevision: z.int().positive(),
+      fingerprint: z.string().regex(/^[0-9a-f]{64}$/),
+    })
+    .strict(),
+]);
+export type AppBuilderPublicationInput = z.infer<typeof appBuilderPublicationInputSchema>;
+
 export const validateAppBuilderDraftSchema = z
   .object({
     definition: z.unknown().optional().meta({ description: '待校验定义；省略时校验服务端保存的当前草稿' }),

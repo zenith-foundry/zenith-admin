@@ -37,6 +37,7 @@
     "app_builder_audit",
     "app_builder_changes",
     "app_builder_model_tables",
+    "app_builder_publication_inputs",
     "app_builder_recovery_rows",
     "app_builder_releases",
     "app_webhook_attempts",

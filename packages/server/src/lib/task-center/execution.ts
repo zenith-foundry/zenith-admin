@@ -17,6 +17,13 @@ export class TaskExecutionLostError extends Error {
   }
 }
 const executions = new AsyncLocalStorage<TaskExecution>();
+
+/** Fence a business commit made on a separate, narrowly scoped database connection. */
+export async function assertCurrentTaskExecution(tx: DbTransaction, taskId: number): Promise<void> {
+  const execution = executions.getStore();
+  if (!execution || execution.taskId !== taskId) throw new TaskExecutionLostError();
+  await assertTaskExecution(tx, execution);
+}
 export function runWithTaskExecution<T>(execution: TaskExecution, fn: () => Promise<T>): Promise<T> {
   return executions.run(execution, fn);
 }

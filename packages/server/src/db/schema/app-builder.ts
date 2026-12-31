@@ -16,6 +16,8 @@ import type {
 import { index, integer, jsonb, pgTable, unique, varchar } from './pg-core';
 import { idColumn, timestamptz, timestampColumns } from './common';
 import { auditColumns, tenantIdColumn } from './core';
+import { asyncTasks } from './tasks';
+import type { AppBuilderPublicationInput } from '@zenith/shared/app-builder';
 
 /** 编译后的字段元数据：`column` 是编译器生成并经过白名单校验的物理列名。 */
 export interface AppBuilderCompiledField extends Omit<AppBuilderField, 'key' | 'label'> {
@@ -91,11 +93,13 @@ export const appBuilderReleases = pgTable(
     migration: jsonb().$type<AppBuilderMigrationPlan>(),
     recovery: jsonb().$type<AppBuilderRecoverySource[]>(),
     restoredFrom: integer(),
+    publicationTaskId: integer(),
     ...auditColumns(),
     ...timestampColumns(),
   },
   (t) => [
     unique('app_builder_releases_app_version_unique').on(t.appId, t.version),
+    unique('app_builder_releases_publication_task_unique').on(t.publicationTaskId),
     index('app_builder_releases_tenant_app_idx').on(t.tenantId, t.appId),
   ],
 );
@@ -146,4 +150,21 @@ export const appBuilderRecoveryRows = pgTable(
     createdAt: timestamptz().defaultNow().notNull(),
   },
   (table) => [unique('app_builder_recovery_row_unique').on(table.appId, table.version, table.modelKey, table.recordId)],
+);
+
+export const appBuilderPublicationInputs = pgTable(
+  'app_builder_publication_inputs',
+  {
+    id: idColumn(),
+    tenantId: tenantIdColumn(),
+    appId: integer()
+      .notNull()
+      .references(() => appBuilderApps.id, { onDelete: 'cascade' }),
+    taskId: integer()
+      .notNull()
+      .references(() => asyncTasks.id, { onDelete: 'cascade' }),
+    input: jsonb().$type<AppBuilderPublicationInput>().notNull(),
+    createdAt: timestamptz().defaultNow().notNull(),
+  },
+  (table) => [unique('app_builder_publication_inputs_task_unique').on(table.taskId)],
 );

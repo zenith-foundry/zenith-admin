@@ -8,6 +8,11 @@ const MODULE_TIMEOUT_MS = 60_000;
 /** 声明模块清单（严格保持既有执行顺序；动态 import 延迟到各模块 run 内，维持启动模块图加载时序） */
 function backgroundJobModules(): BackgroundJobModule[] {
   return [
+    {
+      name: 'app-builder-publication',
+      run: async () =>
+        (await import('../services/app-builder/app-builder-publication-tasks')).registerAppBuilderPublicationTasks(),
+    },
     // 演示任务类型需在任务中心 Worker 启动前注册
     {
       name: 'task-demo',
