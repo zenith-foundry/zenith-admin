@@ -37,7 +37,8 @@ function resolveScopeMode(input: CommandContextInput): CommandScopeMode {
 export function buildCommandContext(input: CommandContextInput): CommandActorContext {
   const scopeMode = resolveScopeMode(input);
   return {
-    tenantId: input.tenantId,
+    // 持久化租户只描述数据库作用域。幂等键仍按调用者原有的身份和租户上下文隔离。
+    tenantId: scopeMode === 'tenant' ? input.tenantId : null,
     scopeMode,
     kind: input.kind,
     actorId: input.actorId ?? null,
