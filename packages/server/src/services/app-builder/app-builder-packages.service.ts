@@ -61,8 +61,11 @@ export async function exportAppBuilderPackage(appId: number): Promise<AppBuilder
 async function bindAppBuilderPackage(tx: DbTransaction, tenantId: number | null, input: AppBuilderPackageBindings) {
   const definition = input.package.definition;
   const checksum = packageHash(definition);
-  if (input.package.release && input.package.release.checksum !== checksum) {
+  if (input.package.release.checksum !== checksum) {
     throw new HTTPException(422, { message: '应用包内容与源版本校验值不一致，请重新导出' });
+  }
+  if (input.package.release.version <= 0) {
+    throw new HTTPException(422, { message: '应用包来源发布版本无效' });
   }
   const roleBindings = new Map(Object.entries(input.roleBindings ?? {}));
   const flowBindings = new Map(Object.entries(input.workflowBindings ?? {}));
@@ -111,7 +114,7 @@ async function bindAppBuilderPackage(tx: DbTransaction, tenantId: number | null,
     });
   return {
     definition: compiled.definition,
-    delivery: { sourceKey: input.package.key, sourceVersion: input.package.release?.version ?? null, checksum },
+    delivery: { sourceKey: input.package.key, sourceVersion: input.package.release.version, checksum },
   };
 }
 
@@ -152,10 +155,7 @@ async function prepareUpgrade(tx: DbTransaction, app: AppBuilderAppRow, input: A
   if (bound.delivery.sourceKey !== (previous?.delivery?.sourceKey ?? app.key)) {
     throw new HTTPException(409, { message: '应用包来源与该安装实例不匹配' });
   }
-  if (
-    bound.delivery.sourceVersion === null ||
-    bound.delivery.sourceVersion <= (previous?.delivery?.sourceVersion ?? 0)
-  ) {
+  if (bound.delivery.sourceVersion <= (previous?.delivery?.sourceVersion ?? 0)) {
     throw new HTTPException(409, { message: '请选择高于已交付版本的正式发布包' });
   }
   const fingerprint = packageHash({ app: app.id, revision: app.revision, ...bound });

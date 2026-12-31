@@ -52,11 +52,12 @@ export async function listAppBuilderRelatedRecords(
     if (!roleAllowedForAppBuilder(related.roles, ctx.actor.roles)) {
       throw new HTTPException(403, { message: `当前角色无权访问关联列表「${related.label}」` });
     }
-    const parentModel = getRuntimeModel(ctx.modelsByKey, page.model);
+    const pageModelKey = page.model ?? '';
+    const parentModel = getRuntimeModel(ctx.modelsByKey, pageModelKey);
     const childModel = getRuntimeModel(ctx.modelsByKey, related.model);
     const relationField = childModel.fields.find((field) => field.key === related.relationField);
-    if (!relationField || relationField.type !== 'relation' || relationField.targetModel !== page.model) {
-      throw new HTTPException(400, { message: `关联字段「${related.relationField}」未指向父模型「${page.model}」` });
+    if (!relationField || relationField.type !== 'relation' || relationField.targetModel !== pageModelKey) {
+      throw new HTTPException(400, { message: `关联字段「${related.relationField}」未指向父模型「${pageModelKey}」` });
     }
     const view = childModel.views.find((item) => item.key === related.viewKey);
     if (!view) throw new HTTPException(400, { message: `关联列表视图「${related.viewKey}」不存在` });

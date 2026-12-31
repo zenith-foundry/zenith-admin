@@ -1,6 +1,6 @@
 import { QueryClient } from '@tanstack/react-query';
 import { describe, expect, it } from 'vitest';
-import { appBuilderKeys, invalidateRuntimeAfterRelease } from './app-builder';
+import { appBuilderKeys, invalidateAfterAppBuilderAction, invalidateRuntimeAfterRelease } from './app-builder';
 
 describe('application release cache', () => {
   it('invalidates cached projections for the changed application only', () => {
@@ -26,5 +26,35 @@ describe('application release cache', () => {
     for (const queryKey of affectedKeys) expect(client.getQueryState(queryKey)?.isInvalidated).toBe(true);
     for (const queryKey of unaffectedKeys) expect(client.getQueryState(queryKey)?.isInvalidated).toBe(false);
     client.clear();
+  });
+
+  it('resets cached workbench data per app when a release changes and keeps other apps intact', () => {
+    const client = new QueryClient();
+    const workbench = appBuilderKeys.workbench(7, 'home');
+    const otherWorkbench = appBuilderKeys.workbench(8, 'home');
+    const previewWithRole = appBuilderKeys.previewRuntimeQuery(7, 'viewer');
+    const previewWithoutRole = appBuilderKeys.previewRuntimeQuery(7);
+    client.setQueryData(workbench, { widgets: [] });
+    client.setQueryData(otherWorkbench, { widgets: [] });
+    client.setQueryData(previewWithRole, { pages: [] });
+    client.setQueryData(previewWithoutRole, { pages: [] });
+
+    invalidateRuntimeAfterRelease(client, 7);
+    expect(client.getQueryData(workbench)).toBeUndefined();
+    expect(client.getQueryData(otherWorkbench)).toEqual({ widgets: [] });
+    expect(client.getQueryData(previewWithRole)).toEqual({ pages: [] });
+    expect(client.getQueryState(previewWithRole)?.isInvalidated).toBe(true);
+  });
+
+  it('invalidates the active app workbench after runtime actions without touching other apps', () => {
+    const client = new QueryClient();
+    const workbench = appBuilderKeys.workbench(7, 'home');
+    const otherWorkbench = appBuilderKeys.workbench(8, 'home');
+    client.setQueryData(workbench, { widgets: [] });
+    client.setQueryData(otherWorkbench, { widgets: [] });
+
+    invalidateAfterAppBuilderAction(client, 7);
+    expect(client.getQueryState(workbench)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(otherWorkbench)?.isInvalidated).toBe(false);
   });
 });

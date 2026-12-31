@@ -56,9 +56,9 @@ export function resolveAppBuilderPageContext(
   const form = findPageForm(definition, page);
   const primaryRecord: AppBuilderPrimaryRecordContext | null =
     page.component === 'detail'
-      ? { key: APP_BUILDER_RECORD_PARAM_KEY, model: page.model, required: true }
+      ? { key: APP_BUILDER_RECORD_PARAM_KEY, model: page.model ?? '', required: true }
       : page.component === 'form' && form && form.operation !== 'create'
-        ? { key: APP_BUILDER_RECORD_PARAM_KEY, model: page.model, required: true }
+        ? { key: APP_BUILDER_RECORD_PARAM_KEY, model: page.model ?? '', required: true }
         : null;
   const bindingAllowed = page.component === 'form' && form?.operation === 'create';
   const params = bindingAllowed ? (page.params ?? []) : [];

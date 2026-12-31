@@ -3,7 +3,9 @@ import { Building2 } from 'lucide-react';
 import { useTenantSwitch } from '@/layouts/admin/useTenantSwitch';
 
 /** 平台管理员处于平台视角时，租户自助页面展示的引导态，避免直接请求租户接口触发错误提示。 */
-export default function TenantViewRequired() {
+export default function TenantViewRequired({
+  description = '当前处于平台视角，订阅与账单数据按租户隔离。选择一个租户后，即可查看该租户的订阅、套餐与账单。',
+}: Readonly<{ description?: string }>) {
   const { tenantList, handleSwitchTenant } = useTenantSwitch(true, null);
 
   return (
@@ -38,7 +40,7 @@ export default function TenantViewRequired() {
         请选择租户视角
       </Typography.Title>
       <Typography.Paragraph type="tertiary" style={{ maxWidth: 440, margin: '10px 0 24px', lineHeight: 1.7 }}>
-        当前处于平台视角，订阅与账单数据按租户隔离。选择一个租户后，即可查看该租户的订阅、套餐与账单。
+        {description}
       </Typography.Paragraph>
       <div style={{ width: 320, maxWidth: '100%' }}>
         <Select

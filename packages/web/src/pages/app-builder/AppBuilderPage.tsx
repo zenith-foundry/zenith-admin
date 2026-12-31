@@ -12,6 +12,9 @@ import { createOperationColumn } from '@/components/ResponsiveTableActions';
 import AppModal from '@/components/AppModal';
 import { useEditModal } from '@/hooks/useEditModal';
 import { useListPage } from '@/hooks/useListPage';
+import { useAuth } from '@/hooks/useAuth';
+import { useIsPlatformAdmin } from '@/hooks/useIsPlatformAdmin';
+import TenantViewRequired from '@/components/TenantViewRequired';
 import { usePermission } from '@/hooks/usePermission';
 import {
   createAppBody,
@@ -32,6 +35,15 @@ interface CreateAppFormValues {
 }
 
 export default function AppBuilderPage() {
+  const isPlatformAdmin = useIsPlatformAdmin();
+  const { user } = useAuth();
+  if (isPlatformAdmin && user?.viewingTenantId == null) {
+    return <TenantViewRequired description="应用定义与数据按租户隔离。请选择要搭建、导入或升级应用的租户。" />;
+  }
+  return <AppBuilderPageContent />;
+}
+
+function AppBuilderPageContent() {
   const navigate = useNavigate();
   const { hasPermission } = usePermission();
   const canDesign = hasPermission('app-builder:design:manage');
@@ -240,7 +252,8 @@ export default function AppBuilderPage() {
       >
         <div className="app-builder-model-section">
           <Typography.Text type="tertiary" size="small">
-            应用包包含当前生效版本的发布定义，可分享给其他环境通过「导入应用包」复用。
+            应用包 V2 包含当前生效版本的完整定义（导航、页面、表单、关联列表、动作与工作台），可在目标租户的「导入应用包
+            / 应用包升级」中显式映射角色与工作流后复用，不会携带业务记录。
           </Typography.Text>
           <pre className="app-builder-json-preview">{exportView?.packageText ?? ''}</pre>
         </div>

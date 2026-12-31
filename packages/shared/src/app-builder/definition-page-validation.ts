@@ -259,6 +259,7 @@ export function validatePageRelatedLists(
   issues: AppBuilderDefinitionIssue[],
 ) {
   const pagePath = `pages[${pageIndex}]`;
+  const pageModelKey = page.model ?? '';
   const relatedLists = page.relatedLists ?? [];
   if (relatedLists.length === 0) return;
   if (page.component !== 'detail') {
@@ -317,11 +318,11 @@ export function validatePageRelatedLists(
           code: 'related_list_field_not_relation',
           message: `字段「${relationField.label}」不是关联字段`,
         });
-      } else if (relationField.targetModel !== page.model) {
+      } else if (relationField.targetModel !== pageModelKey) {
         issues.push({
           path: `${relatedPath}.relationField`,
           code: 'related_list_field_direction_mismatch',
-          message: `关联字段「${relationField.label}」必须指向当前页面模型「${page.model}」`,
+          message: `关联字段「${relationField.label}」必须指向当前页面模型「${pageModelKey}」`,
         });
       }
       if (!childModel.views.some((view) => view.key === related.viewKey)) {

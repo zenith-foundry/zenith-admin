@@ -160,21 +160,24 @@ export default function AppBuilderDesignerPage() {
       return;
     }
     const migration = result.migration;
+    const releaseKind = result.releaseKind ?? (migration ? 'structure' : 'config');
     Modal.confirm({
-      title: migration ? '确认结构迁移并发布' : '发布新版本',
+      title: releaseKind === 'structure' ? '确认结构发布' : '确认配置发布',
       content: createElement(
         ExclusiveHotkeyScope,
         null,
         migration ? (
           <>
-            <Typography.Text>发布后将执行以下变更。删除或替换的数据无法通过切换版本恢复。</Typography.Text>
+            <Typography.Text>结构发布会执行以下变更。删除或替换的数据无法通过切换版本恢复。</Typography.Text>
             <MigrationSteps plan={migration} backfills={migrationBackfills} />
           </>
+        ) : releaseKind === 'structure' ? (
+          `本次将同步模型物理结构并发布新版本，运行时页面会立即使用新版本。当前修订号 #${app.revision}。`
         ) : (
-          `将基于当前草稿发布新版本，运行时页面会立即使用新版本。当前修订号 #${app.revision}。`
+          `本次仅包含配置变更（页面、表单、工作台、动作等），无需业务表结构迁移；发布后会生成新的配置版本并立即生效。当前修订号 #${app.revision}。`
         ),
       ),
-      okText: migration ? '确认迁移并发布' : '发布',
+      okText: releaseKind === 'structure' ? '确认结构发布' : '确认配置发布',
       onOk: async () => {
         try {
           let revision = app.revision;

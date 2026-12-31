@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { AppBuilderDefinition } from '@zenith/shared/app-builder';
+import { parseAppBuilderPackageText } from './package-utils';
 import {
   removeForm,
   removeFormFieldReference,
   removeModel,
   removePage,
+  removeModelField,
   renameFormFieldReference,
   renameModelKey,
   renamePageKey,
@@ -111,5 +113,70 @@ describe('app-builder definition reference synchronization', () => {
 
     const removedModel = removeModel(definition(), 1);
     expect(removedModel.pages[0]!.relatedLists).toBeUndefined();
+  });
+
+  it('cleans and renames workbench metric and chart references when models or fields change', () => {
+    const withWorkbench = definition();
+    withWorkbench.pages.push({
+      key: 'home',
+      label: '工作台',
+      component: 'workbench',
+      workbench: {
+        widgets: [
+          { key: 'count_devices', title: '设备数', kind: 'metric', model: 'device', aggregation: 'count' },
+          {
+            key: 'amount_chart',
+            title: '设备图表',
+            kind: 'chart',
+            model: 'device',
+            chartType: 'bar',
+            groupBy: 'name',
+            aggregation: 'sum',
+            field: 'name',
+          },
+          { key: 'todos', title: '待办', kind: 'todos' },
+        ],
+      },
+    });
+    const renamed = renameModelKey(withWorkbench, 0, 'asset');
+    expect(renamed.pages[3]!.workbench!.widgets[0]).toMatchObject({ model: 'asset' });
+    const renamedField = renameFormFieldReference(withWorkbench, 'device', 'name', 'title');
+    expect(renamedField.pages[3]!.workbench!.widgets[1]).toMatchObject({
+      kind: 'chart',
+      field: 'title',
+      groupBy: 'title',
+    });
+    const nextModel = removeModelField(withWorkbench.models[0]!, 0);
+    const nextDefinition = {
+      ...withWorkbench,
+      models: withWorkbench.models.map((model, index) => (index === 0 ? nextModel : model)),
+    };
+    const removed = removeFormFieldReference(nextDefinition, 'device', 'name');
+    expect(removed.pages[3]!.workbench!.widgets.map((widget) => widget.key)).toEqual(['count_devices', 'todos']);
+    const removedModel = removeModel(withWorkbench, 1);
+    expect(
+      removedModel.pages.find((page) => page.key === 'home')!.workbench!.widgets.map((widget) => widget.key),
+    ).toEqual(['count_devices', 'amount_chart', 'todos']);
+    const removedParentModel = removeModel(withWorkbench, 0);
+    expect(
+      removedParentModel.pages.find((page) => page.key === 'home')!.workbench!.widgets.map((widget) => widget.key),
+    ).toEqual(['todos']);
+  });
+
+  it('accepts package V2 and rejects legacy package versions with business guidance', () => {
+    const def = definition();
+    const pkg = {
+      format: 'zenith-app-builder',
+      version: 2,
+      key: 'device_app',
+      name: '设备应用',
+      definition: def,
+      release: { version: 1, checksum: 'a'.repeat(64) },
+    };
+    const accepted = parseAppBuilderPackageText(JSON.stringify(pkg));
+    expect(accepted.ok).toBe(true);
+    const legacy = parseAppBuilderPackageText(JSON.stringify({ ...pkg, version: 1 }));
+    expect(legacy.ok).toBe(false);
+    if (!legacy.ok) expect(legacy.message).toContain('应用包 V2');
   });
 });

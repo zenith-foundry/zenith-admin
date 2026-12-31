@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { and, desc, eq, inArray, isNotNull, max, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, max, sql } from 'drizzle-orm';
 import { HTTPException } from 'hono/http-exception';
 import { stableStringify } from '@zenith/shared/core';
 import {
@@ -39,6 +39,7 @@ import {
 import { captureAppBuilderRecovery, prepareAppBuilderRecovery, restoreAppBuilderRows } from './app-builder-recovery';
 import { appBuilderWorkflowBindingIssues } from './app-builder-workflow-definitions';
 import { assertCurrentTaskExecution } from '../../lib/task-center/execution';
+import { appBuilderDraftReleaseKind, appBuilderReleaseKind } from './app-builder-release-kind';
 import { appBuilderRoleBindingIssues } from './app-builder-role-bindings';
 import {
   applyAppBuilderFence,
@@ -113,6 +114,10 @@ export async function validateAppBuilderDraftInTransaction(
     }
   }
   if (issues.length) return { ok: false, issues };
+  const releaseKind = appBuilderDraftReleaseKind(
+    existing.map((row) => row.model),
+    compiled.definition,
+  );
   const migration = await prepareAppBuilderMigration(
     tx,
     compileAppBuilderManifest(app.id, compiled.definition),
@@ -121,7 +126,7 @@ export async function validateAppBuilderDraftInTransaction(
   );
   if (migration.summary) issues.push(...(await pendingMigrationIssues(tx, app)));
   issues.push(...migration.issues);
-  return { ok: !issues.length, issues, migration: migration.summary };
+  return { ok: !issues.length, issues, migration: migration.summary, releaseKind };
 }
 
 async function pendingMigrationIssues(tx: DbExecutor, app: Pick<AppBuilderAppRow, 'id' | 'tenantId'>) {
@@ -348,8 +353,14 @@ export async function listAppBuilderReleases(appId: number): Promise<AppBuilderR
     .select()
     .from(appBuilderReleases)
     .where(and(eq(appBuilderReleases.appId, app.id), exactTenantCondition(appBuilderReleases.tenantId, app.tenantId)))
-    .orderBy(desc(appBuilderReleases.version));
-  return rows.map(mapAppBuilderRelease);
+    .orderBy(asc(appBuilderReleases.version));
+  let previous: AppBuilderDefinition | undefined;
+  const mapped = rows.map((row) => {
+    const kind = appBuilderReleaseKind(row.definition, previous);
+    previous = row.definition;
+    return mapAppBuilderRelease(row, kind);
+  });
+  return mapped.reverse();
 }
 
 async function loadRecoveryRelease(tx: DbTransaction, app: AppBuilderAppRow, version: number) {

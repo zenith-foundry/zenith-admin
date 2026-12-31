@@ -9,6 +9,7 @@ export * from './definition';
 export * from './action-plan';
 export * from './action-rules';
 export * from './definition-compiler';
+export * from './workbench';
 export * from './page-context';
 export * from './validation';
 export * from './contracts';

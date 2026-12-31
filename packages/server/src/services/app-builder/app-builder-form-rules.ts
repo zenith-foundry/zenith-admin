@@ -127,10 +127,11 @@ function assertRelatedRelationField(
   childModel: AppBuilderModel,
   related: AppBuilderRelatedList,
 ): void {
-  const parentModel = definition.models.find((item) => item.key === parentPage.model);
-  if (!parentModel) throw new HTTPException(404, { message: `页面所属模型「${parentPage.model}」不存在` });
+  const parentModelKey = parentPage.model ?? '';
+  const parentModel = definition.models.find((item) => item.key === parentModelKey);
+  if (!parentModel) throw new HTTPException(404, { message: `页面所属模型「${parentModelKey}」不存在` });
   const field = childModel.fields.find((item) => item.key === related.relationField);
-  if (!field || field.type !== 'relation' || field.targetModel !== parentPage.model) {
+  if (!field || field.type !== 'relation' || field.targetModel !== parentModelKey) {
     throw new HTTPException(400, {
       message: `关联列表字段「${related.relationField}」未指向父模型「${parentModel.label}」`,
     });
@@ -193,7 +194,7 @@ function resolveSubmissionBinding(input: {
       contextRecordChecks: [
         {
           kind: 'related_parent',
-          modelKey: page.model,
+          modelKey: page.model ?? model.key,
           recordId: context.parentRecordId,
           label: `父记录「${page.label}」`,
         },

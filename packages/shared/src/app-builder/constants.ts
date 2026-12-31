@@ -60,7 +60,7 @@ export type AppBuilderActionRecordRefKind = (typeof APP_BUILDER_ACTION_RECORD_RE
 export const APP_BUILDER_FORM_OPERATIONS = ['create', 'edit', 'action'] as const;
 export type AppBuilderFormOperation = (typeof APP_BUILDER_FORM_OPERATIONS)[number];
 
-export const APP_BUILDER_PAGE_COMPONENTS = ['list', 'detail', 'form'] as const;
+export const APP_BUILDER_PAGE_COMPONENTS = ['list', 'detail', 'form', 'workbench'] as const;
 export type AppBuilderPageComponent = (typeof APP_BUILDER_PAGE_COMPONENTS)[number];
 
 export const APP_BUILDER_PAGE_PARAM_TYPES = [
@@ -77,6 +77,50 @@ export type AppBuilderPageParamType = (typeof APP_BUILDER_PAGE_PARAM_TYPES)[numb
 export const APP_BUILDER_RELATED_CREATE_SUCCESS_MODES = ['refresh', 'detail'] as const;
 export type AppBuilderRelatedCreateSuccessMode = (typeof APP_BUILDER_RELATED_CREATE_SUCCESS_MODES)[number];
 
+export const APP_BUILDER_WORKBENCH_WIDGET_KINDS = ['metric', 'chart', 'todos'] as const;
+export type AppBuilderWorkbenchWidgetKind = (typeof APP_BUILDER_WORKBENCH_WIDGET_KINDS)[number];
+
+export const APP_BUILDER_WORKBENCH_AGGREGATIONS = ['count', 'sum', 'avg', 'min', 'max'] as const;
+export type AppBuilderWorkbenchAggregation = (typeof APP_BUILDER_WORKBENCH_AGGREGATIONS)[number];
+
+export const APP_BUILDER_WORKBENCH_CHART_AGGREGATIONS = ['count', 'sum', 'avg'] as const;
+export type AppBuilderWorkbenchChartAggregation = (typeof APP_BUILDER_WORKBENCH_CHART_AGGREGATIONS)[number];
+
+export const APP_BUILDER_WORKBENCH_CHART_TYPES = ['bar', 'pie'] as const;
+export type AppBuilderWorkbenchChartType = (typeof APP_BUILDER_WORKBENCH_CHART_TYPES)[number];
+
+export const APP_BUILDER_WORKBENCH_WIDGET_WIDTHS = ['half', 'full'] as const;
+export type AppBuilderWorkbenchWidgetWidth = (typeof APP_BUILDER_WORKBENCH_WIDGET_WIDTHS)[number];
+
+export const APP_BUILDER_WORKBENCH_TODO_SOURCES = ['all', 'ledger', 'workflow'] as const;
+export type AppBuilderWorkbenchTodoSource = (typeof APP_BUILDER_WORKBENCH_TODO_SOURCES)[number];
+
+export const APP_BUILDER_WORKBENCH_GROUPABLE_FIELD_TYPES = ['text', 'enum', 'boolean', 'date', 'integer'] as const;
+
+export const APP_BUILDER_WORKBENCH_AGGREGATION_LABELS: Record<AppBuilderWorkbenchAggregation, string> = {
+  count: '记录数',
+  sum: '求和',
+  avg: '平均值',
+  min: '最小值',
+  max: '最大值',
+};
+
+export const APP_BUILDER_WORKBENCH_CHART_TYPE_LABELS: Record<AppBuilderWorkbenchChartType, string> = {
+  bar: '柱状图',
+  pie: '饼图',
+};
+
+export const APP_BUILDER_WORKBENCH_WIDTH_LABELS: Record<AppBuilderWorkbenchWidgetWidth, string> = {
+  half: '半宽',
+  full: '整行',
+};
+
+export const APP_BUILDER_WORKBENCH_TODO_SOURCE_LABELS: Record<AppBuilderWorkbenchTodoSource, string> = {
+  all: '全部待办',
+  ledger: '仅台账审批',
+  workflow: '仅流程任务',
+};
+
 export const APP_BUILDER_CHANGE_STATUSES = ['pending', 'applied', 'rejected', 'cancelled', 'conflict'] as const;
 export const APP_BUILDER_WORKFLOW_VIEW = 'app-builder/AppBuilderApprovalView';
 export const APP_BUILDER_WORKFLOW_BUSINESS_TYPE = 'app_builder.change';
@@ -86,7 +130,7 @@ export const APP_BUILDER_CHANGE_DECISIONS = ['approve', 'reject'] as const;
 export type AppBuilderChangeDecision = (typeof APP_BUILDER_CHANGE_DECISIONS)[number];
 
 export const APP_BUILDER_PACKAGE_FORMAT = 'zenith-app-builder' as const;
-export const APP_BUILDER_PACKAGE_VERSION = 1 as const;
+export const APP_BUILDER_PACKAGE_VERSION = 2 as const;
 
 export const APP_BUILDER_LIMITS = {
   models: 50,
@@ -99,6 +143,7 @@ export const APP_BUILDER_LIMITS = {
   pages: 100,
   navigation: 100,
   roleEntries: 100,
+  workbenchWidgets: 24,
   pageActionForms: 20,
   pageParams: 20,
   pageParamBindings: 20,
@@ -116,5 +161,7 @@ export const APP_BUILDER_LIMITS = {
   searchLength: 200,
   filtersLength: 8_000,
   exportRecords: 5_000,
+  workbenchChartGroups: 12,
+  workbenchTodos: 50,
 } as const;
 export const APP_BUILDER_PUBLICATION_TASK = 'app-builder-publication';

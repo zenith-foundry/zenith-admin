@@ -792,12 +792,12 @@ check(restoredV2.activeVersion === 2, 'reactivating v2 retains the published def
 const pkg = (await call(token, 'GET', `${appPath}/package`)).data;
 check(
   pkg.format === 'zenith-app-builder' &&
-    pkg.version === 1 &&
+    pkg.version === 2 &&
     pkg.key === appKey &&
     pkg.definition.schemaVersion === 2 &&
     pkg.definition.models.length === 2 &&
     pkg.definition.models.find((model) => model.key === 'asset')?.fields.some((field) => field.key === 'remark'),
-  'exportPackage returns canonical v2 package',
+  'exportPackage returns canonical V2 package',
 );
 
 const imported = (
@@ -876,5 +876,16 @@ await verifyAppBuilderActions({
   prefix,
   suffix,
   idempotencyKeyFor: (path) => nextIdempotencyKey(path),
+});
+const { verifyAppBuilderPhase4 } = await import('./verify-app-builder-phase4.mjs');
+await verifyAppBuilderPhase4({
+  call,
+  expectRejected,
+  check,
+  token,
+  requester,
+  approver,
+  prefix,
+  suffix,
 });
 console.log(`ALL PASS (${passed}) appId=${appId} key=${appKey} copyKey=${copyKey}`);

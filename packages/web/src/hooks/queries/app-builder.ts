@@ -17,7 +17,19 @@ export const appBuilderKeys = {
   runtime: (id: number) => contractKey(appBuilderContract.runtime, { params: { id } }),
   runtimePrefix: contractKey(appBuilderContract.runtime),
   previewRuntime: (id: number) => contractKey(appBuilderContract.previewRuntime, { params: { id } }),
+  previewRuntimeQuery: (id: number, role?: string) =>
+    contractKey(appBuilderContract.previewRuntime, {
+      params: { id },
+      query: role ? { role } : {},
+    }),
   previewRuntimePrefix: contractKey(appBuilderContract.previewRuntime),
+  workbenchPrefix: contractKey(appBuilderContract.workbench),
+  workbench: (id: number, pageKey?: string) =>
+    contractKey(appBuilderContract.workbench, {
+      params: { id },
+      query: pageKey ? { pageKey } : {},
+    }),
+  roleOptions: contractKey(appBuilderContract.roleOptions),
   recordsPrefix: contractKey(appBuilderContract.listRecords),
   recordsForApp: (id: number) => [...contractKey(appBuilderContract.listRecords), { params: { id } }],
   records: (id: number, model: string) => contractKey(appBuilderContract.listRecords, { params: { id, model } }),
@@ -84,6 +96,10 @@ export function invalidateAfterAppBuilderAppChange(qc: QueryClient, id: number):
   void qc.invalidateQueries({ queryKey: appBuilderKeys.previewRuntime(id) });
 }
 
+export function invalidateAfterAppBuilderWorkbenchChange(qc: QueryClient, appId: number): void {
+  void qc.invalidateQueries({ queryKey: appBuilderKeys.workbench(appId) });
+}
+
 /** 保存草稿只改变应用实体（草稿 / revision / updatedAt）与列表摘要 */
 export function useSaveAppBuilderDraft() {
   return useApiMutation(appBuilderContract.saveDraft, {
@@ -100,6 +116,10 @@ export function useValidateAppBuilderApp() {
 
 export function useAppBuilderWorkflowOptions() {
   return useApiQuery(appBuilderContract.workflowOptions, undefined);
+}
+
+export function useAppBuilderRoleOptions() {
+  return useApiQuery(appBuilderContract.roleOptions, undefined);
 }
 
 export function useAppBuilderWorkflowChange(changeId: number, instanceId: number, client?: ApiClient) {
@@ -157,10 +177,16 @@ export function invalidateRuntimeAfterRelease(qc: QueryClient, appId: number): v
     appBuilderKeys.recordsForApp(appId),
     appBuilderKeys.detailsForApp(appId),
     appBuilderKeys.relatedRecordsForApp(appId),
+    appBuilderKeys.workbench(appId),
   ]) {
     void qc.resetQueries({ queryKey });
   }
-  for (const queryKey of [appBuilderKeys.runtimeApps, appBuilderKeys.changes(appId), appBuilderKeys.audit(appId)]) {
+  for (const queryKey of [
+    appBuilderKeys.runtimeApps,
+    appBuilderKeys.changes(appId),
+    appBuilderKeys.audit(appId),
+    appBuilderKeys.previewRuntime(appId),
+  ]) {
     void qc.invalidateQueries({ queryKey });
   }
 }
@@ -181,11 +207,23 @@ export function useAppBuilderRuntime(id: number | undefined) {
   return useApiQuery(appBuilderContract.runtime, { params: { id: id ?? 0 } }, { enabled: id !== undefined && id > 0 });
 }
 
-export function useAppBuilderPreviewRuntime(id: number | undefined) {
+export function useAppBuilderPreviewRuntime(id: number | undefined, role?: string) {
   return useApiQuery(
     appBuilderContract.previewRuntime,
-    { params: { id: id ?? 0 } },
+    { params: { id: id ?? 0 }, query: role ? { role } : {} },
     { enabled: id !== undefined && id > 0 },
+  );
+}
+
+export function useAppBuilderWorkbench(appId: number | undefined, pageKey?: string, enabled = true) {
+  return useApiQuery(
+    appBuilderContract.workbench,
+    { params: { id: appId ?? 0 }, query: pageKey ? { pageKey } : {} },
+    {
+      enabled: enabled && appId !== undefined && appId > 0,
+      refetchInterval: 15_000,
+      refetchIntervalInBackground: false,
+    },
   );
 }
 
@@ -236,6 +274,7 @@ function invalidateAfterRecordChange(qc: QueryClient, appId: number, model: stri
     void qc.invalidateQueries({ queryKey: appBuilderKeys.record(appId, model, recordId) });
   }
   void qc.invalidateQueries({ queryKey: appBuilderKeys.audit(appId) });
+  invalidateAfterAppBuilderWorkbenchChange(qc, appId);
 }
 
 export function useCreateAppBuilderRecord() {
@@ -254,13 +293,14 @@ export function useUpdateAppBuilderRecord() {
   });
 }
 
-function invalidateAfterAppBuilderAction(qc: QueryClient, appId: number): void {
+export function invalidateAfterAppBuilderAction(qc: QueryClient, appId: number): void {
   // 跨模型动作可能写入任意目标模型，按应用失效全部记录、详情、关联列表与审批 / 审计缓存。
   void qc.invalidateQueries({ queryKey: appBuilderKeys.recordsForApp(appId) });
   void qc.invalidateQueries({ queryKey: appBuilderKeys.detailsForApp(appId) });
   void qc.invalidateQueries({ queryKey: appBuilderKeys.relatedRecordsForApp(appId) });
   void qc.invalidateQueries({ queryKey: appBuilderKeys.changes(appId) });
   void qc.invalidateQueries({ queryKey: appBuilderKeys.audit(appId) });
+  invalidateAfterAppBuilderWorkbenchChange(qc, appId);
 }
 
 export function useExecuteAppBuilderAction() {
@@ -279,6 +319,7 @@ export function useSubmitAppBuilderForm() {
       void qc.invalidateQueries({ queryKey: appBuilderKeys.relatedRecordsForApp(params.id) });
       void qc.invalidateQueries({ queryKey: appBuilderKeys.changes(params.id) });
       void qc.invalidateQueries({ queryKey: appBuilderKeys.audit(params.id) });
+      invalidateAfterAppBuilderWorkbenchChange(qc, params.id);
     },
   });
 }

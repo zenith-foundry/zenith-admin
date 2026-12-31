@@ -79,7 +79,7 @@ const packageHashSchema = z.string().regex(/^[a-f0-9]{64}$/);
 export const appBuilderDeliverySchema = z
   .object({
     sourceKey: appBuilderKeySchema,
-    sourceVersion: z.int().positive().nullable(),
+    sourceVersion: z.int().positive(),
     checksum: packageHashSchema,
   })
   .strict()
@@ -93,7 +93,7 @@ export const appBuilderPackageSchema = z
     key: appBuilderKeySchema,
     name: appBuilderLabelSchema,
     definition: appBuilderDefinitionSchema,
-    release: z.object({ version: z.int().positive(), checksum: packageHashSchema }).strict().optional(),
+    release: z.object({ version: z.int().positive(), checksum: packageHashSchema }).strict(),
   })
   .strict()
   .meta({ id: 'AppBuilderPackage' });
@@ -102,7 +102,9 @@ export type AppBuilderPackage = z.infer<typeof appBuilderPackageSchema>;
 export const appBuilderPackageBindingsSchema = z
   .object({
     package: appBuilderPackageSchema,
+    /** 应用包声明的源角色键 → 目标租户角色目录中的角色键 */
     roleBindings: z.record(appBuilderKeySchema, appBuilderKeySchema).optional(),
+    /** 源工作流定义 ID → 目标租户已发布的业务系统主导流程 ID */
     workflowBindings: z.record(z.string().regex(/^[1-9]\d*$/), z.int().positive()).optional(),
   })
   .strict();

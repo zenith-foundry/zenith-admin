@@ -15,10 +15,12 @@ import {
   type AppBuilderPage,
   type AppBuilderRecordRef,
   type AppBuilderRuntime,
+  type AppBuilderWorkbenchWidget,
 } from '@zenith/shared/app-builder';
 import type { AppBuilderCompiledManifest, AppBuilderCompiledModel } from '../../db/schema/app-builder';
 import {
   matchingModelPolicies,
+  policiesForOperation,
   resolveEffectiveReadFields,
   resolveEffectiveWriteFields,
   type AppBuilderActor,
@@ -220,6 +222,39 @@ function filterRuntimeRelatedLists(
   return result.length ? result : undefined;
 }
 
+function filterRuntimeWorkbenchWidgets(
+  page: AppBuilderPage,
+  runtimeModels: ReadonlyMap<string, AppBuilderModel>,
+  compiledByKey: ReadonlyMap<string, AppBuilderCompiledModel>,
+  actor: Pick<AppBuilderActor, 'roles' | 'userId'>,
+): AppBuilderWorkbenchWidget[] {
+  const widgets = page.workbench?.widgets ?? [];
+  const result: AppBuilderWorkbenchWidget[] = [];
+  for (const widget of widgets) {
+    if (widget.kind === 'todos') {
+      result.push(widget);
+      continue;
+    }
+    const runtimeModel = runtimeModels.get(widget.model);
+    const compiled = compiledByKey.get(widget.model);
+    if (!runtimeModel || !compiled) continue;
+    if (policiesForOperation(compiled, actor, 'read').length === 0) continue;
+    if (widget.viewKey && !runtimeModel.views.some((view) => view.key === widget.viewKey)) continue;
+    const readFields = resolveEffectiveReadFields(compiled, actor, compiledByKey);
+    if (widget.aggregation !== 'count') {
+      const field = compiled.fields.find((item) => item.key === widget.field);
+      if (!field || !readFields.has(field.key)) continue;
+      if (field.type !== 'integer' && field.type !== 'decimal') continue;
+    }
+    if (widget.kind === 'chart') {
+      const groupField = compiled.fields.find((item) => item.key === widget.groupBy);
+      if (!groupField || !readFields.has(groupField.key) || groupField.type === 'relation') continue;
+    }
+    result.push(widget);
+  }
+  return result;
+}
+
 function filterRuntimePages(
   pages: readonly AppBuilderPage[],
   runtimeModels: ReadonlyMap<string, AppBuilderModel>,
@@ -235,28 +270,37 @@ function filterRuntimePages(
   const basePages: AppBuilderPage[] = [];
   for (const page of pages) {
     if (!roleAllowedForAppBuilder(page.roles, actor.roles)) continue;
-    const model = runtimeModels.get(page.model);
+    if (page.component === 'workbench') {
+      if (runtimeModels.size === 0) continue;
+      basePages.push({
+        ...page,
+        workbench: { widgets: filterRuntimeWorkbenchWidgets(page, runtimeModels, compiledByKey, actor) },
+      });
+      continue;
+    }
+    const pageModelKey = page.model ?? '';
+    const model = runtimeModels.get(pageModelKey);
     if (!model) continue;
     if (page.component === 'list') {
       if (!page.viewKey || !model.views.some((view) => view.key === page.viewKey)) continue;
-      const actionFormKeys = (page.actionFormKeys ?? []).filter((key) => hasForm(key, page.model, 'action'));
+      const actionFormKeys = (page.actionFormKeys ?? []).filter((key) => hasForm(key, pageModelKey, 'action'));
       basePages.push({
         ...page,
-        ...(page.formKey && hasForm(page.formKey, page.model) ? {} : { formKey: undefined }),
-        ...(hasForm(page.createFormKey, page.model, 'create') ? {} : { createFormKey: undefined }),
-        ...(hasForm(page.editFormKey, page.model, 'edit') ? {} : { editFormKey: undefined }),
+        ...(page.formKey && hasForm(page.formKey, pageModelKey) ? {} : { formKey: undefined }),
+        ...(hasForm(page.createFormKey, pageModelKey, 'create') ? {} : { createFormKey: undefined }),
+        ...(hasForm(page.editFormKey, pageModelKey, 'edit') ? {} : { editFormKey: undefined }),
         ...(actionFormKeys.length ? { actionFormKeys } : { actionFormKeys: undefined }),
       });
     } else if (page.component === 'detail') {
-      const actionFormKeys = (page.actionFormKeys ?? []).filter((key) => hasForm(key, page.model, 'action'));
+      const actionFormKeys = (page.actionFormKeys ?? []).filter((key) => hasForm(key, pageModelKey, 'action'));
       basePages.push({
         ...page,
-        ...(hasForm(page.formKey, page.model) ? {} : { formKey: undefined }),
-        ...(hasForm(page.editFormKey, page.model, 'edit') ? {} : { editFormKey: undefined }),
+        ...(hasForm(page.formKey, pageModelKey) ? {} : { formKey: undefined }),
+        ...(hasForm(page.editFormKey, pageModelKey, 'edit') ? {} : { editFormKey: undefined }),
         ...(actionFormKeys.length ? { actionFormKeys } : { actionFormKeys: undefined }),
         relatedLists: filterRuntimeRelatedLists(page, runtimeModels, runtimeForms, compiledByKey, actor),
       });
-    } else if (page.formKey && hasForm(page.formKey, page.model)) {
+    } else if (page.formKey && hasForm(page.formKey, pageModelKey)) {
       basePages.push({ ...page });
     }
   }

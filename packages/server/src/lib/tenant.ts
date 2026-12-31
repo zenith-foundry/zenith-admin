@@ -58,7 +58,7 @@ export function getTenantScopeId(user: JwtPayload): number | null | undefined {
 export function requireTenantScopeId(user: JwtPayload): number | null {
   const scope = getTenantScopeId(user);
   if (scope === undefined && config.multiTenantMode) {
-    throw new HTTPException(400, { message: '请先选择租户视角后再执行该资金操作' });
+    throw new HTTPException(400, { message: '请先选择租户视角后再执行该操作' });
   }
   return scope ?? null;
 }

@@ -11,6 +11,7 @@ const {
   previewAppBuilderPackageUpgrade,
   stageAppBuilderPackageUpgrade,
 } = lazyService(() => import('../../services/app-builder/app-builder-packages.service'));
+const { listAppBuilderRoleOptions } = lazyService(() => import('../../services/app-builder/app-builder-role-bindings'));
 const { listAppBuilderAudit } = lazyService(() => import('../../services/app-builder/app-builder-audit'));
 const { listAppBuilderChanges, decideAppBuilderChange, getAppBuilderWorkflowChange } = lazyService(
   () => import('../../services/app-builder/app-builder-changes.service'),
@@ -44,6 +45,10 @@ const stagePackageUpgradeRoute = defineContractRoute(appBuilderContract.stagePac
     });
     return c.json(okBody(app, '升级草稿已保存'), 200);
   },
+});
+
+const roleOptionsRoute = defineContractRoute(appBuilderContract.roleOptions, {
+  handler: async (c) => c.json(okBody(await listAppBuilderRoleOptions()), 200),
 });
 
 const auditRoute = defineContractRoute(appBuilderContract.audit, {
@@ -91,6 +96,7 @@ appBuilderOperations.openapiRoutes([
   exportPackageRoute,
   previewPackageUpgradeRoute,
   stagePackageUpgradeRoute,
+  roleOptionsRoute,
   auditRoute,
   changesRoute,
   workflowChangeRoute,

@@ -1,6 +1,7 @@
 import type { AppBuilderDefinition, AppBuilderDynamicValue, AppBuilderField, AppBuilderForm } from './definition';
 import { appBuilderDefinitionSchema } from './definition';
 import { appBuilderActionInputTypeSpec, matchesAppBuilderTypeSpec } from './action-rules';
+import { APP_BUILDER_WORKBENCH_CHART_AGGREGATIONS, APP_BUILDER_WORKBENCH_GROUPABLE_FIELD_TYPES } from './constants';
 import { validateModelActions } from './definition-action-validation';
 import {
   collectNonRelatedRoles,
@@ -407,6 +408,99 @@ function validatePageFormRef(
   }
 }
 
+function validatePageWorkbench(
+  modelByKey: ReadonlyMap<string, AppBuilderDefinition['models'][number]>,
+  page: AppBuilderDefinition['pages'][number],
+  pageIndex: number,
+  issues: AppBuilderDefinitionIssue[],
+) {
+  const pagePath = `pages[${pageIndex}]`;
+  if (!page.workbench) return;
+  const seenKeys = new Set<string>();
+  for (const [widgetIndex, widget] of page.workbench.widgets.entries()) {
+    const widgetPath = `${pagePath}.workbench.widgets[${widgetIndex}]`;
+    if (seenKeys.has(widget.key)) {
+      issues.push({
+        path: `${widgetPath}.key`,
+        code: 'duplicate_workbench_widget',
+        message: `工作台组件键「${widget.key}」重复`,
+      });
+    }
+    seenKeys.add(widget.key);
+    if (widget.kind === 'todos') continue;
+    const model = modelByKey.get(widget.model);
+    if (!model) {
+      issues.push({
+        path: `${widgetPath}.model`,
+        code: 'unknown_workbench_model',
+        message: `工作台组件引用的模型「${widget.model}」不存在`,
+      });
+    }
+    if (widget.viewKey && model && !model.views.some((view) => view.key === widget.viewKey)) {
+      issues.push({
+        path: `${widgetPath}.viewKey`,
+        code: 'unknown_workbench_view',
+        message: `工作台组件引用的视图「${widget.viewKey}」不存在于模型「${model.label}」`,
+      });
+    }
+    const allowedAggregations: readonly string[] =
+      widget.kind === 'chart' ? APP_BUILDER_WORKBENCH_CHART_AGGREGATIONS : ['count', 'sum', 'avg', 'min', 'max'];
+    if (!allowedAggregations.includes(widget.aggregation)) {
+      issues.push({
+        path: `${widgetPath}.aggregation`,
+        code: 'workbench_aggregation_unsupported',
+        message: `工作台组件不支持聚合方式「${widget.aggregation}」`,
+      });
+    }
+    if (widget.aggregation === 'count') {
+      if (widget.field) {
+        issues.push({
+          path: `${widgetPath}.field`,
+          code: 'workbench_field_not_allowed',
+          message: '计数聚合不能配置数值字段',
+        });
+      }
+    } else if (!widget.field) {
+      issues.push({
+        path: `${widgetPath}.field`,
+        code: 'workbench_numeric_field_required',
+        message: '数值聚合必须选择整数字段或小数字段',
+      });
+    } else if (model) {
+      const field = model.fields.find((item) => item.key === widget.field);
+      if (!field) {
+        issues.push({
+          path: `${widgetPath}.field`,
+          code: 'unknown_workbench_field',
+          message: `工作台组件引用的字段「${widget.field}」不存在于模型「${model.label}」`,
+        });
+      } else if (field.type !== 'integer' && field.type !== 'decimal') {
+        issues.push({
+          path: `${widgetPath}.field`,
+          code: 'workbench_numeric_field_required',
+          message: `工作台组件字段「${field.label}」必须是整数字段或小数字段`,
+        });
+      }
+    }
+    if (widget.kind === 'chart' && model) {
+      const groupField = model.fields.find((item) => item.key === widget.groupBy);
+      if (!groupField) {
+        issues.push({
+          path: `${widgetPath}.groupBy`,
+          code: 'unknown_workbench_group_field',
+          message: `工作台图表分组字段「${widget.groupBy}」不存在于模型「${model.label}」`,
+        });
+      } else if (!(APP_BUILDER_WORKBENCH_GROUPABLE_FIELD_TYPES as readonly string[]).includes(groupField.type)) {
+        issues.push({
+          path: `${widgetPath}.groupBy`,
+          code: 'workbench_group_field_unsupported',
+          message: `工作台图表不能按字段「${groupField.label}」分组`,
+        });
+      }
+    }
+  }
+}
+
 function validatePageSection(definition: AppBuilderDefinition, issues: AppBuilderDefinitionIssue[]) {
   if (definition.pages.length === 0) {
     issues.push({ path: 'pages', code: 'empty_pages', message: '至少需要定义一个页面' });
@@ -423,12 +517,44 @@ function validatePageSection(definition: AppBuilderDefinition, issues: AppBuilde
     }
     pageKeys.add(page.key);
     pushDuplicateIssues(page.roles ?? [], `${pagePath}.roles`, 'duplicate_page_role', '页面角色', issues);
-    const model = modelsByKey.get(page.model);
-    if (!model) {
+    if (page.component === 'workbench') {
+      if (page.model) {
+        issues.push({
+          path: `${pagePath}.model`,
+          code: 'workbench_model_not_allowed',
+          message: '工作台页面不绑定单一模型，请在组件中分别选择数据模型',
+        });
+      }
+      if (page.relatedLists?.length) {
+        issues.push({
+          path: `${pagePath}.relatedLists`,
+          code: 'workbench_related_lists_not_allowed',
+          message: '工作台页面不能配置关联记录列表',
+        });
+      }
+      validatePageWorkbench(modelsByKey, page, pageIndex, issues);
+      continue;
+    }
+    const modelKey = page.model ?? '';
+    const model = modelKey ? modelsByKey.get(modelKey) : undefined;
+    if (!modelKey) {
+      issues.push({
+        path: `${pagePath}.model`,
+        code: 'page_model_required',
+        message: '列表、详情或表单页面必须绑定模型',
+      });
+    } else if (!model) {
       issues.push({
         path: `${pagePath}.model`,
         code: 'unknown_page_model',
-        message: `页面引用的模型「${page.model}」不存在`,
+        message: `页面引用的模型「${modelKey}」不存在`,
+      });
+    }
+    if (page.workbench) {
+      issues.push({
+        path: `${pagePath}.workbench`,
+        code: 'workbench_config_not_allowed',
+        message: '只有工作台页面可以配置工作台组件',
       });
     }
     if (page.component === 'list') {
@@ -445,9 +571,9 @@ function validatePageSection(definition: AppBuilderDefinition, issues: AppBuilde
           message: `列表页面引用的视图「${page.viewKey}」不存在于当前模型`,
         });
       }
-      validatePageFormRef(`${pagePath}.createFormKey`, page.createFormKey, 'create', page.model, formsByKey, issues);
-      validatePageFormRef(`${pagePath}.editFormKey`, page.editFormKey, 'edit', page.model, formsByKey, issues);
-      validatePageFormRef(`${pagePath}.formKey`, page.formKey, 'any', page.model, formsByKey, issues);
+      validatePageFormRef(`${pagePath}.createFormKey`, page.createFormKey, 'create', modelKey, formsByKey, issues);
+      validatePageFormRef(`${pagePath}.editFormKey`, page.editFormKey, 'edit', modelKey, formsByKey, issues);
+      validatePageFormRef(`${pagePath}.formKey`, page.formKey, 'any', modelKey, formsByKey, issues);
       if (page.detailPageKey) {
         const target = pagesByKey.get(page.detailPageKey);
         if (!target) {
@@ -462,7 +588,7 @@ function validatePageSection(definition: AppBuilderDefinition, issues: AppBuilde
             code: 'detail_page_component_mismatch',
             message: `页面引用的「${page.detailPageKey}」不是详情页`,
           });
-        } else if (target.model !== page.model) {
+        } else if (target.model !== modelKey) {
           issues.push({
             path: `${pagePath}.detailPageKey`,
             code: 'detail_page_model_mismatch',
@@ -471,8 +597,8 @@ function validatePageSection(definition: AppBuilderDefinition, issues: AppBuilde
         }
       }
     } else if (page.component === 'detail') {
-      validatePageFormRef(`${pagePath}.formKey`, page.formKey, 'any', page.model, formsByKey, issues);
-      validatePageFormRef(`${pagePath}.editFormKey`, page.editFormKey, 'edit', page.model, formsByKey, issues);
+      validatePageFormRef(`${pagePath}.formKey`, page.formKey, 'any', modelKey, formsByKey, issues);
+      validatePageFormRef(`${pagePath}.editFormKey`, page.editFormKey, 'edit', modelKey, formsByKey, issues);
     } else if (!page.formKey) {
       issues.push({
         path: `${pagePath}.formKey`,
@@ -480,7 +606,7 @@ function validatePageSection(definition: AppBuilderDefinition, issues: AppBuilde
         message: '表单页面必须选择表单',
       });
     } else {
-      validatePageFormRef(`${pagePath}.formKey`, page.formKey, 'any', page.model, formsByKey, issues);
+      validatePageFormRef(`${pagePath}.formKey`, page.formKey, 'any', modelKey, formsByKey, issues);
     }
     const actionFormKeys = page.actionFormKeys ?? [];
     pushDuplicateIssues(
@@ -491,17 +617,19 @@ function validatePageSection(definition: AppBuilderDefinition, issues: AppBuilde
       issues,
     );
     for (const [formIndex, formKey] of actionFormKeys.entries()) {
-      validatePageFormRef(
-        `${pagePath}.actionFormKeys[${formIndex}]`,
-        formKey,
-        'action',
-        page.model,
-        formsByKey,
-        issues,
-      );
+      validatePageFormRef(`${pagePath}.actionFormKeys[${formIndex}]`, formKey, 'action', modelKey, formsByKey, issues);
     }
     validatePageParamsAndBindings(definition, page, pageIndex, model, formsByKey, issues);
-    validatePageRelatedLists(definition, page, pageIndex, modelsByKey, formsByKey, pagesByKey, knownRoles, issues);
+    validatePageRelatedLists(
+      definition,
+      { ...page, model: modelKey },
+      pageIndex,
+      modelsByKey,
+      formsByKey,
+      pagesByKey,
+      knownRoles,
+      issues,
+    );
   }
 }
 

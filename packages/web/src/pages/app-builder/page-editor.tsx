@@ -26,6 +26,7 @@ import {
 } from './editor-shared';
 import { PageParamsEditor } from './page-param-editor';
 import { RelatedListsEditor } from './page-related-list-editor';
+import { WorkbenchEditor } from './workbench-editor';
 
 function formOptions(forms: readonly AppBuilderForm[], modelKey: string, operation?: AppBuilderFormOperation) {
   return forms
@@ -131,35 +132,45 @@ function PageSection({
                   | AppBuilderPageComponent
                   | undefined;
                 if (!component) return;
-                updatePage((current) => ({
-                  ...current,
-                  component,
-                  viewKey: component === 'list' ? current.viewKey || model?.views[0]?.key : undefined,
-                  detailPageKey: component === 'list' ? current.detailPageKey : undefined,
-                  createFormKey: component === 'list' ? current.createFormKey : undefined,
-                  formKey: component === 'list' ? undefined : current.formKey,
-                  relatedLists: component === 'detail' ? current.relatedLists : undefined,
-                  params: component === 'form' ? current.params : undefined,
-                  paramBindings: component === 'form' ? current.paramBindings : undefined,
-                }));
+                updatePage((current) => {
+                  const targetModel =
+                    definition.models.find((item) => item.key === current.model) ?? definition.models[0];
+                  return {
+                    ...current,
+                    component,
+                    model: component === 'workbench' ? undefined : (current.model ?? targetModel?.key),
+                    viewKey: component === 'list' ? current.viewKey || targetModel?.views[0]?.key : undefined,
+                    detailPageKey: component === 'list' ? current.detailPageKey : undefined,
+                    createFormKey: component === 'list' ? current.createFormKey : undefined,
+                    formKey: component === 'list' || component === 'workbench' ? undefined : current.formKey,
+                    editFormKey: component === 'workbench' ? undefined : current.editFormKey,
+                    actionFormKeys: component === 'workbench' ? undefined : current.actionFormKeys,
+                    relatedLists: component === 'detail' ? current.relatedLists : undefined,
+                    params: component === 'form' ? current.params : undefined,
+                    paramBindings: component === 'form' ? current.paramBindings : undefined,
+                    workbench: component === 'workbench' ? (current.workbench ?? { widgets: [] }) : undefined,
+                  };
+                });
               }}
             />
           )}
         </EditorField>
-        <EditorField label="绑定模型">
-          {(labelId) => (
-            <Select
-              aria-labelledby={labelId}
-              filter
-              value={page.model || undefined}
-              placeholder="选择模型"
-              optionList={modelOptions(definition, page.model)}
-              onChange={(value) => {
-                if (typeof value === 'string') changeModel(value);
-              }}
-            />
-          )}
-        </EditorField>
+        {page.component !== 'workbench' && (
+          <EditorField label="绑定模型">
+            {(labelId) => (
+              <Select
+                aria-labelledby={labelId}
+                filter
+                value={page.model || undefined}
+                placeholder="选择模型"
+                optionList={modelOptions(definition, page.model ?? '')}
+                onChange={(value) => {
+                  if (typeof value === 'string') changeModel(value);
+                }}
+              />
+            )}
+          </EditorField>
+        )}
         <EditorField label="可见角色">
           {(labelId) => (
             <Select
@@ -208,7 +219,7 @@ function PageSection({
                   showClear
                   placeholder="不开放新增"
                   value={page.createFormKey || undefined}
-                  optionList={formOptions(definition.forms, page.model, 'create')}
+                  optionList={formOptions(definition.forms, page.model ?? '', 'create')}
                   onChange={(value) =>
                     updatePage((current) => ({
                       ...current,
@@ -225,7 +236,7 @@ function PageSection({
                   showClear
                   placeholder="不开放编辑"
                   value={page.editFormKey || undefined}
-                  optionList={formOptions(definition.forms, page.model, 'edit')}
+                  optionList={formOptions(definition.forms, page.model ?? '', 'edit')}
                   onChange={(value) =>
                     updatePage((current) => ({
                       ...current,
@@ -245,7 +256,7 @@ function PageSection({
                   showRestTagsPopover
                   placeholder="选择动作表单"
                   value={page.actionFormKeys ?? []}
-                  optionList={formOptions(definition.forms, page.model, 'action')}
+                  optionList={formOptions(definition.forms, page.model ?? '', 'action')}
                   onChange={(value) => {
                     const next = asStringArray(value);
                     updatePage((current) => ({
@@ -263,7 +274,7 @@ function PageSection({
                   showClear
                   placeholder="不配置详情页"
                   value={page.detailPageKey || undefined}
-                  optionList={pageOptions(definition, page.model, 'detail')}
+                  optionList={pageOptions(definition, page.model ?? '', 'detail')}
                   onChange={(value) =>
                     updatePage((current) => ({
                       ...current,
@@ -285,7 +296,7 @@ function PageSection({
                   showClear
                   placeholder="使用模型全部字段"
                   value={page.formKey || undefined}
-                  optionList={formOptions(definition.forms, page.model)}
+                  optionList={formOptions(definition.forms, page.model ?? '')}
                   onChange={(value) =>
                     updatePage((current) => ({
                       ...current,
@@ -302,7 +313,7 @@ function PageSection({
                   showClear
                   placeholder="不开放编辑"
                   value={page.editFormKey || undefined}
-                  optionList={formOptions(definition.forms, page.model, 'edit')}
+                  optionList={formOptions(definition.forms, page.model ?? '', 'edit')}
                   onChange={(value) =>
                     updatePage((current) => ({
                       ...current,
@@ -322,7 +333,7 @@ function PageSection({
                   showRestTagsPopover
                   placeholder="选择动作表单"
                   value={page.actionFormKeys ?? []}
-                  optionList={formOptions(definition.forms, page.model, 'action')}
+                  optionList={formOptions(definition.forms, page.model ?? '', 'action')}
                   onChange={(value) => {
                     const next = asStringArray(value);
                     updatePage((current) => ({
@@ -343,7 +354,7 @@ function PageSection({
                 aria-labelledby={labelId}
                 value={page.formKey || undefined}
                 placeholder="选择表单"
-                optionList={formOptions(definition.forms, page.model)}
+                optionList={formOptions(definition.forms, page.model ?? '')}
                 onChange={(value) =>
                   updatePage((current) => ({
                     ...current,
@@ -355,6 +366,9 @@ function PageSection({
           </EditorField>
         )}
       </div>
+      {page.component === 'workbench' && (
+        <WorkbenchEditor definition={definition} page={page} onChange={(nextPage) => updatePage(() => nextPage)} />
+      )}
       {page.component === 'detail' && (
         <RelatedListsEditor definition={definition} page={page} onChange={(nextPage) => updatePage(() => nextPage)} />
       )}

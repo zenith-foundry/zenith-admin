@@ -1,6 +1,12 @@
 import { createLabelOptionsFromMap, enumValueOf } from '@zenith/shared/core';
 import { mapActionFieldReferences } from './action-utils';
 import {
+  removeWorkbenchFieldReference,
+  removeWorkbenchModelReference,
+  renameWorkbenchFieldReference,
+  renameWorkbenchModelReference,
+} from './workbench-widget-utils';
+import {
   APP_BUILDER_CHANGE_STATUSES,
   APP_BUILDER_FIELD_TYPES,
   APP_BUILDER_FORM_OPERATIONS,
@@ -8,7 +14,6 @@ import {
   APP_BUILDER_POLICY_OPERATIONS,
   APP_BUILDER_POLICY_SCOPES,
   APP_BUILDER_VIEW_SORT_DIRECTIONS,
-  appBuilderPackageSchema,
   compileAppBuilderDefinition,
   createEmptyAppBuilderDefinition,
   type AppBuilderAction,
@@ -22,7 +27,6 @@ import {
   type AppBuilderFormOperation,
   type AppBuilderModel,
   type AppBuilderNavigation,
-  type AppBuilderPackage,
   type AppBuilderPage,
   type AppBuilderPageComponent,
   type AppBuilderPolicy,
@@ -82,6 +86,11 @@ export const CHANGE_STATUS_LABELS: Record<AppBuilderChangeStatus, string> = {
 
 export const CHANGE_STATUS_OPTIONS = createLabelOptionsFromMap(CHANGE_STATUS_LABELS);
 
+export const RELEASE_KIND_LABELS = {
+  config: '配置发布',
+  structure: '结构发布',
+} as const;
+
 export const FORM_OPERATION_LABELS: Record<AppBuilderFormOperation, string> = {
   create: '新增记录',
   edit: '编辑记录',
@@ -94,6 +103,7 @@ export const PAGE_COMPONENT_LABELS: Record<AppBuilderPageComponent, string> = {
   list: '列表页',
   detail: '详情页',
   form: '表单页',
+  workbench: '工作台',
 };
 
 export const PAGE_COMPONENT_OPTIONS = createLabelOptionsFromMap(PAGE_COMPONENT_LABELS);
@@ -305,6 +315,8 @@ export function removeModel(definition: AppBuilderDefinition, modelIndex: number
         if (relatedLists.length) next.relatedLists = relatedLists;
         else delete next.relatedLists;
       }
+      const workbench = removeWorkbenchModelReference(page, removed.key);
+      if (workbench) next.workbench = workbench;
       return next;
     });
   const pageKeys = new Set(remainingPages.map((page) => page.key));
@@ -501,6 +513,7 @@ export function renameModelKey(definition: AppBuilderDefinition, modelIndex: num
         ...related,
         ...(related.model === previousKey ? { model: nextKey } : {}),
       })),
+      ...(page.workbench ? { workbench: renameWorkbenchModelReference(page, previousKey, nextKey) } : {}),
     })),
   };
 }
@@ -534,6 +547,7 @@ export function renameFormFieldReference(
           ? { ...related, relationField: nextKey }
           : related,
       ),
+      ...(page.workbench ? { workbench: renameWorkbenchFieldReference(page, modelKey, previousKey, nextKey) } : {}),
     })),
   };
 }
@@ -558,12 +572,20 @@ export function removeFormFieldReference(
       const relatedLists = page.relatedLists?.filter(
         (related) => !(related.model === modelKey && related.relationField === removedKey),
       );
-      const { params: _params, paramBindings: _bindings, relatedLists: _related, ...pageRest } = page;
+      const workbench = removeWorkbenchFieldReference(page, modelKey, removedKey);
+      const {
+        params: _params,
+        paramBindings: _bindings,
+        relatedLists: _related,
+        workbench: _workbench,
+        ...pageRest
+      } = page;
       return {
         ...pageRest,
         ...(params?.length ? { params } : {}),
         ...(paramBindings?.length ? { paramBindings } : {}),
         ...(relatedLists?.length ? { relatedLists } : {}),
+        ...(workbench ? { workbench } : {}),
       };
     }),
   };
@@ -645,24 +667,6 @@ export function parseOptionsText(text: string): string[] {
 export function validateDefinitionLocal(definition: AppBuilderDefinition): AppBuilderValidationIssue[] {
   const compiled = compileAppBuilderDefinition(definition);
   return compiled.ok ? [] : [...compiled.issues];
-}
-
-export function parseAppBuilderPackageText(
-  text: string,
-): { ok: true; data: AppBuilderPackage } | { ok: false; message: string } {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(text);
-  } catch {
-    return { ok: false, message: 'JSON 格式不正确，请检查粘贴内容' };
-  }
-  const parsed = appBuilderPackageSchema.safeParse(raw);
-  if (!parsed.success) {
-    const first = parsed.error.issues[0];
-    const path = first?.path.length ? `${first.path.join('.')}：` : '';
-    return { ok: false, message: `${path}${first?.message ?? '应用包格式不正确'}` };
-  }
-  return { ok: true, data: parsed.data };
 }
 
 export function relationFieldCount(definition: AppBuilderDefinition): number {

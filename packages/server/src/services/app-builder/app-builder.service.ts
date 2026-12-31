@@ -4,6 +4,7 @@ import { stableStringify, type QueryOutputOf } from '@zenith/shared/core';
 import {
   appBuilderDefinitionSchema,
   compileAppBuilderDefinition,
+  collectAppBuilderRoles,
   createEmptyAppBuilderDefinition,
   type AppBuilderApp,
   type AppBuilderRelease,
@@ -35,6 +36,7 @@ import { actorFromUser, type AppBuilderActor } from './app-builder-authorization
 import { writeAppBuilderAudit } from './app-builder-audit';
 import { compileAppBuilderManifest } from './app-builder-compiler';
 import { buildAppBuilderRuntimeConfig } from './app-builder-runtime-view';
+import type { AppBuilderReleaseKind } from './app-builder-release-kind';
 
 export interface AppBuilderRuntimeReleaseContext {
   readonly app: AppBuilderAppRow;
@@ -61,7 +63,7 @@ export function mapAppBuilderApp(row: AppBuilderAppRow): AppBuilderApp {
   };
 }
 
-export function mapAppBuilderRelease(row: AppBuilderReleaseRow): AppBuilderRelease {
+export function mapAppBuilderRelease(row: AppBuilderReleaseRow, kind: AppBuilderReleaseKind): AppBuilderRelease {
   return {
     version: row.version,
     revision: row.revision,
@@ -72,6 +74,7 @@ export function mapAppBuilderRelease(row: AppBuilderReleaseRow): AppBuilderRelea
     recoverable: !!row.recovery?.length,
     restoredFrom: row.restoredFrom,
     delivery: row.delivery ?? undefined,
+    kind,
   };
 }
 
@@ -307,7 +310,7 @@ export async function getAppBuilderRuntime(appId: number): Promise<AppBuilderRun
 }
 
 /** 草稿预览运行时配置：只读编译当前草稿，不访问业务表、不产生业务写入。 */
-export async function getAppBuilderPreviewRuntime(appId: number): Promise<AppBuilderRuntime> {
+export async function getAppBuilderPreviewRuntime(appId: number, role?: string): Promise<AppBuilderRuntime> {
   const app = await loadVisibleAppRow(db, appId);
   const compiled = compileAppBuilderDefinition(app.draft);
   if (!compiled.ok) {
@@ -316,6 +319,15 @@ export async function getAppBuilderPreviewRuntime(appId: number): Promise<AppBui
       message: issue ? `草稿定义未通过校验：${issue.path} ${issue.message}` : '草稿定义未通过校验',
     });
   }
+  const actor = currentAppBuilderActor();
+  let previewActor = actor;
+  if (role !== undefined) {
+    const declaredRoles = new Set(collectAppBuilderRoles(compiled.definition));
+    if (!declaredRoles.has(role)) {
+      throw new HTTPException(400, { message: `角色「${role}」不属于当前应用定义，不能用于预览` });
+    }
+    previewActor = { ...actor, roles: [role] };
+  }
   const manifest = compileAppBuilderManifest(app.id, compiled.definition);
   return buildAppBuilderRuntimeConfig({
     appId: app.id,
@@ -323,7 +335,7 @@ export async function getAppBuilderPreviewRuntime(appId: number): Promise<AppBui
     version: app.activeVersion ?? 0,
     definition: compiled.definition,
     manifest,
-    actor: currentAppBuilderActor(),
+    actor: previewActor,
   });
 }
 

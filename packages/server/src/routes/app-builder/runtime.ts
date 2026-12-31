@@ -21,10 +21,19 @@ const { submitAppBuilderForm } = lazyService(() => import('../../services/app-bu
 const { listAppBuilderRelatedRecords } = lazyService(
   () => import('../../services/app-builder/app-builder-related.service'),
 );
+const { getAppBuilderWorkbenchData } = lazyService(
+  () => import('../../services/app-builder/app-builder-workbench.service'),
+);
 
 const runtimeRouter = new OpenAPIHono({ defaultHook: validationHook });
 
 const routes = [
+  defineContractRoute(appBuilderContract.workbench, {
+    handler: async (c) => {
+      const { id } = c.req.valid('param');
+      return c.json(okBody(await getAppBuilderWorkbenchData(id, c.req.valid('query').pageKey)), 200);
+    },
+  }),
   // 静态路径 export 必须先于 records/{recordId} 匹配
   defineContractRoute(appBuilderContract.exportRecords, {
     handler: async (c) => {

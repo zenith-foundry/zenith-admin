@@ -15,7 +15,7 @@ import { copyTextWithToast } from '@/utils/clipboard';
 import { downloadBlob } from '@/utils/download';
 import { dateTimeColumn } from '@/utils/table-columns';
 import type { AppBuilderApp, AppBuilderRelease } from '@zenith/shared/app-builder';
-import { definitionSummary } from './definition-utils';
+import { RELEASE_KIND_LABELS, definitionSummary } from './definition-utils';
 import { MigrationSteps } from './migration-editor';
 
 export default function ReleasesPanel({ app, dirty }: Readonly<{ app: AppBuilderApp; dirty?: boolean }>) {
@@ -33,11 +33,16 @@ export default function ReleasesPanel({ app, dirty }: Readonly<{ app: AppBuilder
       dataIndex: 'version',
       minWidth: 130,
       render: (value: number, record) => (
-        <Tag color="blue">
-          v{value}
-          {value === app.activeVersion ? ' · 生效中' : ''}
-          {record.restoredFrom ? ` · 由 v${record.restoredFrom} 恢复` : ''}
-        </Tag>
+        <span className="app-builder-inline-actions">
+          <Tag color="blue">
+            v{value}
+            {value === app.activeVersion ? ' · 生效中' : ''}
+            {record.restoredFrom ? ` · 由 v${record.restoredFrom} 恢复` : ''}
+          </Tag>
+          <Tag color={record.kind === 'structure' ? 'orange' : 'green'} size="small">
+            {RELEASE_KIND_LABELS[record.kind]}
+          </Tag>
+        </span>
       ),
     },
     { title: '修订号', dataIndex: 'revision', width: 90 },
@@ -137,6 +142,7 @@ export default function ReleasesPanel({ app, dirty }: Readonly<{ app: AppBuilder
       >
         <Typography.Text type="tertiary" size="small">
           发布版本 v{viewing?.version} 的完整定义快照
+          {viewing ? ` · ${RELEASE_KIND_LABELS[viewing.kind]}` : ''}
         </Typography.Text>
         <pre className="app-builder-json-preview" style={{ marginTop: 8 }}>
           {releaseJson}

@@ -1,8 +1,19 @@
 import { collectAppBuilderRoles, type AppBuilderDefinition } from '@zenith/shared/app-builder';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
+import { db } from '../../db';
 import { roles } from '../../db/schema';
 import type { DbTransaction } from '../../db/types';
-import { exactTenantCondition } from '../../lib/tenant';
+import { currentUser } from '../../lib/context';
+import { exactTenantCondition, requireTenantScopeId } from '../../lib/tenant';
+
+export async function listAppBuilderRoleOptions() {
+  const tenantId = requireTenantScopeId(currentUser());
+  return db
+    .select({ code: roles.code, name: roles.name })
+    .from(roles)
+    .where(and(exactTenantCondition(roles.tenantId, tenantId), eq(roles.status, 'enabled')))
+    .orderBy(asc(roles.id));
+}
 
 export async function appBuilderRoleBindingIssues(
   tx: DbTransaction,
@@ -31,6 +42,6 @@ export async function appBuilderRoleBindingIssues(
     .map((role) => ({
       path: `roles.${role}`,
       code: 'package_role_unavailable',
-      message: `目标环境的角色「${role}」不存在或已停用`,
+      message: `目标租户角色目录中不存在或已停用的角色「${role}」，请在角色映射中显式选择目标应用角色（不能使用平台角色代替）`,
     }));
 }

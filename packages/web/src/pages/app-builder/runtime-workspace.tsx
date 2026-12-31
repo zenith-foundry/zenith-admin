@@ -20,6 +20,7 @@ import { customField, optionalNumberField, usePageSearch, type PageSearchField }
 import RuntimeDetailPage from './runtime-detail-page';
 import RuntimeFormPage from './runtime-form-page';
 import RuntimeListPage from './runtime-list-page';
+import RuntimeWorkbench from './runtime-workbench';
 import type { RuntimeOpenPage } from './runtime-navigation';
 import type { RuntimeFormContextField } from './runtime-form';
 
@@ -30,12 +31,15 @@ function keyField(): PageSearchField<string | undefined> {
   });
 }
 
-function buildRuntimeSearchSchema(spec: AppBuilderPageContextSpec): Record<string, PageSearchField<unknown>> {
+function buildRuntimeSearchSchema(
+  spec: AppBuilderPageContextSpec,
+  component: AppBuilderPage['component'],
+): Record<string, PageSearchField<unknown>> {
   const entries: Array<[string, PageSearchField<unknown>]> = [];
   const push = <T,>(key: string, field: PageSearchField<T>) => {
     entries.push([key, field as unknown as PageSearchField<unknown>]);
   };
-  if (spec.primaryRecord) {
+  if (spec.primaryRecord || component === 'list') {
     push(APP_BUILDER_RECORD_PARAM_KEY, optionalNumberField({ integer: true, positive: true }));
   }
   if (spec.allowsParentContext) {
@@ -67,6 +71,7 @@ export interface RuntimeWorkspaceProps {
   readonly preview?: boolean;
   readonly backButton?: ReactNode;
   readonly headerActions?: ReactNode;
+  readonly previewRole?: string;
   readonly onOpenPage: RuntimeOpenPage;
 }
 
@@ -84,10 +89,13 @@ function RuntimeWorkspacePageContent({
   onOpenPage: RuntimeOpenPage;
 }>) {
   const spec = useMemo(() => resolveAppBuilderPageContext(runtime, page), [runtime, page]);
-  const schema = useMemo(() => buildRuntimeSearchSchema(spec), [spec]);
+  const schema = useMemo(() => buildRuntimeSearchSchema(spec, page.component), [spec, page.component]);
   const { values } = usePageSearch(schema);
   const valueMap = values as Record<string, unknown>;
-  const recordId = spec.primaryRecord ? (valueMap[APP_BUILDER_RECORD_PARAM_KEY] as number | undefined) : undefined;
+  const recordId =
+    spec.primaryRecord || page.component === 'list'
+      ? (valueMap[APP_BUILDER_RECORD_PARAM_KEY] as number | undefined)
+      : undefined;
 
   const paramValues = new Map<string, AppBuilderPageParamValue>();
   const missingParams: string[] = [];
@@ -156,7 +164,38 @@ function RuntimeWorkspacePageContent({
       : [];
   const mergedContextFields = preview ? previewBindingContextFields : contextFields;
 
+  if (page.component === 'workbench') {
+    return <RuntimeWorkbench appId={appId} runtime={runtime} page={page} preview={preview} onOpenPage={onOpenPage} />;
+  }
   if (page.component === 'list') {
+    if (recordId !== undefined) {
+      const fallbackDetail: AppBuilderPage = {
+        key: page.key,
+        label: page.label,
+        component: 'detail',
+        model: page.model ?? '',
+        ...(page.formKey ? { formKey: page.formKey } : {}),
+        ...(page.editFormKey ? { editFormKey: page.editFormKey } : {}),
+        ...(page.actionFormKeys ? { actionFormKeys: page.actionFormKeys } : {}),
+      };
+      return (
+        <div className="app-builder-model-section">
+          <div className="app-builder-inline-actions">
+            <Button size="small" theme="borderless" onClick={() => onOpenPage(page.key)}>
+              返回列表
+            </Button>
+          </div>
+          <RuntimeDetailPage
+            appId={appId}
+            runtime={runtime}
+            page={fallbackDetail}
+            preview={preview}
+            recordId={recordId}
+            onOpenPage={onOpenPage}
+          />
+        </div>
+      );
+    }
     return <RuntimeListPage appId={appId} runtime={runtime} page={page} preview={preview} onOpenPage={onOpenPage} />;
   }
   if (page.component === 'detail') {
@@ -192,6 +231,7 @@ export default function RuntimeWorkspace({
   preview = false,
   backButton,
   headerActions,
+  previewRole,
   onOpenPage,
 }: Readonly<RuntimeWorkspaceProps>) {
   const requestedKey = pageKey ?? runtime.homePageKey ?? runtime.pages[0]?.key;
@@ -213,7 +253,11 @@ export default function RuntimeWorkspace({
         <Banner
           type="warning"
           closeIcon={null}
-          description="预览与运行共用同一套页面、菜单和表单渲染逻辑；预览模式不会提交业务数据。"
+          description={
+            previewRole
+              ? `当前以角色「${previewRole}」模拟只读预览：与运行端共用同一渲染与服务端权限裁剪，不切换账号、不提交或写入任何业务数据。`
+              : '预览与运行共用同一套页面、菜单和表单渲染逻辑；预览模式不会提交或读取真实业务数据。'
+          }
         />
       )}
       {runtime.navigation.length > 0 && (

@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { stableStringify } from '@zenith/shared/core';
+import { compileAppBuilderDefinition } from '@zenith/shared/app-builder';
 import type { AppBuilderDefinition, AppBuilderModel, AppBuilderRecoveryPlan } from '@zenith/shared/app-builder';
+import { HTTPException } from 'hono/http-exception';
 import { sql } from 'drizzle-orm';
 import type {
   AppBuilderAppRow,
@@ -130,7 +132,8 @@ export async function prepareAppBuilderRecovery(
   for (const source of release.recovery ?? []) {
     const { model } = source;
     const rows = recoveryRows(app, release.version, model.key);
-    if (source.removedModel) {
+    const existingTarget = definition.models.find(({ key }) => key === model.key);
+    if (source.removedModel && !existingTarget) {
       const [count] = await executeRows<{ total: number }>(
         tx,
         sql`SELECT count(*)::integer AS total FROM (${rows}) backup`,
@@ -140,8 +143,30 @@ export async function prepareAppBuilderRecovery(
       steps.push({ model: model.label, field: null, destination: null, restoredRows: count.total, preservedRows: 0 });
       continue;
     }
-    const target = definition.models.find(({ key }) => key === model.key);
+    const target = existingTarget;
     if (!target) throw new Error('Recovery model is missing from the active definition');
+    if (source.removedModel) {
+      // 优先现行定义与后续数据：模型键被现行定义重新使用时，只把缺失的历史字段恢复为独立可空列，
+      // 不覆盖现行模型、策略与记录；已有同 id 记录只回填新增恢复列。
+      const [totals] = await executeRows<{ restored: number; preserved: number }>(
+        tx,
+        sql`
+        SELECT count(backup.record_id)::integer AS restored, count(*) FILTER (WHERE backup.record_id IS NULL)::integer AS preserved
+        FROM ${tableRef(model.tableName)} AS current LEFT JOIN (${rows}) backup ON current.id = backup.record_id`,
+      );
+      for (const field of model.fields.filter(({ key }) => !target.fields.some((item) => item.key === key))) {
+        const destination = addRecoveredField(target, model, field);
+        restoredFields.push({ modelKey: model.key, old: field, destination });
+        steps.push({
+          model: model.label,
+          field: field.label,
+          destination,
+          restoredRows: totals.restored,
+          preservedRows: totals.preserved,
+        });
+      }
+      continue;
+    }
     const [totals] = await executeRows<{ restored: number; preserved: number }>(
       tx,
       sql`
@@ -159,6 +184,15 @@ export async function prepareAppBuilderRecovery(
         preservedRows: totals.preserved,
       });
     }
+  }
+  const compiled = compileAppBuilderDefinition(definition);
+  if (!compiled.ok) {
+    const issue = compiled.issues[0];
+    throw new HTTPException(409, {
+      message: issue
+        ? `恢复后的定义引用完整性校验失败：${issue.path} ${issue.message}`
+        : '恢复后的定义引用完整性校验失败',
+    });
   }
   const fingerprint = createHash('sha256')
     .update(stableStringify({ appId: app.id, revision: app.revision, version: release.version, definition, steps }))

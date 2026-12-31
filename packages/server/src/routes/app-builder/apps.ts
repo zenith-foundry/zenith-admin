@@ -96,7 +96,8 @@ const extraRoutes = [
     handler: async (c) => c.json(okBody(await getAppBuilderRuntime(c.req.valid('param').id)), 200),
   }),
   defineContractRoute(appBuilderContract.previewRuntime, {
-    handler: async (c) => c.json(okBody(await getAppBuilderPreviewRuntime(c.req.valid('param').id)), 200),
+    handler: async (c) =>
+      c.json(okBody(await getAppBuilderPreviewRuntime(c.req.valid('param').id, c.req.valid('query').role)), 200),
   }),
 ];
 

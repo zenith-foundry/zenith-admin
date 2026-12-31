@@ -17,6 +17,11 @@ import {
   APP_BUILDER_POLICY_SCOPES,
   APP_BUILDER_RELATED_CREATE_SUCCESS_MODES,
   APP_BUILDER_VIEW_SORT_DIRECTIONS,
+  APP_BUILDER_WORKBENCH_AGGREGATIONS,
+  APP_BUILDER_WORKBENCH_CHART_AGGREGATIONS,
+  APP_BUILDER_WORKBENCH_CHART_TYPES,
+  APP_BUILDER_WORKBENCH_TODO_SOURCES,
+  APP_BUILDER_WORKBENCH_WIDGET_WIDTHS,
 } from './constants';
 
 export const appBuilderKeySchema = z
@@ -288,12 +293,78 @@ export const appBuilderRelatedListSchema = z
 
 export type AppBuilderRelatedList = z.infer<typeof appBuilderRelatedListSchema>;
 
+export const appBuilderWorkbenchMetricWidgetSchema = z
+  .object({
+    key: appBuilderKeySchema,
+    title: appBuilderLabelSchema,
+    kind: z.literal('metric'),
+    width: z.enum(APP_BUILDER_WORKBENCH_WIDGET_WIDTHS).optional(),
+    model: appBuilderKeySchema,
+    viewKey: appBuilderKeySchema.optional(),
+    aggregation: z.enum(APP_BUILDER_WORKBENCH_AGGREGATIONS),
+    field: appBuilderKeySchema.optional(),
+  })
+  .strict()
+  .meta({ id: 'AppBuilderWorkbenchMetricWidget' });
+
+export type AppBuilderWorkbenchMetricWidget = z.infer<typeof appBuilderWorkbenchMetricWidgetSchema>;
+
+export const appBuilderWorkbenchChartWidgetSchema = z
+  .object({
+    key: appBuilderKeySchema,
+    title: appBuilderLabelSchema,
+    kind: z.literal('chart'),
+    width: z.enum(APP_BUILDER_WORKBENCH_WIDGET_WIDTHS).optional(),
+    model: appBuilderKeySchema,
+    viewKey: appBuilderKeySchema.optional(),
+    chartType: z.enum(APP_BUILDER_WORKBENCH_CHART_TYPES),
+    groupBy: appBuilderKeySchema,
+    aggregation: z.enum(APP_BUILDER_WORKBENCH_CHART_AGGREGATIONS),
+    field: appBuilderKeySchema.optional(),
+  })
+  .strict()
+  .meta({ id: 'AppBuilderWorkbenchChartWidget' });
+
+export type AppBuilderWorkbenchChartWidget = z.infer<typeof appBuilderWorkbenchChartWidgetSchema>;
+
+export const appBuilderWorkbenchTodosWidgetSchema = z
+  .object({
+    key: appBuilderKeySchema,
+    title: appBuilderLabelSchema,
+    kind: z.literal('todos'),
+    width: z.enum(APP_BUILDER_WORKBENCH_WIDGET_WIDTHS).optional(),
+    source: z.enum(APP_BUILDER_WORKBENCH_TODO_SOURCES).optional(),
+  })
+  .strict()
+  .meta({ id: 'AppBuilderWorkbenchTodosWidget' });
+
+export type AppBuilderWorkbenchTodosWidget = z.infer<typeof appBuilderWorkbenchTodosWidgetSchema>;
+
+export const appBuilderWorkbenchWidgetSchema = z
+  .discriminatedUnion('kind', [
+    appBuilderWorkbenchMetricWidgetSchema,
+    appBuilderWorkbenchChartWidgetSchema,
+    appBuilderWorkbenchTodosWidgetSchema,
+  ])
+  .meta({ id: 'AppBuilderWorkbenchWidget' });
+
+export type AppBuilderWorkbenchWidget = z.infer<typeof appBuilderWorkbenchWidgetSchema>;
+
+export const appBuilderWorkbenchSchema = z
+  .object({
+    widgets: z.array(appBuilderWorkbenchWidgetSchema).max(APP_BUILDER_LIMITS.workbenchWidgets),
+  })
+  .strict()
+  .meta({ id: 'AppBuilderWorkbench' });
+
+export type AppBuilderWorkbench = z.infer<typeof appBuilderWorkbenchSchema>;
+
 export const appBuilderPageSchema = z
   .object({
     key: appBuilderKeySchema,
     label: appBuilderLabelSchema,
     component: z.enum(APP_BUILDER_PAGE_COMPONENTS),
-    model: appBuilderKeySchema,
+    model: appBuilderKeySchema.optional(),
     roles: appBuilderRolesSchema,
     viewKey: appBuilderKeySchema.optional(),
     formKey: appBuilderKeySchema.optional(),
@@ -304,6 +375,7 @@ export const appBuilderPageSchema = z
     params: z.array(appBuilderPageParamSchema).max(APP_BUILDER_LIMITS.pageParams).optional(),
     paramBindings: z.array(appBuilderPageParamBindingSchema).max(APP_BUILDER_LIMITS.pageParamBindings).optional(),
     relatedLists: z.array(appBuilderRelatedListSchema).max(APP_BUILDER_LIMITS.relatedLists).optional(),
+    workbench: appBuilderWorkbenchSchema.optional(),
   })
   .strict()
   .meta({ id: 'AppBuilderPage' });

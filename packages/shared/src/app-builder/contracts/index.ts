@@ -19,6 +19,7 @@ import {
   appBuilderNavigationSchema,
   appBuilderPageSchema,
 } from '../definition';
+import { appBuilderWorkbenchDataSchema } from '../workbench';
 import {
   appBuilderFormContextSchema,
   appBuilderFormSubmitSchema,
@@ -113,6 +114,8 @@ export const appBuilderReleaseSchema = z
     recoverable: z.boolean(),
     restoredFrom: z.int().nullable(),
     delivery: appBuilderDeliverySchema.optional(),
+    /** 本次发布是否改变了模型物理结构（配置发布为 config；结构发布为 structure）。 */
+    kind: z.enum(['config', 'structure']),
   })
   .meta({ id: 'AppBuilderRelease' });
 export type AppBuilderRelease = z.infer<typeof appBuilderReleaseSchema>;
@@ -221,6 +224,7 @@ export const appBuilderValidationResultSchema = z
     ok: z.boolean(),
     issues: z.array(appBuilderDefinitionIssueSchema),
     migration: appBuilderMigrationPlanSchema.optional(),
+    releaseKind: z.enum(['config', 'structure']).optional(),
   })
   .meta({ id: 'AppBuilderValidationResult' });
 export type AppBuilderValidationResult = z.infer<typeof appBuilderValidationResultSchema>;
@@ -410,6 +414,18 @@ export const appBuilderContract = defineContract(
       response: appBuilderPackageSchema,
       summary: '导出当前发布版本的应用包',
     }),
+    roleOptions: op.get('/role-options', {
+      access: { permission: 'app-builder:design:manage' },
+      response: z.array(
+        z
+          .object({
+            code: appBuilderKeySchema,
+            name: appBuilderLabelSchema,
+          })
+          .meta({ id: 'AppBuilderRoleOption' }),
+      ),
+      summary: '当前租户可映射的应用角色目录（不含平台角色）',
+    }),
     workflowOptions: op.get('/workflow-options', {
       access: { permission: 'app-builder:design:manage' },
       response: z.array(z.object({ id: z.int(), name: z.string() })),
@@ -429,8 +445,22 @@ export const appBuilderContract = defineContract(
     previewRuntime: op.get('/apps/{id}/preview', {
       access: { permission: 'app-builder:design:manage' },
       params: idParam,
+      query: z.object({
+        role: appBuilderKeySchema
+          .optional()
+          .meta({ description: '仅用于预览测试视图的角色模拟，不切换账号、不授予写权限' }),
+      }),
       response: appBuilderRuntimeSchema,
       summary: '获取当前草稿的预览运行时配置（不写入业务数据）',
+    }),
+    workbench: op.get('/apps/{id}/workbench', {
+      access: { permission: 'app-builder:runtime:access' },
+      params: idParam,
+      query: z.object({
+        pageKey: appBuilderKeySchema.optional().meta({ description: '工作台页面键；省略时取当前首页或首个工作台页面' }),
+      }),
+      response: appBuilderWorkbenchDataSchema,
+      summary: '读取当前生效发布定义的工作台统计与待办（按当前角色与字段权限裁剪）',
     }),
     listRecords: op.get('/apps/{id}/models/{model}/records', {
       access: { permission: 'app-builder:runtime:access' },

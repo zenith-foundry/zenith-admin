@@ -9,6 +9,7 @@ import {
   isTenantExpired,
   exactTenantCondition,
   optionalExactTenantCondition,
+  requireTenantScopeId,
   inheritedTenantCondition,
 } from './tenant';
 import { config } from '../config';
@@ -122,6 +123,18 @@ describe('tenant utility', () => {
         viewingTenantId: 4,
       } as unknown as JwtPayload);
       expect(cond).toEqual({ op: 'eq', col: 'tenantCol', val: 4 });
+    });
+  });
+
+  describe('requireTenantScopeId', () => {
+    it('uses governance wording instead of payment wording when platform view cannot write tenant-scoped resources', () => {
+      expect(() =>
+        requireTenantScopeId({ roles: ['super_admin'], tenantId: null } as unknown as JwtPayload),
+      ).toThrowError('请先选择租户视角后再执行该操作');
+      expect(
+        requireTenantScopeId({ roles: ['super_admin'], tenantId: null, viewingTenantId: 5 } as unknown as JwtPayload),
+      ).toBe(5);
+      expect(requireTenantScopeId({ roles: ['admin'], tenantId: 3 } as unknown as JwtPayload)).toBe(3);
     });
   });
 
