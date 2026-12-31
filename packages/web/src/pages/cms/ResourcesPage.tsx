@@ -1152,8 +1152,8 @@ export default function ResourcesPage() {
                         title: '结果',
                         width: 220,
                         render: (_: unknown, record) =>
-                          record.result
-                            ? `孤立 ${Number(record.result.orphanCount ?? 0)} / 清理 ${Number(record.result.deletedCount ?? 0)}`
+                          record.resultSummary
+                            ? `孤立 ${Number(record.resultSummary.orphanCount ?? 0)} / 清理 ${Number(record.resultSummary.deletedCount ?? 0)}`
                             : (record.errorMessage ?? EMPTY_PLACEHOLDER),
                       },
                       dateTimeColumn('提交时间', 'createdAt'),

@@ -13,8 +13,9 @@ import { asyncTaskItems, asyncTasks, users } from '../../db/schema';
 import { buildWhere, keywordCondition } from '../../lib/where-helpers';
 import { APP_TIME_ZONE } from '../../lib/datetime';
 import { localDate, localFormat, localTime } from '../../lib/datetime-sql';
-import { exactTenantCondition, getCreateTenantId } from '../../lib/tenant';
-import { currentUser } from '../../lib/context';
+import { exactTenantCondition, getCreateTenantId, getTenantScopeId } from '../../lib/tenant';
+import { currentUser, currentUserOrNull } from '../../lib/context';
+import { TtlCache } from '../../lib/ttl-cache';
 import {
   buildTaskTypeMeta,
   cleanupAsyncTasks,
@@ -228,8 +229,13 @@ const DURATION_BUCKETS = [
 ] as const;
 const DURATION_OVERFLOW_BUCKET = '10 分以上';
 
+const taskStatsCache = new TtlCache<string, AsyncTaskStats>(10_000, {
+  jitter: 0.1,
+  staleWhileRevalidate: false,
+});
+
 /** 任务中心统计概览（状态计数 + 耗时分位与分布 + 今日概览 + 近 14 天/24h 趋势 + 模块/时段维度 + 提交人 Top） */
-export async function getAsyncTaskStats(): Promise<AsyncTaskStats> {
+async function computeAsyncTaskStats(): Promise<AsyncTaskStats> {
   const scope = await asyncTaskScopedWhere();
   const dayMs = 24 * 60 * 60 * 1000;
   const since24h = new Date(Date.now() - dayMs);
@@ -481,4 +487,16 @@ export async function getAsyncTaskStats(): Promise<AsyncTaskStats> {
     })),
     weekdayHour: weekdayHourRows.map((row) => ({ weekday: row.weekday, hour: row.hour, count: row.count })),
   };
+}
+
+/** 统计快照按用户维度短 TTL 缓存（同一用户多次轮询/多标签页共享，单飞加载避免并发放大）。 */
+export async function getAsyncTaskStats(): Promise<AsyncTaskStats> {
+  const user = currentUserOrNull();
+  if (!user) return computeAsyncTaskStats();
+  const scopeId = getTenantScopeId(user);
+  return taskStatsCache.get(`${user.userId}:${scopeId === undefined ? 'all' : scopeId}`, computeAsyncTaskStats);
+}
+
+export function invalidateAsyncTaskStatsCache(): void {
+  taskStatsCache.clear();
 }

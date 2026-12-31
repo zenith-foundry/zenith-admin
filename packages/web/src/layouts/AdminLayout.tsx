@@ -51,7 +51,7 @@ const LockPasswordModal = lazy(() =>
 const MessageDetailModal = lazy(() =>
   import('./admin/LayoutModals').then(({ MessageDetailModal }) => ({ default: MessageDetailModal })),
 );
-import TaskTray from '@/components/TaskTray';
+const TaskTray = lazy(() => import('@/components/TaskTray'));
 import { TabSwitcher } from './TabSwitcher';
 import { TabBarItem } from './admin/TabBarItem';
 import { useLockScreen } from '@/hooks/useLockScreen';
@@ -630,7 +630,9 @@ export default function AdminLayout({ user, onLogout, menus: menuTree }: AdminLa
       {preferences.topbarClock !== 'off' && (
         <TopbarClock mode={preferences.topbarClock} showDate={preferences.topbarClockShowDate ?? true} />
       )}
-      <TaskTray />
+      <Suspense fallback={null}>
+        <TaskTray />
+      </Suspense>
       <AnnouncementPopover
         announcementPopVisible={announcementPopVisible}
         setAnnouncementPopVisible={setAnnouncementPopVisible}

@@ -4,7 +4,7 @@ import { asc, desc, eq, getTableColumns, inArray, sql, type SQL } from 'drizzle-
 import { db } from '../../../db';
 import { asyncTasks, users } from '../../../db/schema';
 import { buildListResult, emptyListResult } from '../../../lib/list-query';
-import { asyncTaskSummaryColumns, mapAsyncTask, mapAsyncTaskSummary } from '../../../lib/task-center/map';
+import { asyncTaskSummaryColumns, mapAsyncTaskSummary } from '../../../lib/task-center/map';
 import { asyncTaskStatusCondition } from '../../../lib/task-center/status-filter';
 import { buildWhere, dateRangeConditions, keywordCondition, withPagination } from '../../../lib/where-helpers';
 import { asyncTaskScopedWhere } from './access';
@@ -136,7 +136,11 @@ export async function listMyAsyncTasks(query: QueryOutputOf<typeof asyncTaskCont
     rows: () =>
       withPagination(
         db
-          .select(asyncTaskWithCreator)
+          .select({
+            ...asyncTaskSummaryColumns,
+            importEntity: asyncTasks.importEntity,
+            createdByUser: asyncTaskWithCreator.createdByUser,
+          })
           .from(asyncTasks)
           .leftJoin(users, eq(users.id, asyncTasks.createdBy))
           .where(where)
@@ -145,6 +149,6 @@ export async function listMyAsyncTasks(query: QueryOutputOf<typeof asyncTaskCont
         page,
         pageSize,
       ),
-    map: mapAsyncTask,
+    map: mapAsyncTaskSummary,
   });
 }

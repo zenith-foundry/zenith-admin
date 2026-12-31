@@ -136,6 +136,14 @@ export const asyncTasks = pgTable(
     checkpoint: jsonb().$type<Record<string, unknown>>(),
     /** 任务产出（handler 自定义结构） */
     result: jsonb().$type<Record<string, unknown>>(),
+    /** 列表/托盘摘要：仅 payload 顶层标量字段（长字符串截断），由数据库生成列维护 */
+    payloadSummary: jsonb()
+      .$type<Record<string, unknown>>()
+      .generatedAlwaysAs(sql`async_task_data_summary(payload)`),
+    /** 列表/托盘摘要：仅 result 顶层标量字段（长字符串截断） */
+    resultSummary: jsonb()
+      .$type<Record<string, unknown> | null>()
+      .generatedAlwaysAs(sql`async_task_data_summary(result)`),
     errorMessage: text(),
     /** 协作式取消标记：running 任务由 handler 在处理间隙检查 */
     cancelRequested: boolean().notNull().default(false),

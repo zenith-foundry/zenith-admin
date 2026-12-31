@@ -349,7 +349,9 @@ export default function TaskCenterPage() {
     setConfigType(null);
   };
 
-  const taskActions = (record: Omit<AsyncTaskSummary, 'importEntity'>): ResponsiveTableAction[] => [
+  const taskActions = (
+    record: Pick<AsyncTaskSummary, 'id' | 'title' | 'status' | 'cancelRequested'>,
+  ): ResponsiveTableAction[] => [
     {
       key: 'detail',
       label: '详情',

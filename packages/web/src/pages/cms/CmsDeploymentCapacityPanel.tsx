@@ -78,7 +78,7 @@ export default function CmsDeploymentCapacityPanel() {
       [qc, siteId],
     ),
   );
-  const tasks = taskState.tasks.filter((task) => Number(task.payload.siteId) === siteId).slice(0, 3);
+  const tasks = taskState.tasks.filter((task) => Number(task.payloadSummary?.siteId) === siteId).slice(0, 3);
   const confirmOrphanCleanup = () => {
     const items = orphans.data?.items ?? [];
     if (!items.length || cleanupOrphans.isPending) return;

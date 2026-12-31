@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react';
-import { Badge, Button, Empty, List, Popover, Tag, Toast, Tooltip, Typography } from '@douyinfe/semi-ui';
+import { useEffect, useMemo, useState } from 'react';
+import { Badge, Button, Empty, List, Popover, Spin, Tag, Toast, Tooltip, Typography } from '@douyinfe/semi-ui';
 import { ListChecks } from 'lucide-react';
-import type { AsyncTask, AsyncTaskStatus } from '@zenith/shared/tasks';
+import type { AsyncTaskStatus, AsyncTaskSummary } from '@zenith/shared/tasks';
 import { useAsyncTaskAction } from '@/hooks/queries/async-tasks';
 import { useMyAsyncTasks } from '@/hooks/useAsyncTasks';
 import AsyncTaskProgress from '@/components/AsyncTaskProgress';
@@ -23,7 +23,7 @@ const ACTIVE_STATUSES = new Set<AsyncTaskStatus>(['pending', 'running']);
 /** 结束后在托盘里继续展示的时间窗口（毫秒） */
 const RECENT_WINDOW_MS = 10 * 60_000;
 
-function isRecent(task: AsyncTask): boolean {
+function isRecent(task: AsyncTaskSummary): boolean {
   if (!task.completedAt) return false;
   const ts = new Date(task.completedAt.replace(' ', 'T')).getTime();
   return Number.isFinite(ts) && Date.now() - ts < RECENT_WINDOW_MS;
@@ -35,16 +35,24 @@ function isRecent(task: AsyncTask): boolean {
  */
 export default function TaskTray() {
   const [visible, setVisible] = useState(false);
+  const [ready, setReady] = useState(false);
   const [cancelingId, setCancelingId] = useState<number | null>(null);
-  const { tasks, refresh, hasActive } = useMyAsyncTasks({ pageSize: 30 });
+  const { tasks, loading, refresh, hasActive } = useMyAsyncTasks({ pageSize: 30, enabled: ready });
   const { popupKey, popupProps, triggerProps, tooltipEnabled } = useHeaderPopupTrigger({
     visible,
     setVisible,
     onOpen: () => {
-      void refresh({ silent: true });
+      setReady(true);
+      if (ready) void refresh({ silent: true });
     },
     hoverDelays: HOVER_DELAYS,
   });
+
+  // 延迟到首屏空闲后再拉取，避免和首屏关键请求争抢连接；首次展开时立即启用
+  useEffect(() => {
+    const timer = window.setTimeout(() => setReady(true), 1200);
+    return () => window.clearTimeout(timer);
+  }, []);
   const trayTasks = useMemo(
     () => tasks.filter((task) => ACTIVE_STATUSES.has(task.status) || isRecent(task)).slice(0, 8),
     [tasks],
@@ -54,7 +62,7 @@ export default function TaskTray() {
 
   const cancelMutation = useAsyncTaskAction('cancel');
 
-  const handleCancel = async (task: AsyncTask) => {
+  const handleCancel = async (task: AsyncTaskSummary) => {
     setCancelingId(task.id);
     try {
       await cancelMutation.mutateAsync({ params: { id: task.id } });
@@ -83,7 +91,11 @@ export default function TaskTray() {
           >
             我的任务{activeCount > 0 ? `（${activeCount} 个进行中）` : ''}
           </div>
-          {trayTasks.length === 0 ? (
+          {!ready || (loading && tasks.length === 0) ? (
+            <div style={{ display: 'flex', justifyContent: 'center', padding: '24px 0' }}>
+              <Spin size="small" />
+            </div>
+          ) : trayTasks.length === 0 ? (
             <Empty
               {...emptyIllustration('Idle', 80)}
               description="暂无进行中的任务"

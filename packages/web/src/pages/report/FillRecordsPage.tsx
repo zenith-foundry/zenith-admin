@@ -24,7 +24,7 @@ import {
   REPORT_FILL_SYNC_STATUS_LABELS,
 } from '@zenith/shared/report';
 import type { ReportFillRecord, ReportFillRecordStatus } from '@zenith/shared/report';
-import type { AsyncTask } from '@zenith/shared/tasks';
+import type { AsyncTaskSummary } from '@zenith/shared/tasks';
 import ConfigurableTable from '@/components/ConfigurableTable';
 import { createOperationColumn } from '@/components/ResponsiveTableActions';
 import ExportButton from '@/components/ExportButton';
@@ -89,7 +89,7 @@ function recordStatusTag(status: ReportFillRecordStatus) {
   );
 }
 
-function syncStatus(record: ReportFillRecord, task?: AsyncTask) {
+function syncStatus(record: ReportFillRecord, task?: AsyncTaskSummary) {
   if (task && (task.status === 'pending' || task.status === 'running')) {
     return <AsyncTaskProgress task={task} noteDisplay="tooltip" />;
   }

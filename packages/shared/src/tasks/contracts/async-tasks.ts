@@ -47,9 +47,18 @@ export const asyncTaskSchema = z
 
 export type AsyncTask = z.infer<typeof asyncTaskSchema>;
 
+export const asyncTaskDataSummarySchema = z
+  .record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()]))
+  .meta({ id: 'AsyncTaskDataSummary' });
+export type AsyncTaskDataSummary = z.infer<typeof asyncTaskDataSummarySchema>;
+
 export const asyncTaskSummarySchema = asyncTaskSchema
   .omit({ payload: true, result: true })
-  .extend({ importEntity: z.string().nullable() })
+  .extend({
+    importEntity: z.string().nullable(),
+    payloadSummary: asyncTaskDataSummarySchema,
+    resultSummary: asyncTaskDataSummarySchema.nullable(),
+  })
   .meta({ id: 'AsyncTaskSummary' });
 export type AsyncTaskSummary = z.infer<typeof asyncTaskSummarySchema>;
 
@@ -289,7 +298,7 @@ export const asyncTaskContract = defineContract(
     mine: op.get('/mine', {
       access: 'authenticated',
       query: asyncTaskListQuery,
-      response: paginated(asyncTaskSchema),
+      response: paginated(asyncTaskSummarySchema),
       summary: '我的任务列表（业务页面进度展示）',
     }),
     list: op.get('/', {

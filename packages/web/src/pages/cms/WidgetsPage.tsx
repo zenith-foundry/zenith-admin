@@ -341,7 +341,7 @@ export default function WidgetsPage() {
           <Typography.Title heading={6}>最近页面部件任务</Typography.Title>
           <div style={{ display: 'grid', gap: 10 }}>
             {widgetTasks.map((task) => {
-              const result = task.result as { succeeded?: number; failed?: number; skipped?: number } | null;
+              const result = task.resultSummary as { succeeded?: number; failed?: number; skipped?: number } | null;
               return (
                 <div
                   key={task.id}

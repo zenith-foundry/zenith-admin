@@ -20,7 +20,13 @@ import {
 } from '@douyinfe/semi-ui';
 import type { ColumnProps } from '@douyinfe/semi-ui/lib/es/table';
 import { Info, Play, RefreshCw } from 'lucide-react';
-import { isAsyncTaskTerminal, type AsyncTask, type AsyncTaskItem } from '@zenith/shared/tasks';
+import {
+  asyncTaskContract,
+  isAsyncTaskTerminal,
+  type AsyncTaskSummary,
+  type AsyncTaskItem,
+} from '@zenith/shared/tasks';
+import { api } from '@/lib/contract-query';
 import { SearchToolbar } from '@/components/SearchToolbar';
 import ConfigurableTable from '@/components/ConfigurableTable';
 import AsyncTaskProgress from '@/components/AsyncTaskProgress';
@@ -105,7 +111,7 @@ export default function TaskDemoPage() {
   const [stageDelayMs, setStageDelayMs] = useState(4000);
 
   // 行级明细抽屉
-  const [itemsTask, setItemsTask] = useState<AsyncTask | null>(null);
+  const [itemsTask, setItemsTask] = useState<AsyncTaskSummary | null>(null);
   const {
     page: itemsPage,
     pageSize: itemsPageSize,
@@ -141,7 +147,7 @@ export default function TaskDemoPage() {
 
   const currentTypeMeta = types.find((t) => t.taskType === taskType);
 
-  const openItems = (task: AsyncTask) => {
+  const openItems = (task: AsyncTaskSummary) => {
     setItemsTask(task);
     setItemsPage(1);
   };
@@ -162,22 +168,23 @@ export default function TaskDemoPage() {
     void refresh();
   };
 
-  const runAction = async (record: AsyncTask, action: 'cancel' | 'resume' | 'restart', successMsg: string) => {
+  const runAction = async (record: AsyncTaskSummary, action: 'cancel' | 'resume' | 'restart', successMsg: string) => {
     const mutation = action === 'cancel' ? cancelMutation : action === 'resume' ? resumeMutation : restartMutation;
     await mutation.mutateAsync({ params: { id: record.id } });
     Toast.success(successMsg);
     void refresh();
   };
 
-  const handleShowResult = (record: AsyncTask) => {
+  const handleShowResult = async (record: AsyncTaskSummary) => {
+    const detail = await api(asyncTaskContract.detail, { params: { id: record.id } });
     Modal.info({
-      title: `任务结果 #${record.id}`,
-      content: <JsonBlock value={record.result ?? record.errorMessage ?? EMPTY_PLACEHOLDER} />,
+      title: `任务结果 #${detail.id}`,
+      content: <JsonBlock value={detail.result ?? detail.errorMessage ?? EMPTY_PLACEHOLDER} />,
       okText: '知道了',
     });
   };
 
-  const columns: ColumnProps<AsyncTask>[] = [
+  const columns: ColumnProps<AsyncTaskSummary>[] = [
     { title: '任务ID', dataIndex: 'id', width: 80 },
     {
       title: '任务',
@@ -195,22 +202,22 @@ export default function TaskDemoPage() {
       title: '进度',
       dataIndex: 'processedCount',
       width: 190,
-      render: (_: number, record: AsyncTask) => <AsyncTaskProgress task={record} noteDisplay="tooltip" />,
+      render: (_: number, record: AsyncTaskSummary) => <AsyncTaskProgress task={record} noteDisplay="tooltip" />,
     },
     {
       title: '执行次数',
       align: 'right',
       dataIndex: 'attempts',
       width: 100,
-      render: (value: number, record: AsyncTask) => (
+      render: (value: number, record: AsyncTaskSummary) => (
         <Typography.Text size="small">
           {value} / {record.maxAttempts}
         </Typography.Text>
       ),
     },
     dateTimeColumn('提交时间', 'createdAt'),
-    asyncTaskStatusColumn<AsyncTask>(100),
-    createOperationColumn<AsyncTask>({
+    asyncTaskStatusColumn<AsyncTaskSummary>(100),
+    createOperationColumn<AsyncTaskSummary>({
       width: 240,
       desktopInlineKeys: ['cancel', 'resume', 'restart'],
       actions: (record) => [
@@ -247,7 +254,7 @@ export default function TaskDemoPage() {
           key: 'result',
           label: '查看结果',
           hidden: record.status !== 'success' && !record.errorMessage,
-          onClick: () => handleShowResult(record),
+          onClick: () => void handleShowResult(record),
         },
       ],
     }),
@@ -348,7 +355,7 @@ export default function TaskDemoPage() {
         )}
       </SearchToolbar>
 
-      <ConfigurableTable<AsyncTask>
+      <ConfigurableTable<AsyncTaskSummary>
         columns={columns}
         {...listTableProps(
           { data: tasks, isFetching: loading, refetch: refresh },

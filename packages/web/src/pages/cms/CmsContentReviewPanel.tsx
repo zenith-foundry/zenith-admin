@@ -47,7 +47,7 @@ export default function CmsContentReviewPanel({ content }: Readonly<{ content?: 
   const tasks = useMyAsyncTasks({ taskTypes: ['cms-content-review-scan'] });
   const cancel = useAsyncTaskAction('cancel');
   const policy = policyQuery.data;
-  const task = tasks.tasks.find((item) => item.payload?.contentId === content?.id);
+  const task = tasks.tasks.find((item) => Number(item.payloadSummary?.contentId) === content?.id);
   const running = task?.status === 'pending' || task?.status === 'running';
   if (!content)
     return <Typography.Paragraph style={{ padding: 16 }}>保存稿件后可以配置上线复核周期。</Typography.Paragraph>;

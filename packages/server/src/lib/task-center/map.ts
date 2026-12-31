@@ -41,11 +41,15 @@ export const asyncTaskSummaryColumns = {
   completedAt: asyncTasks.completedAt,
   createdAt: asyncTasks.createdAt,
   updatedAt: asyncTasks.updatedAt,
+  payloadSummary: asyncTasks.payloadSummary,
+  resultSummary: asyncTasks.resultSummary,
 };
 
 type TaskSummaryRow = Pick<AsyncTaskRowWithCreator, keyof typeof asyncTaskSummaryColumns | 'createdByUser'>;
 
-function mapAsyncTaskMetadata(row: TaskSummaryRow): Omit<AsyncTaskSummary, 'importEntity'> {
+function mapAsyncTaskMetadata(
+  row: TaskSummaryRow,
+): Omit<AsyncTaskSummary, 'importEntity' | 'payloadSummary' | 'resultSummary'> {
   return {
     id: row.id,
     taskType: row.taskType,
@@ -73,7 +77,12 @@ function mapAsyncTaskMetadata(row: TaskSummaryRow): Omit<AsyncTaskSummary, 'impo
 }
 
 export function mapAsyncTaskSummary(row: TaskSummaryRow & { importEntity: string | null }): AsyncTaskSummary {
-  return { ...mapAsyncTaskMetadata(row), importEntity: row.importEntity };
+  return {
+    ...mapAsyncTaskMetadata(row),
+    importEntity: row.importEntity,
+    payloadSummary: (row.payloadSummary ?? {}) as AsyncTaskSummary['payloadSummary'],
+    resultSummary: (row.resultSummary ?? null) as AsyncTaskSummary['resultSummary'],
+  };
 }
 
 export function mapAsyncTask(row: AsyncTaskRowWithCreator): AsyncTask {

@@ -11,17 +11,14 @@ import { dateTimeColumn, renderEllipsis } from '@/utils/table-columns';
 import { useMyAsyncTasks } from '@/hooks/useAsyncTasks';
 import { useCmsStaticBuild } from '@/hooks/queries/cms';
 import type { CmsSite } from '@zenith/shared/cms';
-import type { AsyncTask } from '@zenith/shared/tasks';
+import type { AsyncTaskSummary } from '@zenith/shared/tasks';
 import { cmsPreviewUrl } from '../CmsSiteSelect';
 
 /** 站点静态化面板（SideSheet 打开时才挂载，任务列表轮询随关闭停止） */
 function SiteStaticPanel({ site, canBuild }: { site: CmsSite; canBuild: boolean }) {
   const buildMutation = useCmsStaticBuild();
   const { tasks, loading, refresh } = useMyAsyncTasks({ taskTypes: ['cms-publish-build'] });
-  const siteTasks = tasks.filter((t) => {
-    const payload = t.payload as { siteId?: number };
-    return payload.siteId === site.id;
-  });
+  const siteTasks = tasks.filter((t) => Number(t.payloadSummary?.siteId) === site.id);
 
   async function handleBuild() {
     await buildMutation.mutateAsync({ body: { siteId: site.id } });
@@ -29,7 +26,7 @@ function SiteStaticPanel({ site, canBuild }: { site: CmsSite; canBuild: boolean 
     void refresh();
   }
 
-  const columns: ColumnProps<AsyncTask>[] = [
+  const columns: ColumnProps<AsyncTaskSummary>[] = [
     { title: '任务', dataIndex: 'title', width: 200, render: renderEllipsis },
     {
       title: '进度',

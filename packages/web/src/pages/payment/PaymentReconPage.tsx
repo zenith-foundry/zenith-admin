@@ -51,7 +51,7 @@ import {
   type PaymentStatementEntry,
   type PaymentStatementPeriod,
 } from '@zenith/shared/payment';
-import type { AsyncTask } from '@zenith/shared/tasks';
+import type { AsyncTask, AsyncTaskSummary } from '@zenith/shared/tasks';
 import AsyncTaskProgress from '@/components/AsyncTaskProgress';
 import { asyncTaskStatusColumn } from '@/components/async-task-columns';
 import ConfigurableTable from '@/components/ConfigurableTable';
@@ -574,9 +574,9 @@ export default function PaymentReconPage() {
     { title: '来源行', dataIndex: 'lineNo', width: 80 },
     dateTimeColumn('发生时间', 'occurredAt'),
   ];
-  const taskColumns: ColumnProps<AsyncTask>[] = [
+  const taskColumns: ColumnProps<AsyncTaskSummary>[] = [
     { title: '任务', dataIndex: 'title', width: 250 },
-    asyncTaskStatusColumn<AsyncTask>(),
+    asyncTaskStatusColumn<AsyncTaskSummary>(),
     {
       title: '进度',
       key: 'progress',
@@ -589,7 +589,7 @@ export default function PaymentReconPage() {
       width: 90,
       render: (_: unknown, item) => `${item.attempts}/${item.maxAttempts}`,
     },
-    createOperationColumn<AsyncTask>({
+    createOperationColumn<AsyncTaskSummary>({
       width: 140,
       actions: (item) => [
         {
