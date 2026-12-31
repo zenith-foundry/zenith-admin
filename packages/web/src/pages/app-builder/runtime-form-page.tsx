@@ -1,8 +1,14 @@
 import { Empty, Tag, Typography } from '@douyinfe/semi-ui';
-import type { AppBuilderForm, AppBuilderModel, AppBuilderPage, AppBuilderRuntime } from '@zenith/shared/app-builder';
+import type {
+  AppBuilderForm,
+  AppBuilderFormContext,
+  AppBuilderModel,
+  AppBuilderPage,
+  AppBuilderRuntime,
+} from '@zenith/shared/app-builder';
 import PageLoading from '@/components/PageLoading';
 import { useAppBuilderRecord } from '@/hooks/queries/app-builder';
-import { RuntimeForm } from './runtime-form';
+import { RuntimeForm, type RuntimeFormContextField } from './runtime-form';
 
 export interface RuntimeFormPageProps {
   readonly appId: number;
@@ -10,6 +16,8 @@ export interface RuntimeFormPageProps {
   readonly page: AppBuilderPage;
   readonly preview: boolean;
   readonly recordId: number | undefined;
+  readonly contextFields?: readonly RuntimeFormContextField[];
+  readonly submitContext?: AppBuilderFormContext;
 }
 
 function RuntimeFormPageWithRecord({
@@ -44,7 +52,15 @@ function RuntimeFormPageWithRecord({
   );
 }
 
-export default function RuntimeFormPage({ appId, runtime, page, preview, recordId }: Readonly<RuntimeFormPageProps>) {
+export default function RuntimeFormPage({
+  appId,
+  runtime,
+  page,
+  preview,
+  recordId,
+  contextFields,
+  submitContext,
+}: Readonly<RuntimeFormPageProps>) {
   const form = runtime.forms.find((item) => item.key === page.formKey);
   const model = runtime.models.find((item) => item.key === page.model);
   if (!form || !model) return <Empty description="表单页面缺少可访问的表单或模型" />;
@@ -80,6 +96,8 @@ export default function RuntimeFormPage({ appId, runtime, page, preview, recordI
           model={model}
           preview={preview}
           mode="inline"
+          contextFields={contextFields}
+          submitContext={submitContext}
         />
       </section>
     </div>

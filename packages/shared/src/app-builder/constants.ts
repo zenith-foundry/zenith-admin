@@ -25,6 +25,20 @@ export type AppBuilderFormOperation = (typeof APP_BUILDER_FORM_OPERATIONS)[numbe
 export const APP_BUILDER_PAGE_COMPONENTS = ['list', 'detail', 'form'] as const;
 export type AppBuilderPageComponent = (typeof APP_BUILDER_PAGE_COMPONENTS)[number];
 
+export const APP_BUILDER_PAGE_PARAM_TYPES = [
+  'text',
+  'integer',
+  'decimal',
+  'boolean',
+  'date',
+  'enum',
+  'record',
+] as const;
+export type AppBuilderPageParamType = (typeof APP_BUILDER_PAGE_PARAM_TYPES)[number];
+
+export const APP_BUILDER_RELATED_CREATE_SUCCESS_MODES = ['refresh', 'detail'] as const;
+export type AppBuilderRelatedCreateSuccessMode = (typeof APP_BUILDER_RELATED_CREATE_SUCCESS_MODES)[number];
+
 export const APP_BUILDER_CHANGE_STATUSES = ['pending', 'applied', 'rejected', 'cancelled', 'conflict'] as const;
 export const APP_BUILDER_WORKFLOW_VIEW = 'app-builder/AppBuilderApprovalView';
 export const APP_BUILDER_WORKFLOW_BUSINESS_TYPE = 'app_builder.change';
@@ -48,6 +62,9 @@ export const APP_BUILDER_LIMITS = {
   navigation: 100,
   roleEntries: 100,
   pageActionForms: 20,
+  pageParams: 20,
+  pageParamBindings: 20,
+  relatedLists: 20,
   enumOptions: 64,
   optionLength: 64,
   viewColumns: 100,

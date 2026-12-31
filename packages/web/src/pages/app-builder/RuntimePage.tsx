@@ -5,6 +5,7 @@ import PageLoading from '@/components/PageLoading';
 import { usePermission } from '@/hooks/usePermission';
 import { useAppBuilderRuntime } from '@/hooks/queries/app-builder';
 import { usePageParams } from '@/lib/page-route-context';
+import { runtimeNavigationSearch } from './runtime-navigation';
 import RuntimeWorkspace from './runtime-workspace';
 import './app-builder.css';
 
@@ -61,11 +62,11 @@ export default function AppBuilderRuntimePage() {
           </Button>
         ) : undefined
       }
-      onOpenPage={(nextPageKey, recordId) => {
+      onOpenPage={(nextPageKey, navigation) => {
         void navigate({
           to: '/app-builder/$appId/runtime/$pageKey',
           params: { appId: String(appId), pageKey: nextPageKey },
-          search: recordId === undefined ? {} : { recordId: String(recordId) },
+          search: runtimeNavigationSearch(navigation),
         });
       }}
     />

@@ -1,5 +1,11 @@
 import type { AppBuilderDefinition, AppBuilderDynamicValue, AppBuilderField, AppBuilderForm } from './definition';
 import { appBuilderDefinitionSchema } from './definition';
+import {
+  collectNonRelatedRoles,
+  pushDuplicateIssues,
+  validatePageParamsAndBindings,
+  validatePageRelatedLists,
+} from './definition-page-validation';
 
 export interface AppBuilderDefinitionIssue {
   /** 定义文档内的稳定路径，如 `models[0].fields[1].targetModel` */
@@ -30,27 +36,6 @@ function issuePath(path: readonly PropertyKey[]): string {
     else result += `.${String(segment)}`;
   }
   return result || '$';
-}
-
-function pushDuplicateIssues(
-  values: readonly string[],
-  basePath: string,
-  code: string,
-  label: string,
-  issues: AppBuilderDefinitionIssue[],
-  seen = new Set<string>(),
-) {
-  const reported = new Set<string>();
-  for (const value of values) {
-    if (seen.has(value)) {
-      if (!reported.has(value)) {
-        issues.push({ path: basePath, code, message: `${label}「${value}」重复` });
-        reported.add(value);
-      }
-    } else {
-      seen.add(value);
-    }
-  }
 }
 
 function defaultMatchesField(field: AppBuilderField, value: AppBuilderDynamicValue): boolean {
@@ -437,6 +422,7 @@ function validatePageSection(definition: AppBuilderDefinition, issues: AppBuilde
   const modelsByKey = new Map(definition.models.map((model) => [model.key, model]));
   const formsByKey = new Map(definition.forms.map((form) => [form.key, form]));
   const pagesByKey = new Map(definition.pages.map((page) => [page.key, page]));
+  const knownRoles = collectNonRelatedRoles(definition);
   const pageKeys = new Set<string>();
   for (const [pageIndex, page] of definition.pages.entries()) {
     const pagePath = `pages[${pageIndex}]`;
@@ -522,6 +508,8 @@ function validatePageSection(definition: AppBuilderDefinition, issues: AppBuilde
         issues,
       );
     }
+    validatePageParamsAndBindings(definition, page, pageIndex, model, formsByKey, issues);
+    validatePageRelatedLists(definition, page, pageIndex, modelsByKey, formsByKey, pagesByKey, knownRoles, issues);
   }
 }
 

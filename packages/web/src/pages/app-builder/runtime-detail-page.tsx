@@ -3,10 +3,18 @@ import { Button, Empty, Tag, Typography } from '@douyinfe/semi-ui';
 import { Pencil, Zap } from 'lucide-react';
 import DateTimeText from '@/components/DateTimeText';
 import PageLoading from '@/components/PageLoading';
-import type { AppBuilderForm, AppBuilderPage, AppBuilderRecord, AppBuilderRuntime } from '@zenith/shared/app-builder';
+import type {
+  AppBuilderForm,
+  AppBuilderPage,
+  AppBuilderRecord,
+  AppBuilderRuntime,
+  AppBuilderParentContext,
+} from '@zenith/shared/app-builder';
 import { useAppBuilderRecord } from '@/hooks/queries/app-builder';
 import { formatDynamicValue } from './definition-utils';
 import { RuntimeForm } from './runtime-form';
+import type { RuntimeOpenPage } from './runtime-navigation';
+import { RuntimeRelatedList } from './runtime-related-list';
 
 export interface RuntimeDetailPageProps {
   readonly appId: number;
@@ -14,6 +22,8 @@ export interface RuntimeDetailPageProps {
   readonly page: AppBuilderPage;
   readonly preview: boolean;
   readonly recordId: number | undefined;
+  readonly parentContext?: AppBuilderParentContext;
+  readonly onOpenPage: RuntimeOpenPage;
 }
 
 export default function RuntimeDetailPage({
@@ -22,6 +32,8 @@ export default function RuntimeDetailPage({
   page,
   preview,
   recordId,
+  parentContext,
+  onOpenPage,
 }: Readonly<RuntimeDetailPageProps>) {
   const model = runtime.models.find((item) => item.key === page.model);
   const [formState, setFormState] = useState<AppBuilderForm | null>(null);
@@ -59,6 +71,15 @@ export default function RuntimeDetailPage({
         {recordId !== undefined && <Tag>记录 #{recordId}</Tag>}
         {record && <Tag>修订 #{record.revision}</Tag>}
         {preview && <Tag color="orange">预览模式不加载业务记录</Tag>}
+        {parentContext && (
+          <Button
+            size="small"
+            theme="borderless"
+            onClick={() => onOpenPage(parentContext.parentPageKey, { recordId: parentContext.parentRecordId })}
+          >
+            返回父记录 #{parentContext.parentRecordId}
+          </Button>
+        )}
         {(editForm || actionForms.length > 0) && (
           <>
             {editForm && (
@@ -108,6 +129,20 @@ export default function RuntimeDetailPage({
           </Typography.Text>
         )}
       </section>
+      {(page.relatedLists ?? []).map((related) => (
+        <RuntimeRelatedList
+          key={related.key}
+          appId={appId}
+          runtime={runtime}
+          parentPage={page}
+          relatedList={related}
+          parentRecordId={recordId}
+          parentRecord={record}
+          parentModel={model}
+          preview={preview}
+          onOpenPage={onOpenPage}
+        />
+      ))}
       {formState && (
         <RuntimeForm
           key={`${formState.key}-${record?.id ?? 'preview'}-${record?.revision ?? 0}`}

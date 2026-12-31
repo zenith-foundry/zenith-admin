@@ -1,14 +1,64 @@
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { Banner, Button, Empty, Tag, Typography } from '@douyinfe/semi-ui';
-import type { AppBuilderRuntime } from '@zenith/shared/app-builder';
-import { optionalNumberField, usePageSearch } from '@/lib/page-search';
+import {
+  APP_BUILDER_PARENT_LIST_PARAM_KEY,
+  APP_BUILDER_PARENT_PAGE_PARAM_KEY,
+  APP_BUILDER_PARENT_RECORD_PARAM_KEY,
+  APP_BUILDER_RECORD_PARAM_KEY,
+  isAppBuilderKey,
+  parseAppBuilderParamValue,
+  resolveAppBuilderPageContext,
+  resolveAppBuilderParentContext,
+  serializeAppBuilderParamValue,
+  type AppBuilderPage,
+  type AppBuilderPageParam,
+  type AppBuilderPageContextSpec,
+  type AppBuilderPageParamValue,
+  type AppBuilderRuntime,
+} from '@zenith/shared/app-builder';
+import { customField, optionalNumberField, usePageSearch, type PageSearchField } from '@/lib/page-search';
 import RuntimeDetailPage from './runtime-detail-page';
 import RuntimeFormPage from './runtime-form-page';
 import RuntimeListPage from './runtime-list-page';
+import type { RuntimeOpenPage } from './runtime-navigation';
+import type { RuntimeFormContextField } from './runtime-form';
 
-const RUNTIME_PAGE_SEARCH = {
-  recordId: optionalNumberField({ integer: true, positive: true }),
-};
+function keyField(): PageSearchField<string | undefined> {
+  return customField<string | undefined>({
+    parse: (raw) => (raw && isAppBuilderKey(raw) ? raw : undefined),
+    serialize: (value) => (value ? value : null),
+  });
+}
+
+function buildRuntimeSearchSchema(spec: AppBuilderPageContextSpec): Record<string, PageSearchField<unknown>> {
+  const entries: Array<[string, PageSearchField<unknown>]> = [];
+  const push = <T,>(key: string, field: PageSearchField<T>) => {
+    entries.push([key, field as unknown as PageSearchField<unknown>]);
+  };
+  if (spec.primaryRecord) {
+    push(APP_BUILDER_RECORD_PARAM_KEY, optionalNumberField({ integer: true, positive: true }));
+  }
+  if (spec.allowsParentContext) {
+    push(APP_BUILDER_PARENT_PAGE_PARAM_KEY, keyField());
+    push(APP_BUILDER_PARENT_RECORD_PARAM_KEY, optionalNumberField({ integer: true, positive: true }));
+    push(APP_BUILDER_PARENT_LIST_PARAM_KEY, keyField());
+  }
+  for (const param of spec.params) {
+    push(
+      param.key,
+      customField<AppBuilderPageParamValue | undefined>({
+        parse: (raw) => parseAppBuilderParamValue(param, raw),
+        serialize: (value) => (value === undefined || value === null ? null : serializeAppBuilderParamValue(value)),
+      }),
+    );
+  }
+  return Object.fromEntries(entries);
+}
+
+function formatParamDisplay(param: AppBuilderPageParam, value: AppBuilderPageParamValue): string {
+  if (param.type === 'record') return `#${String(value)}`;
+  return serializeAppBuilderParamValue(value);
+}
 
 export interface RuntimeWorkspaceProps {
   readonly appId: number;
@@ -17,7 +67,122 @@ export interface RuntimeWorkspaceProps {
   readonly preview?: boolean;
   readonly backButton?: ReactNode;
   readonly headerActions?: ReactNode;
-  readonly onOpenPage: (pageKey: string, recordId?: number) => void;
+  readonly onOpenPage: RuntimeOpenPage;
+}
+
+function RuntimeWorkspacePageContent({
+  appId,
+  runtime,
+  page,
+  preview,
+  onOpenPage,
+}: Readonly<{
+  appId: number;
+  runtime: AppBuilderRuntime;
+  page: AppBuilderPage;
+  preview: boolean;
+  onOpenPage: RuntimeOpenPage;
+}>) {
+  const spec = useMemo(() => resolveAppBuilderPageContext(runtime, page), [runtime, page]);
+  const schema = useMemo(() => buildRuntimeSearchSchema(spec), [spec]);
+  const { values } = usePageSearch(schema);
+  const valueMap = values as Record<string, unknown>;
+  const recordId = spec.primaryRecord ? (valueMap[APP_BUILDER_RECORD_PARAM_KEY] as number | undefined) : undefined;
+
+  const paramValues = new Map<string, AppBuilderPageParamValue>();
+  const missingParams: string[] = [];
+  for (const param of spec.params) {
+    const raw = valueMap[param.key];
+    const parsed =
+      raw === undefined
+        ? param.defaultValue === undefined
+          ? undefined
+          : parseAppBuilderParamValue(param, param.defaultValue)
+        : parseAppBuilderParamValue(param, raw);
+    if (parsed === undefined) {
+      if (param.required) missingParams.push(param.label);
+      continue;
+    }
+    paramValues.set(param.key, parsed);
+  }
+  const parentContext = spec.allowsParentContext
+    ? resolveAppBuilderParentContext(runtime, page, {
+        parentPageKey:
+          typeof valueMap[APP_BUILDER_PARENT_PAGE_PARAM_KEY] === 'string'
+            ? (valueMap[APP_BUILDER_PARENT_PAGE_PARAM_KEY] as string)
+            : undefined,
+        parentRecordId:
+          typeof valueMap[APP_BUILDER_PARENT_RECORD_PARAM_KEY] === 'number'
+            ? (valueMap[APP_BUILDER_PARENT_RECORD_PARAM_KEY] as number)
+            : undefined,
+        parentRelatedListKey:
+          typeof valueMap[APP_BUILDER_PARENT_LIST_PARAM_KEY] === 'string'
+            ? (valueMap[APP_BUILDER_PARENT_LIST_PARAM_KEY] as string)
+            : undefined,
+      })
+    : undefined;
+  if (missingParams.length > 0 && !preview) {
+    return <Empty description={`缺少必填页面参数：${missingParams.join('、')}，请从带完整参数的链接进入`} />;
+  }
+  const contextFields: RuntimeFormContextField[] = [];
+  const boundParams: Record<string, AppBuilderPageParamValue> = {};
+  for (const binding of spec.bindings) {
+    const param = spec.params.find((item) => item.key === binding.param);
+    if (!param) continue;
+    const value = paramValues.get(param.key);
+    if (value === undefined) continue;
+    boundParams[param.key] = value;
+    contextFields.push({
+      fieldKey: binding.field,
+      label: param.label,
+      displayValue: formatParamDisplay(param, value),
+    });
+  }
+  const submitContext = spec.bindings.length ? ({ kind: 'page_params', params: boundParams } as const) : undefined;
+  const previewBindingContextFields =
+    spec.bindings.length > 0
+      ? spec.bindings.flatMap((binding) => {
+          const param = spec.params.find((item) => item.key === binding.param);
+          if (!param) return [];
+          const value = paramValues.get(param.key);
+          return [
+            {
+              fieldKey: binding.field,
+              label: param.label,
+              displayValue: value === undefined ? `${param.label}（预览上下文）` : formatParamDisplay(param, value),
+            },
+          ];
+        })
+      : [];
+  const mergedContextFields = preview ? previewBindingContextFields : contextFields;
+
+  if (page.component === 'list') {
+    return <RuntimeListPage appId={appId} runtime={runtime} page={page} preview={preview} onOpenPage={onOpenPage} />;
+  }
+  if (page.component === 'detail') {
+    return (
+      <RuntimeDetailPage
+        appId={appId}
+        runtime={runtime}
+        page={page}
+        preview={preview}
+        recordId={recordId}
+        parentContext={parentContext}
+        onOpenPage={onOpenPage}
+      />
+    );
+  }
+  return (
+    <RuntimeFormPage
+      appId={appId}
+      runtime={runtime}
+      page={page}
+      preview={preview}
+      recordId={recordId}
+      contextFields={mergedContextFields}
+      submitContext={submitContext}
+    />
+  );
 }
 
 export default function RuntimeWorkspace({
@@ -29,12 +194,8 @@ export default function RuntimeWorkspace({
   headerActions,
   onOpenPage,
 }: Readonly<RuntimeWorkspaceProps>) {
-  const { values } = usePageSearch(RUNTIME_PAGE_SEARCH);
   const requestedKey = pageKey ?? runtime.homePageKey ?? runtime.pages[0]?.key;
   const page = requestedKey ? runtime.pages.find((item) => item.key === requestedKey) : undefined;
-  const handleOpenPage = (nextPageKey: string, recordId?: number) => {
-    onOpenPage(nextPageKey, recordId);
-  };
 
   return (
     <div className="page-container app-builder-page">
@@ -62,7 +223,7 @@ export default function RuntimeWorkspace({
               key={item.key}
               theme={item.pageKey === page?.key ? 'solid' : 'borderless'}
               type={item.pageKey === page?.key ? 'primary' : 'tertiary'}
-              onClick={() => handleOpenPage(item.pageKey)}
+              onClick={() => onOpenPage(item.pageKey)}
             >
               {item.label || item.key}
             </Button>
@@ -77,34 +238,16 @@ export default function RuntimeWorkspace({
               : '当前应用没有可访问的页面，请联系管理员配置页面与角色入口'
           }
         >
-          {runtime.homePageKey && <Button onClick={() => handleOpenPage(runtime.homePageKey!)}>返回应用首页</Button>}
+          {runtime.homePageKey && <Button onClick={() => onOpenPage(runtime.homePageKey!)}>返回应用首页</Button>}
         </Empty>
-      ) : page.component === 'list' ? (
-        <RuntimeListPage
-          key={`${page.key}:list`}
-          appId={appId}
-          runtime={runtime}
-          page={page}
-          preview={preview}
-          onOpenPage={handleOpenPage}
-        />
-      ) : page.component === 'detail' ? (
-        <RuntimeDetailPage
-          key={`${page.key}:detail`}
-          appId={appId}
-          runtime={runtime}
-          page={page}
-          preview={preview}
-          recordId={values.recordId}
-        />
       ) : (
-        <RuntimeFormPage
-          key={`${page.key}:form`}
+        <RuntimeWorkspacePageContent
+          key={`${page.key}:${page.component}`}
           appId={appId}
           runtime={runtime}
           page={page}
           preview={preview}
-          recordId={values.recordId}
+          onOpenPage={onOpenPage}
         />
       )}
     </div>

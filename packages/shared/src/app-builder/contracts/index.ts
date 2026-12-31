@@ -14,6 +14,7 @@ import {
   appBuilderPageSchema,
 } from '../definition';
 import {
+  appBuilderFormContextSchema,
   appBuilderFormSubmitSchema,
   appBuilderPackageSchema,
   appBuilderPackageBindingsSchema,
@@ -33,6 +34,7 @@ import {
 } from '../validation';
 
 export {
+  appBuilderFormContextSchema,
   appBuilderFormSubmitSchema,
   appBuilderPackageSchema,
   createAppBuilderRecordSchema,
@@ -239,6 +241,12 @@ const changeParam = idParam.extend({
   changeId: z.coerce.number().int().positive().meta({ description: '待审批变更 ID', example: 1 }),
 });
 
+const relatedListParam = idParam.extend({
+  pageKey: appBuilderKeySchema.meta({ description: '普通详情页键', example: 'device_detail' }),
+  relatedListKey: appBuilderKeySchema.meta({ description: '详情页关联列表键', example: 'tickets' }),
+  parentRecordId: z.coerce.number().int().positive().meta({ description: '关联列表所在父记录 ID', example: 1 }),
+});
+
 const appListQuery = paginationQuery.extend({
   search: keywordQuery('应用键 / 名称', { max: APP_BUILDER_LIMITS.searchLength }),
 });
@@ -429,6 +437,16 @@ export const appBuilderContract = defineContract(
       response: appBuilderExportRecordsSchema,
       summary: '导出业务记录投影',
     }),
+    listRelatedRecords: op.get(
+      '/apps/{id}/pages/{pageKey}/related-lists/{relatedListKey}/parents/{parentRecordId}/records',
+      {
+        access: { permission: 'app-builder:runtime:access' },
+        params: relatedListParam,
+        query: listRecordsQuery,
+        response: paginated(appBuilderRecordSchema),
+        summary: '按详情页关联列表查询父记录关联的子记录',
+      },
+    ),
     createRecord: op.post('/apps/{id}/models/{model}/records', {
       command: syncCommand('app-builder.records.create'),
       access: { permission: 'app-builder:runtime:access' },

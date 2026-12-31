@@ -4,6 +4,7 @@ import { ArrowLeft, Settings2 } from 'lucide-react';
 import PageLoading from '@/components/PageLoading';
 import { useAppBuilderPreviewRuntime } from '@/hooks/queries/app-builder';
 import { usePageParams } from '@/lib/page-route-context';
+import { runtimeNavigationSearch } from './runtime-navigation';
 import RuntimeWorkspace from './runtime-workspace';
 import './app-builder.css';
 
@@ -63,11 +64,11 @@ export default function AppBuilderPreviewPage() {
           继续设计
         </Button>
       }
-      onOpenPage={(nextPageKey, recordId) => {
+      onOpenPage={(nextPageKey, navigation) => {
         void navigate({
           to: '/app-builder/$appId/preview/$pageKey',
           params: { appId: String(appId), pageKey: nextPageKey },
-          search: recordId === undefined ? {} : { recordId: String(recordId) },
+          search: runtimeNavigationSearch(navigation),
         });
       }}
     />

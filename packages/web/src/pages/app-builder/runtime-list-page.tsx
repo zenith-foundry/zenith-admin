@@ -5,14 +5,13 @@ import { Download } from 'lucide-react';
 import ConfigurableTable from '@/components/ConfigurableTable';
 import { ListSearchToolbar } from '@/components/list-page';
 import { CreateButton, RefreshButton } from '@/components/toolbar-controls';
-import { FilterSelect, KeywordInput } from '@/components/search-filters';
+import { KeywordInput } from '@/components/search-filters';
 import { createOperationColumn } from '@/components/ResponsiveTableActions';
 import { useListSearch } from '@/hooks/useListSearch';
 import { useFilterQuery } from '@/hooks/useFilterQuery';
 import { appBuilderKeys, fetchAppBuilderRecordsExport, useAppBuilderRecords } from '@/hooks/queries/app-builder';
 import { listTableProps } from '@/utils/list-table-props';
 import { downloadBlob } from '@/utils/download';
-import { createLabelOptionsFromMap } from '@zenith/shared/core';
 import type {
   AppBuilderField,
   AppBuilderForm,
@@ -25,48 +24,13 @@ import type {
 import { SORT_DIRECTION_OPTIONS, formatDynamicValue } from './definition-utils';
 import { resolveRuntimeAccess } from './runtime-access';
 import { RuntimeForm } from './runtime-form';
-
-const BOOLEAN_FILTER_OPTIONS = createLabelOptionsFromMap({ true: '是', false: '否' });
-
-interface RuntimeSearchParams {
-  keyword: string;
-  filters: Record<string, string>;
-  sortField: string;
-  sortDirection: '' | 'asc' | 'desc';
-}
-
-function defaultRuntimeSearch(view: AppBuilderView | undefined): RuntimeSearchParams {
-  return {
-    keyword: '',
-    filters: {},
-    sortField: view?.sort?.field ?? '',
-    sortDirection: view?.sort?.direction ?? '',
-  };
-}
-
-function encodeRuntimeFilters(filters: Record<string, string>, fields: AppBuilderField[]): string {
-  const result: Record<string, unknown> = {};
-  for (const [key, raw] of Object.entries(filters)) {
-    if (raw === undefined || raw === '') continue;
-    const field = fields.find((item) => item.key === key);
-    if (!field) continue;
-    if (field.type === 'boolean') {
-      if (raw === 'true' || raw === 'false') result[key] = raw === 'true';
-    } else if (field.type === 'integer' || field.type === 'relation') {
-      const value = Number(raw);
-      if (Number.isFinite(value)) result[key] = Math.trunc(value);
-    } else if (field.type === 'decimal') {
-      if (/^-?\d{1,18}(?:\.\d{1,6})?$/.test(raw.trim())) result[key] = raw.trim();
-    } else if (field.type === 'date') {
-      if (/^\d{4}-\d{2}-\d{2}$/.test(raw.trim())) result[key] = raw.trim();
-    } else if (field.type === 'text') {
-      result[key] = { contains: raw };
-    } else {
-      result[key] = raw;
-    }
-  }
-  return Object.keys(result).length > 0 ? JSON.stringify(result) : '';
-}
+import type { RuntimeOpenPage } from './runtime-navigation';
+import {
+  FilterFieldControl,
+  defaultRuntimeSearch,
+  encodeRuntimeFilters,
+  type RuntimeSearchParams,
+} from './runtime-list-shared';
 
 function escapeCsvCell(value: unknown): string {
   const text =
@@ -74,54 +38,12 @@ function escapeCsvCell(value: unknown): string {
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
-function FilterFieldControl({
-  field,
-  value,
-  onChange,
-}: Readonly<{
-  field: AppBuilderField;
-  value: string;
-  onChange: (value: string) => void;
-}>) {
-  const label = field.label || field.key;
-  if (field.type === 'boolean') {
-    return (
-      <FilterSelect
-        placeholder={`全部${label}`}
-        value={value || undefined}
-        onChange={(next) => onChange(next ?? '')}
-        items={BOOLEAN_FILTER_OPTIONS}
-        width={140}
-      />
-    );
-  }
-  if (field.type === 'enum') {
-    return (
-      <FilterSelect
-        placeholder={`全部${label}`}
-        value={value || undefined}
-        onChange={(next) => onChange(next ?? '')}
-        items={(field.options ?? []).map((option) => ({ value: option, label: option }))}
-        width={140}
-      />
-    );
-  }
-  return (
-    <KeywordInput
-      value={value}
-      width={field.type === 'text' ? 170 : 150}
-      placeholder={field.type === 'date' ? `${label} YYYY-MM-DD` : field.type === 'text' ? `包含${label}` : label}
-      onChange={onChange}
-    />
-  );
-}
-
 export interface RuntimeListPageProps {
   readonly appId: number;
   readonly runtime: AppBuilderRuntime;
   readonly page: AppBuilderPage;
   readonly preview: boolean;
-  readonly onOpenPage: (pageKey: string, recordId?: number) => void;
+  readonly onOpenPage: RuntimeOpenPage;
 }
 
 export default function RuntimeListPage(props: Readonly<RuntimeListPageProps>) {
@@ -210,7 +132,7 @@ function RuntimeListPageContent({
                 {
                   key: 'detail',
                   label: '详情',
-                  onClick: () => onOpenPage(detailPage.key, record.id),
+                  onClick: () => onOpenPage(detailPage.key, { recordId: record.id }),
                 },
               ]
             : []),

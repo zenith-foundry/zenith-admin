@@ -1,6 +1,8 @@
 import type { AppBuilderActionOutcome, AppBuilderFormSubmitInput } from '@zenith/shared/app-builder';
 import { getRuntimeModel, withAppBuilderRuntimeTransaction } from './app-builder.service';
 import { planAppBuilderFormSubmission } from './app-builder-form-rules';
+import { assertOperationGranted, loadRawRecordRow } from './app-builder-runtime-helpers';
+import { operationScopePredicateSql } from './app-builder-runtime-sql';
 import {
   createAppBuilderRecordInContext,
   executeAppBuilderActionInContext,
@@ -22,7 +24,17 @@ export async function submitAppBuilderForm(
       values: input.values,
       recordId: input.recordId,
       expectedRevision: input.expectedRevision,
+      context: input.context,
     });
+    for (const check of plan.contextRecordChecks) {
+      const targetModel = getRuntimeModel(ctx.modelsByKey, check.modelKey);
+      assertOperationGranted(targetModel, ctx.actor, 'read');
+      const predicate = operationScopePredicateSql(targetModel, ctx.actor, 'read', ctx.departmentId);
+      await loadRawRecordRow(ctx.tx, ctx, targetModel, check.recordId, {
+        predicate,
+        notFoundMessage: `${check.label}不存在或当前账号无权访问`,
+      });
+    }
     const model = getRuntimeModel(ctx.modelsByKey, plan.form.model);
     if (plan.form.operation === 'create') {
       const record = await createAppBuilderRecordInContext(ctx, model, plan.values);

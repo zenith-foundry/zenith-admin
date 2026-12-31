@@ -110,10 +110,54 @@ function filterRuntimeForm(
   return { ...form, fields };
 }
 
+function filterRuntimeRelatedLists(
+  page: AppBuilderPage,
+  runtimeModels: ReadonlyMap<string, AppBuilderModel>,
+  runtimeForms: ReadonlyMap<string, AppBuilderForm>,
+  compiledByKey: ReadonlyMap<string, AppBuilderCompiledModel>,
+  actor: Pick<AppBuilderActor, 'roles' | 'userId'>,
+): AppBuilderPage['relatedLists'] {
+  if (page.component !== 'detail' || !page.relatedLists?.length) return page.relatedLists;
+  const result: NonNullable<AppBuilderPage['relatedLists']> = [];
+  for (const related of page.relatedLists) {
+    if (!roleAllowedForAppBuilder(related.roles, actor.roles)) continue;
+    const childModel = runtimeModels.get(related.model);
+    const compiled = compiledByKey.get(related.model);
+    if (!childModel || !compiled) continue;
+    if (!childModel.policies.some((policy) => policy.operations.includes('read'))) continue;
+    if (!resolveEffectiveReadFields(compiled, actor, compiledByKey).has(related.relationField)) continue;
+    if (!childModel.views.some((view) => view.key === related.viewKey)) continue;
+    const createForm = related.createFormKey ? runtimeForms.get(related.createFormKey) : undefined;
+    const createFields = resolveEffectiveWriteFields(compiled, actor, 'create');
+    const canCreate = Boolean(
+      createForm &&
+      createForm.model === related.model &&
+      createForm.operation === 'create' &&
+      createFields.has(related.relationField),
+    );
+    if (!canCreate) {
+      const rest = { ...related };
+      delete rest.createFormKey;
+      delete rest.createSuccess;
+      result.push(rest);
+      continue;
+    }
+    if (related.createSuccess === 'detail' && !related.detailPageKey) {
+      const rest = { ...related };
+      delete rest.createSuccess;
+      result.push(rest);
+      continue;
+    }
+    result.push(related);
+  }
+  return result.length ? result : undefined;
+}
+
 function filterRuntimePages(
   pages: readonly AppBuilderPage[],
   runtimeModels: ReadonlyMap<string, AppBuilderModel>,
   runtimeForms: ReadonlyMap<string, AppBuilderForm>,
+  compiledByKey: ReadonlyMap<string, AppBuilderCompiledModel>,
   actor: Pick<AppBuilderActor, 'roles' | 'userId'>,
 ): AppBuilderPage[] {
   const hasForm = (key: string | undefined, model: string, operation?: AppBuilderForm['operation']) => {
@@ -143,6 +187,7 @@ function filterRuntimePages(
         ...(hasForm(page.formKey, page.model) ? {} : { formKey: undefined }),
         ...(hasForm(page.editFormKey, page.model, 'edit') ? {} : { editFormKey: undefined }),
         ...(actionFormKeys.length ? { actionFormKeys } : { actionFormKeys: undefined }),
+        relatedLists: filterRuntimeRelatedLists(page, runtimeModels, runtimeForms, compiledByKey, actor),
       });
     } else if (page.formKey && hasForm(page.formKey, page.model)) {
       basePages.push({ ...page });
@@ -150,9 +195,22 @@ function filterRuntimePages(
   }
   const allowedKeys = new Set(basePages.map((page) => page.key));
   return basePages.map((page) => {
-    if (page.component !== 'list' || !page.detailPageKey || allowedKeys.has(page.detailPageKey)) return page;
-    const { detailPageKey: _removed, ...rest } = page;
-    return rest as AppBuilderPage;
+    if (page.component === 'list' && page.detailPageKey && !allowedKeys.has(page.detailPageKey)) {
+      const rest = { ...page };
+      delete rest.detailPageKey;
+      return rest;
+    }
+    if (page.component === 'detail' && page.relatedLists?.length) {
+      const relatedLists = page.relatedLists.map((related) => {
+        if (!related.detailPageKey || allowedKeys.has(related.detailPageKey)) return related;
+        const rest = { ...related };
+        delete rest.detailPageKey;
+        if (rest.createSuccess === 'detail') delete rest.createSuccess;
+        return rest;
+      });
+      return { ...page, relatedLists: relatedLists.length ? relatedLists : undefined };
+    }
+    return page;
   });
 }
 
@@ -204,7 +262,13 @@ export function buildAppBuilderRuntimeConfig(input: AppBuilderRuntimeConfigInput
     if (filtered) runtimeForms.push(filtered);
   }
   const runtimeFormsByKey = new Map(runtimeForms.map((form) => [form.key, form]));
-  const runtimePages = filterRuntimePages(input.definition.pages, runtimeModelsByKey, runtimeFormsByKey, input.actor);
+  const runtimePages = filterRuntimePages(
+    input.definition.pages,
+    runtimeModelsByKey,
+    runtimeFormsByKey,
+    compiledByKey,
+    input.actor,
+  );
   const allowedPageKeys = new Set(runtimePages.map((page) => page.key));
   const navigation = filterRuntimeNavigation(input.definition.navigation, allowedPageKeys, input.actor);
   const homePageKey = resolveHomePageKey(input.definition, allowedPageKeys, runtimePages, input.actor);

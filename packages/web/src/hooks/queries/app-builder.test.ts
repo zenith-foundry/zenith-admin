@@ -7,12 +7,14 @@ describe('application release cache', () => {
     const client = new QueryClient();
     const detail = appBuilderKeys.record(7, 'asset', 1);
     const filteredList = appBuilderKeys.recordsQuery(7, 'asset', { page: 2, search: 'network' });
+    const related = appBuilderKeys.relatedRecords(7, 'asset_detail', 'tickets', 1);
     const unrelatedRecord = appBuilderKeys.record(8, 'asset', 1);
     const unrelatedList = appBuilderKeys.recordsQuery(8, 'asset', { page: 2, search: 'network' });
-    const resetKeys = [detail, filteredList];
+    const unrelatedRelated = appBuilderKeys.relatedRecords(8, 'asset_detail', 'tickets', 1);
+    const resetKeys = [detail, filteredList, related];
     const affectedKeys = [appBuilderKeys.runtimeApps];
     client.setQueryData(appBuilderKeys.runtime(7), { version: 1 });
-    const unaffectedKeys = [unrelatedRecord, unrelatedList, appBuilderKeys.runtime(8)];
+    const unaffectedKeys = [unrelatedRecord, unrelatedList, unrelatedRelated, appBuilderKeys.runtime(8)];
 
     for (const queryKey of [...resetKeys, ...affectedKeys, ...unaffectedKeys])
       client.setQueryData(queryKey, { old: true });

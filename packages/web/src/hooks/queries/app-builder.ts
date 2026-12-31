@@ -31,6 +31,12 @@ export const appBuilderKeys = {
     contractKey(appBuilderContract.getRecord, { params: { id, model, recordId } }),
   recordPrefix: contractKey(appBuilderContract.getRecord),
   detailsForApp: (id: number) => [...contractKey(appBuilderContract.getRecord), { params: { id } }],
+  relatedRecordsPrefix: contractKey(appBuilderContract.listRelatedRecords),
+  relatedRecordsForApp: (id: number) => [...contractKey(appBuilderContract.listRelatedRecords), { params: { id } }],
+  relatedRecords: (id: number, pageKey: string, relatedListKey: string, parentRecordId: number) =>
+    contractKey(appBuilderContract.listRelatedRecords, {
+      params: { id, pageKey, relatedListKey, parentRecordId },
+    }),
   changesPrefix: contractKey(appBuilderContract.listChanges),
   changes: (id: number) => contractKey(appBuilderContract.listChanges, { params: { id } }),
   changesQuery: (id: number, query: QueryOf<typeof appBuilderContract.listChanges>) =>
@@ -154,6 +160,7 @@ export function invalidateRuntimeAfterRelease(qc: QueryClient, appId: number): v
     appBuilderKeys.runtime(appId),
     appBuilderKeys.recordsForApp(appId),
     appBuilderKeys.detailsForApp(appId),
+    appBuilderKeys.relatedRecordsForApp(appId),
   ]) {
     void qc.resetQueries({ queryKey });
   }
@@ -205,6 +212,24 @@ export function useAppBuilderRecord(appId: number, model: string, recordId: numb
   );
 }
 
+export function useAppBuilderRelatedRecords(
+  appId: number,
+  pageKey: string,
+  relatedListKey: string,
+  parentRecordId: number,
+  query: RecordListQuery,
+  enabled = true,
+) {
+  return useApiQuery(
+    appBuilderContract.listRelatedRecords,
+    { params: { id: appId, pageKey, relatedListKey, parentRecordId }, query },
+    {
+      enabled: enabled && appId > 0 && pageKey !== '' && relatedListKey !== '' && parentRecordId > 0,
+      placeholderData: keepPreviousData,
+    },
+  );
+}
+
 export function fetchAppBuilderRecordsExport(appId: number, model: string, query: ExportRecordsQuery) {
   return api(appBuilderContract.exportRecords, { params: { id: appId, model }, query });
 }
@@ -247,6 +272,7 @@ export function useSubmitAppBuilderForm() {
     invalidate: (qc, _outcome, { params }) => {
       void qc.invalidateQueries({ queryKey: appBuilderKeys.recordsForApp(params.id) });
       void qc.invalidateQueries({ queryKey: appBuilderKeys.detailsForApp(params.id) });
+      void qc.invalidateQueries({ queryKey: appBuilderKeys.relatedRecordsForApp(params.id) });
       void qc.invalidateQueries({ queryKey: appBuilderKeys.changes(params.id) });
       void qc.invalidateQueries({ queryKey: appBuilderKeys.audit(params.id) });
     },
@@ -273,11 +299,13 @@ export function useDecideAppBuilderChange() {
       const change: AppBuilderPendingChange | undefined = result?.change;
       if (change) {
         void qc.invalidateQueries({ queryKey: appBuilderKeys.records(params.id, change.model) });
+        void qc.invalidateQueries({ queryKey: appBuilderKeys.relatedRecordsPrefix });
         void qc.invalidateQueries({
           queryKey: appBuilderKeys.record(params.id, change.model, change.recordId),
         });
       } else {
         void qc.invalidateQueries({ queryKey: appBuilderKeys.recordsPrefix });
+        void qc.invalidateQueries({ queryKey: appBuilderKeys.relatedRecordsPrefix });
       }
     },
   });

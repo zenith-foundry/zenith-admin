@@ -18,6 +18,9 @@ const {
   exportAppBuilderRecords,
 } = lazyService(() => import('../../services/app-builder/app-builder-runtime.service'));
 const { submitAppBuilderForm } = lazyService(() => import('../../services/app-builder/app-builder-form-runtime'));
+const { listAppBuilderRelatedRecords } = lazyService(
+  () => import('../../services/app-builder/app-builder-related.service'),
+);
 
 const runtimeRouter = new OpenAPIHono({ defaultHook: validationHook });
 
@@ -33,6 +36,15 @@ const routes = [
     handler: async (c) => {
       const { id, model } = c.req.valid('param');
       return c.json(okBody(await listAppBuilderRecords(id, model, c.req.valid('query'))), 200);
+    },
+  }),
+  defineContractRoute(appBuilderContract.listRelatedRecords, {
+    handler: async (c) => {
+      const { id, pageKey, relatedListKey, parentRecordId } = c.req.valid('param');
+      return c.json(
+        okBody(await listAppBuilderRelatedRecords(id, pageKey, relatedListKey, parentRecordId, c.req.valid('query'))),
+        200,
+      );
     },
   }),
   defineContractRoute(appBuilderContract.createRecord, {

@@ -9,8 +9,10 @@ import {
   APP_BUILDER_LABEL_MAX_LENGTH,
   APP_BUILDER_LIMITS,
   APP_BUILDER_PAGE_COMPONENTS,
+  APP_BUILDER_PAGE_PARAM_TYPES,
   APP_BUILDER_POLICY_OPERATIONS,
   APP_BUILDER_POLICY_SCOPES,
+  APP_BUILDER_RELATED_CREATE_SUCCESS_MODES,
   APP_BUILDER_VIEW_SORT_DIRECTIONS,
 } from './constants';
 
@@ -140,6 +142,51 @@ export const appBuilderFormSchema = z
 
 export type AppBuilderForm = z.infer<typeof appBuilderFormSchema>;
 
+/** 通用有类型的页面参数：URL 参数按声明类型解析与序列化，只有已声明且被绑定使用的参数进入运行态。 */
+export const appBuilderPageParamSchema = z
+  .object({
+    key: appBuilderKeySchema,
+    label: appBuilderLabelSchema,
+    type: z.enum(APP_BUILDER_PAGE_PARAM_TYPES),
+    required: z.boolean().optional(),
+    model: appBuilderKeySchema.optional(),
+    options: z.array(appBuilderOptionSchema).max(APP_BUILDER_LIMITS.enumOptions).optional(),
+    defaultValue: appBuilderDynamicValueSchema.optional(),
+  })
+  .strict()
+  .meta({ id: 'AppBuilderPageParam' });
+
+export type AppBuilderPageParam = z.infer<typeof appBuilderPageParamSchema>;
+
+/** 目标表单绑定：把页面参数注入表单模型的字段（只读上下文字段，不能由提交值覆盖）。 */
+export const appBuilderPageParamBindingSchema = z
+  .object({
+    param: appBuilderKeySchema,
+    field: appBuilderKeySchema,
+  })
+  .strict()
+  .meta({ id: 'AppBuilderPageParamBinding' });
+
+export type AppBuilderPageParamBinding = z.infer<typeof appBuilderPageParamBindingSchema>;
+
+/** 详情页关联记录列表：绑定子模型、子模型指向当前父模型的关联字段及子模型查询视图。 */
+export const appBuilderRelatedListSchema = z
+  .object({
+    key: appBuilderKeySchema,
+    label: appBuilderLabelSchema,
+    model: appBuilderKeySchema,
+    relationField: appBuilderKeySchema,
+    viewKey: appBuilderKeySchema,
+    roles: appBuilderRolesSchema,
+    createFormKey: appBuilderKeySchema.optional(),
+    detailPageKey: appBuilderKeySchema.optional(),
+    createSuccess: z.enum(APP_BUILDER_RELATED_CREATE_SUCCESS_MODES).optional(),
+  })
+  .strict()
+  .meta({ id: 'AppBuilderRelatedList' });
+
+export type AppBuilderRelatedList = z.infer<typeof appBuilderRelatedListSchema>;
+
 export const appBuilderPageSchema = z
   .object({
     key: appBuilderKeySchema,
@@ -153,6 +200,9 @@ export const appBuilderPageSchema = z
     editFormKey: appBuilderKeySchema.optional(),
     actionFormKeys: z.array(appBuilderKeySchema).max(APP_BUILDER_LIMITS.pageActionForms).optional(),
     detailPageKey: appBuilderKeySchema.optional(),
+    params: z.array(appBuilderPageParamSchema).max(APP_BUILDER_LIMITS.pageParams).optional(),
+    paramBindings: z.array(appBuilderPageParamBindingSchema).max(APP_BUILDER_LIMITS.pageParamBindings).optional(),
+    relatedLists: z.array(appBuilderRelatedListSchema).max(APP_BUILDER_LIMITS.relatedLists).optional(),
   })
   .strict()
   .meta({ id: 'AppBuilderPage' });
@@ -221,7 +271,10 @@ export function collectAppBuilderRoles(definition: AppBuilderDefinition): string
   const roles = new Set<string>();
   for (const model of definition.models) for (const policy of model.policies) roles.add(policy.role);
   for (const form of definition.forms) for (const role of form.roles ?? []) roles.add(role);
-  for (const page of definition.pages) for (const role of page.roles ?? []) roles.add(role);
+  for (const page of definition.pages) {
+    for (const role of page.roles ?? []) roles.add(role);
+    for (const related of page.relatedLists ?? []) for (const role of related.roles ?? []) roles.add(role);
+  }
   for (const item of definition.navigation) for (const role of item.roles ?? []) roles.add(role);
   for (const entry of definition.home.roleEntries) roles.add(entry.role);
   return [...roles].sort();
@@ -240,7 +293,11 @@ export function remapAppBuilderRoles(
       policies: model.policies.map((policy) => ({ ...policy, role: mapRole(policy.role) })),
     })),
     forms: definition.forms.map((form) => ({ ...form, roles: mapRoles(form.roles) })),
-    pages: definition.pages.map((page) => ({ ...page, roles: mapRoles(page.roles) })),
+    pages: definition.pages.map((page) => ({
+      ...page,
+      roles: mapRoles(page.roles),
+      relatedLists: page.relatedLists?.map((related) => ({ ...related, roles: mapRoles(related.roles) })),
+    })),
     navigation: definition.navigation.map((item) => ({ ...item, roles: mapRoles(item.roles) })),
     home: {
       ...definition.home,

@@ -1,12 +1,14 @@
 import { useRef, useState } from 'react';
-import { Button, Empty, Form, Tag, Toast, Typography } from '@douyinfe/semi-ui';
+import { Button, Empty, Form, Input, Tag, Toast, Typography } from '@douyinfe/semi-ui';
 import type { FormApi } from '@douyinfe/semi-ui/lib/es/form/interface';
 import AppModal from '@/components/AppModal';
 import { ModalFooter } from '@/components/ModalFooter';
 import { createLabelOptionsFromMap } from '@zenith/shared/core';
 import type {
+  AppBuilderActionOutcome,
   AppBuilderField,
   AppBuilderForm,
+  AppBuilderFormContext,
   AppBuilderFormField,
   AppBuilderModel,
   AppBuilderRecord,
@@ -205,6 +207,12 @@ function FieldControl({
   }
 }
 
+export interface RuntimeFormContextField {
+  readonly fieldKey: string;
+  readonly label: string;
+  readonly displayValue: string;
+}
+
 export interface RuntimeFormProps {
   readonly appId: number;
   readonly runtime: AppBuilderRuntime;
@@ -214,8 +222,10 @@ export interface RuntimeFormProps {
   readonly record?: AppBuilderRecord;
   readonly preview?: boolean;
   readonly mode: 'modal' | 'inline';
+  readonly contextFields?: readonly RuntimeFormContextField[];
+  readonly submitContext?: AppBuilderFormContext;
   readonly onCancel?: () => void;
-  readonly onSubmitted?: () => void;
+  readonly onSubmitted?: (outcome: AppBuilderActionOutcome) => void;
 }
 
 /** 运行与预览共用的配置表单渲染与提交组件。 */
@@ -228,14 +238,17 @@ export function RuntimeForm({
   record,
   preview = false,
   mode,
+  contextFields,
+  submitContext,
   onCancel,
   onSubmitted,
 }: Readonly<RuntimeFormProps>) {
   const formApiRef = useRef<FormApi | null>(null);
   const submitForm = useSubmitAppBuilderForm();
   const [formVersion, setFormVersion] = useState(0);
+  const boundFieldKeys = new Set((contextFields ?? []).map((field) => field.fieldKey));
   const sortedFields = [...form.fields].sort((left, right) => left.order - right.order);
-  const visibleFields = sortedFields.filter((field) => !field.hidden);
+  const visibleFields = sortedFields.filter((field) => !field.hidden && !boundFieldKeys.has(field.key));
   const editableFields = visibleFields.filter((field) => !field.readOnly);
   const initialValues = initialValuesForForm(form, model, record);
   const title =
@@ -273,23 +286,38 @@ export function RuntimeForm({
           pageKey,
           values,
           ...(form.operation === 'create' ? {} : { recordId: record!.id, expectedRevision: record!.revision }),
+          ...(submitContext ? { context: submitContext } : {}),
         },
       });
       Toast.success(
         outcome.change ? '已提交审批，等待审批人处理' : form.operation === 'create' ? '记录已创建' : '已保存',
       );
-      if (mode === 'modal') onSubmitted?.();
+      if (mode === 'modal') onSubmitted?.(outcome);
       else {
         setFormVersion((value) => value + 1);
-        onSubmitted?.();
+        onSubmitted?.(outcome);
       }
     } catch {
       // 请求层统一提示校验或权限错误，保留表单内容
     }
   };
 
+  const contextFieldList = contextFields?.length ? (
+    <div className="app-builder-form-context-fields">
+      {contextFields.map((field) => (
+        <div key={field.fieldKey} className="app-builder-form-context-field">
+          <span className="app-builder-form-context-field__label">{field.label}</span>
+          <Input value={field.displayValue} disabled aria-label={field.label} />
+          <Tag size="small" color="blue">
+            上下文绑定
+          </Tag>
+        </div>
+      ))}
+    </div>
+  ) : null;
+
   const formBody =
-    visibleFields.length === 0 ? (
+    visibleFields.length === 0 && !contextFieldList ? (
       <Empty description="该表单无需填写字段，确认后执行。" />
     ) : (
       <Form
@@ -301,28 +329,31 @@ export function RuntimeForm({
         labelPosition="left"
         labelWidth={110}
       >
-        <div className="app-builder-form-grid">
-          {visibleFields.map((formField, index) => {
-            const modelField = model.fields.find((field) => field.key === formField.key);
-            const groupChanged = Boolean(formField.group) && formField.group !== visibleFields[index - 1]?.group;
-            return (
-              <div key={`${formField.key}-${index}`} className="app-builder-form-field-wrap">
-                {groupChanged && <div className="app-builder-form-group-title">{formField.group}</div>}
-                {modelField ? (
-                  <FieldControl
-                    appId={appId}
-                    runtime={runtime}
-                    modelField={modelField}
-                    formField={formField}
-                    preview={preview}
-                  />
-                ) : (
-                  <Typography.Text type="danger">字段「{formField.key}」在当前模型不可用</Typography.Text>
-                )}
-              </div>
-            );
-          })}
-        </div>
+        {contextFieldList}
+        {visibleFields.length > 0 && (
+          <div className="app-builder-form-grid">
+            {visibleFields.map((formField, index) => {
+              const modelField = model.fields.find((field) => field.key === formField.key);
+              const groupChanged = Boolean(formField.group) && formField.group !== visibleFields[index - 1]?.group;
+              return (
+                <div key={`${formField.key}-${index}`} className="app-builder-form-field-wrap">
+                  {groupChanged && <div className="app-builder-form-group-title">{formField.group}</div>}
+                  {modelField ? (
+                    <FieldControl
+                      appId={appId}
+                      runtime={runtime}
+                      modelField={modelField}
+                      formField={formField}
+                      preview={preview}
+                    />
+                  ) : (
+                    <Typography.Text type="danger">字段「{formField.key}」在当前模型不可用</Typography.Text>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </Form>
     );
 

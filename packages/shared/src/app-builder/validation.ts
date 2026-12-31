@@ -149,11 +149,34 @@ export const executeAppBuilderActionSchema = z
   .meta({ id: 'ExecuteAppBuilderAction' });
 export type ExecuteAppBuilderActionInput = z.infer<typeof executeAppBuilderActionSchema>;
 
+/** 表单上下文：关联列表新增绑定父记录，或表单页按声明参数绑定目标字段。 */
+export const appBuilderFormContextSchema = z
+  .discriminatedUnion('kind', [
+    z
+      .object({
+        kind: z.literal('related_parent'),
+        relatedListKey: appBuilderKeySchema.meta({ description: '来源普通详情页的关联列表键' }),
+        parentRecordId: z.int().positive().meta({ description: '关联列表所在父记录 ID' }),
+      })
+      .strict(),
+    z
+      .object({
+        kind: z.literal('page_params'),
+        params: z.record(appBuilderKeySchema, appBuilderDynamicValueSchema),
+      })
+      .strict(),
+  ])
+  .meta({ id: 'AppBuilderFormContext' });
+export type AppBuilderFormContext = z.infer<typeof appBuilderFormContextSchema>;
+
 export const appBuilderFormSubmitSchema = z
   .object({
     pageKey: appBuilderKeySchema.meta({ description: '提交来源页面键，必须引用当前表单' }),
     recordId: z.int().positive().optional().meta({ description: '编辑或业务动作表单的目标记录 ID' }),
     expectedRevision: z.int().positive().optional().meta({ description: '目标记录修订号，用于乐观锁校验' }),
+    context: appBuilderFormContextSchema.optional().meta({
+      description: '关联列表或页面参数绑定上下文；由已发布定义解析并校验，不作为越权依据',
+    }),
     values: appBuilderRecordValuesSchema,
   })
   .strict()

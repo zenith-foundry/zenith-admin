@@ -133,7 +133,7 @@ export function cloneDefinition(definition: AppBuilderDefinition): AppBuilderDef
   return structuredClone(definition);
 }
 
-function nextUniqueKey(base: string, existing: Iterable<string>): string {
+export function nextUniqueKey(base: string, existing: Iterable<string>): string {
   const used = new Set(existing);
   if (!used.has(base)) return base;
   let index = 2;
@@ -303,6 +303,17 @@ export function removeModel(definition: AppBuilderDefinition, modelIndex: number
         next.actionFormKeys = nextActionForms.length ? nextActionForms : undefined;
       }
       if (page.detailPageKey && removedPageKeys.has(page.detailPageKey)) next.detailPageKey = undefined;
+      if (page.relatedLists) {
+        const relatedLists = page.relatedLists
+          .filter((related) => related.model !== removed.key)
+          .map((related) => {
+            if (!removedPageKeys.has(related.detailPageKey ?? '')) return related;
+            const { detailPageKey: _removedPage, createSuccess: _success, ...rest } = related;
+            return rest;
+          });
+        if (relatedLists.length) next.relatedLists = relatedLists;
+        else delete next.relatedLists;
+      }
       return next;
     });
   const pageKeys = new Set(remainingPages.map((page) => page.key));
@@ -336,6 +347,17 @@ export function removeForm(definition: AppBuilderDefinition, formIndex: number):
       const actionFormKeys = page.actionFormKeys.filter((key) => key !== removed.key);
       next.actionFormKeys = actionFormKeys.length ? actionFormKeys : undefined;
     }
+    if (page.relatedLists) {
+      const relatedLists = page.relatedLists.map((related) =>
+        related.createFormKey === removed.key
+          ? (() => {
+              const { createFormKey: _form, createSuccess: _success, ...rest } = related;
+              return rest;
+            })()
+          : related,
+      );
+      next.relatedLists = relatedLists;
+    }
     return next;
   });
   return { ...definition, forms, pages };
@@ -346,7 +368,17 @@ export function removePage(definition: AppBuilderDefinition, pageIndex: number):
   if (!removed) return definition;
   const pages = definition.pages
     .filter((_, index) => index !== pageIndex)
-    .map((page) => (page.detailPageKey === removed.key ? { ...page, detailPageKey: undefined } : page));
+    .map((page) => {
+      const next = page.detailPageKey === removed.key ? { ...page, detailPageKey: undefined } : { ...page };
+      if (page.relatedLists) {
+        next.relatedLists = page.relatedLists.map((related) => {
+          if (related.detailPageKey !== removed.key) return related;
+          const { detailPageKey: _detail, createSuccess: _success, ...rest } = related;
+          return rest;
+        });
+      }
+      return next;
+    });
   const navigation = definition.navigation.filter((item) => item.pageKey !== removed.key);
   const roleEntries = definition.home.roleEntries.filter((entry) => entry.pageKey !== removed.key);
   return {
@@ -375,6 +407,10 @@ export function renamePageKey(
       ...page,
       key: index === pageIndex ? nextKey : page.key,
       detailPageKey: replace(page.detailPageKey),
+      relatedLists: page.relatedLists?.map((related) => ({
+        ...related,
+        detailPageKey: replace(related.detailPageKey),
+      })),
     })),
     navigation: definition.navigation.map((item) => ({ ...item, pageKey: replace(item.pageKey) ?? item.pageKey })),
     home: {
@@ -452,7 +488,14 @@ export function renameModelKey(definition: AppBuilderDefinition, modelIndex: num
       ),
     })),
     forms: definition.forms.map((form) => (form.model === previousKey ? { ...form, model: nextKey } : form)),
-    pages: definition.pages.map((page) => (page.model === previousKey ? { ...page, model: nextKey } : page)),
+    pages: definition.pages.map((page) => ({
+      ...page,
+      ...(page.model === previousKey ? { model: nextKey } : {}),
+      relatedLists: page.relatedLists?.map((related) => ({
+        ...related,
+        ...(related.model === previousKey ? { model: nextKey } : {}),
+      })),
+    })),
   };
 }
 
@@ -472,6 +515,20 @@ export function renameFormFieldReference(
             fields: form.fields.map((field) => (field.key === previousKey ? { ...field, key: nextKey } : field)),
           },
     ),
+    pages: definition.pages.map((page) => ({
+      ...page,
+      paramBindings:
+        page.model === modelKey
+          ? page.paramBindings?.map((binding) =>
+              binding.field === previousKey ? { ...binding, field: nextKey } : binding,
+            )
+          : page.paramBindings,
+      relatedLists: page.relatedLists?.map((related) =>
+        related.model === modelKey && related.relationField === previousKey
+          ? { ...related, relationField: nextKey }
+          : related,
+      ),
+    })),
   };
 }
 
@@ -485,6 +542,24 @@ export function removeFormFieldReference(
     forms: definition.forms.map((form) =>
       form.model !== modelKey ? form : { ...form, fields: form.fields.filter((field) => field.key !== removedKey) },
     ),
+    pages: definition.pages.map((page) => {
+      const paramBindings =
+        page.model === modelKey
+          ? page.paramBindings?.filter((binding) => binding.field !== removedKey)
+          : page.paramBindings;
+      const usedParams = new Set((paramBindings ?? []).map((binding) => binding.param));
+      const params = page.model === modelKey ? page.params?.filter((param) => usedParams.has(param.key)) : page.params;
+      const relatedLists = page.relatedLists?.filter(
+        (related) => !(related.model === modelKey && related.relationField === removedKey),
+      );
+      const { params: _params, paramBindings: _bindings, relatedLists: _related, ...pageRest } = page;
+      return {
+        ...pageRest,
+        ...(params?.length ? { params } : {}),
+        ...(paramBindings?.length ? { paramBindings } : {}),
+        ...(relatedLists?.length ? { relatedLists } : {}),
+      };
+    }),
   };
 }
 

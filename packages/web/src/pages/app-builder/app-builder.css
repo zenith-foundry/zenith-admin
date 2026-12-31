@@ -488,3 +488,29 @@
     display: inline-flex;
   }
 }
+
+.app-builder-form-context-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.app-builder-form-context-field {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.app-builder-form-context-field__label {
+  color: var(--semi-color-text-2);
+  font-size: 13px;
+  text-align: right;
+}
+
+.app-builder-related-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}

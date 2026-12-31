@@ -7,6 +7,7 @@
   "GET /api/app-builder/apps/:id/models/:model/records/:recordId",
   "GET /api/app-builder/apps/:id/models/:model/records/export",
   "GET /api/app-builder/apps/:id/package",
+  "GET /api/app-builder/apps/:id/pages/:pageKey/related-lists/:relatedListKey/parents/:parentRecordId/records",
   "GET /api/app-builder/apps/:id/publication-tasks",
   "GET /api/app-builder/apps/:id/releases",
   "GET /api/app-builder/apps/:id/releases/:version/recovery",

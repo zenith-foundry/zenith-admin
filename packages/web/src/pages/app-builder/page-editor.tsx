@@ -24,6 +24,8 @@ import {
   modelOptions,
   useAppBuilderRoleOptions,
 } from './editor-shared';
+import { PageParamsEditor } from './page-param-editor';
+import { RelatedListsEditor } from './page-related-list-editor';
 
 function formOptions(forms: readonly AppBuilderForm[], modelKey: string, operation?: AppBuilderFormOperation) {
   return forms
@@ -63,16 +65,19 @@ function PageSection({
 
   const changeModel = (modelKey: string) => {
     const nextModel = definition.models.find((item) => item.key === modelKey);
-    updatePage((current) => ({
-      ...current,
-      model: modelKey,
-      viewKey: nextModel?.views[0]?.key,
-      formKey: undefined,
-      createFormKey: undefined,
-      editFormKey: undefined,
-      actionFormKeys: undefined,
-      detailPageKey: undefined,
-    }));
+    updatePage((current) => {
+      const { relatedLists: _related, params: _params, paramBindings: _bindings, ...rest } = current;
+      return {
+        ...rest,
+        model: modelKey,
+        viewKey: nextModel?.views[0]?.key,
+        formKey: undefined,
+        createFormKey: undefined,
+        editFormKey: undefined,
+        actionFormKeys: undefined,
+        detailPageKey: undefined,
+      };
+    });
   };
 
   return (
@@ -133,6 +138,9 @@ function PageSection({
                   detailPageKey: component === 'list' ? current.detailPageKey : undefined,
                   createFormKey: component === 'list' ? current.createFormKey : undefined,
                   formKey: component === 'list' ? undefined : current.formKey,
+                  relatedLists: component === 'detail' ? current.relatedLists : undefined,
+                  params: component === 'form' ? current.params : undefined,
+                  paramBindings: component === 'form' ? current.paramBindings : undefined,
                 }));
               }}
             />
@@ -347,6 +355,12 @@ function PageSection({
           </EditorField>
         )}
       </div>
+      {page.component === 'detail' && (
+        <RelatedListsEditor definition={definition} page={page} onChange={(nextPage) => updatePage(() => nextPage)} />
+      )}
+      {page.component === 'form' && (
+        <PageParamsEditor definition={definition} page={page} onChange={(nextPage) => updatePage(() => nextPage)} />
+      )}
     </section>
   );
 }
