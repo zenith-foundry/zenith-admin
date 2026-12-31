@@ -146,8 +146,9 @@ export function useAppBuilderRecoveryPreview(id: number, version: number | undef
 }
 
 export function invalidateRuntimeAfterRelease(qc: QueryClient, appId: number): void {
+  // A cached definition must never render new-version data with obsolete fields or grants.
+  void qc.resetQueries({ queryKey: appBuilderKeys.runtime(appId), exact: true });
   for (const queryKey of [
-    appBuilderKeys.runtime(appId),
     appBuilderKeys.runtimeApps,
     appBuilderKeys.recordsForApp(appId),
     appBuilderKeys.detailsForApp(appId),
