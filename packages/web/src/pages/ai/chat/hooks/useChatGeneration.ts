@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import type { Dispatch, RefObject, SetStateAction } from 'react';
 import { Toast } from '@douyinfe/semi-ui';
 import type { QueryClient } from '@tanstack/react-query';
-import type { AiConversation, AiMessage, AiReasoningLevel, SendAiChatMessageInput } from '@zenith/shared/ai';
+import type { AiChatMessage, AiConversation, AiReasoningLevel, SendAiChatMessageInput } from '@zenith/shared/ai';
 import { aiConversationContract, aiGenerationContract } from '@zenith/shared/ai';
 import { request } from '@/utils/request';
 import { urlOf } from '@/lib/contract-query';
@@ -18,9 +18,8 @@ interface UseChatGenerationOptions {
   messages: Message[];
   setMessages: Dispatch<SetStateAction<Message[]>>;
   setConversations: Dispatch<SetStateAction<AiConversation[]>>;
-  /** 全量消息树（编辑重发时定位被编辑消息的父节点） */
-  allApiMessages: AiMessage[];
-  setActiveLeafId: Dispatch<SetStateAction<number | null>>;
+  /** 已加载的分支消息，用于查找编辑目标的父节点。 */
+  allApiMessages: AiChatMessage[];
   generating: boolean;
   setGenerating: Dispatch<SetStateAction<boolean>>;
   /** 待发送图片（vision，data URL） */
@@ -45,7 +44,6 @@ export function useChatGeneration({
   setMessages,
   setConversations,
   allApiMessages,
-  setActiveLeafId,
   generating,
   setGenerating,
   pendingImages,
@@ -102,7 +100,9 @@ export function useChatGeneration({
             currentGenIdRef.current = id;
           },
           onSaved: (id) => {
-            setActiveLeafId(id);
+            setConversations((previous) =>
+              previous.map((conv) => (conv.id === ctx.convId ? { ...conv, activeLeafMsgId: id } : conv)),
+            );
             void queryClient.invalidateQueries({ queryKey: aiConversationKeys.messages(ctx.convId) });
           },
           onTitle: (title) =>
@@ -116,7 +116,7 @@ export function useChatGeneration({
           onFailover: (model) => Toast.info(`当前模型响应异常，已自动切换到备用模型（${model}）`),
         },
       ),
-    [queryClient, setMessages, setActiveLeafId, setConversations],
+    [queryClient, setMessages, setConversations],
   );
 
   const handleMessageSend = useCallback(

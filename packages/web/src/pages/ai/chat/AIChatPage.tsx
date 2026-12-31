@@ -4,7 +4,7 @@
  */
 import PageLoading from '@/components/PageLoading';
 import { useState, useCallback, useRef, useMemo, useEffect } from 'react';
-import { AIChatDialogue, Typography, Tag, Toast } from '@douyinfe/semi-ui';
+import { AIChatDialogue, Button, Typography, Tag, Toast } from '@douyinfe/semi-ui';
 import { Bot } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useDebouncedValue } from '@tanstack/react-pacer';
@@ -25,6 +25,7 @@ import { useAvailableAiPrompts } from '@/hooks/queries/ai-prompts';
 import { useAvailableKnowledgeBases } from '@/hooks/queries/ai-extras';
 import { useAiAgentDetail } from '@/hooks/queries/ai-agents';
 import {
+  aiConversationKeys,
   useInfiniteAiConversationList,
   useAiConversationMessages,
   useCreateAiConversation,
@@ -88,6 +89,10 @@ export default function AIChatPage() {
     }),
   );
   const messagesQuery = useAiConversationMessages(activeConvId);
+  const apiMessages = useMemo(
+    () => messagesQuery.data?.pages.toReversed().flatMap((page) => page.list),
+    [messagesQuery.data],
+  );
   const createConversationMutation = useCreateAiConversation();
 
   const { modelOptions, configureValuesRef, setConfigureValues, selectedCapabilities } = useModelSelection({
@@ -105,11 +110,18 @@ export default function AIChatPage() {
   // 侧栏渲染行：置顶 / 今天 / 昨天 / 近 7 天 / 更早 分组
   const convRows = useMemo(() => groupConversations(conversations), [conversations]);
 
-  const { allApiMessages, setAllApiMessages, setActiveLeafId, branchInfo, handleSwitchBranch } = useMessageTree({
+  const {
+    allApiMessages,
+    setAllApiMessages,
+    branchInfo,
+    handleSwitchBranch,
+    detailIds,
+    details,
+    toggleMessageDetails,
+  } = useMessageTree({
     activeConvId,
-    apiMessages: messagesQuery.data,
+    apiMessages,
     generating,
-    conversations,
     dialogueRef,
     setMessages,
     setConversations,
@@ -122,9 +134,8 @@ export default function AIChatPage() {
       setActiveConvId(newConv.id);
       setMessages([]);
       setAllApiMessages([]);
-      setActiveLeafId(null);
     },
-    [setAllApiMessages, setActiveLeafId],
+    [setAllApiMessages],
   );
 
   const { handleMessageSend, handleStopGenerate, handleRegenerate, handleEditAndResend, handleEditCancel } =
@@ -135,7 +146,6 @@ export default function AIChatPage() {
       setMessages,
       setConversations,
       allApiMessages,
-      setActiveLeafId,
       generating,
       setGenerating,
       pendingImages,
@@ -219,6 +229,9 @@ export default function AIChatPage() {
 
   const dialogueRenderConfig = useDialogueRenderConfig({
     branchInfo,
+    detailIds,
+    details,
+    onToggleDetails: toggleMessageDetails,
     generating,
     onSwitchBranch: handleSwitchBranch,
     speakingMsgId,
@@ -337,7 +350,19 @@ export default function AIChatPage() {
                 {/* 聊天区域 */}
                 <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minWidth: 0 }}>
                   {/* 对话内容 */}
-                  <div style={{ flex: 1, overflow: 'hidden' }}>
+                  <div style={{ flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+                    {messagesQuery.hasNextPage && (
+                      <Button
+                        size="small"
+                        theme="borderless"
+                        style={{ alignSelf: 'center' }}
+                        disabled={generating}
+                        loading={messagesQuery.isFetchingNextPage}
+                        onClick={() => void messagesQuery.fetchNextPage()}
+                      >
+                        加载更早消息
+                      </Button>
+                    )}
                     {/* isLoading = 无缓存首载;后台 refetch(saved 落库/停止生成等)不得卸载对话组件,否则整屏闪一下 */}
                     {messagesQuery.isLoading ? (
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%' }}>
@@ -389,7 +414,14 @@ export default function AIChatPage() {
                           if (dbId) {
                             void api(aiConversationContract.removeMessageCascade, {
                               params: { id: activeConvId, msgId: dbId },
-                            }).catch(() => {});
+                            })
+                              .then(() =>
+                                queryClient.resetQueries({
+                                  queryKey: aiConversationKeys.messages(activeConvId),
+                                  exact: true,
+                                }),
+                              )
+                              .catch(() => {});
                           }
                         }}
                         onMessageReset={(msg) => msg && !generating && void handleRegenerate(msg as Message)}

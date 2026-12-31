@@ -17,7 +17,6 @@ import {
   buildEffectiveParents,
   descendToLeaf,
   resolveActivePath,
-  resolveAncestorPath,
   sortMessagesByTime,
   type AiFeedbackStatus,
   type BranchTreeNode,
@@ -76,22 +75,12 @@ function mapMessage(row: typeof aiMessages.$inferSelect) {
 }
 
 // ─── 消息分支树 ───────────────────────────────────────────────────────────────
-// 算法与前端共用 @zenith/shared/ai/branch-tree：服务端在落库行上推导有效父节点并对外输出，
-// 前端在 API 返回行上复用同一实现，两侧不再各自维护一份。
-
-interface MsgNode extends BranchTreeNode {
-  role: 'system' | 'user' | 'assistant';
-  content: string;
-  createdAt: Date;
-}
-
-async function loadMsgNodes(conversationId: number): Promise<MsgNode[]> {
+async function loadMsgNodes(conversationId: number): Promise<BranchTreeNode[]> {
   return db
     .select({
       id: aiMessages.id,
       parentId: aiMessages.parentId,
       role: aiMessages.role,
-      content: aiMessages.content,
       createdAt: aiMessages.createdAt,
     })
     .from(aiMessages)
@@ -99,14 +88,38 @@ async function loadMsgNodes(conversationId: number): Promise<MsgNode[]> {
     .orderBy(aiMessages.createdAt, aiMessages.id);
 }
 
+async function loadAncestorMessages(conversationId: number, leafId: number | null) {
+  if (leafId === null) return [];
+  const result = await db.execute<{
+    id: number;
+    role: typeof aiMessages.$inferSelect.role;
+    content: string;
+    created_at: Date;
+  }>(sql`
+    with recursive path as (
+      select id, parent_id, 1 as depth from ai_messages where conversation_id = ${conversationId} and id = ${leafId}
+      union all
+      select message.id, message.parent_id, path.depth + 1 from path inner join ai_messages message
+      on message.id = path.parent_id and message.conversation_id = ${conversationId} where message.id < path.id
+    )
+    select message.id, message.role, message.content, message.created_at
+    from path join ai_messages message on message.id = path.id order by path.depth desc
+  `);
+  return result.map(({ created_at, ...row }) => ({ ...row, createdAt: created_at }));
+}
+
 /** 当前激活路径的叶子消息 ID（发送新消息时作为 user 消息的父节点） */
 export async function getActivePathLeafId(
   conversationId: number,
   activeLeafMsgId: number | null,
 ): Promise<number | null> {
-  const rows = await loadMsgNodes(conversationId);
-  const path = resolveActivePath(rows, activeLeafMsgId);
-  return path.length > 0 ? path[path.length - 1].id : null;
+  if (activeLeafMsgId === null) return null;
+  const [leaf] = await db
+    .select({ id: aiMessages.id })
+    .from(aiMessages)
+    .where(and(eq(aiMessages.conversationId, conversationId), eq(aiMessages.id, activeLeafMsgId)))
+    .limit(1);
+  return leaf?.id ?? null;
 }
 
 /** 激活路径末条 user 消息 ID（重新生成时 assistant 兄弟分支的父节点） */
@@ -114,20 +127,24 @@ export async function getActivePathLastUserId(
   conversationId: number,
   activeLeafMsgId: number | null,
 ): Promise<number | null> {
-  const rows = await loadMsgNodes(conversationId);
-  const path = resolveActivePath(rows, activeLeafMsgId);
-  for (let i = path.length - 1; i >= 0; i--) {
-    if (path[i].role === 'user') return path[i].id;
-  }
-  return null;
+  const path = await loadAncestorMessages(conversationId, activeLeafMsgId);
+  return path.findLast((message) => message.role === 'user')?.id ?? null;
 }
 
 /** 切换分支：以任意消息为起点沿最新子分支下探到叶子并激活 */
 export async function switchConversationBranch(conversationId: number, msgId: number): Promise<number> {
   const conv = await ensureConversationOwner(conversationId);
-  const rows = await loadMsgNodes(conversationId);
-  if (!rows.some((r) => r.id === msgId)) throw new HTTPException(404, { message: '消息不存在' });
-  const leafId = descendToLeaf(rows, msgId);
+  const [target] = await db.execute<{ id: number }>(sql`
+    with recursive path as (
+      select id, 0 as depth from ai_messages where id = ${msgId} and conversation_id = ${conversationId}
+      union all
+      select child.id, path.depth + 1 from path cross join lateral (
+        select id from ai_messages where conversation_id = ${conversationId} and parent_id = path.id
+        order by created_at desc, id desc limit 1
+      ) child
+    ) select id from path order by depth desc limit 1
+  `);
+  const leafId = requireRow(target, '消息不存在').id;
   await db.update(aiConversations).set({ activeLeafMsgId: leafId }).where(eq(aiConversations.id, conversationId));
   // Mastra thread 镜像同步为新激活路径(下一轮生成的上下文来源)
   const { rebuildThreadMirror } = await import('./ai-memory.service');
@@ -218,20 +235,6 @@ export async function deleteConversation(id: number) {
   // Mastra thread 镜像随对话删除(失败不阻塞)
   const { deleteThreadMirror } = await import('./ai-memory.service');
   void deleteThreadMirror(id);
-}
-
-export async function listMessages(conversationId: number) {
-  await ensureConversationOwner(conversationId);
-  // 刻意返回全部分支的完整消息树：前端以本地镜像切换分支、即时重算展示路径（pages/ai/chat/hooks/useMessageTree），
-  // 不能只给激活路径或分页；大字段已在写入侧裁剪（kbReferences 200 字 / 工具结果 2000 字）
-  const rows = await db
-    .select()
-    .from(aiMessages)
-    .where(eq(aiMessages.conversationId, conversationId))
-    .orderBy(aiMessages.createdAt, aiMessages.id);
-  // 对外统一输出"有效父节点"（legacy 线性数据按时间序推导），前端据此构建分支树
-  const parents = buildEffectiveParents(rows);
-  return rows.map((r) => ({ ...mapMessage(r), parentId: parents.get(r.id) ?? null }));
 }
 
 export async function updateConversationTitle(id: number, title: string) {
@@ -358,41 +361,43 @@ export async function saveMessages(
   /** user 消息附带的图片（managed file id 数组） */
   userImages: string[] | null = null,
 ) {
-  const [userRow] = await db
-    .insert(aiMessages)
-    .values({
-      conversationId,
-      parentId: userParentId,
-      role: 'user',
-      content: userContent,
-      tokensInput: 0,
-      tokensOutput: 0,
-      images: userImages,
-    })
-    .returning({ id: aiMessages.id });
-  const [assistantRow] = await db
-    .insert(aiMessages)
-    .values({
-      conversationId,
-      parentId: userRow?.id ?? null,
-      role: 'assistant',
-      content: assistantContent,
-      reasoning: meta.reasoning ?? null,
-      model: snapshot?.model ?? null,
-      tokensInput,
-      tokensOutput,
-      ttftMs: meta.ttftMs ?? null,
-      durationMs: meta.durationMs ?? null,
-      trace: meta.trace ?? null,
-      toolCalls: meta.toolCalls ?? null,
-      kbReferences: meta.kbReferences ?? null,
-    })
-    .returning({ id: aiMessages.id });
-  await db
-    .update(aiConversations)
-    .set({ activeLeafMsgId: assistantRow?.id ?? null, ...(snapshot ? { providerSnapshot: snapshot } : {}) })
-    .where(eq(aiConversations.id, conversationId));
-  return { userMsgId: userRow?.id ?? null, assistantMsgId: assistantRow?.id ?? null };
+  return db.transaction(async (tx) => {
+    const [userRow] = await tx
+      .insert(aiMessages)
+      .values({
+        conversationId,
+        parentId: userParentId,
+        role: 'user',
+        content: userContent,
+        tokensInput: 0,
+        tokensOutput: 0,
+        images: userImages,
+      })
+      .returning({ id: aiMessages.id });
+    const [assistantRow] = await tx
+      .insert(aiMessages)
+      .values({
+        conversationId,
+        parentId: userRow?.id ?? null,
+        role: 'assistant',
+        content: assistantContent,
+        reasoning: meta.reasoning ?? null,
+        model: snapshot?.model ?? null,
+        tokensInput,
+        tokensOutput,
+        ttftMs: meta.ttftMs ?? null,
+        durationMs: meta.durationMs ?? null,
+        trace: meta.trace ?? null,
+        toolCalls: meta.toolCalls ?? null,
+        kbReferences: meta.kbReferences ?? null,
+      })
+      .returning({ id: aiMessages.id });
+    await tx
+      .update(aiConversations)
+      .set({ activeLeafMsgId: assistantRow?.id ?? null, ...(snapshot ? { providerSnapshot: snapshot } : {}) })
+      .where(eq(aiConversations.id, conversationId));
+    return { userMsgId: userRow?.id ?? null, assistantMsgId: assistantRow?.id ?? null };
+  });
 }
 
 /**
@@ -407,37 +412,38 @@ export async function saveAssistantMessage(
   meta: AssistantMessageMeta = {},
   parentId: number | null = null,
 ) {
-  const [assistantRow] = await db
-    .insert(aiMessages)
-    .values({
-      conversationId,
-      parentId,
-      role: 'assistant',
-      content: assistantContent,
-      reasoning: meta.reasoning ?? null,
-      model: snapshot?.model ?? null,
-      tokensInput,
-      tokensOutput,
-      ttftMs: meta.ttftMs ?? null,
-      durationMs: meta.durationMs ?? null,
-      trace: meta.trace ?? null,
-      toolCalls: meta.toolCalls ?? null,
-      kbReferences: meta.kbReferences ?? null,
-    })
-    .returning({ id: aiMessages.id });
-  await db
-    .update(aiConversations)
-    .set({ activeLeafMsgId: assistantRow?.id ?? null, ...(snapshot ? { providerSnapshot: snapshot } : {}) })
-    .where(eq(aiConversations.id, conversationId));
-  return { assistantMsgId: assistantRow?.id ?? null };
+  return db.transaction(async (tx) => {
+    const [assistantRow] = await tx
+      .insert(aiMessages)
+      .values({
+        conversationId,
+        parentId,
+        role: 'assistant',
+        content: assistantContent,
+        reasoning: meta.reasoning ?? null,
+        model: snapshot?.model ?? null,
+        tokensInput,
+        tokensOutput,
+        ttftMs: meta.ttftMs ?? null,
+        durationMs: meta.durationMs ?? null,
+        trace: meta.trace ?? null,
+        toolCalls: meta.toolCalls ?? null,
+        kbReferences: meta.kbReferences ?? null,
+      })
+      .returning({ id: aiMessages.id });
+    await tx
+      .update(aiConversations)
+      .set({ activeLeafMsgId: assistantRow?.id ?? null, ...(snapshot ? { providerSnapshot: snapshot } : {}) })
+      .where(eq(aiConversations.id, conversationId));
+    return { assistantMsgId: assistantRow?.id ?? null };
+  });
 }
 
 /**
  * 重新生成前校验：激活路径最后一条消息必须是 user 消息（或存在可回溯的 user 消息）。
  */
 export async function hasTrailingUserMessage(conversationId: number, activeLeafMsgId: number | null = null) {
-  const rows = await loadMsgNodes(conversationId);
-  const path = resolveActivePath(rows, activeLeafMsgId);
+  const path = await loadAncestorMessages(conversationId, activeLeafMsgId);
   return path.length > 0 && path[path.length - 1].role === 'user';
 }
 
@@ -446,11 +452,7 @@ export async function getActivePathRaw(
   conversationId: number,
   options: { activeLeafMsgId?: number | null; upToMsgId?: number | null } = {},
 ): Promise<Array<{ id: number; role: 'system' | 'user' | 'assistant'; content: string; createdAt: Date }>> {
-  const nodes = await loadMsgNodes(conversationId);
-  const path = options.upToMsgId
-    ? resolveAncestorPath(nodes, options.upToMsgId)
-    : resolveActivePath(nodes, options.activeLeafMsgId ?? null);
-  return path.map((n) => ({ id: n.id, role: n.role, content: n.content, createdAt: n.createdAt }));
+  return loadAncestorMessages(conversationId, options.upToMsgId ?? options.activeLeafMsgId ?? null);
 }
 
 /**
@@ -465,9 +467,22 @@ export async function deleteMessage(conversationId: number, messageId: number) {
     .where(and(eq(aiMessages.id, messageId), eq(aiMessages.conversationId, conversationId)));
   requireRow(msg, '消息不存在');
   if (msg.role !== 'assistant') throw new HTTPException(400, { message: '只能删除 AI 回复消息' });
-  await db.delete(aiMessages).where(eq(aiMessages.id, messageId));
+  const activeLeafMsgId = conv.activeLeafMsgId === messageId ? msg.parentId : conv.activeLeafMsgId;
+  await db.transaction(async (tx) => {
+    await tx
+      .update(aiMessages)
+      .set({ parentId: msg.parentId })
+      .where(and(eq(aiMessages.parentId, messageId), eq(aiMessages.conversationId, conversationId)));
+    await tx.delete(aiMessages).where(and(eq(aiMessages.id, messageId), eq(aiMessages.conversationId, conversationId)));
+    if (activeLeafMsgId !== conv.activeLeafMsgId) {
+      await tx
+        .update(aiConversations)
+        .set({ activeLeafMsgId })
+        .where(and(eq(aiConversations.id, conversationId), eq(aiConversations.activeLeafMsgId, messageId)));
+    }
+  });
   const { rebuildThreadMirror } = await import('./ai-memory.service');
-  await rebuildThreadMirror(conversationId, conv.userId, { activeLeafMsgId: conv.activeLeafMsgId });
+  await rebuildThreadMirror(conversationId, conv.userId, { activeLeafMsgId });
 }
 
 /**

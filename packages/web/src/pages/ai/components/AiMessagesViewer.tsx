@@ -32,7 +32,7 @@ export default function AiMessagesViewer({
   userMeta,
   maxHeight = 480,
 }: AiMessagesViewerProps) {
-  const chats = useMemo(() => messages.map(convertApiMessage), [messages]);
+  const chats = useMemo(() => messages.map((message) => convertApiMessage(message)), [messages]);
 
   // 与聊天页共用内容项渲染器（工具调用 / 记忆更新 / 知识库引用）；只读场景无管理入口
   const contentRenderers = useMemo(() => buildContentItemRenderers(), []);

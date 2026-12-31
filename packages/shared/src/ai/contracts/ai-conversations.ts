@@ -1,5 +1,13 @@
 import * as z from 'zod';
-import { dateRangeBound, idParam, paginated, paginationQuery, queryBool, queryEnum } from '../../core/api-schemas';
+import {
+  dateRangeBound,
+  idParam,
+  idQuery,
+  paginated,
+  paginationQuery,
+  queryBool,
+  queryEnum,
+} from '../../core/api-schemas';
 import { defineContract, op } from '../../core/contract';
 import { AI_FEEDBACK_STATUSES } from '../constants';
 import {
@@ -14,7 +22,13 @@ import {
   updateAiConversationTagsSchema,
   updateAiFeedbackStatusSchema,
 } from '../validation';
-import { aiFeedbackContextSchema, aiFeedbackItemSchema, aiMessageIdParam, aiMessageSchema } from './ai-messages';
+import {
+  aiChatMessageDetailsSchema,
+  aiChatMessageSchema,
+  aiFeedbackContextSchema,
+  aiFeedbackItemSchema,
+  aiMessageIdParam,
+} from './ai-messages';
 
 // ─── 实体 ────────────────────────────────────────────────────────────────────
 
@@ -38,7 +52,7 @@ export const aiConversationSchema = z
     knowledgeBaseId: z.int().nullable().meta({ description: '挂载的知识库 ID' }),
     agentId: z.int().nullable().meta({ description: '关联的智能体 ID' }),
     tags: z.array(z.string()).meta({ description: '用户自定义标签' }),
-    activeLeafMsgId: z.int().nullable().meta({ description: '分支树当前激活叶子消息 ID（null = 线性对话）' }),
+    activeLeafMsgId: z.int().nullable().meta({ description: '当前激活分支的叶子消息 ID' }),
     createdAt: z.string(),
     updatedAt: z.string(),
   })
@@ -150,8 +164,15 @@ export const aiConversationContract = defineContract(
     messages: op.get('/{id}/messages', {
       access: 'authenticated',
       params: idParam,
-      response: z.array(aiMessageSchema),
-      summary: '获取对话消息历史',
+      query: z.object({ beforeId: idQuery('上一批最早消息的父节点 ID') }),
+      response: z.object({ list: z.array(aiChatMessageSchema), nextBeforeId: z.int().nullable() }),
+      summary: '按当前分支读取对话消息历史',
+    }),
+    messageDetails: op.get('/{id}/messages/{msgId}/details', {
+      access: 'authenticated',
+      params: idParam.extend(aiMessageIdParam.shape),
+      response: aiChatMessageDetailsSchema,
+      summary: '读取消息的推理、工具调用、引用和追踪',
     }),
     rename: op.put('/{id}/rename', {
       command: { type: 'ai.ai.conversations.rename', execution: 'sync', idempotency: 'required', maxExecutionMs: 2000 },

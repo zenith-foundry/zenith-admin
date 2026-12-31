@@ -340,6 +340,7 @@ exports[`路由表快照 > 完整路由表保持不变 1`] = `
   "GET /api/ai/conversations/:id/active-generation",
   "GET /api/ai/conversations/:id/export",
   "GET /api/ai/conversations/:id/messages",
+  "GET /api/ai/conversations/:id/messages/:msgId/details",
   "GET /api/ai/conversations/:id/share",
   "GET /api/ai/conversations/admin/feedback",
   "GET /api/ai/conversations/admin/feedback/:msgId/context",

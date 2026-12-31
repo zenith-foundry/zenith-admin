@@ -1,5 +1,19 @@
 import { timestampColumns, idColumn, sortColumn, timestamptz } from './common';
-import { pgTable, varchar, pgEnum, integer, boolean, text, jsonb, uniqueIndex, index } from './pg-core';
+import {
+  pgTable,
+  varchar,
+  pgEnum,
+  integer,
+  boolean,
+  text,
+  jsonb,
+  uniqueIndex,
+  unique,
+  foreignKey,
+  index,
+  check,
+} from './pg-core';
+import { sql } from 'drizzle-orm';
 import type { AiModelSettings, AiModelFallbackRef, AiUserSettingsPatch } from '@zenith/shared/ai';
 import { auditColumns, users, tenantIdColumn } from './core';
 
@@ -132,6 +146,14 @@ export const aiMessages = pgTable(
   },
   (t) => [
     index('ai_messages_conversation_idx').on(t.conversationId, t.createdAt),
+    index('ai_messages_siblings_idx').on(t.conversationId, t.parentId, t.role, t.id),
+    unique('ai_messages_conversation_message').on(t.conversationId, t.id),
+    foreignKey({
+      name: 'ai_messages_parent_in_conversation',
+      columns: [t.conversationId, t.parentId],
+      foreignColumns: [t.conversationId, t.id],
+    }),
+    check('ai_messages_parent_precedes_child', sql`${t.parentId} < ${t.id}`),
     index('ai_messages_created_at_idx').on(t.createdAt),
   ],
 );

@@ -1,46 +1,43 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Dispatch, RefObject, SetStateAction } from 'react';
-import type { AiConversation, AiMessage } from '@zenith/shared/ai';
-import { computeBranchInfo, resolveActivePath } from '@zenith/shared/ai';
+import type { AiChatMessage, AiChatMessageDetails, AiConversation, BranchInfo } from '@zenith/shared/ai';
+import { aiConversationContract } from '@zenith/shared/ai';
+import { useQueryClient } from '@tanstack/react-query';
 import { switchConversationBranch } from '@/hooks/queries/ai-extras';
+import { aiConversationKeys } from '@/hooks/queries/ai-conversations';
+import { api } from '@/lib/contract-query';
 import { convertApiMessage, type ChatMessage as Message } from '../message-adapters';
 import type { AIChatDialogueInstance } from '../chat-utils';
 
 interface UseMessageTreeOptions {
   activeConvId: number | null;
-  /** 会话消息查询结果（全量消息树） */
-  apiMessages: AiMessage[] | undefined;
+  apiMessages: AiChatMessage[] | undefined;
   generating: boolean;
-  conversations: AiConversation[];
   dialogueRef: RefObject<AIChatDialogueInstance | null>;
   setMessages: Dispatch<SetStateAction<Message[]>>;
   setConversations: Dispatch<SetStateAction<AiConversation[]>>;
 }
 
 /**
- * 消息分支树的本地镜像：全量 API 消息 + 激活叶子 → 展示路径；
- * 切入会话时初始化叶子与滚底，生成中冻结同步以免打断流式气泡；分支切换即时生效。
+ * 消息窗口由服务端按分支组织。生成期间由流式气泡持有页面状态。
  */
 export function useMessageTree({
   activeConvId,
   apiMessages,
   generating,
-  conversations,
   dialogueRef,
   setMessages,
   setConversations,
 }: UseMessageTreeOptions) {
-  /** 已完成叶子/滚动初始化的会话(同一会话的后续数据刷新不再重置) */
+  const queryClient = useQueryClient();
   const syncedConvRef = useRef<number | null>(null);
-  /** 分支树：全量 API 消息与激活叶子（本地镜像，切换分支即时生效） */
-  const [allApiMessages, setAllApiMessages] = useState<AiMessage[]>([]);
-  const [activeLeafId, setActiveLeafId] = useState<number | null>(null);
+  const [allApiMessages, setAllApiMessages] = useState<AiChatMessage[]>([]);
+  const [details, setDetails] = useState<ReadonlyMap<number, AiChatMessageDetails>>(new Map());
 
   useEffect(() => {
     if (!activeConvId) {
       setMessages([]);
       setAllApiMessages([]);
-      setActiveLeafId(null);
       syncedConvRef.current = null;
       return;
     }
@@ -49,28 +46,52 @@ export function useMessageTree({
     // generating 归位后经本效应重放——否则中途重置叶子/滚动会造成聊天区闪动
     if (generating) return;
     setAllApiMessages(apiMessages);
-    // 激活叶子与滚底仅在切入该会话首次加载时初始化(以会话记录为准);
-    // 同一会话的后续数据刷新不得重置叶子(列表可能滞后)或跳动滚动条
     if (syncedConvRef.current !== activeConvId) {
       syncedConvRef.current = activeConvId;
-      const conv = conversations.find((c) => c.id === activeConvId);
-      setActiveLeafId(conv?.activeLeafMsgId ?? null);
       const scrollTimer = setTimeout(() => dialogueRef.current?.scrollToBottom(false), 120);
       return () => clearTimeout(scrollTimer);
     }
-    // oxlint-disable-next-line react/exhaustive-deps -- conversations 仅作初始叶子来源，避免列表刷新反复重置
-  }, [activeConvId, apiMessages, generating]);
+  }, [activeConvId, apiMessages, generating, dialogueRef, setMessages]);
 
   /** 分支信息（同父同角色兄弟 > 1 时展示切换器） */
-  const branchInfo = useMemo(() => computeBranchInfo(allApiMessages), [allApiMessages]);
+  const branchInfo = useMemo(() => {
+    const result = new Map<number, BranchInfo>();
+    for (const { id, siblings } of allApiMessages) {
+      if (siblings.length > 1) result.set(id, { siblings, index: siblings.indexOf(id) });
+    }
+    return result;
+  }, [allApiMessages]);
+  const detailIds = useMemo(
+    () => new Set(allApiMessages.filter((message) => message.hasDetails).map((message) => message.id)),
+    [allApiMessages],
+  );
 
-  // 激活路径变化 → 重算展示消息（生成中不重置，避免打断流式气泡）
   useEffect(() => {
     if (generating) return;
-    const path = resolveActivePath(allApiMessages, activeLeafId);
-    setMessages(path.map(convertApiMessage));
-    // oxlint-disable-next-line react/exhaustive-deps -- generating 变为 false 时由 done 流程主动 invalidate
-  }, [allApiMessages, activeLeafId]);
+    setMessages(allApiMessages.map((message) => convertApiMessage(message, details.get(message.id))));
+  }, [allApiMessages, details, generating, setMessages]);
+
+  const toggleMessageDetails = useCallback(
+    async (messageId: number) => {
+      if (!activeConvId) return;
+      if (details.has(messageId)) {
+        setDetails((previous) => {
+          const next = new Map(previous);
+          next.delete(messageId);
+          return next;
+        });
+        return;
+      }
+      const detail = await queryClient.fetchQuery({
+        queryKey: aiConversationKeys.messageDetails(activeConvId, messageId),
+        queryFn: ({ signal }) =>
+          api(aiConversationContract.messageDetails, { params: { id: activeConvId, msgId: messageId } }, { signal }),
+        staleTime: 5 * 60_000,
+      });
+      setDetails((previous) => new Map(previous).set(messageId, detail));
+    },
+    [activeConvId, details, queryClient],
+  );
 
   /** 分支切换：以目标兄弟消息为起点下探最新叶子并激活 */
   const handleSwitchBranch = useCallback(
@@ -78,7 +99,7 @@ export function useMessageTree({
       if (!activeConvId || generating) return;
       try {
         const res = await switchConversationBranch(activeConvId, siblingDbId);
-        setActiveLeafId(res.activeLeafMsgId);
+        await queryClient.resetQueries({ queryKey: aiConversationKeys.messages(activeConvId), exact: true });
         setConversations((prev) =>
           prev.map((c) => (c.id === activeConvId ? { ...c, activeLeafMsgId: res.activeLeafMsgId } : c)),
         );
@@ -86,8 +107,16 @@ export function useMessageTree({
         /* 请求层已提示 */
       }
     },
-    [activeConvId, generating, setConversations],
+    [activeConvId, generating, queryClient, setConversations],
   );
 
-  return { allApiMessages, setAllApiMessages, activeLeafId, setActiveLeafId, branchInfo, handleSwitchBranch };
+  return {
+    allApiMessages,
+    setAllApiMessages,
+    branchInfo,
+    handleSwitchBranch,
+    detailIds,
+    details,
+    toggleMessageDetails,
+  };
 }

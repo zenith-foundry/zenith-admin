@@ -76,6 +76,36 @@ export const aiMessageSchema = z
 
 export type AiMessage = z.infer<typeof aiMessageSchema>;
 
+export const aiChatMessageSchema = aiMessageSchema
+  .pick({
+    id: true,
+    conversationId: true,
+    parentId: true,
+    role: true,
+    content: true,
+    model: true,
+    tokensInput: true,
+    tokensOutput: true,
+    ttftMs: true,
+    durationMs: true,
+    feedback: true,
+    images: true,
+    createdAt: true,
+  })
+  .extend({ hasDetails: z.boolean(), siblings: z.array(z.int()) })
+  .meta({ id: 'AiChatMessage' });
+export type AiChatMessage = z.infer<typeof aiChatMessageSchema>;
+
+export const aiChatMessageDetailsSchema = aiMessageSchema
+  .pick({
+    reasoning: true,
+    toolCalls: true,
+    references: true,
+    trace: true,
+  })
+  .meta({ id: 'AiChatMessageDetails' });
+export type AiChatMessageDetails = z.infer<typeof aiChatMessageDetailsSchema>;
+
 /**
  * 管理端反馈 / 审计列表条目：消息（不带推理 / trace / 工具调用 / 知识引用等重型字段，
  * 正文由服务端截断为导语）+ 反馈人 / 会话 / 前置提问上下文；trace 经上下文接口按需拉取。

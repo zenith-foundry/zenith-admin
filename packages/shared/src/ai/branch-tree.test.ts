@@ -50,22 +50,20 @@ describe('sortMessagesByTime', () => {
 });
 
 describe('buildEffectiveParents', () => {
-  it('显式 parentId 原样保留；指向不存在的节点视为根', () => {
+  it('显式 parentId 原样保留，包括未加载的父消息 ID', () => {
     const parents = buildEffectiveParents([
       node(1, null, 'user', 1),
       node(2, 1, 'assistant', 2),
       node(3, 999, 'user', 3),
     ]);
     expect(parents.get(2)).toBe(1);
-    expect(parents.get(3)).toBeNull();
+    expect(parents.get(3)).toBe(999);
   });
 
-  it('legacy 线性数据（parentId 全为 null）按时间序链接前一条', () => {
-    const legacy = [node(10, null, 'user', 1), node(11, null, 'assistant', 2), node(12, null, 'user', 3)];
-    const parents = buildEffectiveParents(legacy);
+  it('每个根节点都保留空父节点', () => {
+    const parents = buildEffectiveParents([node(10, null, 'user', 1), node(11, null, 'user', 2)]);
     expect(parents.get(10)).toBeNull();
-    expect(parents.get(11)).toBe(10);
-    expect(parents.get(12)).toBe(11);
+    expect(parents.get(11)).toBeNull();
   });
 
   it('对已归一化（服务端输出）的数据再次推导是幂等的', () => {
@@ -85,11 +83,6 @@ describe('resolveActivePath / descendToLeaf / resolveAncestorPath', () => {
     expect(resolveActivePath(tree, null).map((r) => r.id)).toEqual([1, 2, 3, 5]);
     expect(resolveActivePath(tree, 404).map((r) => r.id)).toEqual([1, 2, 3, 5]);
     expect(resolveActivePath([], null)).toEqual([]);
-  });
-
-  it('legacy 线性数据的激活路径覆盖全部消息', () => {
-    const legacy = [node(10, null, 'user', 1), node(11, null, 'assistant', 2), node(12, null, 'user', 3)];
-    expect(resolveActivePath(legacy, null).map((r) => r.id)).toEqual([10, 11, 12]);
   });
 
   it('从任意节点沿最新子分支下探到叶子', () => {

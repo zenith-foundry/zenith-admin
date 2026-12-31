@@ -10,7 +10,6 @@ const {
   createConversation,
   getConversation,
   deleteConversation,
-  listMessages,
   submitMessageFeedback,
   listFeedbackMessages,
   getFeedbackContext,
@@ -27,10 +26,21 @@ const {
 
 const router = new OpenAPIHono({ defaultHook: validationHook });
 
+const { listMessages, getMessageDetails } = lazyService(
+  () => import('../../services/ai/ai-conversation-messages.service'),
+);
+
 const getMessages = defineContractRoute(aiConversationContract.messages, {
   handler: async (c) => {
     const { id } = c.req.valid('param');
-    return c.json(okBody(await listMessages(id)), 200);
+    return c.json(okBody(await listMessages(id, c.req.valid('query'))), 200);
+  },
+});
+
+const messageDetails = defineContractRoute(aiConversationContract.messageDetails, {
+  handler: async (c) => {
+    const { id, msgId } = c.req.valid('param');
+    return c.json(okBody(await getMessageDetails(id, msgId)), 200);
   },
 });
 
@@ -138,6 +148,7 @@ mountCrud(
   { messages: { create: null } },
   [
     getMessages,
+    messageDetails,
     rename,
     togglePin,
     toggleArchive,

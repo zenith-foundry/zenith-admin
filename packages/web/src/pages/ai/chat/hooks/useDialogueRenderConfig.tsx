@@ -2,13 +2,16 @@ import { useCallback, useMemo } from 'react';
 import { Button, Space, Tooltip } from '@douyinfe/semi-ui';
 import type { RenderActionProps, RenderTitleProps } from '@douyinfe/semi-ui/lib/es/aiChatDialogue/interface';
 import { ChevronLeft, ChevronRight, Square, Volume2 } from 'lucide-react';
-import type { BranchInfo } from '@zenith/shared/ai';
+import type { AiChatMessageDetails, BranchInfo } from '@zenith/shared/ai';
 import { renderUserDialogueAvatar } from '../dialogue-avatar';
 import { formatMessageTime, type ChatMessage as Message } from '../message-adapters';
 import { dbIdOf } from '../chat-utils';
 
 interface UseDialogueRenderConfigOptions {
   branchInfo: Map<number, BranchInfo>;
+  detailIds: ReadonlySet<number>;
+  details: ReadonlyMap<number, AiChatMessageDetails>;
+  onToggleDetails: (id: number) => Promise<void>;
   generating: boolean;
   onSwitchBranch: (siblingDbId: number) => Promise<void>;
   speakingMsgId: string | null;
@@ -21,6 +24,9 @@ interface UseDialogueRenderConfigOptions {
  */
 export function useDialogueRenderConfig({
   branchInfo,
+  detailIds,
+  details,
+  onToggleDetails,
   generating,
   onSwitchBranch,
   speakingMsgId,
@@ -32,6 +38,7 @@ export function useDialogueRenderConfig({
       const msg = props.message;
       const dbId = dbIdOf(msg?.id);
       const info = dbId ? branchInfo.get(dbId) : undefined;
+      const detail = dbId ? details.get(dbId) : undefined;
       // 每条回复标注实际使用的模型(failover 场景下与选择器所选可能不同)
       const modelTag =
         msg?.role === 'assistant' && msg.model ? (
@@ -42,12 +49,27 @@ export function useDialogueRenderConfig({
           {formatMessageTime(msg.createdAt)}
         </span>
       ) : null;
-      if (!info && !modelTag && !timeTag) return props.defaultTitle;
+      if (!info && !modelTag && !timeTag && !(dbId && detailIds.has(dbId))) return props.defaultTitle;
       return (
         <Space spacing={4}>
           {props.defaultTitle}
           {modelTag}
           {timeTag}
+          {dbId && detailIds.has(dbId) && (
+            <Button
+              theme="borderless"
+              size="small"
+              disabled={generating}
+              onClick={() => void onToggleDetails(dbId).catch(() => {})}
+            >
+              {detail ? '收起生成详情' : '生成详情'}
+            </Button>
+          )}
+          {detail?.trace?.length ? (
+            <Tooltip content={detail.trace.map((step) => `${step.label} ${step.durationMs} ms`).join(' · ')}>
+              <span>调用链</span>
+            </Tooltip>
+          ) : null}
           {info && (
             <span
               style={{
@@ -80,7 +102,7 @@ export function useDialogueRenderConfig({
         </Space>
       );
     },
-    [branchInfo, generating, onSwitchBranch],
+    [branchInfo, detailIds, details, generating, onSwitchBranch, onToggleDetails],
   );
 
   return useMemo(

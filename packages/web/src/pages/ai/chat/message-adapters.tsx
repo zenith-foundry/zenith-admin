@@ -1,5 +1,5 @@
 import type { Message as AIChatMessage } from '@douyinfe/semi-ui/lib/es/aiChatDialogue';
-import type { AiMessage } from '@zenith/shared/ai';
+import type { AiChatMessage, AiChatMessageDetails, AiMessage } from '@zenith/shared/ai';
 import { fileContract } from '@zenith/shared/platform';
 import { config } from '@/config';
 import { urlOf } from '@/lib/contract-query';
@@ -83,13 +83,20 @@ export function buildUserContent(text: string, imageUrls: string[]): NonNullable
 }
 
 /** DB 消息 DTO → Semi Message（思维链 / 图片 / 模型标注 / 反馈状态） */
-export function convertApiMessage(m: AiMessage): ChatMessage {
+export function convertApiMessage(m: AiMessage | AiChatMessage, details?: AiChatMessageDetails): ChatMessage {
+  const extra = 'reasoning' in m ? m : details;
   return {
     id: `api-${m.id}`,
     role: m.role,
     content:
       m.role === 'assistant'
-        ? buildAssistantContent(m.content, m.reasoning, true, m.toolCalls ?? undefined, m.references ?? undefined)
+        ? buildAssistantContent(
+            m.content,
+            extra?.reasoning,
+            true,
+            extra?.toolCalls ?? undefined,
+            extra?.references ?? undefined,
+          )
         : buildUserContent(
             m.content,
             (m.images ?? []).map(

@@ -23,6 +23,7 @@
   "GET /api/ai/conversations/:id/active-generation",
   "GET /api/ai/conversations/:id/export",
   "GET /api/ai/conversations/:id/messages",
+  "GET /api/ai/conversations/:id/messages/:msgId/details",
   "GET /api/ai/conversations/:id/share",
   "GET /api/ai/conversations/admin/feedback",
   "GET /api/ai/conversations/admin/feedback/:msgId/context",

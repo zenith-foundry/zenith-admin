@@ -2,10 +2,7 @@
  * AI 对话消息分支树（对齐 ChatGPT 数据模型）。
  *
  * 消息带 parentId 组成树；对话的 activeLeafMsgId 指定当前激活分支的叶子，激活路径 = 叶子的祖先链。
- * 历史数据 parentId 为 null（线性），按时间序推导隐式父节点兼容；所有新写入均带显式 parentId。
- *
- * 服务端（落库行）与前端（API 返回行）共用同一套算法，避免两侧各自实现造成漂移；
- * 服务端对外输出的 parentId 已是"有效父节点"，本模块在其上再次推导是幂等的。
+ * 每条根消息的 parentId 为 null。
  */
 
 export interface BranchTreeNode {
@@ -32,20 +29,9 @@ export function sortMessagesByTime<T extends BranchTreeNode>(rows: readonly T[])
   return [...rows].sort((a, b) => compareTime(a.createdAt, b.createdAt) || a.id - b.id);
 }
 
-/** 有效父节点：显式 parentId 优先（指向不存在的节点视为根）；legacy 空值按时间序链接前一条 legacy 消息 */
+/** 构建父节点映射，指向当前集合外的消息保留为未加载的父节点。 */
 export function buildEffectiveParents<T extends BranchTreeNode>(rows: readonly T[]): Map<number, number | null> {
-  const idSet = new Set(rows.map((r) => r.id));
-  const map = new Map<number, number | null>();
-  let prevLegacyId: number | null = null;
-  for (const row of sortMessagesByTime(rows)) {
-    if (row.parentId !== null) {
-      map.set(row.id, idSet.has(row.parentId) ? row.parentId : null);
-    } else {
-      map.set(row.id, prevLegacyId);
-      prevLegacyId = row.id;
-    }
-  }
-  return map;
+  return new Map(rows.map((row) => [row.id, row.parentId]));
 }
 
 /** 有效父节点 → 子节点列表（时间序）；根节点归于 `null` 键 */

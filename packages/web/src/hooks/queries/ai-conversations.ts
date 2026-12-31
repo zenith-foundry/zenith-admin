@@ -1,7 +1,7 @@
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
 import { aiConversationContract } from '@zenith/shared/ai';
 import { resourceKeyOf, type QueryOf } from '@zenith/shared/core';
-import { api, contractKey, useApiMutation, useApiQuery } from '@/lib/contract-query';
+import { api, contractKey, useApiMutation } from '@/lib/contract-query';
 
 /** 侧栏列表的筛选条件；分页参数（limit / offset）由无限加载自行补充 */
 export type AiConversationListParams = Pick<
@@ -18,6 +18,8 @@ export const aiConversationKeys = {
   list: (params: AiConversationListParams) => contractKey(aiConversationContract.list, { query: params }),
   messages: (id: number | null | undefined) =>
     contractKey(aiConversationContract.messages, { params: { id: id ?? 0 } }),
+  messageDetails: (id: number, msgId: number) =>
+    contractKey(aiConversationContract.messageDetails, { params: { id, msgId } }),
 };
 
 /** 会话列表无限加载（offset 分页，末页不足 pageSize 即为最后一页） */
@@ -34,7 +36,21 @@ export function useInfiniteAiConversationList(params: AiConversationListParams) 
 }
 
 export function useAiConversationMessages(id: number | null | undefined) {
-  return useApiQuery(aiConversationContract.messages, { params: { id: id ?? 0 } }, { enabled: !!id });
+  return useInfiniteQuery({
+    queryKey: aiConversationKeys.messages(id),
+    queryFn: ({ signal, pageParam }) =>
+      api(
+        aiConversationContract.messages,
+        {
+          params: { id: id ?? 0 },
+          query: { beforeId: pageParam },
+        },
+        { signal },
+      ),
+    enabled: !!id,
+    initialPageParam: undefined as number | undefined,
+    getNextPageParam: (page) => page.nextBeforeId ?? undefined,
+  });
 }
 
 /** 新建对话会出现在任意筛选条件的列表里，整体失效本域 */
