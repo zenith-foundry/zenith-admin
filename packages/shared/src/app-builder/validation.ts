@@ -142,8 +142,8 @@ export type UpdateAppBuilderRecordInput = z.infer<typeof updateAppBuilderRecordS
 export const executeAppBuilderActionSchema = z
   .object({
     action: appBuilderKeySchema.meta({ description: '模型动作键' }),
-    expectedRevision: z.int().positive().meta({ description: '记录当前修订号，用于乐观锁校验' }),
-    values: appBuilderRecordValuesSchema.meta({ description: '动作提案值，按同模型更新规则校验' }),
+    expectedRevision: z.int().positive().meta({ description: '主记录当前修订号，用于乐观锁校验' }),
+    inputs: appBuilderRecordValuesSchema.meta({ description: '业务动作声明的强类型输入值' }),
   })
   .strict()
   .meta({ id: 'ExecuteAppBuilderAction' });

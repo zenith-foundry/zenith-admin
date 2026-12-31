@@ -5,13 +5,16 @@
  * 数据权限策略裁剪。两层授权互不替代：页面可见不代表可读写字段，数据策略可写
  * 也不代表页面 / 表单对该角色开放。
  */
-import type {
-  AppBuilderDefinition,
-  AppBuilderForm,
-  AppBuilderModel,
-  AppBuilderNavigation,
-  AppBuilderPage,
-  AppBuilderRuntime,
+import {
+  collectAppBuilderActionApprovalProtection,
+  type AppBuilderAction,
+  type AppBuilderDefinition,
+  type AppBuilderForm,
+  type AppBuilderModel,
+  type AppBuilderNavigation,
+  type AppBuilderPage,
+  type AppBuilderRecordRef,
+  type AppBuilderRuntime,
 } from '@zenith/shared/app-builder';
 import type { AppBuilderCompiledManifest, AppBuilderCompiledModel } from '../../db/schema/app-builder';
 import {
@@ -35,6 +38,75 @@ export function roleAllowedForAppBuilder(roles: readonly string[] | undefined, a
   return actorRoles.some((role) => roles.includes(role));
 }
 
+function actionRecordRefModel(
+  action: AppBuilderAction,
+  ownerModelKey: string,
+  ref: AppBuilderRecordRef,
+): string | undefined {
+  if (ref.kind === 'main') return ownerModelKey;
+  if (ref.kind === 'input') {
+    const input = action.inputs.find((item) => item.key === ref.key);
+    return input?.type === 'record' ? input.model : undefined;
+  }
+  const step = action.steps.find((item) => item.key === ref.step);
+  return step?.kind === 'create' ? step.model : undefined;
+}
+
+function actionExecutableByActor(
+  action: AppBuilderAction,
+  ownerModelKey: string,
+  compiledByKey: ReadonlyMap<string, AppBuilderCompiledModel>,
+  actor: Pick<AppBuilderActor, 'roles' | 'userId'>,
+): boolean {
+  const writeFields = new Map<string, Set<string>>();
+  const fieldsFor = (modelKey: string, operation: 'create' | 'update') => {
+    const key = `${modelKey}:${operation}`;
+    const cached = writeFields.get(key);
+    if (cached) return cached;
+    const compiled = compiledByKey.get(modelKey);
+    const fields = compiled ? resolveEffectiveWriteFields(compiled, actor, operation) : new Set<string>();
+    writeFields.set(key, fields);
+    return fields;
+  };
+  const canOperate = (modelKey: string, operation: 'create' | 'update' | 'archive'): boolean => {
+    const compiled = compiledByKey.get(modelKey);
+    if (!compiled) return false;
+    return matchingModelPolicies(compiled, actor).some((policy) => policy.operations.includes(operation));
+  };
+  const canReadModel = (modelKey: string): boolean => {
+    const compiled = compiledByKey.get(modelKey);
+    return Boolean(
+      compiled && matchingModelPolicies(compiled, actor).some((policy) => policy.operations.includes('read')),
+    );
+  };
+  for (const input of action.inputs) {
+    if (input.type !== 'record' || !input.model) continue;
+    if (!compiledByKey.has(input.model) || !canReadModel(input.model)) return false;
+  }
+  for (const step of action.steps) {
+    if (step.kind === 'create') {
+      if (!canOperate(step.model, 'create')) return false;
+      const fields = fieldsFor(step.model, 'create');
+      if (Object.keys(step.values).some((key) => !fields.has(key))) return false;
+    } else if (step.kind === 'update') {
+      const modelKey = actionRecordRefModel(action, ownerModelKey, step.target);
+      if (!modelKey || !canOperate(modelKey, 'update')) return false;
+      const fields = fieldsFor(modelKey, 'update');
+      if (Object.keys(step.values).some((key) => !fields.has(key))) return false;
+    } else if (step.kind === 'archive') {
+      const modelKey = actionRecordRefModel(action, ownerModelKey, step.target);
+      if (!modelKey || !canOperate(modelKey, 'archive')) return false;
+    } else {
+      const sourceModel = actionRecordRefModel(action, ownerModelKey, step.source);
+      const targetModel = actionRecordRefModel(action, ownerModelKey, step.target);
+      if (!sourceModel || !targetModel || !canOperate(sourceModel, 'update')) return false;
+      if (!fieldsFor(sourceModel, 'update').has(step.field)) return false;
+      if (!canReadModel(targetModel)) return false;
+    }
+  }
+  return true;
+}
+
 function filterRuntimeModel(
   model: AppBuilderModel,
   compiled: AppBuilderCompiledModel,
@@ -47,7 +119,6 @@ function filterRuntimeModel(
   const createFields = resolveEffectiveWriteFields(compiled, actor, 'create');
   const updateFields = resolveEffectiveWriteFields(compiled, actor, 'update');
   const writeFields = new Set([...createFields, ...updateFields]);
-  const operations = new Set(policies.flatMap((policy) => policy.operations));
   return {
     ...model,
     fields: model.fields.filter((field) => readFields.has(field.key) || writeFields.has(field.key)),
@@ -62,11 +133,7 @@ function filterRuntimeModel(
       filters: filters.filter((field) => readFields.has(field)),
       ...(sort && readFields.has(sort.field) ? { sort } : {}),
     })),
-    actions: model.actions.flatMap((action) => {
-      if (!operations.has(action.kind)) return [];
-      const fields = action.fields.filter((field) => updateFields.has(field));
-      return action.kind === 'archive' || fields.length ? [{ ...action, fields }] : [];
-    }),
+    actions: model.actions.filter((action) => actionExecutableByActor(action, model.key, modelsByKey, actor)),
   };
 }
 
@@ -90,19 +157,19 @@ function filterRuntimeForm(
   const readFields = resolveEffectiveReadFields(compiled, actor, modelsByKey);
   const createFields = resolveEffectiveWriteFields(compiled, actor, 'create');
   const updateFields = resolveEffectiveWriteFields(compiled, actor, 'update');
+  const protectedFields =
+    collectAppBuilderActionApprovalProtection([...modelsByKey.values()]).fields.get(form.model) ?? new Set<string>();
+  const inputKeys = new Set((action?.inputs ?? []).map((input) => input.key));
   const fields = form.fields
     .filter((formField) => {
+      if (form.operation === 'action') return inputKeys.has(formField.key);
       if (!runtimeModel.fields.some((field) => field.key === formField.key)) return false;
       if (form.operation === 'create') {
         return createFields.has(formField.key) || (formField.readOnly && readFields.has(formField.key));
       }
-      if (form.operation === 'edit') {
-        return updateFields.has(formField.key) || (formField.readOnly && readFields.has(formField.key));
-      }
-      if (!action || action.kind === 'archive') return false;
       return (
-        action.fields.includes(formField.key) &&
-        (updateFields.has(formField.key) || (formField.readOnly && readFields.has(formField.key)))
+        (updateFields.has(formField.key) && !protectedFields.has(formField.key)) ||
+        (formField.readOnly && readFields.has(formField.key))
       );
     })
     .sort((left, right) => left.order - right.order);

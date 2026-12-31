@@ -1,6 +1,9 @@
 import * as z from 'zod';
 import {
-  APP_BUILDER_ACTION_KINDS,
+  APP_BUILDER_ACTION_CONDITION_OPERATORS,
+  APP_BUILDER_ACTION_CONDITION_SOURCES,
+  APP_BUILDER_ACTION_INPUT_TYPES,
+  APP_BUILDER_ACTION_MODES,
   APP_BUILDER_DEFINITION_VERSION,
   APP_BUILDER_FIELD_TYPES,
   APP_BUILDER_FORM_OPERATIONS,
@@ -82,14 +85,112 @@ export const appBuilderPolicySchema = z
 
 export type AppBuilderPolicy = z.infer<typeof appBuilderPolicySchema>;
 
+/** 业务动作输入：独立于模型字段的强类型输入（如调拨目的地、报废原因）。 */
+export const appBuilderActionInputSchema = z
+  .object({
+    key: appBuilderKeySchema,
+    label: appBuilderLabelSchema,
+    type: z.enum(APP_BUILDER_ACTION_INPUT_TYPES),
+    required: z.boolean().optional(),
+    options: z.array(appBuilderOptionSchema).max(APP_BUILDER_LIMITS.enumOptions).optional(),
+    model: appBuilderKeySchema.optional(),
+    defaultValue: appBuilderDynamicValueSchema.optional(),
+  })
+  .strict()
+  .meta({ id: 'AppBuilderActionInput' });
+
+export type AppBuilderActionInput = z.infer<typeof appBuilderActionInputSchema>;
+
+export const appBuilderRecordRefSchema = z
+  .discriminatedUnion('kind', [
+    z.object({ kind: z.literal('main') }).strict(),
+    z.object({ kind: z.literal('input'), key: appBuilderKeySchema }).strict(),
+    z.object({ kind: z.literal('step'), step: appBuilderKeySchema }).strict(),
+  ])
+  .meta({ id: 'AppBuilderRecordRef' });
+
+export type AppBuilderRecordRef = z.infer<typeof appBuilderRecordRefSchema>;
+
+export const appBuilderActionValueSchema = z
+  .discriminatedUnion('kind', [
+    z.object({ kind: z.literal('literal'), value: appBuilderDynamicValueSchema }).strict(),
+    z.object({ kind: z.literal('input'), key: appBuilderKeySchema }).strict(),
+    z.object({ kind: z.literal('main_field'), field: appBuilderKeySchema }).strict(),
+    z.object({ kind: z.literal('main_record') }).strict(),
+    z.object({ kind: z.literal('input_record'), key: appBuilderKeySchema }).strict(),
+    z.object({ kind: z.literal('step_record'), step: appBuilderKeySchema }).strict(),
+  ])
+  .meta({ id: 'AppBuilderActionValue' });
+
+export type AppBuilderActionValue = z.infer<typeof appBuilderActionValueSchema>;
+
+export const appBuilderActionConditionSchema = z
+  .object({
+    source: z.enum(APP_BUILDER_ACTION_CONDITION_SOURCES),
+    key: appBuilderKeySchema,
+    operator: z.enum(APP_BUILDER_ACTION_CONDITION_OPERATORS),
+    value: z
+      .union([appBuilderDynamicValueSchema, z.array(appBuilderDynamicValueSchema).max(APP_BUILDER_LIMITS.enumOptions)])
+      .optional(),
+  })
+  .strict()
+  .meta({ id: 'AppBuilderActionCondition' });
+
+export type AppBuilderActionCondition = z.infer<typeof appBuilderActionConditionSchema>;
+
+const appBuilderActionStepBaseShape = {
+  key: appBuilderKeySchema,
+  when: z.array(appBuilderActionConditionSchema).max(APP_BUILDER_LIMITS.actionConditions).optional(),
+};
+const appBuilderActionValuesSchema = z.record(appBuilderKeySchema, appBuilderActionValueSchema);
+
+export const appBuilderActionStepSchema = z
+  .discriminatedUnion('kind', [
+    z
+      .object({
+        ...appBuilderActionStepBaseShape,
+        kind: z.literal('create'),
+        model: appBuilderKeySchema,
+        values: appBuilderActionValuesSchema,
+      })
+      .strict(),
+    z
+      .object({
+        ...appBuilderActionStepBaseShape,
+        kind: z.literal('update'),
+        target: appBuilderRecordRefSchema,
+        values: appBuilderActionValuesSchema,
+      })
+      .strict(),
+    z
+      .object({
+        ...appBuilderActionStepBaseShape,
+        kind: z.literal('archive'),
+        target: appBuilderRecordRefSchema,
+      })
+      .strict(),
+    z
+      .object({
+        ...appBuilderActionStepBaseShape,
+        kind: z.literal('relate'),
+        source: appBuilderRecordRefSchema,
+        field: appBuilderKeySchema,
+        target: appBuilderRecordRefSchema,
+      })
+      .strict(),
+  ])
+  .meta({ id: 'AppBuilderActionStep' });
+
+export type AppBuilderActionStep = z.infer<typeof appBuilderActionStepSchema>;
+
 export const appBuilderActionSchema = z
   .object({
     key: appBuilderKeySchema,
     label: appBuilderLabelSchema,
-    kind: z.enum(APP_BUILDER_ACTION_KINDS),
-    fields: z.array(appBuilderKeySchema).max(APP_BUILDER_LIMITS.actionFields),
-    approval: z.boolean(),
+    mode: z.enum(APP_BUILDER_ACTION_MODES),
     workflowDefinitionId: z.int().positive().optional(),
+    inputs: z.array(appBuilderActionInputSchema).max(APP_BUILDER_LIMITS.actionInputs),
+    steps: z.array(appBuilderActionStepSchema).max(APP_BUILDER_LIMITS.actionSteps),
   })
   .strict()
   .meta({ id: 'AppBuilderAction' });

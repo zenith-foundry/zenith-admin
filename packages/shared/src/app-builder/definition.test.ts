@@ -44,11 +44,24 @@ function deviceLedger(): AppBuilderDefinition {
           {
             key: 'scrap',
             label: '报废',
-            kind: 'update',
-            fields: ['status'],
-            approval: true,
+            mode: 'ledger',
+            inputs: [{ key: 'reason', label: '报废原因', type: 'text', required: true }],
+            steps: [
+              {
+                key: 'update_status',
+                kind: 'update',
+                target: { kind: 'main' },
+                values: { status: { kind: 'literal', value: 'scrapped' } },
+              },
+            ],
           },
-          { key: 'archive_device', label: '归档', kind: 'archive', fields: [], approval: false },
+          {
+            key: 'archive_device',
+            label: '归档',
+            mode: 'immediate',
+            inputs: [],
+            steps: [{ key: 'archive_main', kind: 'archive', target: { kind: 'main' } }],
+          },
         ],
       },
     ],
@@ -106,13 +119,12 @@ function deviceLedger(): AppBuilderDefinition {
         roles: ['asset_admin'],
         fields: [
           {
-            key: 'status',
-            label: '目标状态',
+            key: 'reason',
+            label: '报废原因',
             order: 1,
             hidden: false,
             readOnly: false,
             required: true,
-            defaultValue: 'scrapped',
           },
         ],
       },
@@ -233,10 +245,15 @@ describe('compileAppBuilderDefinition', () => {
     model.views[0]!.sort = { field: 'nope', direction: 'asc' };
     model.policies[0]!.readFields = ['asset_no', 'hidden'];
     model.policies[0]!.role = 'asset_viewer';
-    model.actions[0]!.fields = ['status', 'missing_field'];
-    model.actions[1]!.fields = ['ghost'];
+    const scrapStep = model.actions[0]!.steps[0]!;
+    if (scrapStep.kind === 'update') {
+      (scrapStep.values as Record<string, unknown>)['missing_field'] = { kind: 'literal', value: 1 };
+    }
+    const archiveStep = model.actions[1]!.steps[0]!;
+    if (archiveStep.kind === 'archive') {
+      archiveStep.target = { kind: 'input', key: 'ghost' };
+    }
     definition.forms[0]!.fields[1]!.defaultValue = undefined;
-    definition.forms[2]!.fields[0]!.defaultValue = undefined;
     const result = compileAppBuilderDefinition(definition);
     expect(result.ok).toBe(false);
     expect(result.issues.map((issue) => `${issue.path}:${issue.code}`)).toEqual([
@@ -248,8 +265,9 @@ describe('compileAppBuilderDefinition', () => {
       'models[0].views[0].sort.field:unknown_sort_field',
       'models[0].policies[0].readFields[1]:unknown_read_field',
       'models[0].policies[1].role:duplicate_policy_role',
-      'models[0].actions[0].fields[1]:unknown_action_field',
-      'models[0].actions[1].fields[0]:unknown_action_field',
+      'models[0].actions[0].steps[0].values.status:action_step_value_type_mismatch',
+      'models[0].actions[0].steps[0].values.missing_field:unknown_action_step_field',
+      'models[0].actions[1].steps[0].target.key:unknown_action_step_input',
     ]);
   });
 
@@ -268,7 +286,7 @@ describe('compileAppBuilderDefinition', () => {
     definition.forms[2]!.actionKey = 'missing_action';
     definition.forms.push({
       key: 'device_scrap_bad',
-      label: '报废非法字段',
+      label: '报废非法输入',
       model: 'device',
       operation: 'action',
       actionKey: 'scrap',
@@ -289,7 +307,8 @@ describe('compileAppBuilderDefinition', () => {
     expect(codes).toContain('forms[1].fields[1].defaultValue:invalid_form_default_value');
     expect(codes).toContain('forms[1].fields[2].key:unknown_form_field');
     expect(codes).toContain('forms[2].actionKey:unknown_form_action');
-    expect(codes).toContain('forms[3].fields[0].key:form_action_field_not_allowed');
+    expect(codes).toContain('forms[3].fields[0].key:unknown_form_action_input');
+    expect(codes).toContain('forms[3].fields:action_form_missing_input');
     expect(codes).toContain('pages[0].viewKey:unknown_page_view');
     expect(codes).toContain('pages[0].createFormKey:page_form_operation_mismatch');
     expect(codes).toContain('pages[0].detailPageKey:unknown_detail_page');

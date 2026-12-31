@@ -16,14 +16,8 @@ import {
   presentAppBuilderChange,
   type AppBuilderChangeRow,
 } from './app-builder-change-store';
-import {
-  baseMetadataScopeSql,
-  executeRows,
-  fieldScopePredicateSql,
-  operationScopePredicateSql,
-  tableRef,
-} from './app-builder-runtime-sql';
-import { applyApprovedChangeInTransaction } from './app-builder-runtime.service';
+import { baseMetadataScopeSql, executeRows, operationScopePredicateSql, tableRef } from './app-builder-runtime-sql';
+import { applyApprovedChangeInTransaction } from './app-builder-action-runner';
 import { withAppBuilderRuntimeTransaction, type AppBuilderTransactionContext } from './app-builder.service';
 import { requireBusinessApprovalInstance } from '../workflow/public/business-launch';
 import { exactTenantCondition, getEffectiveTenantId } from '../../lib/tenant';
@@ -48,33 +42,10 @@ function visibleChangeInModel(ctx: AppBuilderTransactionContext, model: AppBuild
 }
 
 export async function presentVisibleAppBuilderChange(
-  ctx: AppBuilderTransactionContext,
+  _ctx: AppBuilderTransactionContext,
   row: AppBuilderChangeRow,
 ): Promise<AppBuilderPendingChange> {
-  const model = ctx.modelsByKey.get(row.model);
-  if (!model) return presentAppBuilderChange(row, new Set());
-  const fields = Object.keys(row.values);
-  if (fields.length === 0) return presentAppBuilderChange(row, new Set());
-  const readable = fields.map((fieldKey) => {
-    const field = model.fields.find(({ key }) => key === fieldKey);
-    if (!field) return sql`FALSE`;
-    const policy = fieldScopePredicateSql(model, ctx.actor, 'read', fieldKey, ctx.departmentId);
-    const proposedValue = row.values[fieldKey];
-    if (field.type !== 'relation' || proposedValue === null) return policy;
-    const target = field.targetModel ? ctx.modelsByKey.get(field.targetModel) : undefined;
-    if (!target || typeof proposedValue !== 'number') return sql`FALSE`;
-    return sql`(${policy}) AND EXISTS (SELECT 1 FROM ${tableRef(target.tableName)}
-      WHERE ${scopeForChangeRow(ctx, target, sql`${proposedValue}`)} AND "archived_at" IS NULL)`;
-  });
-  const [rowProjection] = await executeRows<{ permissions: boolean[] }>(
-    ctx.tx,
-    sql`
-    SELECT ARRAY[${sql.join(readable, sql`, `)}] AS permissions
-    FROM ${tableRef(model.tableName)}
-    WHERE ${scopeForChangeRow(ctx, model, sql`${row.recordId}`)}
-  `,
-  );
-  return presentAppBuilderChange(row, new Set(fields.filter((_, index) => rowProjection?.permissions[index])));
+  return presentAppBuilderChange(row);
 }
 
 export async function listAppBuilderChanges(appId: number, page: number, pageSize: number) {
@@ -117,7 +88,7 @@ export async function getAppBuilderWorkflowChange(changeId: number, instanceId: 
   return withAppBuilderRuntimeTransaction(link.appId, async (ctx) => {
     const change = await loadAppBuilderChange(ctx.tx, ctx.app.id, ctx.app.tenantId, changeId);
     const model = ctx.modelsByKey.get(change.model);
-    if (!model || change.releaseVersion !== ctx.release.version) return presentAppBuilderChange(change, new Set());
+    if (!model || change.releaseVersion !== ctx.release.version) return presentAppBuilderChange(change);
     const [{ visible }] = await executeRows<{ visible: boolean }>(
       ctx.tx,
       sql`
@@ -175,23 +146,13 @@ export async function decideAppBuilderChange(appId: number, changeId: number, in
           try {
             // The savepoint keeps the approval transaction usable when a live constraint rejects the proposal.
             record = await tx.transaction((savepoint) =>
-              applyApprovedChangeInTransaction(
-                { ...ctx, tx: savepoint },
-                {
-                  actor,
-                  modelKey: change.model,
-                  recordId: change.recordId,
-                  actionKey: change.action,
-                  values: change.values,
-                  expectedRecordRevision: change.recordRevision,
-                  releaseVersion: change.releaseVersion,
-                  changeId: change.id,
-                },
-              ),
+              applyApprovedChangeInTransaction({ ...ctx, tx: savepoint }, change),
             );
             status = 'applied';
           } catch (error) {
-            if (!(error instanceof HTTPException) || ![400, 404, 409, 422].includes(error.status)) throw error;
+            if (!(error instanceof HTTPException) || ![400, 403, 404, 409, 422].includes(error.status)) {
+              throw error;
+            }
           }
         }
       }

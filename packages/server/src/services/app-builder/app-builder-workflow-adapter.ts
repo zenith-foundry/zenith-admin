@@ -9,7 +9,7 @@ import type { WorkflowBusinessAdapter } from '../../lib/workflow-business-types'
 import { actorFromUser, type AppBuilderActor } from './app-builder-authorization';
 import { finishAppBuilderChange, type AppBuilderChangeRow } from './app-builder-change-store';
 import { assertAppBuilderApprover } from './app-builder-changes.service';
-import { applyApprovedChangeInTransaction } from './app-builder-runtime.service';
+import { applyApprovedChangeInTransaction } from './app-builder-action-runner';
 import { applyAppBuilderFence, loadActiveReleaseContext, resolveActorDepartmentId } from './app-builder.service';
 
 type InstanceReference = { id: number; tenantId: number | null; bizId?: string | null; definitionId: number };
@@ -136,16 +136,7 @@ export const appBuilderWorkflowAdapter: WorkflowBusinessAdapter = {
         const actor = await approvedActor(savepoint, change);
         const ctx = await approvalContext(savepoint, change, actor);
         await assertAppBuilderApprover(ctx, change);
-        await applyApprovedChangeInTransaction(ctx, {
-          actor: ctx.actor,
-          modelKey: change.model,
-          recordId: change.recordId,
-          actionKey: change.action,
-          values: change.values,
-          expectedRecordRevision: change.recordRevision,
-          releaseVersion: change.releaseVersion,
-          changeId: change.id,
-        });
+        await applyApprovedChangeInTransaction(ctx, change);
       });
       status = 'applied';
     } catch (error) {

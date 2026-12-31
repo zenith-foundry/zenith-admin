@@ -50,7 +50,7 @@ export async function submitAppBuilderForm(
     return executeAppBuilderActionInContext(ctx, model, plan.recordId!, {
       action: plan.action!.key,
       expectedRevision: plan.expectedRevision!,
-      values: plan.values,
+      inputs: plan.values,
     });
   });
 }

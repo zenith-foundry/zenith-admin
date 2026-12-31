@@ -64,12 +64,14 @@ function withQuery(path, query) {
   return text ? `${path}?${text}` : path;
 }
 
-async function call(token, method, path, body, accepted = [200]) {
+async function call(token, method, path, body, accepted = [200], explicitIdempotencyKey) {
   const headers = {};
   if (token) headers.authorization = `Bearer ${token}`;
   if (body !== undefined) headers['content-type'] = 'application/json';
   const naturalOrProtocolOnly = path.startsWith('/api/auth/') || path.endsWith('/validate') || method === 'GET';
-  if (!naturalOrProtocolOnly) headers['idempotency-key'] = nextIdempotencyKey(path);
+  if (!naturalOrProtocolOnly) {
+    headers['idempotency-key'] = explicitIdempotencyKey ?? nextIdempotencyKey(path);
+  }
 
   const retryableStatuses = new Set([502, 503, 504]);
   const maxAttempts = 8;
@@ -266,9 +268,16 @@ function buildDefinition(actorRoles) {
           {
             key: 'retire',
             label: '报废',
-            kind: 'update',
-            fields: ['status'],
-            approval: true,
+            mode: 'ledger',
+            inputs: [{ key: 'reason', label: '报废原因', type: 'text', required: true }],
+            steps: [
+              {
+                key: 'update_status',
+                kind: 'update',
+                target: { kind: 'main' },
+                values: { status: { kind: 'literal', value: 'retired' } },
+              },
+            ],
           },
         ],
       },
@@ -330,7 +339,7 @@ check(emptyValidation?.ok === false && emptyValidation.issues.length > 0, 'valid
 const invalidDefinition = clone(definition);
 invalidDefinition.models[0].fields.find((field) => field.key === 'vendor').targetModel = 'missing_model';
 invalidDefinition.models[0].views[0].columns.push('missing_column');
-invalidDefinition.models[0].actions[0].fields.push('missing_action_field');
+invalidDefinition.models[0].actions[0].steps[0].values.missing_action_field = { kind: 'literal', value: 1 };
 invalidDefinition.models[0].policies[0].readFields.push('missing_read_field');
 const invalidValidation = (await call(token, 'POST', `${appPath}/validate`, { definition: invalidDefinition })).data;
 const invalidCodes = new Set((invalidValidation?.issues ?? []).map((issue) => issue.code));
@@ -338,7 +347,7 @@ check(
   invalidValidation?.ok === false &&
     invalidCodes.has('unknown_relation_target') &&
     invalidCodes.has('unknown_view_column') &&
-    invalidCodes.has('unknown_action_field') &&
+    invalidCodes.has('unknown_action_step_field') &&
     invalidCodes.has('unknown_read_field'),
   'API compiler reports invalid relation/view/action/policy references',
 );
@@ -596,7 +605,7 @@ const pending1 = (
   await call(token, 'POST', `${recordPath('asset')}/${asset1.id}/actions`, {
     action: 'retire',
     expectedRevision: updatedAsset1.revision,
-    values: { status: 'retired' },
+    inputs: { reason: '已损坏' },
   })
 ).data;
 check(
@@ -605,7 +614,8 @@ check(
     pending1.change.status === 'pending' &&
     pending1.change.recordId === asset1.id &&
     pending1.change.model === 'asset' &&
-    pending1.change.values?.status === 'retired',
+    pending1.change.inputs?.reason === '已损坏' &&
+    pending1.change.steps?.some((step) => step.kind === 'update' && step.model === 'asset'),
   'approval action creates pending change without mutating record',
 );
 
@@ -671,7 +681,7 @@ const pending2 = (
   await call(token, 'POST', `${recordPath('asset')}/${asset2.id}/actions`, {
     action: 'retire',
     expectedRevision: asset2.revision,
-    values: { status: 'retired' },
+    inputs: { reason: '待报废' },
   })
 ).data;
 const rejectedChange = (
@@ -853,5 +863,18 @@ await verifyAppBuilderExtensions({
   recordPath,
   assetId: asset2.id,
   suffix,
+});
+const { verifyAppBuilderActions } = await import('./verify-app-builder-actions.mjs');
+await verifyAppBuilderActions({
+  call,
+  expectRejected,
+  check,
+  token,
+  requesterRoles: requester.roles,
+  approver,
+  approverRoles: approver.roles,
+  prefix,
+  suffix,
+  idempotencyKeyFor: (path) => nextIdempotencyKey(path),
 });
 console.log(`ALL PASS (${passed}) appId=${appId} key=${appKey} copyKey=${copyKey}`);

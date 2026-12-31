@@ -3,12 +3,14 @@ import { Plus } from 'lucide-react';
 import { enumValueOf } from '@zenith/shared/core';
 import {
   APP_BUILDER_FORM_OPERATIONS,
+  type AppBuilderActionInput,
   type AppBuilderDefinition,
   type AppBuilderField,
   type AppBuilderForm,
   type AppBuilderFormField,
   type AppBuilderFormOperation,
 } from '@zenith/shared/app-builder';
+import { ACTION_MODE_LABELS } from './action-utils';
 import { FORM_OPERATION_OPTIONS, createStarterForm, createStarterFormField, removeForm } from './definition-utils';
 import {
   EditorField,
@@ -83,24 +85,40 @@ function DefaultValueControl({
   );
 }
 
+function actionInputAsField(input: AppBuilderActionInput): AppBuilderField {
+  if (input.type === 'record') {
+    return {
+      key: input.key,
+      label: input.label,
+      type: 'relation',
+      targetModel: input.model,
+    };
+  }
+  return {
+    key: input.key,
+    label: input.label,
+    type: input.type,
+    ...(input.options ? { options: input.options } : {}),
+  };
+}
+
 function FormFieldRow({
-  model,
+  sourceField,
   formField,
   onUpdate,
   onRemove,
 }: Readonly<{
-  model: AppBuilderDefinition['models'][number] | undefined;
+  sourceField: AppBuilderField | undefined;
   formField: AppBuilderFormField;
   onUpdate: (patch: Partial<AppBuilderFormField>) => void;
   onRemove: () => void;
 }>) {
-  const modelField = model?.fields.find((field) => field.key === formField.key);
   return (
     <div className="app-builder-form-field-row">
       <div className="app-builder-form-field-row__key">
-        <Typography.Text strong>{modelField?.label || formField.key}</Typography.Text>
+        <Typography.Text strong>{sourceField?.label || formField.key}</Typography.Text>
         <Typography.Text type="tertiary" size="small">
-          {formField.key} · {modelField?.type ?? '未知类型'}
+          {formField.key} · {sourceField?.type ?? '未知类型'}
         </Typography.Text>
       </div>
       <EditorField label="显示名">
@@ -143,14 +161,14 @@ function FormFieldRow({
           <div aria-labelledby={labelId}>
             <DefaultValueControl
               field={
-                modelField ?? {
+                sourceField ?? {
                   key: formField.key,
                   label: formField.label,
                   type: 'text',
                 }
               }
               value={formField.defaultValue}
-              disabled={!modelField}
+              disabled={!sourceField}
               onChange={(defaultValue) => onUpdate({ defaultValue })}
             />
           </div>
@@ -208,13 +226,15 @@ function FormSection({
     actionKey: string | undefined,
   ): AppBuilderFormField[] => {
     const nextAction = nextModel?.actions.find((item) => item.key === actionKey);
-    if (!nextAction || nextAction.kind === 'archive') return [];
-    return nextAction.fields
-      .map((key, index) => {
-        const field = nextModel?.fields.find((item) => item.key === key);
-        return field ? createStarterFormField(field, index + 1) : undefined;
-      })
-      .filter((field): field is AppBuilderFormField => Boolean(field));
+    if (!nextAction) return [];
+    return nextAction.inputs.map((input, index) => {
+      const starter = createStarterFormField(actionInputAsField(input), index + 1);
+      return {
+        ...starter,
+        required: Boolean(input.required),
+        ...(input.defaultValue !== undefined ? { defaultValue: input.defaultValue } : {}),
+      };
+    });
   };
 
   const changeModel = (modelKey: string) => {
@@ -258,9 +278,10 @@ function FormSection({
     }));
   };
 
-  const addableFields = (model?.fields ?? []).filter(
-    (field) => !form.fields.some((formField) => formField.key === field.key),
-  );
+  const sourceFields =
+    form.operation === 'action' ? (action?.inputs ?? []).map(actionInputAsField) : (model?.fields ?? []);
+  const sourceFieldByKey = new Map(sourceFields.map((field) => [field.key, field]));
+  const addableFields = sourceFields.filter((field) => !form.fields.some((formField) => formField.key === field.key));
 
   return (
     <section className="zx-panel app-builder-editor-section">
@@ -339,7 +360,7 @@ function FormSection({
                 placeholder="选择动作"
                 optionList={(model?.actions ?? []).map((item) => ({
                   value: item.key,
-                  label: `${item.label || item.key}（${item.kind === 'archive' ? '归档' : '更新字段'}）`,
+                  label: `${item.label || item.key}（${ACTION_MODE_LABELS[item.mode]}）`,
                 }))}
                 onChange={(value) => changeAction(typeof value === 'string' ? value : undefined)}
               />
@@ -369,24 +390,23 @@ function FormSection({
 
       <div className="app-builder-section-head">
         <h4 className="app-builder-section-title">
-          表单字段
+          {form.operation === 'action' ? '动作输入' : '表单字段'}
           <Typography.Text type="tertiary" size="small">
             {form.fields.length}
-            {action?.kind === 'archive' ? '（归档动作无需字段）' : ''}
           </Typography.Text>
         </h4>
         <Select
           style={{ width: 200 }}
           value={undefined}
           disabled={!model || addableFields.length === 0}
-          placeholder="添加模型字段"
+          placeholder={form.operation === 'action' ? '添加动作输入' : '添加模型字段'}
           optionList={addableFields.map((field) => ({
             value: field.key,
             label: `${field.label || field.key}（${field.key}）`,
           }))}
           onChange={(value) => {
             if (typeof value !== 'string') return;
-            const field = model?.fields.find((item) => item.key === value);
+            const field = sourceFieldByKey.get(value);
             if (!field) return;
             updateForm((current) => ({
               ...current,
@@ -400,14 +420,18 @@ function FormSection({
       </div>
       {form.fields.length === 0 ? (
         <Typography.Text className="app-builder-editor-empty" type="tertiary">
-          {action?.kind === 'archive' ? '归档动作表单无需配置字段' : '还没有表单字段，请从模型字段添加'}
+          {form.operation === 'action'
+            ? action?.inputs.length
+              ? '还没有表单输入，请从动作输入添加'
+              : '该动作未声明输入，提交后直接执行步骤'
+            : '还没有表单字段，请从模型字段添加'}
         </Typography.Text>
       ) : (
         <div className="app-builder-form-fields">
           {form.fields.map((formField, fieldIndex) => (
             <FormFieldRow
               key={`${formField.key}-${fieldIndex}`}
-              model={model}
+              sourceField={sourceFieldByKey.get(formField.key)}
               formField={formField}
               onUpdate={(patch) =>
                 updateForm((current) => ({

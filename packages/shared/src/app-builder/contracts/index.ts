@@ -3,7 +3,13 @@ import { idParam, keywordQuery, paginated, paginationQuery, queryEnum } from '..
 import { naturalSyncCommand, syncCommand } from '../../core/command';
 import { defineContract, op } from '../../core/contract';
 import { asyncTaskSchema } from '../../tasks/contracts/async-tasks';
-import { APP_BUILDER_CHANGE_STATUSES, APP_BUILDER_LIMITS, APP_BUILDER_VIEW_SORT_DIRECTIONS } from '../constants';
+import { appBuilderChangeStepSummarySchema } from '../action-plan';
+import {
+  APP_BUILDER_ACTION_MODES,
+  APP_BUILDER_CHANGE_STATUSES,
+  APP_BUILDER_LIMITS,
+  APP_BUILDER_VIEW_SORT_DIRECTIONS,
+} from '../constants';
 import {
   appBuilderDefinitionSchema,
   appBuilderFormSchema,
@@ -152,12 +158,15 @@ export const appBuilderPendingChangeSchema = z
     model: appBuilderKeySchema,
     recordId: z.int(),
     action: appBuilderKeySchema,
+    actionLabel: z.string().optional(),
+    mode: z.enum(APP_BUILDER_ACTION_MODES).optional(),
     status: z.enum(APP_BUILDER_CHANGE_STATUSES),
     revision: z.int(),
     requestedBy: z.int(),
     workflowInstanceId: z.int().nullable().optional(),
     createdAt: z.string(),
-    values: appBuilderRecordValuesSchema.optional(),
+    inputs: appBuilderRecordValuesSchema.optional(),
+    steps: z.array(appBuilderChangeStepSummarySchema).optional(),
   })
   .meta({ id: 'AppBuilderPendingChange' });
 export type AppBuilderPendingChange = z.infer<typeof appBuilderPendingChangeSchema>;

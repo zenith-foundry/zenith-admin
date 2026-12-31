@@ -3,7 +3,7 @@ import { appBuilderApps } from './app-builder';
 import { idColumn, timestamptz, timestampColumns } from './common';
 import { tenantIdColumn } from './core';
 import { index, integer, jsonb, pgTable, uniqueIndex, varchar } from './pg-core';
-import type { AppBuilderChangeStatus } from '@zenith/shared/app-builder';
+import type { AppBuilderChangeStatus, AppBuilderFrozenPlan, AppBuilderRecordValues } from '@zenith/shared/app-builder';
 
 export const appBuilderChanges = pgTable(
   'app_builder_changes',
@@ -18,7 +18,8 @@ export const appBuilderChanges = pgTable(
     action: varchar({ length: 32 }).notNull(),
     releaseVersion: integer().notNull(),
     recordRevision: integer().notNull(),
-    values: jsonb().$type<Record<string, string | number | boolean | null>>().notNull(),
+    values: jsonb().$type<AppBuilderRecordValues>().notNull(),
+    plan: jsonb().$type<AppBuilderFrozenPlan>(),
     workflowDefinitionId: integer(),
     workflowInstanceId: integer(),
     workflowApproverId: integer(),

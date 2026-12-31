@@ -61,15 +61,22 @@ export async function verifyAppBuilderExtensions({
     choices.some(({ id }) => id === definition.id),
     'published workflow is selectable in app designer',
   );
-  asset.actions.find(({ key }) => key === 'retire').workflowDefinitionId = definition.id;
+  const retireDraft = asset.actions.find(({ key }) => key === 'retire');
+  retireDraft.mode = 'workflow';
+  retireDraft.workflowDefinitionId = definition.id;
   const saved = await write(appPath, { expectedRevision: app.revision, draft }, token, 'PUT');
   const live = await write(`${appPath}/publish`, { expectedRevision: saved.revision });
 
   const record = `${recordPath('asset')}/${assetId}`;
-  const submit = async (status) => {
+  const submit = async (reason) => {
     const row = await read(record);
-    return (await write(`${record}/actions`, { action: 'retire', expectedRevision: row.revision, values: { status } }))
-      .change;
+    return (
+      await write(`${record}/actions`, {
+        action: 'retire',
+        expectedRevision: row.revision,
+        inputs: { reason },
+      })
+    ).change;
   };
   const fetchWorkflow = async (change, key = token) =>
     read(`/api/workflows/instances/${change.workflowInstanceId}`, key);
@@ -85,7 +92,10 @@ export async function verifyAppBuilderExtensions({
     `/api/app-builder/workflow-changes/${pending.id}/instances/${pending.workflowInstanceId}`,
     approver.token,
   );
-  check(snapshot.values.status === 'retired', 'approver can read the frozen proposal in the workflow');
+  check(
+    snapshot.inputs.reason === 'retired' && snapshot.steps?.[0]?.kind === 'update',
+    'approver can read the frozen proposal in the workflow',
+  );
   await expectRejected(
     approver.token,
     'POST',
@@ -142,6 +152,9 @@ export async function verifyAppBuilderExtensions({
 
   candidate.models = candidate.models.filter(({ key }) => key !== 'vendor');
   target.fields = target.fields.filter(({ key }) => key !== 'vendor');
+  for (const form of candidate.forms.filter(({ model }) => model === 'asset')) {
+    if (form.operation !== 'action') form.fields = form.fields.filter(({ key }) => key !== 'vendor');
+  }
   const removeVendor = (keys) => keys.filter((key) => key !== 'vendor');
   for (const view of target.views) {
     view.columns = removeVendor(view.columns);

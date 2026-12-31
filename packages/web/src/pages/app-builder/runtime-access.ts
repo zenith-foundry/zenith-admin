@@ -1,4 +1,9 @@
-import type { AppBuilderField, AppBuilderModel, AppBuilderPolicyOperation } from '@zenith/shared/app-builder';
+import {
+  collectAppBuilderActionApprovalProtection,
+  type AppBuilderField,
+  type AppBuilderModel,
+  type AppBuilderPolicyOperation,
+} from '@zenith/shared/app-builder';
 
 export interface RuntimeAccess {
   readonly operations: ReadonlySet<AppBuilderPolicyOperation>;
@@ -11,7 +16,10 @@ export interface RuntimeAccess {
  * 运行时授权只看服务端按当前 actor 过滤后的模型策略（含 scope 命中结果），
  * 不在前端按角色码二次推断；策略为空即无任何运行时权限。
  */
-export function resolveRuntimeAccess(model: AppBuilderModel): RuntimeAccess {
+export function resolveRuntimeAccess(
+  model: AppBuilderModel,
+  runtimeModels: readonly AppBuilderModel[] = [model],
+): RuntimeAccess {
   const fieldKeys = new Set(model.fields.map((field) => field.key));
   const operations = new Set<AppBuilderPolicyOperation>();
   const readKeys = new Set<string>();
@@ -29,9 +37,10 @@ export function resolveRuntimeAccess(model: AppBuilderModel): RuntimeAccess {
       for (const key of policy.writeFields) if (fieldKeys.has(key)) updateKeys.add(key);
     }
   }
-  const reserved = new Set(
-    model.actions.filter((action) => action.approval && action.kind === 'update').flatMap((action) => action.fields),
-  );
+  const reserved =
+    collectAppBuilderActionApprovalProtection(
+      runtimeModels.some((item) => item.key === model.key) ? runtimeModels : [...runtimeModels, model],
+    ).fields.get(model.key) ?? new Set<string>();
   return {
     operations,
     readableFields: model.fields.filter((field) => readKeys.has(field.key)),

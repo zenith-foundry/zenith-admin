@@ -1,8 +1,10 @@
 import type {
   AppBuilderChangeStatus,
+  AppBuilderFrozenPlan,
   AppBuilderPendingChange,
   AppBuilderRecordValues,
 } from '@zenith/shared/app-builder';
+import { appBuilderFrozenPlanSchema, summarizeFrozenPlan } from '@zenith/shared/app-builder';
 import { and, eq, sql } from 'drizzle-orm';
 import { HTTPException } from 'hono/http-exception';
 import { appBuilderChanges } from '../../db/schema';
@@ -14,32 +16,31 @@ import { writeAppBuilderAudit } from './app-builder-audit';
 export type AppBuilderChangeRow = typeof appBuilderChanges.$inferSelect;
 type NewChange = Omit<
   typeof appBuilderChanges.$inferInsert,
-  'id' | 'status' | 'revision' | 'decidedBy' | 'decidedAt' | 'createdAt' | 'updatedAt'
->;
+  'id' | 'status' | 'revision' | 'decidedBy' | 'decidedAt' | 'createdAt' | 'updatedAt' | 'values' | 'plan'
+> & {
+  values: AppBuilderRecordValues;
+  plan: AppBuilderFrozenPlan;
+};
 
 export function changeInApp(appId: number, tenantId: number | null) {
   return and(eq(appBuilderChanges.appId, appId), exactTenantCondition(appBuilderChanges.tenantId, tenantId));
 }
 
-export function presentAppBuilderChange(
-  row: AppBuilderChangeRow,
-  readFields: ReadonlySet<string>,
-): AppBuilderPendingChange {
-  const values: AppBuilderRecordValues = {};
-  for (const [key, value] of Object.entries(row.values)) {
-    if (readFields.has(key)) values[key] = value;
-  }
+export function presentAppBuilderChange(row: AppBuilderChangeRow): AppBuilderPendingChange {
+  const parsedPlan = row.plan ? appBuilderFrozenPlanSchema.safeParse(row.plan) : null;
+  const plan = parsedPlan?.success ? parsedPlan.data : undefined;
   return {
     id: row.id,
     model: row.model,
     recordId: row.recordId,
     action: row.action,
+    ...(plan ? { actionLabel: plan.action.label, mode: plan.action.mode, steps: summarizeFrozenPlan(plan) } : {}),
     status: row.status,
     revision: row.revision,
     requestedBy: row.requestedBy,
     workflowInstanceId: row.workflowInstanceId,
     createdAt: formatDateTime(row.createdAt),
-    values,
+    ...(row.values ? { inputs: row.values } : plan ? { inputs: plan.inputs } : {}),
   };
 }
 

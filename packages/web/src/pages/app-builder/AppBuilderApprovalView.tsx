@@ -18,11 +18,17 @@ export default function AppBuilderApprovalView({
       align="left"
       data={[
         { key: '变更', value: `${data.model} #${data.recordId}` },
-        { key: '动作', value: data.action },
+        { key: '动作', value: data.actionLabel || data.action },
         { key: '业务状态', value: CHANGE_STATUS_LABELS[data.status] },
-        ...Object.entries(data.values ?? {}).map(([field, value]) => ({
-          key: field,
-          value: value === null ? '清空' : String(value),
+        ...Object.entries(data.inputs ?? {}).map(([field, value]) => ({
+          key: `输入 ${field}`,
+          value: value === null ? '空' : String(value),
+        })),
+        ...(data.steps ?? []).map((step, index) => ({
+          key: `步骤 ${index + 1}`,
+          value: `${step.kind} · ${step.model}${step.recordId ? ` #${step.recordId}` : ''}${
+            step.field ? ` · ${step.field}` : ''
+          }`,
         })),
       ]}
     />

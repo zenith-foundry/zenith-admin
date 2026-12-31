@@ -1,5 +1,7 @@
 import type { AppBuilderDefinition, AppBuilderDynamicValue, AppBuilderField, AppBuilderForm } from './definition';
 import { appBuilderDefinitionSchema } from './definition';
+import { appBuilderActionInputTypeSpec, matchesAppBuilderTypeSpec } from './action-rules';
+import { validateModelActions } from './definition-action-validation';
 import {
   collectNonRelatedRoles,
   pushDuplicateIssues,
@@ -79,6 +81,8 @@ function validateModelSection(definition: AppBuilderDefinition, issues: AppBuild
     }
     modelKeys.add(model.key);
   }
+  const modelsByKey = new Map<string, AppBuilderDefinition['models'][number]>();
+  for (const model of definition.models) if (!modelsByKey.has(model.key)) modelsByKey.set(model.key, model);
 
   for (const [modelIndex, model] of definition.models.entries()) {
     const modelPath = `models[${modelIndex}]`;
@@ -244,42 +248,7 @@ function validateModelSection(definition: AppBuilderDefinition, issues: AppBuild
       }
     }
 
-    const actionKeys = new Set<string>();
-    for (const [actionIndex, action] of model.actions.entries()) {
-      const actionPath = `${modelPath}.actions[${actionIndex}]`;
-      if (actionKeys.has(action.key)) {
-        issues.push({
-          path: `${actionPath}.key`,
-          code: 'duplicate_action_key',
-          message: `动作键「${action.key}」重复`,
-        });
-      }
-      actionKeys.add(action.key);
-      if (action.workflowDefinitionId !== undefined && !action.approval) {
-        issues.push({
-          path: `${actionPath}.workflowDefinitionId`,
-          code: 'workflow_requires_approval',
-          message: '绑定工作流的动作必须启用审批',
-        });
-      }
-      if (action.kind === 'update' && action.fields.length === 0) {
-        issues.push({
-          path: `${actionPath}.fields`,
-          code: 'update_action_fields_required',
-          message: '更新动作至少需要声明一个可更新字段',
-        });
-      }
-      pushDuplicateIssues(action.fields, `${actionPath}.fields`, 'duplicate_action_field', '动作字段', issues);
-      for (const [fieldIndex, field] of action.fields.entries()) {
-        if (!fieldKeys.has(field)) {
-          issues.push({
-            path: `${actionPath}.fields[${fieldIndex}]`,
-            code: 'unknown_action_field',
-            message: `动作字段「${field}」不存在于当前模型字段中`,
-          });
-        }
-      }
-    }
+    validateModelActions({ definition, model, modelIndex, modelsByKey, issues });
   }
 }
 
@@ -301,6 +270,10 @@ function validateFormSection(definition: AppBuilderDefinition, issues: AppBuilde
         message: `表单引用的模型「${form.model}」不存在`,
       });
     }
+    const actionField =
+      form.operation === 'action' && form.actionKey && model
+        ? model.actions.find((item) => item.key === form.actionKey)
+        : undefined;
     if (form.operation === 'action') {
       if (!form.actionKey) {
         issues.push({
@@ -309,29 +282,12 @@ function validateFormSection(definition: AppBuilderDefinition, issues: AppBuilde
           message: '业务动作表单必须绑定动作键',
         });
       } else if (model) {
-        const action = model.actions.find((item) => item.key === form.actionKey);
-        if (!action) {
+        if (!actionField) {
           issues.push({
             path: `${formPath}.actionKey`,
             code: 'unknown_form_action',
             message: `表单绑定的动作「${form.actionKey}」不存在`,
           });
-        } else if (action.kind === 'archive' && form.fields.length > 0) {
-          issues.push({
-            path: `${formPath}.fields`,
-            code: 'archive_form_fields_not_allowed',
-            message: '归档动作表单不接受字段配置',
-          });
-        } else if (action.kind === 'update') {
-          for (const [fieldIndex, formField] of form.fields.entries()) {
-            if (!action.fields.includes(formField.key)) {
-              issues.push({
-                path: `${formPath}.fields[${fieldIndex}].key`,
-                code: 'form_action_field_not_allowed',
-                message: `动作「${action.label}」不允许修改字段「${formField.key}」`,
-              });
-            }
-          }
         }
       }
     } else if (form.actionKey) {
@@ -359,6 +315,30 @@ function validateFormSection(definition: AppBuilderDefinition, issues: AppBuilde
         });
       }
       fieldKeys.add(formField.key);
+      if (form.operation === 'action') {
+        if (actionField) {
+          const actionInput = actionField.inputs.find((input) => input.key === formField.key);
+          if (!actionInput) {
+            issues.push({
+              path: `${fieldPath}.key`,
+              code: 'unknown_form_action_input',
+              message: `表单输入「${formField.key}」不存在于动作「${actionField.label}」中`,
+            });
+          } else if (
+            formField.defaultValue !== undefined &&
+            !matchesAppBuilderTypeSpec(appBuilderActionInputTypeSpec(actionInput), formField.defaultValue, {
+              allowNull: true,
+            })
+          ) {
+            issues.push({
+              path: `${fieldPath}.defaultValue`,
+              code: 'invalid_form_default_value',
+              message: `输入「${actionInput.label}」的默认值与类型不匹配`,
+            });
+          }
+        }
+        continue;
+      }
       const modelField = model?.fields.find((field) => field.key === formField.key);
       if (model && !modelField) {
         issues.push({
@@ -373,6 +353,18 @@ function validateFormSection(definition: AppBuilderDefinition, issues: AppBuilde
             path: `${fieldPath}.defaultValue`,
             code: 'invalid_form_default_value',
             message: `字段「${modelField.label}」的默认值与字段类型不匹配`,
+          });
+        }
+      }
+    }
+    if (form.operation === 'action' && actionField) {
+      for (const input of actionField.inputs) {
+        if (!input.required || input.defaultValue !== undefined) continue;
+        if (!fieldKeys.has(input.key)) {
+          issues.push({
+            path: `${formPath}.fields`,
+            code: 'action_form_missing_input',
+            message: `动作表单缺少必填输入「${input.label}」`,
           });
         }
       }

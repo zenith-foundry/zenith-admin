@@ -85,6 +85,13 @@
       "when": 1798680640604,
       "tag": "0011_living_stingray",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798690320391,
+      "tag": "0012_exotic_the_initiative",
+      "breakpoints": true
     }
   ]
 }

@@ -16,8 +16,46 @@ export type AppBuilderPolicyScope = (typeof APP_BUILDER_POLICY_SCOPES)[number];
 export const APP_BUILDER_POLICY_OPERATIONS = ['read', 'create', 'update', 'archive', 'export', 'approve'] as const;
 export type AppBuilderPolicyOperation = (typeof APP_BUILDER_POLICY_OPERATIONS)[number];
 
-export const APP_BUILDER_ACTION_KINDS = ['update', 'archive'] as const;
-export type AppBuilderActionKind = (typeof APP_BUILDER_ACTION_KINDS)[number];
+export const APP_BUILDER_ACTION_MODES = ['immediate', 'ledger', 'workflow'] as const;
+export type AppBuilderActionMode = (typeof APP_BUILDER_ACTION_MODES)[number];
+
+export const APP_BUILDER_ACTION_INPUT_TYPES = [
+  'text',
+  'integer',
+  'decimal',
+  'boolean',
+  'date',
+  'enum',
+  'record',
+] as const;
+export type AppBuilderActionInputType = (typeof APP_BUILDER_ACTION_INPUT_TYPES)[number];
+
+export const APP_BUILDER_ACTION_STEP_KINDS = ['create', 'update', 'archive', 'relate'] as const;
+export type AppBuilderActionStepKind = (typeof APP_BUILDER_ACTION_STEP_KINDS)[number];
+
+export const APP_BUILDER_ACTION_CONDITION_SOURCES = ['input', 'main_field'] as const;
+export type AppBuilderActionConditionSource = (typeof APP_BUILDER_ACTION_CONDITION_SOURCES)[number];
+
+export const APP_BUILDER_ACTION_CONDITION_OPERATORS = [
+  'eq',
+  'ne',
+  'gt',
+  'gte',
+  'lt',
+  'lte',
+  'in',
+  'not_in',
+  'contains',
+  'is_empty',
+  'is_not_empty',
+] as const;
+export type AppBuilderActionConditionOperator = (typeof APP_BUILDER_ACTION_CONDITION_OPERATORS)[number];
+
+export const APP_BUILDER_ACTION_VALUE_KINDS = ['literal', 'input', 'main_field'] as const;
+export type AppBuilderActionValueKind = (typeof APP_BUILDER_ACTION_VALUE_KINDS)[number];
+
+export const APP_BUILDER_ACTION_RECORD_REF_KINDS = ['main', 'input', 'step'] as const;
+export type AppBuilderActionRecordRefKind = (typeof APP_BUILDER_ACTION_RECORD_REF_KINDS)[number];
 
 export const APP_BUILDER_FORM_OPERATIONS = ['create', 'edit', 'action'] as const;
 export type AppBuilderFormOperation = (typeof APP_BUILDER_FORM_OPERATIONS)[number];
@@ -71,7 +109,10 @@ export const APP_BUILDER_LIMITS = {
   viewFilters: 100,
   policyOperations: APP_BUILDER_POLICY_OPERATIONS.length,
   policyFields: 100,
-  actionFields: 100,
+  actionInputs: 30,
+  actionSteps: 30,
+  actionConditions: 12,
+  actionValues: 100,
   searchLength: 200,
   filtersLength: 8_000,
   exportRecords: 5_000,

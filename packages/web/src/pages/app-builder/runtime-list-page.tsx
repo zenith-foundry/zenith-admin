@@ -74,7 +74,7 @@ function RuntimeListPageContent({
     listKey: appBuilderKeys.records(appId, model.key),
   });
 
-  const access = resolveRuntimeAccess(model);
+  const access = resolveRuntimeAccess(model, runtime.models);
   const filterFields = view.filters
     .map((key) => access.readableFields.find((field) => field.key === key))
     .filter((field): field is AppBuilderField => Boolean(field));

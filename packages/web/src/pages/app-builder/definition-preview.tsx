@@ -3,13 +3,8 @@ import type { ColumnProps } from '@douyinfe/semi-ui/lib/es/table';
 import { CheckCircle2 } from 'lucide-react';
 import ConfigurableTable from '@/components/ConfigurableTable';
 import type { AppBuilderDefinition, AppBuilderDefinitionIssue, AppBuilderModel } from '@zenith/shared/app-builder';
-import {
-  ACTION_KIND_LABELS,
-  POLICY_OPERATION_LABELS,
-  POLICY_SCOPE_LABELS,
-  definitionSummary,
-  fieldTypeLabel,
-} from './definition-utils';
+import { ACTION_MODE_LABELS } from './action-utils';
+import { POLICY_OPERATION_LABELS, POLICY_SCOPE_LABELS, definitionSummary, fieldTypeLabel } from './definition-utils';
 
 interface PermissionPreviewRow {
   key: string;
@@ -81,9 +76,9 @@ function ModelStructureRow({ model }: Readonly<{ model: AppBuilderModel }>) {
               ? model.actions
                   .map(
                     (action) =>
-                      `${action.label || action.key}（${ACTION_KIND_LABELS[action.kind]}${
-                        action.approval ? '，需审批' : ''
-                      }）`,
+                      `${action.label || action.key}（${ACTION_MODE_LABELS[action.mode]}，输入 ${
+                        action.inputs.length
+                      }，步骤 ${action.steps.length}）`,
                   )
                   .join('；')
               : '未配置动作'}

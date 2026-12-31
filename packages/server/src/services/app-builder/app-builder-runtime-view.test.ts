@@ -40,7 +40,22 @@ function definition(): AppBuilderDefinition {
             writeFields: [],
           },
         ],
-        actions: [{ key: 'close', label: '关闭', kind: 'update', fields: ['status'], approval: false }],
+        actions: [
+          {
+            key: 'close',
+            label: '关闭',
+            mode: 'immediate',
+            inputs: [{ key: 'reason', label: '关闭原因', type: 'text', required: false }],
+            steps: [
+              {
+                key: 'update_main',
+                kind: 'update',
+                target: { kind: 'main' },
+                values: { status: { kind: 'literal', value: 'closed' } },
+              },
+            ],
+          },
+        ],
       },
       {
         key: 'person',
@@ -88,7 +103,7 @@ function definition(): AppBuilderDefinition {
         operation: 'action',
         actionKey: 'close',
         roles: ['editor'],
-        fields: [{ key: 'status', label: '状态', order: 1, hidden: false, readOnly: false, required: true }],
+        fields: [{ key: 'reason', label: '关闭原因', order: 1, hidden: false, readOnly: false, required: false }],
       },
     ],
     pages: [

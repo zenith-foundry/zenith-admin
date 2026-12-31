@@ -1,6 +1,6 @@
 import { createLabelOptionsFromMap, enumValueOf } from '@zenith/shared/core';
+import { mapActionFieldReferences } from './action-utils';
 import {
-  APP_BUILDER_ACTION_KINDS,
   APP_BUILDER_CHANGE_STATUSES,
   APP_BUILDER_FIELD_TYPES,
   APP_BUILDER_FORM_OPERATIONS,
@@ -12,7 +12,6 @@ import {
   compileAppBuilderDefinition,
   createEmptyAppBuilderDefinition,
   type AppBuilderAction,
-  type AppBuilderActionKind,
   type AppBuilderChangeStatus,
   type AppBuilderDefinition,
   type AppBuilderDefinitionIssue,
@@ -66,13 +65,6 @@ export const POLICY_OPERATION_LABELS: Record<AppBuilderPolicyOperation, string> 
 
 export const POLICY_OPERATION_OPTIONS = createLabelOptionsFromMap(POLICY_OPERATION_LABELS);
 
-export const ACTION_KIND_LABELS: Record<AppBuilderActionKind, string> = {
-  update: '更新字段',
-  archive: '归档',
-};
-
-export const ACTION_KIND_OPTIONS = createLabelOptionsFromMap(ACTION_KIND_LABELS);
-
 export const SORT_DIRECTION_LABELS: Record<AppBuilderViewSortDirection, string> = {
   asc: '升序',
   desc: '降序',
@@ -109,7 +101,6 @@ export const PAGE_COMPONENT_OPTIONS = createLabelOptionsFromMap(PAGE_COMPONENT_L
 export const ALL_POLICY_OPERATIONS = APP_BUILDER_POLICY_OPERATIONS;
 export const FIELD_TYPES = APP_BUILDER_FIELD_TYPES;
 export const POLICY_SCOPES = APP_BUILDER_POLICY_SCOPES;
-export const ACTION_KINDS = APP_BUILDER_ACTION_KINDS;
 export const CHANGE_STATUSES = APP_BUILDER_CHANGE_STATUSES;
 export const SORT_DIRECTIONS = APP_BUILDER_VIEW_SORT_DIRECTIONS;
 export const FORM_OPERATIONS = APP_BUILDER_FORM_OPERATIONS;
@@ -455,12 +446,20 @@ export function createStarterPolicy(model: AppBuilderModel): AppBuilderPolicy {
 }
 
 export function createStarterAction(model: AppBuilderModel): AppBuilderAction {
+  const firstField = model.fields[0];
   return {
     key: nextActionKey(model),
     label: `动作 ${model.actions.length + 1}`,
-    kind: 'update',
-    fields: model.fields.slice(0, 1).map((field) => field.key),
-    approval: false,
+    mode: 'immediate',
+    inputs: [],
+    steps: [
+      {
+        key: 'update_main',
+        kind: 'update',
+        target: { kind: 'main' },
+        values: firstField ? { [firstField.key]: { kind: 'literal', value: null } } : {},
+      },
+    ],
   };
 }
 
@@ -486,6 +485,13 @@ export function renameModelKey(definition: AppBuilderDefinition, modelIndex: num
       fields: model.fields.map((field) =>
         field.targetModel === previousKey ? { ...field, targetModel: nextKey } : field,
       ),
+      actions: model.actions.map((action) => ({
+        ...action,
+        inputs: action.inputs.map((input) => (input.model === previousKey ? { ...input, model: nextKey } : input)),
+        steps: action.steps.map((step) =>
+          step.kind === 'create' && step.model === previousKey ? { ...step, model: nextKey } : step,
+        ),
+      })),
     })),
     forms: definition.forms.map((form) => (form.model === previousKey ? { ...form, model: nextKey } : form)),
     pages: definition.pages.map((page) => ({
@@ -597,7 +603,7 @@ export function updateModelField(
         readFields: rename(policy.readFields),
         writeFields: rename(policy.writeFields),
       })),
-      actions: model.actions.map((action) => ({ ...action, fields: rename(action.fields) })),
+      actions: model.actions.map((action) => mapActionFieldReferences(action, previous.key, next.key)),
     }),
   };
 }
@@ -620,7 +626,7 @@ export function removeModelField(model: AppBuilderModel, fieldIndex: number): Ap
       readFields: keep(policy.readFields),
       writeFields: keep(policy.writeFields),
     })),
-    actions: model.actions.map((action) => ({ ...action, fields: keep(action.fields) })),
+    actions: model.actions.map((action) => mapActionFieldReferences(action, removed.key, undefined)),
   };
 }
 
@@ -725,13 +731,14 @@ export function formatDynamicValue(value: unknown): string {
 }
 
 export function normalizeRecordFormValues(
-  model: AppBuilderModel,
+  modelOrFields: AppBuilderModel | readonly AppBuilderField[],
   fieldKeys: string[],
   values: Record<string, unknown>,
 ): Record<string, string | number | boolean | null> {
+  const fields = Array.isArray(modelOrFields) ? modelOrFields : (modelOrFields as AppBuilderModel).fields;
   const result: Record<string, string | number | boolean | null> = {};
   for (const key of fieldKeys) {
-    const field = model.fields.find((item) => item.key === key);
+    const field = fields.find((item) => item.key === key);
     if (!field) continue;
     const raw = values[key];
     if (raw === undefined || raw === null || raw === '') {

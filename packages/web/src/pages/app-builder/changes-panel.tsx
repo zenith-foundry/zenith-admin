@@ -54,7 +54,7 @@ export default function ChangesPanel({ appId }: Readonly<{ appId: number }>) {
         content: createElement(
           ExclusiveHotkeyScope,
           null,
-          `确认通过 ${change.model} #${change.recordId} 的「${change.action}」变更？`,
+          `确认通过 ${change.model} #${change.recordId} 的「${change.actionLabel || change.action}」变更？`,
         ),
         onOk: submit,
       });
@@ -62,7 +62,7 @@ export default function ChangesPanel({ appId }: Readonly<{ appId: number }>) {
     }
     confirmDanger({
       title: '驳回变更',
-      content: `${change.model} #${change.recordId} 的「${change.action}」变更将被驳回`,
+      content: `${change.model} #${change.recordId} 的「${change.actionLabel || change.action}」变更将被驳回`,
       okText: '驳回',
       onOk: submit,
     });
@@ -79,7 +79,12 @@ export default function ChangesPanel({ appId }: Readonly<{ appId: number }>) {
         </span>
       ),
     },
-    { title: '动作', dataIndex: 'action', width: 120 },
+    {
+      title: '动作',
+      dataIndex: 'action',
+      width: 150,
+      render: (_value: string, record) => record.actionLabel || record.action,
+    },
     {
       title: '状态',
       dataIndex: 'status',
@@ -92,11 +97,25 @@ export default function ChangesPanel({ appId }: Readonly<{ appId: number }>) {
     },
     { title: '修订号', dataIndex: 'revision', width: 90 },
     {
-      title: '提案字段值',
-      dataIndex: 'values',
-      width: 260,
+      title: '动作输入',
+      dataIndex: 'inputs',
+      width: 220,
       render: (value: Record<string, unknown> | undefined) =>
         renderEllipsis(value && Object.keys(value).length ? JSON.stringify(value) : ''),
+    },
+    {
+      title: '写入步骤',
+      dataIndex: 'steps',
+      width: 220,
+      render: (_value: unknown, record) =>
+        renderEllipsis(
+          (record.steps ?? [])
+            .map(
+              (step) =>
+                `${step.kind}:${step.model}${step.recordId ? `#${step.recordId}` : ''}${step.field ? `.${step.field}` : ''}`,
+            )
+            .join(' → '),
+        ),
     },
     { title: '申请人', dataIndex: 'requestedBy', width: 100, render: (value: number) => `#${value}` },
     dateTimeColumn<AppBuilderPendingChange>('提交时间', 'createdAt'),

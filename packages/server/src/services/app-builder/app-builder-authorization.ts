@@ -15,7 +15,7 @@ import type {
   AppBuilderPolicyOperation,
   AppBuilderRecordValues,
 } from '@zenith/shared/app-builder';
-import { APP_BUILDER_LIMITS } from '@zenith/shared/app-builder';
+import { APP_BUILDER_LIMITS, collectAppBuilderActionApprovalProtection } from '@zenith/shared/app-builder';
 import type { JwtPayload } from '../../middleware/auth';
 import type { AppBuilderCompiledField, AppBuilderCompiledModel } from '../../db/schema/app-builder';
 
@@ -257,20 +257,15 @@ export function resolveEffectiveWriteFields(
 }
 
 /** 审批更新动作覆盖的字段集合：常规更新路径禁止改动这些字段。 */
-export function approvalReservedFieldKeys(model: Pick<AppBuilderCompiledModel, 'actions'>): Set<string> {
-  const reserved = new Set<string>();
-  for (const action of model.actions) {
-    if (action.approval && action.kind === 'update') {
-      for (const field of action.fields) reserved.add(field);
-    }
-  }
-  return reserved;
+export function approvalReservedFieldKeys(model: Pick<AppBuilderCompiledModel, 'key' | 'actions'>): Set<string> {
+  return collectAppBuilderActionApprovalProtection([model]).fields.get(model.key) ?? new Set();
 }
 
-function isApprovalReservedUpdateField(model: AppBuilderCompiledModel, fieldKey: string): boolean {
-  return model.actions.some(
-    (action) => action.approval && action.kind === 'update' && action.fields.includes(fieldKey),
-  );
+function isApprovalReservedUpdateField(
+  model: Pick<AppBuilderCompiledModel, 'key' | 'actions'>,
+  fieldKey: string,
+): boolean {
+  return approvalReservedFieldKeys(model).has(fieldKey);
 }
 
 export function assertFieldReadable(

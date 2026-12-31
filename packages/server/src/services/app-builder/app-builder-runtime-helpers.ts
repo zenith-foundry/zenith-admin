@@ -4,11 +4,12 @@
  */
 import { sql, type SQL } from 'drizzle-orm';
 import { HTTPException } from 'hono/http-exception';
-import type {
-  AppBuilderAction,
-  AppBuilderPolicyOperation,
-  AppBuilderRecord,
-  AppBuilderRecordValues,
+import {
+  collectAppBuilderActionApprovalProtection,
+  type AppBuilderAction,
+  type AppBuilderPolicyOperation,
+  type AppBuilderRecord,
+  type AppBuilderRecordValues,
 } from '@zenith/shared/app-builder';
 import type { DbTransaction } from '../../db/types';
 import type { AppBuilderCompiledField, AppBuilderCompiledModel } from '../../db/schema/app-builder';
@@ -294,13 +295,13 @@ export function assertReservedFieldsUnchanged(
   model: AppBuilderCompiledModel,
   prepared: Readonly<Record<string, string | number | boolean | null>>,
   existingValues: AppBuilderRecordValues,
+  modelsByKey?: ReadonlyMap<string, AppBuilderCompiledModel>,
 ): void {
+  const protection = collectAppBuilderActionApprovalProtection(modelsByKey ? [...modelsByKey.values()] : [model]);
+  const reservedFields = protection.fields.get(model.key) ?? new Set<string>();
   for (const [key, value] of Object.entries(prepared)) {
     const field = findCompiledField(model, key);
-    const reserved = model.actions.some(
-      (action) => action.approval && action.kind === 'update' && action.fields.includes(key),
-    );
-    if (!reserved) continue;
+    if (!reservedFields.has(key)) continue;
     const normalize = (raw: string | number | boolean | null | undefined) => {
       if (field?.type === 'decimal' && raw !== null && raw !== undefined) {
         return normalizeDecimalString(raw);

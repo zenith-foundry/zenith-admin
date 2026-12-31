@@ -19,7 +19,11 @@ import type {
   AppBuilderRecordValues,
   AppBuilderRelatedList,
 } from '@zenith/shared/app-builder';
-import { parseAppBuilderParamValue } from '@zenith/shared/app-builder';
+import {
+  hasAppBuilderActionValue,
+  parseAppBuilderActionInputValue,
+  parseAppBuilderParamValue,
+} from '@zenith/shared/app-builder';
 import { roleAllowedForAppBuilder } from './app-builder-runtime-view';
 
 export interface ResolvedAppBuilderForm {
@@ -325,25 +329,43 @@ export function planAppBuilderFormSubmission(input: {
       contextRecordChecks: [],
     };
   }
-  if (action?.kind === 'archive') {
-    if (Object.keys(submitted).length > 0) {
-      throw new HTTPException(400, { message: `归档动作「${action.label}」不接受字段值` });
-    }
-    return {
-      ...resolved,
-      values: {},
-      recordId: input.recordId,
-      expectedRevision: input.expectedRevision,
-      contextRecordChecks: [],
-    };
-  }
-  assertRequiredFields(form, submitted, 'action');
-  if (!model.actions.some((item) => item.key === action?.key)) {
+  if (!action || !model.actions.some((item) => item.key === action.key)) {
     throw new HTTPException(400, { message: '业务动作表单绑定的动作不存在' });
+  }
+  const actionInputs = action.inputs;
+  const declaredInputs = new Map(actionInputs.map((input) => [input.key, input]));
+  for (const key of Object.keys(submitted)) {
+    if (!declaredInputs.has(key)) {
+      throw new HTTPException(400, { message: `动作不包含输入「${key}」` });
+    }
+  }
+  const formFields = new Map(form.fields.map((field) => [field.key, field]));
+  const normalizedInputs: Record<string, AppBuilderDynamicValue> = {};
+  for (const input of actionInputs) {
+    const formField = formFields.get(input.key);
+    let raw: AppBuilderDynamicValue | undefined = Object.hasOwn(submitted, input.key)
+      ? submitted[input.key]
+      : undefined;
+    if (raw === undefined) {
+      if (formField?.defaultValue !== undefined) raw = formField.defaultValue;
+      else if (input.defaultValue !== undefined) raw = input.defaultValue;
+    }
+    const parsed = parseAppBuilderActionInputValue(input, raw);
+    if (!parsed.ok) throw new HTTPException(400, { message: parsed.message });
+    if (input.required && !hasAppBuilderActionValue(parsed.value)) {
+      throw new HTTPException(400, { message: `请填写「${input.label}」` });
+    }
+    normalizedInputs[input.key] = parsed.value;
+  }
+  for (const field of form.fields) {
+    if (field.hidden || !field.required || field.readOnly) continue;
+    if (!hasAppBuilderActionValue(normalizedInputs[field.key])) {
+      throw new HTTPException(400, { message: `请填写「${field.label}」` });
+    }
   }
   return {
     ...resolved,
-    values: submitted,
+    values: normalizedInputs,
     recordId: input.recordId,
     expectedRevision: input.expectedRevision,
     contextRecordChecks: [],

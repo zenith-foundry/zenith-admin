@@ -1,11 +1,7 @@
 import { keepPreviousData } from '@tanstack/react-query';
 import type { QueryClient } from '@tanstack/react-query';
 import type { QueryOf } from '@zenith/shared/core';
-import {
-  appBuilderContract,
-  type AppBuilderPendingChange,
-  type CreateAppBuilderAppInput,
-} from '@zenith/shared/app-builder';
+import { appBuilderContract, type CreateAppBuilderAppInput } from '@zenith/shared/app-builder';
 import { api, contractKey, useApiMutation, useApiQuery, type ApiClient } from '@/lib/contract-query';
 import { isAsyncTaskTerminal } from '@zenith/shared/tasks';
 
@@ -258,11 +254,19 @@ export function useUpdateAppBuilderRecord() {
   });
 }
 
+function invalidateAfterAppBuilderAction(qc: QueryClient, appId: number): void {
+  // 跨模型动作可能写入任意目标模型，按应用失效全部记录、详情、关联列表与审批 / 审计缓存。
+  void qc.invalidateQueries({ queryKey: appBuilderKeys.recordsForApp(appId) });
+  void qc.invalidateQueries({ queryKey: appBuilderKeys.detailsForApp(appId) });
+  void qc.invalidateQueries({ queryKey: appBuilderKeys.relatedRecordsForApp(appId) });
+  void qc.invalidateQueries({ queryKey: appBuilderKeys.changes(appId) });
+  void qc.invalidateQueries({ queryKey: appBuilderKeys.audit(appId) });
+}
+
 export function useExecuteAppBuilderAction() {
   return useApiMutation(appBuilderContract.executeAction, {
     invalidate: (qc, _outcome, { params }) => {
-      invalidateAfterRecordChange(qc, params.id, params.model, params.recordId);
-      void qc.invalidateQueries({ queryKey: appBuilderKeys.changes(params.id) });
+      invalidateAfterAppBuilderAction(qc, params.id);
     },
   });
 }
@@ -293,20 +297,8 @@ export function useAppBuilderChanges(
 
 export function useDecideAppBuilderChange() {
   return useApiMutation(appBuilderContract.decideChange, {
-    invalidate: (qc, result, { params }) => {
-      void qc.invalidateQueries({ queryKey: appBuilderKeys.changes(params.id) });
-      void qc.invalidateQueries({ queryKey: appBuilderKeys.audit(params.id) });
-      const change: AppBuilderPendingChange | undefined = result?.change;
-      if (change) {
-        void qc.invalidateQueries({ queryKey: appBuilderKeys.records(params.id, change.model) });
-        void qc.invalidateQueries({ queryKey: appBuilderKeys.relatedRecordsPrefix });
-        void qc.invalidateQueries({
-          queryKey: appBuilderKeys.record(params.id, change.model, change.recordId),
-        });
-      } else {
-        void qc.invalidateQueries({ queryKey: appBuilderKeys.recordsPrefix });
-        void qc.invalidateQueries({ queryKey: appBuilderKeys.relatedRecordsPrefix });
-      }
+    invalidate: (qc, _result, { params }) => {
+      invalidateAfterAppBuilderAction(qc, params.id);
     },
   });
 }

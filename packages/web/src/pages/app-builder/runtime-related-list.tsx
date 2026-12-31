@@ -113,7 +113,7 @@ function RuntimeRelatedListContent({
   }
 >) {
   const [formOpen, setFormOpen] = useState(false);
-  const access = resolveRuntimeAccess(childModel);
+  const access = resolveRuntimeAccess(childModel, runtime.models);
   const pageState = useListSearch<RuntimeSearchParams>({
     defaults: defaultRuntimeSearch(view),
     listKey: appBuilderKeys.relatedRecords(appId, parentPage.key, relatedList.key, parentRecordId ?? 0),

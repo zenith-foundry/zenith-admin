@@ -5,6 +5,7 @@ import AppModal from '@/components/AppModal';
 import { ModalFooter } from '@/components/ModalFooter';
 import { createLabelOptionsFromMap } from '@zenith/shared/core';
 import type {
+  AppBuilderActionInput,
   AppBuilderActionOutcome,
   AppBuilderField,
   AppBuilderForm,
@@ -16,6 +17,18 @@ import type {
 } from '@zenith/shared/app-builder';
 import { useAppBuilderRecords, useSubmitAppBuilderForm } from '@/hooks/queries/app-builder';
 import { normalizeRecordFormValues } from './definition-utils';
+
+function actionInputAsRuntimeField(input: AppBuilderActionInput): AppBuilderField {
+  if (input.type === 'record') {
+    return { key: input.key, label: input.label, type: 'relation', targetModel: input.model };
+  }
+  return {
+    key: input.key,
+    label: input.label,
+    type: input.type,
+    ...(input.options ? { options: input.options } : {}),
+  };
+}
 
 const BOOLEAN_FORM_OPTIONS = createLabelOptionsFromMap({ true: '是', false: '否' });
 
@@ -50,14 +63,19 @@ function fieldRules(field: AppBuilderField, formField: AppBuilderFormField) {
 
 function initialValuesForForm(
   form: AppBuilderForm,
-  model: AppBuilderModel,
+  fields: readonly AppBuilderField[],
   record: AppBuilderRecord | undefined,
+  fallbackDefaults: Readonly<Record<string, unknown>> = {},
 ): Record<string, unknown> {
   const result: Record<string, unknown> = {};
   for (const formField of form.fields) {
-    const raw = record ? record.values[formField.key] : formField.defaultValue;
+    const raw = record
+      ? record.values[formField.key]
+      : formField.defaultValue !== undefined
+        ? formField.defaultValue
+        : fallbackDefaults[formField.key];
     if (raw === undefined || raw === null) continue;
-    const modelField = model.fields.find((field) => field.key === formField.key);
+    const modelField = fields.find((field) => field.key === formField.key);
     if (modelField?.type === 'boolean') result[formField.key] = raw ? 'true' : 'false';
     else result[formField.key] = raw;
   }
@@ -247,17 +265,33 @@ export function RuntimeForm({
   const submitForm = useSubmitAppBuilderForm();
   const [formVersion, setFormVersion] = useState(0);
   const boundFieldKeys = new Set((contextFields ?? []).map((field) => field.fieldKey));
+  const action = form.operation === 'action' ? model.actions.find((item) => item.key === form.actionKey) : undefined;
+  const fieldCatalog =
+    form.operation === 'action' ? (action?.inputs ?? []).map(actionInputAsRuntimeField) : model.fields;
+  const fallbackDefaults: Record<string, unknown> = {};
+  if (action) {
+    for (const input of action.inputs) {
+      if (input.defaultValue !== undefined) fallbackDefaults[input.key] = input.defaultValue;
+    }
+  }
   const sortedFields = [...form.fields].sort((left, right) => left.order - right.order);
   const visibleFields = sortedFields.filter((field) => !field.hidden && !boundFieldKeys.has(field.key));
   const editableFields = visibleFields.filter((field) => !field.readOnly);
-  const initialValues = initialValuesForForm(form, model, record);
+  const initialValues = initialValuesForForm(form, fieldCatalog, record, fallbackDefaults);
   const title =
     form.operation === 'create'
       ? form.label || '新增记录'
       : form.operation === 'edit'
         ? `${form.label || '编辑记录'}${record ? ` #${record.id}` : ''}`
         : `${form.label || '业务动作'}${record ? ` #${record.id}` : ''}`;
-  const okText = form.operation === 'create' ? '创建' : form.operation === 'edit' ? '保存' : '执行';
+  const okText =
+    form.operation === 'create'
+      ? '创建'
+      : form.operation === 'edit'
+        ? '保存'
+        : action && action.mode !== 'immediate'
+          ? '提交审批'
+          : '执行';
 
   const handleOk = async () => {
     if (preview) {
@@ -275,7 +309,7 @@ export function RuntimeForm({
       return;
     }
     const values = normalizeRecordFormValues(
-      model,
+      fieldCatalog,
       editableFields.map((field) => field.key),
       rawValues,
     );
@@ -290,7 +324,13 @@ export function RuntimeForm({
         },
       });
       Toast.success(
-        outcome.change ? '已提交审批，等待审批人处理' : form.operation === 'create' ? '记录已创建' : '已保存',
+        outcome.change
+          ? '已提交审批，等待审批人处理'
+          : form.operation === 'create'
+            ? '记录已创建'
+            : form.operation === 'action'
+              ? '动作已执行'
+              : '已保存',
       );
       if (mode === 'modal') onSubmitted?.(outcome);
       else {
@@ -333,7 +373,7 @@ export function RuntimeForm({
         {visibleFields.length > 0 && (
           <div className="app-builder-form-grid">
             {visibleFields.map((formField, index) => {
-              const modelField = model.fields.find((field) => field.key === formField.key);
+              const modelField = fieldCatalog.find((field) => field.key === formField.key);
               const groupChanged = Boolean(formField.group) && formField.group !== visibleFields[index - 1]?.group;
               return (
                 <div key={`${formField.key}-${index}`} className="app-builder-form-field-wrap">

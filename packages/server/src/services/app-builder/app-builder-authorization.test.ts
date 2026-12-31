@@ -74,22 +74,54 @@ const multiRoleModel: AppBuilderModel = model('asset', {
     {
       role: 'finance',
       scope: 'department',
-      operations: ['read', 'create', 'update', 'export'],
+      operations: ['read', 'create', 'update', 'export', 'approve'],
       readFields: ['name', 'amount', 'target'],
       writeFields: ['amount'],
     },
     {
       role: 'maintenance',
       scope: 'own',
-      operations: ['read', 'update', 'archive'],
+      operations: ['read', 'update', 'archive', 'approve'],
       readFields: ['name', 'note'],
-      writeFields: ['note'],
+      writeFields: ['note', 'status'],
     },
   ],
   actions: [
-    { key: 'retire', label: '报废', kind: 'update', fields: ['status'], approval: true },
-    { key: 'push_status', label: '状态', kind: 'update', fields: ['status'], approval: false },
-    { key: 'archive_it', label: '归档', kind: 'archive', fields: [], approval: true },
+    {
+      key: 'retire',
+      label: '报废',
+      mode: 'ledger',
+      inputs: [],
+      steps: [
+        {
+          key: 'update_status',
+          kind: 'update',
+          target: { kind: 'main' },
+          values: { status: { kind: 'literal', value: 'done' } },
+        },
+      ],
+    },
+    {
+      key: 'push_status',
+      label: '备注',
+      mode: 'immediate',
+      inputs: [],
+      steps: [
+        {
+          key: 'update_note',
+          kind: 'update',
+          target: { kind: 'main' },
+          values: { note: { kind: 'literal', value: 'updated' } },
+        },
+      ],
+    },
+    {
+      key: 'archive_it',
+      label: '归档',
+      mode: 'ledger',
+      inputs: [],
+      steps: [{ key: 'archive_main', kind: 'archive', target: { kind: 'main' } }],
+    },
   ],
 });
 

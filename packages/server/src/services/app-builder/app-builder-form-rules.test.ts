@@ -32,8 +32,27 @@ function formApp(): AppBuilderDefinition {
           },
         ],
         actions: [
-          { key: 'close', label: '关闭', kind: 'update', fields: ['status'], approval: false },
-          { key: 'archive_asset', label: '归档', kind: 'archive', fields: [], approval: false },
+          {
+            key: 'close',
+            label: '关闭',
+            mode: 'immediate',
+            inputs: [{ key: 'status', label: '新状态', type: 'enum', options: ['active', 'closed'], required: true }],
+            steps: [
+              {
+                key: 'update_main',
+                kind: 'update',
+                target: { kind: 'main' },
+                values: { status: { kind: 'input', key: 'status' } },
+              },
+            ],
+          },
+          {
+            key: 'archive_asset',
+            label: '归档',
+            mode: 'immediate',
+            inputs: [],
+            steps: [{ key: 'archive_main', kind: 'archive', target: { kind: 'main' } }],
+          },
         ],
       },
     ],
@@ -227,6 +246,29 @@ describe('app-builder form submission rules', () => {
       values: { status: 'closed' },
     });
     expect(action.action?.key).toBe('close');
+    expect(action.values).toEqual({ status: 'closed' });
+    expect(() =>
+      planAppBuilderFormSubmission({
+        definition: def,
+        formKey: 'asset_close',
+        pageKey: 'asset_list',
+        actorRoles: ['editor'],
+        recordId: 3,
+        expectedRevision: 2,
+        values: { status: 'bogus' },
+      }),
+    ).toThrow(/允许范围/);
+    expect(() =>
+      planAppBuilderFormSubmission({
+        definition: def,
+        formKey: 'asset_close',
+        pageKey: 'asset_list',
+        actorRoles: ['editor'],
+        recordId: 3,
+        expectedRevision: 2,
+        values: {},
+      }),
+    ).toThrow(/新状态/);
     expect(() =>
       planAppBuilderFormSubmission({
         definition: def,
