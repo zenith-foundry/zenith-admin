@@ -139,7 +139,11 @@ export default function AiAuditPage() {
           <>
             <KeywordInput placeholder="搜索消息内容" {...bindKeyword('keyword')} />
             <FilterSelect placeholder="全部角色" items={ROLE_OPTIONS} {...bind('role')} />
-            <DateRangeFilter type="dateRange" {...bind('range')} />
+            <DateRangeFilter
+              type="dateRange"
+              placeholder={['开始日期（默认近 30 天）', '结束日期']}
+              {...bind('range')}
+            />
           </>
         }
         onSearch={handleSearch}

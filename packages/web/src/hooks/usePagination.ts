@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { PaginationProps } from '@douyinfe/semi-ui/lib/es/pagination';
-import { defaultPreferences, useOptionalPreferences } from '@/hooks/usePreferences';
+import { defaultPreferences, TablePageSizeContext } from '@/hooks/usePreferences';
 import { useListUrl, type ListUrl } from './useListUrl';
 
 export const TABLE_PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
@@ -108,8 +108,8 @@ export function usePagination(options?: number | UsePaginationOptions): UsePagin
   } = typeof options === 'number' ? { pageSize: options } : (options ?? {});
   const standaloneUrl = useListUrl(urlKey);
   const { active, page: urlPage, pageSize: urlPageSize, locationKey, update } = listUrl ?? standaloneUrl;
-  const preferences = useOptionalPreferences()?.preferences ?? defaultPreferences;
-  const defaultPageSize = overrideDefaultPageSize ?? preferences.tablePageSize ?? 10;
+  const preferredPageSize = useContext(TablePageSizeContext);
+  const defaultPageSize = overrideDefaultPageSize ?? preferredPageSize ?? defaultPreferences.tablePageSize ?? 10;
   const [localPage, setLocalPage] = useState(initialPage ?? 1);
   // 未在本页选择过条数时持续继承默认值，覆盖策略冷加载及在线变更；临时选择后保持本页选择。
   const [localPageSize, setLocalPageSize] = useState<number | null>(initialPageSize ?? null);

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useHotkey } from '@tanstack/react-hotkeys';
-import { usePreferences } from '@/hooks/usePreferences';
+import { useTablePreferences } from '@/hooks/usePreferences';
 import { useIsMobile } from '@/hooks/useMediaQuery';
 import { COMPACT_PAGINATION_PROPS, DESKTOP_PAGINATION_PROPS, usePagination } from '@/hooks/usePagination';
 import { Button, Checkbox, Dropdown, Radio, RadioGroup, Space, Switch, Table } from '@douyinfe/semi-ui';
@@ -240,7 +240,7 @@ export function ConfigurableTable<RecordType extends TableRecord = TableRecord>(
   fitVirtualizedHeight = false,
   ...tableProps
 }: Readonly<ConfigurableTableProps<RecordType>>) {
-  const { preferences, canOverridePreference, canEditPreference } = usePreferences();
+  const { preferences, canOverridePreference, canEditPreference } = useTablePreferences();
   const isMobile = useIsMobile();
   const {
     bordered,

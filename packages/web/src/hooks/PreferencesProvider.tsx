@@ -22,6 +22,8 @@ import { subscribeWsStatus, useWebSocket } from './useWebSocket';
 import {
   PreferencesContext,
   ListUrlPreferencesContext,
+  TablePageSizeContext,
+  TablePreferencesContext,
   RememberListFiltersContext,
   TimeDisplayContext,
   type PreferenceChangeResult,
@@ -209,6 +211,48 @@ export function PreferencesProvider({ children }: Readonly<{ children: ReactNode
     (path: PreferencePath) => getPreferenceValue(overrides, path) !== undefined,
     [overrides],
   );
+  const { tableBordered, tableStriped, tableHeaderBackground, tableSize, showTableColumnSettings } = preferences;
+  const overrideBorder = canOverride('tableBordered');
+  const overrideStriped = canOverride('tableStriped');
+  const overrideHeader = canOverride('tableHeaderBackground');
+  const overrideSize = canOverride('tableSize');
+  const editBorder = canEdit('tableBordered');
+  const editStriped = canEdit('tableStriped');
+  const editHeader = canEdit('tableHeaderBackground');
+  const editSize = canEdit('tableSize');
+  const tablePreferences = useMemo(() => {
+    const overrides = {
+      tableBordered: overrideBorder,
+      tableStriped: overrideStriped,
+      tableHeaderBackground: overrideHeader,
+      tableSize: overrideSize,
+    };
+    const edits = {
+      tableBordered: editBorder,
+      tableStriped: editStriped,
+      tableHeaderBackground: editHeader,
+      tableSize: editSize,
+    };
+    return {
+      preferences: { tableBordered, tableStriped, tableHeaderBackground, tableSize, showTableColumnSettings },
+      canOverridePreference: (field: keyof typeof overrides) => overrides[field],
+      canEditPreference: (field: keyof typeof edits) => edits[field],
+    };
+  }, [
+    tableBordered,
+    tableStriped,
+    tableHeaderBackground,
+    tableSize,
+    showTableColumnSettings,
+    overrideBorder,
+    overrideStriped,
+    overrideHeader,
+    overrideSize,
+    editBorder,
+    editStriped,
+    editHeader,
+    editSize,
+  ]);
   const hasEditablePreferences = preferenceDefinitions.some(
     ({ path, group }) => group !== 'terminal' && group !== 'notifications' && canEdit(path),
   );
@@ -253,7 +297,11 @@ export function PreferencesProvider({ children }: Readonly<{ children: ReactNode
     <PreferencesContext.Provider value={value}>
       <TimeDisplayContext.Provider value={preferences.timeDisplay}>
         <RememberListFiltersContext.Provider value={preferences.rememberListFilters}>
-          <ListUrlPreferencesContext.Provider value={listUrlPreferences}>{children}</ListUrlPreferencesContext.Provider>
+          <ListUrlPreferencesContext.Provider value={listUrlPreferences}>
+            <TablePageSizeContext.Provider value={preferences.tablePageSize}>
+              <TablePreferencesContext.Provider value={tablePreferences}>{children}</TablePreferencesContext.Provider>
+            </TablePageSizeContext.Provider>
+          </ListUrlPreferencesContext.Provider>
         </RememberListFiltersContext.Provider>
       </TimeDisplayContext.Provider>
     </PreferencesContext.Provider>

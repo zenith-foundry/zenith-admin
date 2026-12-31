@@ -209,7 +209,7 @@ export default function AnalyticsSessionsTab() {
               {...bind('deviceType')}
               width={150}
             />
-            <DateRangeFilter {...bind('range')} />
+            <DateRangeFilter placeholder={['开始时间（默认近 7 天）', '结束时间']} {...bind('range')} />
           </>
         }
         onSearch={handleSearch}

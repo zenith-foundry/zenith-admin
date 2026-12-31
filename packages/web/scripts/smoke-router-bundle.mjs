@@ -101,6 +101,7 @@ const adminUser = {
     'workflow:instance:list',
     'drive:admin:link:list',
     'payment:ledger:list',
+    'analytics:data:view',
   ],
   permissionBoundaryAt: null,
 };
@@ -147,11 +148,54 @@ const menus = [
   ]),
   menu(300, 0, '用户管理', 'Users', '/system/users', 'users/UsersPage'),
   menu(400, 0, '资金台账', 'PaymentLedger', '/payment/ledger', 'payment/PaymentLedgerPage'),
+  menu(500, 0, '埋点数据', 'AnalyticsData', '/analytics/data', 'analytics/AnalyticsDataPage'),
 ];
-const menuPaths = ['/drive/admin/governance', '/workflow/launchpad', '/system/users', '/payment/ledger'];
+const menuPaths = [
+  '/drive/admin/governance',
+  '/workflow/launchpad',
+  '/system/users',
+  '/payment/ledger',
+  '/analytics/data',
+];
 
 function apiData(url) {
   const { pathname, searchParams } = new URL(url);
+  if (pathname === '/api/analytics/events') {
+    const older = searchParams.has('cursor');
+    const list = [
+      {
+        id: older ? 1 : 2,
+        userId: null,
+        username: null,
+        eventType: 'page_view',
+        pagePath: older ? '/audit-page-previous' : '/audit-page-latest',
+        eventName: null,
+        pageTitle: null,
+        elementKey: null,
+        elementLabel: null,
+        componentArea: null,
+        durationMs: null,
+        browser: null,
+        os: null,
+        deviceType: null,
+        region: null,
+        sessionId: null,
+        createdAt: '2026-12-31 12:30:00',
+        memberId: null,
+        source: 'web_admin',
+        appId: 'admin',
+        environment: 'production',
+        isTest: false,
+        apiUrl: null,
+        apiStatus: null,
+      },
+    ];
+    return {
+      list,
+      nextCursor: older ? null : '2|2026-12-31T04:30:00.000000Z',
+      ...(searchParams.has('includeTotal') ? { total: 2 } : {}),
+    };
+  }
   if (pathname === '/api/users' || /^\/api\/payment\/journals(?:\/accounts)?$/.test(pathname)) {
     return {
       list: [],
@@ -161,6 +205,7 @@ function apiData(url) {
     };
   }
   if (pathname === '/api/auth/me') return adminUser;
+  if (pathname === '/api/auth/refresh') return { accessToken: 'smoke-access-token' };
   if (pathname === '/api/payment/channels/operation-lookup') return [];
   if (pathname === '/api/menus/user') return menus;
   if (pathname === '/api/menus/paths') return menuPaths;
@@ -253,7 +298,15 @@ async function launchBrowser() {
 async function attachApiMocks(page, overrides = {}) {
   await page.route('**/api/**', (route) => {
     const url = route.request().url();
-    const data = new URL(url).pathname === '/api/auth/preferences' ? { overrides } : apiData(url);
+    const { pathname } = new URL(url);
+    if (/^\/api\/workflows\/definitions\/published\/\d+$/.test(pathname)) {
+      return route.fulfill({
+        status: 404,
+        contentType: 'application/json',
+        body: JSON.stringify({ code: 404, message: '流程定义不存在或未发布', data: null }),
+      });
+    }
+    const data = pathname === '/api/auth/preferences' ? { overrides } : apiData(url);
     route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -264,7 +317,7 @@ async function attachApiMocks(page, overrides = {}) {
 
 async function seedAdminToken(page, loginUrl) {
   await page.goto(loginUrl, { waitUntil: 'domcontentloaded' });
-  await page.evaluate(() => localStorage.setItem('zenith_token', 'smoke-access-token'));
+  await page.evaluate(() => localStorage.setItem('zenith_session_hint:zenith_token', '1'));
 }
 
 const results = [];
@@ -396,11 +449,22 @@ async function main() {
     await check('admin(bundle): 固定业务深链 beforeLoad 守卫按菜单/权限放行', async () => {
       await adminPage.goto(`${base}/workflow/launch/1`, { waitUntil: 'domcontentloaded' });
       await adminPage.locator('.admin-header').waitFor({ timeout: 20_000 });
-      await adminPage
-        .locator('.admin-content')
-        .getByText('流程定义不存在或未发布', { exact: true })
-        .waitFor({ timeout: 20_000 });
+      await adminPage.locator('.admin-content').getByText('流程加载失败', { exact: true }).waitFor({ timeout: 20_000 });
     });
+
+    for (const width of [1440, 390]) {
+      await check(`admin(bundle): 事件列表游标和按需计数 (${width}px)`, async () => {
+        await adminPage.setViewportSize({ width, height: 840 });
+        await adminPage.goto(`${base}/analytics/data`, { waitUntil: 'domcontentloaded' });
+        const table = adminPage.locator('.admin-content');
+        const rows = table.getByRole('row');
+        await rows.filter({ hasText: '/audit-page-latest' }).waitFor({ timeout: 20_000 });
+        await table.getByRole('button', { name: '下一页', exact: true }).click();
+        await rows.filter({ hasText: '/audit-page-previous' }).waitFor({ timeout: 10_000 });
+        await table.getByRole('button', { name: '统计总数', exact: true }).click();
+        await table.getByText('共 2 条', { exact: true }).waitFor({ timeout: 10_000 });
+      });
+    }
 
     await adminContext.close();
 

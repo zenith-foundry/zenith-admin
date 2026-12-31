@@ -89,6 +89,21 @@ export const PreferencesContext = createContext<PreferencesContextValue | null>(
 export const TimeDisplayContext = createContext<UserPreferences['timeDisplay']>('absolute');
 export const RememberListFiltersContext = createContext(false);
 export const ListUrlPreferencesContext = createContext({ sync: false, ready: true });
+export const TablePageSizeContext = createContext<number | undefined>(undefined);
+
+type TableStyle = 'tableBordered' | 'tableStriped' | 'tableHeaderBackground' | 'tableSize';
+type TablePreferences = {
+  preferences: Pick<UserPreferences, TableStyle | 'showTableColumnSettings'>;
+  canEditPreference: (path: TableStyle) => boolean;
+  canOverridePreference: (path: TableStyle) => boolean;
+};
+export const TablePreferencesContext = createContext<TablePreferences | null>(null);
+
+export function useTablePreferences() {
+  const preferences = useContext(TablePreferencesContext);
+  if (!preferences) throw new Error('useTablePreferences must be used within PreferencesProvider');
+  return preferences;
+}
 
 export function useOptionalPreferences() {
   return useContext(PreferencesContext);

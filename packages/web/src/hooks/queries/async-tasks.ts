@@ -3,7 +3,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { resourceKeyOf, type QueryOf } from '@zenith/shared/core';
 import { asyncTaskContract } from '@zenith/shared/tasks';
 import type { AsyncTaskItemStatus } from '@zenith/shared/tasks';
-import { api, contractKey, useApiMutation, useApiQuery } from '@/lib/contract-query';
+import { contractKey, useApiMutation, useApiQuery } from '@/lib/contract-query';
 import { invalidateEntityRelations } from '@/lib/entity-relation-cache';
 
 export type AsyncTaskListParams = NonNullable<QueryOf<typeof asyncTaskContract.list>>;

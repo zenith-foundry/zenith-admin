@@ -872,7 +872,10 @@ export default function AnalyticsDataPage() {
                   {...eventList.bind('pathMatch')}
                 />
                 <FilterSelect placeholder="全部设备" items={DEVICE_OPTIONS} {...eventList.bind('deviceType')} />
-                <DateRangeFilter {...eventList.bind('timeRange')} />
+                <DateRangeFilter
+                  placeholder={['开始时间（默认近 7 天）', '结束时间']}
+                  {...eventList.bind('timeRange')}
+                />
               </>
             }
             onSearch={eventList.handleSearch}
