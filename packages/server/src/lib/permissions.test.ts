@@ -46,6 +46,7 @@ vi.mock('./redis', () => ({
 }));
 
 import redis from './redis';
+import { withDbScope } from '../db/scope';
 import {
   clearUserPermissionCache,
   getUserEffectiveAccess,
@@ -248,6 +249,16 @@ describe('permission cache revocation', () => {
     state.findUser.mockResolvedValue(user());
     await clearUserPermissionCache(7);
     expect(await getUserPermissions(7)).toEqual([]);
+  });
+
+  it('does not reuse an access snapshot obtained under a different database scope', async () => {
+    state.findUser.mockResolvedValueOnce(user({ userRoles: [role(['system:user:list'])] }));
+    await expect(withDbScope({ mode: 'system', reason: 'auth fixture' }, () => getUserPermissions(7))).resolves.toEqual(
+      ['system:user:list'],
+    );
+    state.findUser.mockResolvedValueOnce(null);
+    await expect(withDbScope({ mode: 'tenant', tenantId: 13 }, () => getUserPermissions(7))).resolves.toEqual([]);
+    expect(state.findUser).toHaveBeenCalledTimes(2);
   });
   it('cannot repopulate a revoked generation from an older in-flight read', async () => {
     let release!: (value: unknown) => void;

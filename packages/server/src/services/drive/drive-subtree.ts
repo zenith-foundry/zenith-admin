@@ -6,6 +6,7 @@ import { driveNodes, type DriveNodeRow } from '../../db/schema';
 import type { DbExecutor } from '../../db/types';
 import { requireRow } from '../../lib/db-assert';
 import { buildWhere } from '../../lib/where-helpers';
+import { exactTenantCondition, tenantScope } from '../../lib/tenant';
 import { visibleNodeCondition, type DriveSubjectSet } from './drive-access.service';
 
 // ─── 子树加载（含 ACL 裁剪）───────────────────────────────────────────────────
@@ -48,18 +49,22 @@ export async function loadAccessibleSubtrees(
   minRole: DriveRole,
   subjects: DriveSubjectSet,
   executor: DbExecutor = db,
+  verifiedTenantId?: number | null,
 ): Promise<DriveNodeRow[][]> {
   if (rootIds.length === 0) return [];
   const rows = await executor
     .select()
     .from(driveNodes)
     .where(
-      and(
+      buildWhere(
         or(
           inArray(driveNodes.id, rootIds),
           sql`${driveNodes.ancestorIds} && ${sql.param(rootIds, driveNodes.ancestorIds)}::integer[]`,
         ),
         isNull(driveNodes.deletedAt),
+        verifiedTenantId === undefined
+          ? tenantScope(driveNodes)
+          : exactTenantCondition(driveNodes.tenantId, verifiedTenantId),
         visibleNodeCondition(subjects, minRole),
       ),
     )
@@ -104,6 +109,7 @@ export async function ensureNodesWithinShare(
             and(
               inArray(driveNodes.id, children),
               eq(driveNodes.spaceId, root.spaceId),
+              exactTenantCondition(driveNodes.tenantId, root.tenantId),
               sql`${driveNodes.ancestorIds} @> ARRAY[${root.id}]::integer[]`,
               isNull(driveNodes.deletedAt),
             ),
@@ -126,6 +132,7 @@ export async function ensureNodesWithinShare(
       and(
         inArray(driveNodes.id, ids),
         eq(driveNodes.spaceId, root.spaceId),
+        exactTenantCondition(driveNodes.tenantId, root.tenantId),
         isNull(driveNodes.deletedAt),
         visibleNodeCondition(subjects, minRole),
       ),

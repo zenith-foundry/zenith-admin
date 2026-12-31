@@ -337,7 +337,7 @@ async function countWorkbenchPending(user: ReturnType<typeof currentUser>, inclu
       total: count(),
       overdue: sql`count(*) FILTER (WHERE ${workflowTasks.slaDeadline} <= now())`.mapWith(Number),
       revision: includeRevision
-        ? sql<string>`concat(coalesce(sum(${workflowTasks.id}), 0), ':', max(greatest(${workflowTasks.updatedAt}, ${workflowInstances.updatedAt})))`
+        ? sql<string>`concat(coalesce(sum(${workflowTasks.id}), 0), ':', coalesce(sum(${workflowTasks.slaVersion}), 0), ':', max(${workflowInstances.updatedAt}))`
         : sql<null>`null`,
     })
     .from(workflowTasks)

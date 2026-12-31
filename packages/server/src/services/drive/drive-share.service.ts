@@ -21,7 +21,6 @@ import {
   type DrivePublicUploadResult,
   type DriveShareLink,
   type DriveShareLinkState,
-  type DriveRole,
   type DriveShareCapability,
   type DriveShareKind,
   type SaveFromDriveShareInput,
@@ -926,6 +925,7 @@ export async function saveFromDriveShare(
       'downloader',
       subjects,
       tx,
+      root.tenantId,
     );
     await claimShareDownload(share, tx);
     let count = 0;

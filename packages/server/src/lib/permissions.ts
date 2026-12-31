@@ -4,6 +4,7 @@ import { tryGetContext } from 'hono/context-storage';
 import type { DbExecutor } from '../db/types';
 import { SUPER_ADMIN_CODE, type DataScope } from '@zenith/shared/identity';
 import { db, readSnapshot } from '../db';
+import { resolveDbScope, scopeKey } from '../db/scope';
 import { users, identityAccessGrants, identityAccessGrantItems, identityPermissionVersions } from '../db/schema';
 import { broadcast, sendToUser } from './ws-manager';
 import { enabledGroupRolesWith } from './user-group-access';
@@ -18,6 +19,11 @@ const PERM_CACHE_PREFIX = `${config.redis.keyPrefix}perm:access:v2:`;
 const LOCAL_CACHE_LIMIT = 2048;
 const localAccess = new Map<number, CacheEntry>();
 const pendingAccess = new Map<string, Promise<EffectiveUserAccess>>();
+
+function resolvedAccessScope(): string {
+  const scope = resolveDbScope();
+  return scope ? scopeKey(scope) : 'unscoped';
+}
 
 async function readPermissionGeneration(userId: number): Promise<string> {
   const versions = await db
@@ -76,9 +82,9 @@ const freshPermissionStore = new AsyncLocalStorage<{
 /**
  * 同一请求的授权检查共用一次数据库版本校验。后台任务可以显式选择更短的授权快照作用域。
  */
-const requestAccessCache = new WeakMap<object, Map<number, Promise<EffectiveUserAccess>>>();
+const requestAccessCache = new WeakMap<object, Map<string, Promise<EffectiveUserAccess>>>();
 
-function requestAccessEntries(): Map<number, Promise<EffectiveUserAccess>> | null {
+function requestAccessEntries(): Map<string, Promise<EffectiveUserAccess>> | null {
   const ctx = tryGetContext();
   if (!ctx) return null;
   let entries = requestAccessCache.get(ctx);
@@ -95,7 +101,7 @@ function forgetRequestAccess(userId?: number): void {
   const entries = requestAccessCache.get(ctx);
   if (!entries) return;
   if (userId === undefined) entries.clear();
-  else entries.delete(userId);
+  else for (const key of entries.keys()) if (key.startsWith(`${userId}:`)) entries.delete(key);
 }
 
 /** Background delivery guards must not reuse a permissions snapshot taken before revocation. */
@@ -123,8 +129,8 @@ async function readCacheEntry(userId: number, generation: string): Promise<Cache
   }
 }
 
-async function loadPermissionDataUncached(userId: number): Promise<EffectiveUserAccess> {
-  const generation = await readPermissionGeneration(userId);
+async function loadPermissionDataUncached(userId: number, scope: string): Promise<EffectiveUserAccess> {
+  const generation = `${scope}:${await readPermissionGeneration(userId)}`;
   const local = localAccess.get(userId);
   if (isCacheEntryValid(local) && local.generation === generation) return local;
   const key = `${userId}:${generation}`;
@@ -150,13 +156,15 @@ async function loadPermissionDataUncached(userId: number): Promise<EffectiveUser
 
 function loadPermissionData(userId: number): Promise<EffectiveUserAccess> {
   const entries = requestAccessEntries();
-  const existing = entries?.get(userId);
+  const scope = resolvedAccessScope();
+  const key = `${userId}:${scope}`;
+  const existing = entries?.get(key);
   if (existing) return existing;
-  const pending = loadPermissionDataUncached(userId);
-  entries?.set(userId, pending);
+  const pending = loadPermissionDataUncached(userId, scope);
+  entries?.set(key, pending);
   if (entries) {
     void pending.catch(() => {
-      if (entries.get(userId) === pending) entries.delete(userId);
+      if (entries.get(key) === pending) entries.delete(key);
     });
   }
   return pending;

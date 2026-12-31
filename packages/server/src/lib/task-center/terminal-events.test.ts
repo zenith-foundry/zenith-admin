@@ -21,7 +21,10 @@ const task = {
   parentRef: 'request',
 } as AsyncTaskRow;
 
-function install(rows: AsyncTaskRow[], subjects = [{ type: 'payment.order', key: '9', role: 'related' as const }]) {
+function install(
+  rows: AsyncTaskRow[],
+  subjects = [{ taskId: 41, tenantId: 7, type: 'payment.order', key: '9', role: 'related' as const }],
+) {
   const committed: AsyncTaskRow[] = [];
   const tx = {
     update: () => ({ set: () => ({ where: () => ({ returning: async () => rows }) }) }),

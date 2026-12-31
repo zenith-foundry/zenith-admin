@@ -90,18 +90,6 @@ const tenantChildAccessBaseline: readonly TenantIsolationBaselineEntry[] = (
 ).map(([file, fn, table]) => ({ file, fn, table, reason: tenantChildAccessReason }));
 export const tenantIsolationBaseline: readonly TenantIsolationBaselineEntry[] = [
   {
-    file: 'services/ai/ai-conversations.service.ts',
-    fn: 'saveAssistantMessage',
-    table: 'aiConversations',
-    reason: '后台作业 / 系统或公开上下文，无请求租户；id 来自内部记录',
-  },
-  {
-    file: 'services/ai/ai-conversations.service.ts',
-    fn: 'saveMessages',
-    table: 'aiConversations',
-    reason: '后台作业 / 系统或公开上下文，无请求租户；id 来自内部记录',
-  },
-  {
     file: 'services/analytics/analytics-event-meta.service.ts',
     fn: 'ensureEventMetaExists',
     table: 'analyticsEventMeta',
@@ -195,12 +183,6 @@ export const tenantIsolationBaseline: readonly TenantIsolationBaselineEntry[] = 
   {
     file: 'services/drive/drive-open.service.ts',
     fn: 'requireOpenNode',
-    table: 'driveNodes',
-    reason: '后台作业 / 系统或公开上下文，无请求租户；id 来自内部记录',
-  },
-  {
-    file: 'services/drive/drive-share.service.ts',
-    fn: 'ensureNodeWithinShare',
     table: 'driveNodes',
     reason: '后台作业 / 系统或公开上下文，无请求租户；id 来自内部记录',
   },

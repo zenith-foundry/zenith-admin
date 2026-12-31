@@ -20,6 +20,7 @@ const APPEND_ONLY_SUFFIX = /_(logs|records|events|runs|history|snapshots|deliver
  * 新增豁免需要 reviewer 明确确认。
  */
 const EXEMPT: Record<string, string> = {
+  async_task_configuration_snapshots: '不可变提交配置随任务级联删除，任务重试期间必须保留',
   cms_editorial_task_history: '事项处理过程的追加账本，数据库拒绝修改与删除，属于业务证据',
   cms_content_review_records: '内容人工复核凭证，随内容生命周期级联回收，属于业务记录',
   cms_collection_transitions: '采集覆盖的紧凑状态历史，随站点级联删除；任意时间删除会使连续覆盖判断失真',
