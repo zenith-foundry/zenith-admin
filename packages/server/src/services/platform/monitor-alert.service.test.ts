@@ -12,12 +12,13 @@ vi.mock('../../db', () => {
     $count: vi.fn(),
     transaction: vi.fn(async (callback: (tx: typeof db) => unknown) => callback(db)),
   };
-  return { db };
+  return { db, hasExplicitDbExecutor: vi.fn(() => false) };
 });
 
 vi.mock('../../lib/tenant', () => ({
   tenantScope: vi.fn(() => undefined),
   currentCreateTenantId: vi.fn(() => null),
+  getTenantScopeId: vi.fn(() => undefined),
 }));
 
 vi.mock('../../lib/pg-boss-scheduler', () => ({
@@ -31,6 +32,7 @@ vi.mock('../../lib/alert-dispatch', () => ({
 }));
 
 vi.mock('../../lib/context', () => ({
+  currentUser: vi.fn(() => ({ userId: 42, username: 'ops', roles: ['super_admin'], tenantId: null })),
   currentUserId: vi.fn(() => 42),
   currentUsername: vi.fn(() => 'ops'),
 }));
