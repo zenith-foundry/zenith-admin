@@ -78,6 +78,13 @@
       "when": 1798678962789,
       "tag": "0010_conscious_cerebro",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798680640604,
+      "tag": "0011_living_stingray",
+      "breakpoints": true
     }
   ]
 }

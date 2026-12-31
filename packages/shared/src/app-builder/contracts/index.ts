@@ -12,6 +12,8 @@ import {
 } from '../definition';
 import {
   appBuilderPackageSchema,
+  appBuilderPackageBindingsSchema,
+  appBuilderDeliverySchema,
   appBuilderPublicationInputSchema,
   appBuilderRecordValuesSchema,
   createAppBuilderRecordSchema,
@@ -21,6 +23,7 @@ import {
   importAppBuilderPackageSchema,
   publishAppBuilderSchema,
   saveAppBuilderDraftSchema,
+  stageAppBuilderPackageSchema,
   updateAppBuilderRecordSchema,
   validateAppBuilderDraftSchema,
 } from '../validation';
@@ -96,6 +99,7 @@ export const appBuilderReleaseSchema = z
     migration: appBuilderMigrationPlanSchema.optional(),
     recoverable: z.boolean(),
     restoredFrom: z.int().nullable(),
+    delivery: appBuilderDeliverySchema.optional(),
   })
   .meta({ id: 'AppBuilderRelease' });
 export type AppBuilderRelease = z.infer<typeof appBuilderReleaseSchema>;
@@ -200,6 +204,17 @@ export const appBuilderValidationResultSchema = z
   })
   .meta({ id: 'AppBuilderValidationResult' });
 export type AppBuilderValidationResult = z.infer<typeof appBuilderValidationResultSchema>;
+
+export const appBuilderPackageUpgradePreviewSchema = z
+  .object({
+    expectedRevision: z.int().positive(),
+    fingerprint: z.string(),
+    targetVersion: z.int().positive(),
+    delivery: appBuilderDeliverySchema,
+    validation: appBuilderValidationResultSchema,
+  })
+  .meta({ id: 'AppBuilderPackageUpgradePreview' });
+export type AppBuilderPackageUpgradePreview = z.infer<typeof appBuilderPackageUpgradePreviewSchema>;
 
 // ─── 查询与路径参数 ──────────────────────────────────────────────────────────
 
@@ -320,6 +335,23 @@ export const appBuilderContract = defineContract(
       body: z.object({ expectedRevision: z.int().positive(), fingerprint: z.string().regex(/^[0-9a-f]{64}$/) }),
       response: appBuilderAppSchema,
       summary: '合并恢复历史数据并发布新版本',
+    }),
+    previewPackageUpgrade: op.post('/apps/{id}/package/preview', {
+      access: { permission: 'app-builder:design:manage' },
+      command: naturalSyncCommand('app-builder.apps.preview-package-upgrade', 'read-only-query'),
+      params: idParam,
+      body: appBuilderPackageBindingsSchema,
+      response: appBuilderPackageUpgradePreviewSchema,
+      summary: '校验目标环境绑定并预检应用包升级影响',
+    }),
+    stagePackageUpgrade: op.post('/apps/{id}/package/upgrade', {
+      access: { permission: 'app-builder:design:manage' },
+      command: syncCommand('app-builder.apps.stage-package-upgrade'),
+      params: idParam,
+      body: stageAppBuilderPackageSchema,
+      response: appBuilderAppSchema,
+      audit: { description: '准备应用包升级', recordBody: false, recordResponseBody: false },
+      summary: '将已预检的应用包写入目标升级草稿',
     }),
     submitPublication: op.post('/apps/{id}/publication-tasks', {
       access: { permission: 'app-builder:design:manage' },

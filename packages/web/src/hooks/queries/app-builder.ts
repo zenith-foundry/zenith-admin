@@ -64,6 +64,16 @@ export function useImportAppBuilderPackage() {
   });
 }
 
+export function usePreviewAppBuilderPackageUpgrade() {
+  return useApiMutation(appBuilderContract.previewPackageUpgrade);
+}
+
+export function useStageAppBuilderPackageUpgrade() {
+  return useApiMutation(appBuilderContract.stagePackageUpgrade, {
+    invalidate: (qc, _app, { params }) => invalidateAfterAppBuilderAppChange(qc, params.id),
+  });
+}
+
 export function invalidateAfterAppBuilderAppChange(qc: QueryClient, id: number): void {
   void qc.invalidateQueries({ queryKey: appBuilderKeys.detail(id) });
   void qc.invalidateQueries({ queryKey: appBuilderKeys.lists });

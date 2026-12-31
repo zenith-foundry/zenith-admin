@@ -142,6 +142,13 @@ export default function ReleasesPanel({ app, dirty }: Readonly<{ app: AppBuilder
           {releaseJson}
         </pre>
         {viewing?.migration && <MigrationSteps plan={viewing.migration} />}
+        {viewing?.delivery && (
+          <Typography.Paragraph>
+            来源 {viewing.delivery.sourceKey}
+            {viewing.delivery.sourceVersion ? ` v${viewing.delivery.sourceVersion}` : ''}{' '}
+            <Typography.Text code>{viewing.delivery.checksum}</Typography.Text>
+          </Typography.Paragraph>
+        )}
       </AppModal>
       <AppModal
         title={`恢复 v${recoveryVersion ?? ''} 的迁移数据`}

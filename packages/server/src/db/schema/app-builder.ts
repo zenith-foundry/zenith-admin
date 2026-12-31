@@ -17,7 +17,7 @@ import { index, integer, jsonb, pgTable, unique, varchar } from './pg-core';
 import { idColumn, timestamptz, timestampColumns } from './common';
 import { auditColumns, tenantIdColumn } from './core';
 import { asyncTasks } from './tasks';
-import type { AppBuilderPublicationInput } from '@zenith/shared/app-builder';
+import type { AppBuilderDelivery, AppBuilderPublicationInput } from '@zenith/shared/app-builder';
 
 /** 编译后的字段元数据：`column` 是编译器生成并经过白名单校验的物理列名。 */
 export interface AppBuilderCompiledField extends Omit<AppBuilderField, 'key' | 'label'> {
@@ -58,6 +58,7 @@ export const appBuilderApps = pgTable(
     name: varchar({ length: 100 }).notNull(),
     /** 草稿定义（结构由共享 schema 校验，语义在 validate / publish 时校验）。 */
     draft: jsonb().$type<AppBuilderDefinition>().notNull(),
+    draftDelivery: jsonb().$type<AppBuilderDelivery>(),
     /** 草稿乐观锁修订号，每次 saveDraft / 发布相关元数据更新都会递增。 */
     revision: integer().notNull().default(1),
     /** 当前生效的不可变发布版本号；null 表示尚未发布。 */
@@ -94,6 +95,7 @@ export const appBuilderReleases = pgTable(
     recovery: jsonb().$type<AppBuilderRecoverySource[]>(),
     restoredFrom: integer(),
     publicationTaskId: integer(),
+    delivery: jsonb().$type<AppBuilderDelivery>(),
     ...auditColumns(),
     ...timestampColumns(),
   },

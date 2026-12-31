@@ -73,6 +73,17 @@ export const validateAppBuilderDraftSchema = z
   .meta({ id: 'ValidateAppBuilderDraft' });
 export type ValidateAppBuilderDraftInput = z.infer<typeof validateAppBuilderDraftSchema>;
 
+const packageHashSchema = z.string().regex(/^[a-f0-9]{64}$/);
+export const appBuilderDeliverySchema = z
+  .object({
+    sourceKey: appBuilderKeySchema,
+    sourceVersion: z.int().positive().nullable(),
+    checksum: packageHashSchema,
+  })
+  .strict()
+  .meta({ id: 'AppBuilderDelivery' });
+export type AppBuilderDelivery = z.infer<typeof appBuilderDeliverySchema>;
+
 export const appBuilderPackageSchema = z
   .object({
     format: z.literal(APP_BUILDER_PACKAGE_FORMAT),
@@ -80,22 +91,34 @@ export const appBuilderPackageSchema = z
     key: appBuilderKeySchema,
     name: appBuilderLabelSchema,
     definition: appBuilderDefinitionSchema,
+    release: z.object({ version: z.int().positive(), checksum: packageHashSchema }).strict().optional(),
   })
   .strict()
   .meta({ id: 'AppBuilderPackage' });
 export type AppBuilderPackage = z.infer<typeof appBuilderPackageSchema>;
 
-export const importAppBuilderPackageSchema = z
+export const appBuilderPackageBindingsSchema = z
   .object({
-    key: appBuilderKeySchema,
-    name: appBuilderLabelSchema,
     package: appBuilderPackageSchema,
     roleBindings: z.record(appBuilderKeySchema, appBuilderKeySchema).optional(),
     workflowBindings: z.record(z.string().regex(/^[1-9]\d*$/), z.int().positive()).optional(),
   })
+  .strict();
+export type AppBuilderPackageBindings = z.infer<typeof appBuilderPackageBindingsSchema>;
+export const importAppBuilderPackageSchema = appBuilderPackageBindingsSchema
+  .extend({
+    key: appBuilderKeySchema,
+    name: appBuilderLabelSchema,
+  })
   .strict()
   .meta({ id: 'ImportAppBuilderPackage' });
 export type ImportAppBuilderPackageInput = z.infer<typeof importAppBuilderPackageSchema>;
+
+export const stageAppBuilderPackageSchema = appBuilderPackageBindingsSchema.extend({
+  expectedRevision: z.int().positive(),
+  fingerprint: packageHashSchema,
+});
+export type StageAppBuilderPackageInput = z.infer<typeof stageAppBuilderPackageSchema>;
 
 export const createAppBuilderRecordSchema = z
   .object({

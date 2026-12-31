@@ -1,6 +1,6 @@
 import { HTTPException } from 'hono/http-exception';
 import { and, asc, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
-import type { QueryOutputOf } from '@zenith/shared/core';
+import { stableStringify, type QueryOutputOf } from '@zenith/shared/core';
 import {
   appBuilderDefinitionSchema,
   type AppBuilderApp,
@@ -75,6 +75,7 @@ export function mapAppBuilderRelease(row: AppBuilderReleaseRow): AppBuilderRelea
     migration: row.migration ?? undefined,
     recoverable: !!row.recovery?.length,
     restoredFrom: row.restoredFrom,
+    delivery: row.delivery ?? undefined,
   };
 }
 
@@ -267,7 +268,14 @@ export async function saveAppBuilderDraft(appId: number, input: SaveAppBuilderDr
     }
     const [updated] = await tx
       .update(appBuilderApps)
-      .set({ draft: parsedDraft.data, revision: sql`${appBuilderApps.revision} + 1` })
+      .set({
+        draft: parsedDraft.data,
+        revision: sql`${appBuilderApps.revision} + 1`,
+        draftDelivery:
+          app.draftDelivery && stableStringify(app.draft) === stableStringify(parsedDraft.data)
+            ? app.draftDelivery
+            : null,
+      })
       .where(
         and(
           eq(appBuilderApps.id, appId),

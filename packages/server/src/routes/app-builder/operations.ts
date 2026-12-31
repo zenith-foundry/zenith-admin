@@ -5,9 +5,12 @@ import { lazyService } from '../../lib/lazy-service';
 import { okBody, validationHook } from '../../lib/openapi-schemas';
 import { setAuditAfterData } from '../../middleware/guard';
 
-const { exportAppBuilderPackage, importAppBuilderPackage } = lazyService(
-  () => import('../../services/app-builder/app-builder-packages.service'),
-);
+const {
+  exportAppBuilderPackage,
+  importAppBuilderPackage,
+  previewAppBuilderPackageUpgrade,
+  stageAppBuilderPackageUpgrade,
+} = lazyService(() => import('../../services/app-builder/app-builder-packages.service'));
 const { listAppBuilderAudit } = lazyService(() => import('../../services/app-builder/app-builder-audit'));
 const { listAppBuilderChanges, decideAppBuilderChange, getAppBuilderWorkflowChange } = lazyService(
   () => import('../../services/app-builder/app-builder-changes.service'),
@@ -21,6 +24,26 @@ const importPackageRoute = defineContractRoute(appBuilderContract.importPackage,
 
 const exportPackageRoute = defineContractRoute(appBuilderContract.exportPackage, {
   handler: async (c) => c.json(okBody(await exportAppBuilderPackage(c.req.valid('param').id)), 200),
+});
+
+const previewPackageUpgradeRoute = defineContractRoute(appBuilderContract.previewPackageUpgrade, {
+  handler: async (c) =>
+    c.json(okBody(await previewAppBuilderPackageUpgrade(c.req.valid('param').id, c.req.valid('json'))), 200),
+});
+
+const stagePackageUpgradeRoute = defineContractRoute(appBuilderContract.stagePackageUpgrade, {
+  handler: async (c) => {
+    const { id } = c.req.valid('param');
+    const input = c.req.valid('json');
+    const app = await stageAppBuilderPackageUpgrade(id, input);
+    setAuditAfterData(c, {
+      appId: id,
+      revision: app.revision,
+      sourceKey: input.package.key,
+      sourceVersion: input.package.release?.version,
+    });
+    return c.json(okBody(app, '升级草稿已保存'), 200);
+  },
 });
 
 const auditRoute = defineContractRoute(appBuilderContract.audit, {
@@ -66,6 +89,8 @@ const decideRoute = defineContractRoute(appBuilderContract.decideChange, {
 appBuilderOperations.openapiRoutes([
   importPackageRoute,
   exportPackageRoute,
+  previewPackageUpgradeRoute,
+  stagePackageUpgradeRoute,
   auditRoute,
   changesRoute,
   workflowChangeRoute,

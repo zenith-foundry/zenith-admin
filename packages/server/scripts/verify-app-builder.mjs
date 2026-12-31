@@ -793,6 +793,17 @@ check(
   'audit list records app and release events',
 );
 
+const { verifyAppBuilderDelivery } = await import('./verify-app-builder-delivery.mjs');
+await verifyAppBuilderDelivery({
+  call,
+  expectRejected,
+  check,
+  token,
+  appPath,
+  targetPath: `${appBase}/${imported.id}`,
+  previousPackage: pkg,
+  suffix,
+});
 const { verifyAppBuilderExtensions } = await import('./verify-app-builder-extensions.mjs');
 await verifyAppBuilderExtensions({
   call,

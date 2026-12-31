@@ -6,6 +6,7 @@ import {
   compileAppBuilderDefinition,
   type AppBuilderApp,
   type AppBuilderDefinition,
+  type AppBuilderDelivery,
   type AppBuilderRelease,
   type AppBuilderValidationResult,
   type PublishAppBuilderInput,
@@ -38,6 +39,7 @@ import {
 import { captureAppBuilderRecovery, prepareAppBuilderRecovery, restoreAppBuilderRows } from './app-builder-recovery';
 import { appBuilderWorkflowBindingIssues } from './app-builder-workflow-definitions';
 import { assertCurrentTaskExecution } from '../../lib/task-center/execution';
+import { appBuilderRoleBindingIssues } from './app-builder-role-bindings';
 import {
   applyAppBuilderFence,
   loadActiveReleaseContext,
@@ -90,27 +92,36 @@ export async function validateAppBuilderDraft(
 ): Promise<AppBuilderValidationResult> {
   return db.transaction(async (tx) => {
     const app = await loadVisibleAppRow(tx, appId, { forShare: true });
-    await applyAppBuilderFence(tx, app);
-    const compiled = compileAppBuilderDefinition(input.definition === undefined ? app.draft : input.definition);
-    if (!compiled.ok) return { ok: false, issues: [...compiled.issues] };
-    const existing = await loadExistingModelRows(tx, app);
-    const issues = await appBuilderWorkflowBindingIssues(tx, compiled.definition, app.tenantId);
-    for (const row of existing) {
-      if (!(await dynamicTableExists(tx, row.tableName))) {
-        issues.push({ path: `models.${row.modelKey}`, code: 'physical_table_missing', message: '模型数据表缺失' });
-      }
-    }
-    if (issues.length) return { ok: false, issues };
-    const migration = await prepareAppBuilderMigration(
-      tx,
-      compileAppBuilderManifest(app.id, compiled.definition),
-      new Map(existing.map((row) => [row.modelKey, row.model])),
-      input.migrationBackfills,
-    );
-    if (migration.summary) issues.push(...(await pendingMigrationIssues(tx, app)));
-    issues.push(...migration.issues);
-    return { ok: !issues.length, issues, migration: migration.summary };
+    return validateAppBuilderDraftInTransaction(tx, app, input);
   });
+}
+
+export async function validateAppBuilderDraftInTransaction(
+  tx: DbTransaction,
+  app: AppBuilderAppRow,
+  input: ValidateAppBuilderDraftInput,
+): Promise<AppBuilderValidationResult> {
+  await applyAppBuilderFence(tx, app);
+  const compiled = compileAppBuilderDefinition(input.definition === undefined ? app.draft : input.definition);
+  if (!compiled.ok) return { ok: false, issues: [...compiled.issues] };
+  const existing = await loadExistingModelRows(tx, app);
+  const issues = await appBuilderWorkflowBindingIssues(tx, compiled.definition, app.tenantId);
+  if (app.draftDelivery) issues.push(...(await appBuilderRoleBindingIssues(tx, compiled.definition, app.tenantId)));
+  for (const row of existing) {
+    if (!(await dynamicTableExists(tx, row.tableName))) {
+      issues.push({ path: `models.${row.modelKey}`, code: 'physical_table_missing', message: '模型数据表缺失' });
+    }
+  }
+  if (issues.length) return { ok: false, issues };
+  const migration = await prepareAppBuilderMigration(
+    tx,
+    compileAppBuilderManifest(app.id, compiled.definition),
+    new Map(existing.map((row) => [row.modelKey, row.model])),
+    input.migrationBackfills,
+  );
+  if (migration.summary) issues.push(...(await pendingMigrationIssues(tx, app)));
+  issues.push(...migration.issues);
+  return { ok: !issues.length, issues, migration: migration.summary };
 }
 
 async function pendingMigrationIssues(tx: DbExecutor, app: Pick<AppBuilderAppRow, 'id' | 'tenantId'>) {
@@ -195,6 +206,8 @@ export async function publishAppBuilderApp(
 
     const manifest = compileAppBuilderManifest(app.id, compiled.definition);
     const workflowIssues = await appBuilderWorkflowBindingIssues(tx, compiled.definition, app.tenantId);
+    if (app.draftDelivery)
+      workflowIssues.push(...(await appBuilderRoleBindingIssues(tx, compiled.definition, app.tenantId)));
     if (workflowIssues.length) throw new HTTPException(400, { message: formatIssuesMessage(workflowIssues) });
     const plan = await prepareAppBuilderMigration(tx, manifest, existingByKey, input.migrationBackfills);
     if (plan.issues.length) throw new HTTPException(400, { message: formatIssuesMessage(plan.issues) });
@@ -216,6 +229,7 @@ export async function publishAppBuilderApp(
       actorId,
       recovery,
       task,
+      delivery: app.draftDelivery ?? undefined,
     });
   });
   if (committedExecutor) await flushTransactionEffects(committedExecutor);
@@ -243,6 +257,7 @@ async function persistAppBuilderRelease(
     recovery?: AppBuilderRecoverySource[];
     restoredFrom?: number;
     task?: PublicationTask;
+    delivery?: AppBuilderDelivery;
   },
 ) {
   const actorId = details.actorId;
@@ -296,11 +311,17 @@ async function persistAppBuilderRelease(
     recovery: details.recovery,
     restoredFrom: details.restoredFrom,
     publicationTaskId: details.task?.taskId,
+    delivery: details.delivery,
   });
 
   const [updated] = await tx
     .update(appBuilderApps)
-    .set({ draft: definition, activeVersion: version, revision: sql`${appBuilderApps.revision} + 1` })
+    .set({
+      draft: definition,
+      draftDelivery: details.delivery ?? null,
+      activeVersion: version,
+      revision: sql`${appBuilderApps.revision} + 1`,
+    })
     .where(
       and(
         eq(appBuilderApps.id, app.id),

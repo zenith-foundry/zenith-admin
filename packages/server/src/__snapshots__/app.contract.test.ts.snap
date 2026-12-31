@@ -1758,6 +1758,8 @@ exports[`路由表快照 > 完整路由表保持不变 1`] = `
   "POST /api/app-builder/apps/:id/changes/:changeId/decide",
   "POST /api/app-builder/apps/:id/models/:model/records",
   "POST /api/app-builder/apps/:id/models/:model/records/:recordId/actions",
+  "POST /api/app-builder/apps/:id/package/preview",
+  "POST /api/app-builder/apps/:id/package/upgrade",
   "POST /api/app-builder/apps/:id/publication-tasks",
   "POST /api/app-builder/apps/:id/publish",
   "POST /api/app-builder/apps/:id/releases/:version/activate",

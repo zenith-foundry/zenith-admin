@@ -36,6 +36,7 @@ export default function AppBuilderPage() {
   const { hasPermission } = usePermission();
   const canDesign = hasPermission('app-builder:design:manage');
   const [importVisible, setImportVisible] = useState(false);
+  const [upgradeTarget, setUpgradeTarget] = useState<AppBuilderApp>();
   const [exportingId, setExportingId] = useState<number | null>(null);
   const [exportView, setExportView] = useState<{ appName: string; packageText: string } | null>(null);
 
@@ -130,6 +131,15 @@ export default function AppBuilderPage() {
           loading: exportingId === record.id,
           onClick: () => void handleExportPackage(record),
         },
+        {
+          key: 'upgrade',
+          label: '应用包升级',
+          hidden: record.activeVersion == null,
+          onClick: () => {
+            setUpgradeTarget(record);
+            setImportVisible(true);
+          },
+        },
       ],
     }),
   ];
@@ -150,7 +160,14 @@ export default function AppBuilderPage() {
         filters={['search']}
         create={<CreateButton permission="app-builder:design:manage" onClick={modal.openCreate} />}
         actions={
-          <Button theme="light" icon={<Upload size={14} />} onClick={() => setImportVisible(true)}>
+          <Button
+            theme="light"
+            icon={<Upload size={14} />}
+            onClick={() => {
+              setUpgradeTarget(undefined);
+              setImportVisible(true);
+            }}
+          >
             导入应用包
           </Button>
         }
@@ -186,6 +203,7 @@ export default function AppBuilderPage() {
 
       <ImportPackageModal
         visible={importVisible}
+        target={upgradeTarget}
         onCancel={() => setImportVisible(false)}
         onImported={(app) => {
           setImportVisible(false);
