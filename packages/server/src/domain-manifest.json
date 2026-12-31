@@ -165,7 +165,7 @@
     "app-builder": {
       "shared": ["app-builder"],
       "paths": ["src/routes/app-builder/**", "src/services/app-builder/**"],
-      "dependsOn": ["workflow"]
+      "dependsOn": ["tasks", "workflow"]
     }
   },
   "integrationGroups": {
