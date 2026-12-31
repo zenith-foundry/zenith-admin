@@ -31,6 +31,7 @@ export function useAsyncTaskList(params: AsyncTaskListParams, options?: { refetc
     {
       placeholderData: keepPreviousData,
       refetchInterval: options?.refetchInterval,
+      refetchIntervalInBackground: false,
     },
   );
 }
@@ -49,6 +50,7 @@ export function useAsyncTaskDetail(id: number | undefined, enabled = true) {
 export function useAsyncTaskStats(options?: { refetchInterval?: number | false }) {
   return useApiQuery(asyncTaskContract.stats, {
     refetchInterval: options?.refetchInterval,
+    refetchIntervalInBackground: false,
     requestOptions: { silent: true },
   });
 }

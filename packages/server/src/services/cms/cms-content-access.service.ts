@@ -6,8 +6,8 @@ import type { DbExecutor } from '../../db/types';
 import { currentCmsOpenApiAccess, currentUserOrNull } from '../../lib/context';
 import { getDataScopeCondition } from '../../lib/data-scope';
 import { buildWhere } from '../../lib/where-helpers';
-import { assertSiteAccess } from './cms-sites.service';
-import { assertChannelAccess } from './cms-channels.service';
+import { assertSiteAccess, assertSitesAccess } from './cms-sites.service';
+import { assertChannelAccess, assertChannelsAccess } from './cms-channels.service';
 
 /** One object policy for detail, mutations, revisions, preview and batch callers. */
 export async function cmsContentDataScope(executor: DbExecutor = db): Promise<SQL | undefined> {
@@ -50,12 +50,13 @@ export async function requireCmsContentsAccess(ids: readonly number[], executor:
     .from(cmsContents)
     .where(buildWhere(inArray(cmsContents.id, uniqueIds), scope));
   if (rows.length !== uniqueIds.length) throw new HTTPException(404, { message: '所选内容包含不存在或无权访问的对象' });
-  for (const siteId of new Set(rows.map((row) => row.siteId))) await assertSiteAccess(siteId);
-  for (const channelId of new Set(rows.map((row) => row.channelId))) await assertChannelAccess(channelId);
   const working = await executor
     .select({ channelId: sql<number>`(${cmsContentWorkingCopies.snapshot}->>'channelId')::integer` })
     .from(cmsContentWorkingCopies)
     .where(inArray(cmsContentWorkingCopies.contentId, uniqueIds));
-  for (const channelId of new Set(working.map((row) => row.channelId))) await assertChannelAccess(channelId);
+  await assertSitesAccess([...new Set(rows.map((row) => row.siteId))]);
+  await assertChannelsAccess([
+    ...new Set([...rows.map((row) => row.channelId), ...working.map((row) => row.channelId)]),
+  ]);
   return rows;
 }

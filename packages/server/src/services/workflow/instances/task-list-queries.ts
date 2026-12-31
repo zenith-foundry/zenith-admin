@@ -14,6 +14,22 @@ const {
 /** 实例列表窄投影（剔除 definitionSnapshot/formSnapshot/formData/draftIntent 重型 jsonb），flowData 单独以子字段提取 */
 export const workflowInstanceListColumns = pendingInstanceColumns;
 export const workflowInstanceFlowData = sql<WorkflowFlowData | null>`(${definitionSnapshot}->'flowData')`;
+/** 列表卡片仅需流程开关与节点名称，避免把节点按钮、条件、连线等大字段返回 Node。 */
+export const workflowInstanceListFlowData = sql<WorkflowFlowData | null>`(
+  select case when ${definitionSnapshot} is null then null else jsonb_build_object(
+    'settings', jsonb_build_object(
+      'allowWithdraw', ${definitionSnapshot}#>'{flowData,settings,allowWithdraw}',
+      'allowResubmit', ${definitionSnapshot}#>'{flowData,settings,allowResubmit}',
+      'allowComment', ${definitionSnapshot}#>'{flowData,settings,allowComment}'
+    ),
+    'nodes', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'data', jsonb_build_object('key', node#>'{data,key}', 'label', node#>'{data,label}')
+      ))
+      from jsonb_array_elements(coalesce(${definitionSnapshot}#>'{flowData,nodes}', '[]'::jsonb)) as nodes(node)
+    ), '[]'::jsonb)
+  ) end
+)`;
 const pendingFlow = workflowInstanceFlowData;
 const pendingNeedsForm = sql`jsonb_path_exists(${pendingFlow}, '$.nodes[*].data ? (@.assigneeType == "approverSelect")')`;
 const summaryKeys = sql`(${pendingFlow}#>'{settings,summaryFields}')`;
@@ -74,7 +90,7 @@ export async function queryTaskJoinedInstancePage(opts: {
       db
         .select({
           inst: pendingInstanceColumns,
-          flowData: pendingFlow,
+          flowData: workflowInstanceListFlowData,
           ...nameColumns,
           // 已办/抄送消费者仅需以下任务字段（签名/附件/意见等重字段不拉取）
           task: {

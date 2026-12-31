@@ -97,12 +97,21 @@ function findMenuComponent(menus: readonly Menu[], pathname: string): string | u
 
 type SessionPermissions = { permissions: readonly string[] };
 
+function scheduleWarmMenuIcons(): void {
+  const run = () => warmMenuIcons();
+  if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+    window.requestIdleCallback(run, { timeout: 2000 });
+    return;
+  }
+  globalThis.setTimeout(run, 300);
+}
+
 function prefetchShellResources(
   queryClient: QueryClient,
   path: string,
   session: Promise<SessionPermissions | undefined> | null,
 ): void {
-  warmMenuIcons();
+  scheduleWarmMenuIcons();
   void preloadAdminApp().catch(() => {});
   // 登录页不预加载后台布局 / 首页 chunk：无会话或会话将失效时纯浪费下载；菜单 / 设置预取保留
   if (path !== '/login') {

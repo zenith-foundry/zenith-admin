@@ -48,6 +48,7 @@ export function useMyAsyncTasks(options: UseMyAsyncTasksOptions = {}) {
       if (wsConnected) return false;
       return (query.state.data ?? []).some((t) => ACTIVE_STATUSES.has(t.status)) ? FALLBACK_POLL_INTERVAL_MS : false;
     },
+    refetchIntervalInBackground: false,
   });
   const tasks = tasksQuery.data ?? [];
   const { refetch, isLoading } = tasksQuery;

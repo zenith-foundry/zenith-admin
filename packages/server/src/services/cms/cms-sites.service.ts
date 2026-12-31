@@ -19,6 +19,7 @@ import type { CmsSiteInheritanceRow, CmsSiteRow } from '../../db/schema';
 import type { DbExecutor, DbTransaction } from '../../db/types';
 import { formatTimestamps } from '../../lib/datetime';
 import { buildWhere, keywordCondition, withPagination } from '../../lib/where-helpers';
+import { mapWithConcurrency } from '../../lib/concurrency';
 import { rethrowPgUniqueViolation } from '../../lib/db-errors';
 import logger from '../../lib/logger';
 import { currentCmsOpenApiAccess, currentUser, hasPermission } from '../../lib/context';
@@ -361,7 +362,7 @@ export async function listCmsSites(q: QueryOutputOf<typeof cmsSiteContract.list>
         db.select().from(cmsSiteInheritances),
       ]);
       const mapped = mapCmsSiteRows(list, allRows, inheritanceRows, accessible);
-      return Promise.all(mapped.map((row) => resolveCmsResourcePayload(row, row.id)));
+      return mapWithConcurrency(mapped, 8, (row) => resolveCmsResourcePayload(row, row.id));
     },
   });
 }
@@ -379,7 +380,7 @@ export async function listAllCmsSites() {
     db.select().from(cmsSiteInheritances),
   ]);
   const mapped = mapCmsSiteRows(rows, allRows, inheritanceRows, accessible);
-  return Promise.all(mapped.map((row) => resolveCmsResourcePayload(row, row.id)));
+  return mapWithConcurrency(mapped, 8, (row) => resolveCmsResourcePayload(row, row.id));
 }
 
 type CmsSiteTreeNode = ReturnType<typeof mapCmsSite> & { children?: CmsSiteTreeNode[] };

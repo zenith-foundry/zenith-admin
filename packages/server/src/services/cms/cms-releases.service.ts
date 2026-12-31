@@ -32,6 +32,7 @@ import type { DbTransaction } from '../../db/types';
 import { entityMapper } from '../../lib/entity-map';
 import { currentUserOrNull, hasPermission } from '../../lib/context';
 import { listRows } from '../../lib/list-query';
+import { mapWithConcurrency } from '../../lib/concurrency';
 import { buildWhere, dateRangeConditions, keywordCondition } from '../../lib/where-helpers';
 import { enqueueAsyncTask, persistAsyncTask, persistSystemAsyncTask, registerTaskHandler } from '../../lib/task-center';
 import { assertSiteAccess, ensureCmsSiteExists, invalidateSiteCache } from './cms-sites.service';
@@ -901,8 +902,8 @@ export async function activateCmsRelease(
   invalidateSiteCache();
   await invalidateCmsSiteCaches(release.siteId);
   await wakeCmsWebhookEvents();
-  await Promise.all(result.notifications.map(enqueueCmsSubscriptionNotification));
-  await Promise.all(result.effects.map((task) => enqueueAsyncTask(task.id).catch(() => undefined)));
+  await mapWithConcurrency(result.notifications, 8, (notification) => enqueueCmsSubscriptionNotification(notification));
+  await mapWithConcurrency(result.effects, 8, (task) => enqueueAsyncTask(task.id).catch(() => undefined));
   if (result.cdnTaskId) await enqueueAsyncTask(result.cdnTaskId).catch(() => undefined);
   for (const generationId of new Set([result.release.deploymentId, result.previousGenerationId]))
     if (generationId) await dropCmsBuildStorage(generationId);

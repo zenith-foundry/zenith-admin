@@ -7,7 +7,7 @@ import { workflowDefinitions, workflowInstances, workflowTasks, users } from '..
 import { tenantCondition } from '../../../lib/tenant';
 import { currentUser } from '../../../lib/context';
 import { mapInstanceListItem } from './mapping';
-import { workflowInstanceFlowData, workflowInstanceListColumns } from './task-list-queries';
+import { workflowInstanceListColumns, workflowInstanceListFlowData } from './task-list-queries';
 import { buildListResult } from '../../../lib/list-query';
 
 /** 优先级排序：urgent > high > normal > low（用于审批/申请列表置顶加急） */
@@ -76,7 +76,7 @@ export async function listMyInstances(query: QueryOutputOf<typeof workflowInstan
               formSnapshot: workflowInstances.formSnapshot,
               draftIntent: workflowInstances.draftIntent,
             },
-            flowData: workflowInstanceFlowData,
+            flowData: workflowInstanceListFlowData,
             definitionName: workflowDefinitions.name,
             initiatorName: users.nickname,
             initiatorAvatar: users.avatar,

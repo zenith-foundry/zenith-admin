@@ -9,6 +9,7 @@ import { formatDateTime } from '../../lib/datetime';
 import { currentUserOrNull, runWithCurrentUser } from '../../lib/context';
 import { enqueueAsyncTask, mapAsyncTask, persistAsyncTask } from '../../lib/task-center';
 import logger from '../../lib/logger';
+import { mapWithConcurrency } from '../../lib/concurrency';
 import type { CmsSiteRow } from '../../db/schema';
 import type { DbTransaction } from '../../db/types';
 import { acquireCmsSitePublishLock, bumpCmsPublicRevision, cmsSiteFencePayload } from './cms-site-publish-lock.service';
@@ -136,7 +137,7 @@ export async function enqueueCmsPublishOutboxes(tasks: readonly AsyncTask[], sou
     ),
   ];
   await import('./cms-sites.service').then(({ invalidateSiteCache }) => invalidateSiteCache());
-  await Promise.all(siteIds.map((siteId) => invalidateCmsSiteCaches(siteId)));
+  await mapWithConcurrency(siteIds, 8, (siteId) => invalidateCmsSiteCaches(siteId));
   for (const task of tasks) {
     await enqueueAsyncTask(task.id).catch((error) => {
       logger.error(`[cms-publish-outbox] ${source} task #${task.id} 入队失败，等待 pending 恢复扫描补投`, error);
