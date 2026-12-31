@@ -13,8 +13,9 @@ import {
   type CmsStatReportRow,
   type CmsStatScope,
 } from '@zenith/shared/cms';
-import { readSnapshot } from '../../db';
+import { hasExplicitDbExecutor, readSnapshot } from '../../db';
 import type { DbTransaction } from '../../db/types';
+import { TtlCache } from '../../lib/ttl-cache';
 import { buildListResult } from '../../lib/list-query';
 import { keywordCondition } from '../../lib/where-helpers';
 import { assertSiteAccess, ensureCmsSiteExists } from './cms-sites.service';
@@ -24,6 +25,70 @@ import { getCmsCollectionCoverage, readCmsCollectionState } from './cms-collecti
 
 type ReportQuery = QueryOutputOf<typeof cmsStatContract.report>;
 type Dimension = NonNullable<ReportQuery['dimension']>;
+
+const STATS_CACHE_TTL_MS = 15_000;
+const overviewCache = new TtlCache<string, CmsStatOverview>(STATS_CACHE_TTL_MS, {
+  jitter: 0.1,
+  staleWhileRevalidate: false,
+});
+const qualityCache = new TtlCache<string, CmsStatQuality>(STATS_CACHE_TTL_MS, {
+  jitter: 0.1,
+  staleWhileRevalidate: false,
+});
+const optionsCache = new TtlCache<string, CmsStatOptions>(STATS_CACHE_TTL_MS, {
+  jitter: 0.1,
+  staleWhileRevalidate: false,
+});
+const reportCache = new TtlCache<string, CmsStatReport>(STATS_CACHE_TTL_MS, {
+  jitter: 0.1,
+  staleWhileRevalidate: false,
+});
+const visitsCache = new TtlCache<string, Awaited<ReturnType<typeof computeCmsVisitStatsV2>>>(STATS_CACHE_TTL_MS, {
+  jitter: 0.1,
+  staleWhileRevalidate: false,
+});
+const searchCache = new TtlCache<string, Awaited<ReturnType<typeof computeCmsSearchAnalyticsV2>>>(STATS_CACHE_TTL_MS, {
+  jitter: 0.1,
+  staleWhileRevalidate: false,
+});
+
+function cmsStatsCacheKey(kind: string, q: CmsStatsQuery, extra?: Record<string, unknown>): string {
+  return JSON.stringify([
+    kind,
+    q.watermark ?? null,
+    q.siteId,
+    q.startTime ?? null,
+    q.endTime ?? null,
+    q.days,
+    q.timeZone,
+    q.granularity,
+    q.compare,
+    q.contentId ?? null,
+    q.channelId ?? null,
+    q.releaseId ?? null,
+    q.deploymentId ?? null,
+    q.author ?? null,
+    q.contentType ?? null,
+    q.source ?? null,
+    q.device ?? null,
+    extra ?? null,
+  ]);
+}
+
+function withCmsStatsCache<T>(cache: TtlCache<string, T>, key: string, load: () => Promise<T>): Promise<T> {
+  if (hasExplicitDbExecutor()) return load();
+  return cache.get(key, load);
+}
+
+export function clearCmsStatsCache(): void {
+  overviewCache.clear();
+  qualityCache.clear();
+  optionsCache.clear();
+  reportCache.clear();
+  visitsCache.clear();
+  searchCache.clear();
+}
+
 export type SqlMetricRow = Record<keyof CmsStatMetrics, number | string> & {
   key: string;
   label: string;
@@ -362,6 +427,10 @@ const qualityStatus = (
 export async function getCmsStatsOverview(q: CmsStatsQuery): Promise<CmsStatOverview> {
   await assertCmsStatisticsAccess(q.siteId);
   const scope = resolveCmsStatsWindow(q);
+  return withCmsStatsCache(overviewCache, cmsStatsCacheKey('overview', q), () => computeCmsStatsOverview(q, scope));
+}
+
+async function computeCmsStatsOverview(q: CmsStatsQuery, scope: CmsStatScope): Promise<CmsStatOverview> {
   return readCmsGenerationSnapshot(q.siteId, async (tx) => {
     const current = await metrics(tx, q, scope);
     const [coverage] = await tx.execute<{ since: Date | null }>(
@@ -416,6 +485,18 @@ export function cmsStatsReportPlan(q: Omit<ReportQuery, 'page' | 'pageSize'>, sc
 export async function getCmsStatsReport(q: ReportQuery): Promise<CmsStatReport> {
   await assertCmsStatisticsAccess(q.siteId);
   const scope = resolveCmsStatsWindow(q);
+  const key = cmsStatsCacheKey('report', q, {
+    dimension: q.dimension ?? 'content',
+    keyword: q.keyword ?? null,
+    sortBy: q.sortBy ?? null,
+    sortOrder: q.sortOrder ?? null,
+    page: q.page,
+    pageSize: q.pageSize,
+  });
+  return withCmsStatsCache(reportCache, key, () => computeCmsStatsReport(q, scope));
+}
+
+async function computeCmsStatsReport(q: ReportQuery, scope: CmsStatScope): Promise<CmsStatReport> {
   const dimension = q.dimension ?? 'content';
   const { cte, filter, orderBy } = cmsStatsReportPlan({ ...q, dimension }, scope);
   return readSnapshot(async (tx) => ({
@@ -442,6 +523,25 @@ export async function getCmsStatsReport(q: ReportQuery): Promise<CmsStatReport> 
 export async function getCmsStatsQuality(q: CmsStatsQuery): Promise<CmsStatQuality> {
   await assertCmsStatisticsAccess(q.siteId);
   const scope = resolveCmsStatsWindow(q);
+  return withCmsStatsCache(qualityCache, cmsStatsCacheKey('quality', q), () => computeCmsStatsQuality(q, scope));
+}
+
+type CmsStatsQualityAggregate = {
+  accepted: number;
+  rejected: number;
+  duplicates: number;
+  received: Date | null;
+  pending: number;
+  failed: number;
+  last: Date | null;
+  latency: string | null;
+  withoutPage: number;
+  withoutVisitor: number;
+  eventTypes: string;
+  reasons: string;
+};
+
+async function computeCmsStatsQuality(q: CmsStatsQuery, scope: CmsStatScope): Promise<CmsStatQuality> {
   // Collection health always measures the entire site in the requested time window.
   const siteQuery: CmsStatsQuery = {
     ...q,
@@ -456,51 +556,58 @@ export async function getCmsStatsQuality(q: CmsStatsQuery): Promise<CmsStatQuali
   };
   return readCmsGenerationSnapshot(q.siteId, async (tx) => {
     const state = await readCmsCollectionState(tx, q.siteId);
-    const [receipts] = await tx.execute<{ accepted: number; rejected: number; duplicates: number }>(
-      sql`select coalesce(sum(accepted),0)::int as accepted,coalesce(sum(rejected),0)::int as rejected,coalesce(sum(duplicates),0)::int as duplicates from public.cms_telemetry_receipts where site_id=${q.siteId} and created_at>=${scope.startTime}::timestamptz and created_at<${scope.endTime}::timestamptz`,
-    );
-    const [latest] = await tx.execute<{ received: Date | null }>(
-      sql`select max(created_at) as received from public.cms_telemetry_receipts where site_id=${q.siteId}`,
-    );
-    const [outbox] = await tx.execute<{ pending: number; failed: number }>(
-      sql`select count(*)::int as pending,count(*) filter(where attempts>0)::int as failed from public.cms_telemetry_outbox where site_id=${q.siteId} and delivered_at is null and created_at<=${scope.watermark}::timestamptz`,
-    );
-    const [facts] = await tx.execute<{
-      last: Date | null;
-      latency: string | null;
-      withoutPage: number;
-      withoutVisitor: number;
-    }>(sql`select max(e.created_at) as last,
-      percentile_cont(0.95) within group(order by greatest(0,extract(epoch from ((${property('receivedAt')})::timestamptz-e.created_at))*1000)) filter(where ${property('receivedAt')} is not null)::text as latency,
-      count(*) filter(where nullif(${property('pageViewId')},'') is null)::int as "withoutPage",
-      count(*) filter(where nullif(${property('visitorId')},'') is null)::int as "withoutVisitor"
-      from ${cmsStatisticsSource()} e where ${cmsStatisticsWhere(siteQuery, scope)}`);
-    const eventTypes = await tx.execute<{ event: string; count: number }>(
-      sql`select e.event_name as event,count(*)::int as count from ${cmsStatisticsSource()} e where ${cmsStatisticsWhere(siteQuery, scope)} group by e.event_name order by count desc,event`,
-    );
-    const reasons = await tx.execute<{ reason: string; count: number }>(
-      sql`select coalesce(reason,'未分类') as reason,sum(rejected)::int as count from public.cms_telemetry_receipts where site_id=${q.siteId} and created_at>=${scope.startTime}::timestamptz and created_at<${scope.endTime}::timestamptz and rejected>0 group by reason order by count desc,reason`,
-    );
-    const accepted = receipts?.accepted ?? 0,
-      rejected = receipts?.rejected ?? 0,
-      duplicates = receipts?.duplicates ?? 0;
+    const [aggregate] = await tx.execute<CmsStatsQualityAggregate>(sql`
+      with receipt_window as materialized (
+        select accepted,rejected,duplicates,reason from public.cms_telemetry_receipts
+        where site_id=${q.siteId} and created_at>=${scope.startTime}::timestamptz and created_at<${scope.endTime}::timestamptz
+      ), receipts as (
+        select coalesce(sum(accepted),0)::int as accepted,coalesce(sum(rejected),0)::int as rejected,coalesce(sum(duplicates),0)::int as duplicates from receipt_window
+      ), latest as (
+        select max(created_at) as received from public.cms_telemetry_receipts where site_id=${q.siteId}
+      ), outbox as (
+        select count(*)::int as pending,count(*) filter(where attempts>0)::int as failed from public.cms_telemetry_outbox
+        where site_id=${q.siteId} and delivered_at is null and created_at<=${scope.watermark}::timestamptz
+      ), facts_base as materialized (
+        select e.event_name,e.created_at,e.properties from ${cmsStatisticsSource()} e where ${cmsStatisticsWhere(siteQuery, scope)}
+      ), facts as (
+        select max(e.created_at) as last,
+          percentile_cont(0.95) within group(order by greatest(0,extract(epoch from ((${property('receivedAt')})::timestamptz-e.created_at))*1000)) filter(where ${property('receivedAt')} is not null)::text as latency,
+          count(*) filter(where nullif(${property('pageViewId')},'') is null)::int as "withoutPage",
+          count(*) filter(where nullif(${property('visitorId')},'') is null)::int as "withoutVisitor"
+        from facts_base e
+      ), event_types as (
+        select coalesce(json_agg(json_build_object('event',event,'count',count) order by count desc,event),'[]'::json)::text as data
+        from (select e.event_name as event,count(*)::int as count from facts_base e group by e.event_name) t
+      ), reasons as (
+        select coalesce(json_agg(json_build_object('reason',reason,'count',count) order by count desc,reason),'[]'::json)::text as data
+        from (select coalesce(reason,'未分类') as reason,sum(rejected)::int as count from receipt_window where rejected>0 group by 1) t
+      )
+      select r.accepted,r.rejected,r.duplicates,l.received,o.pending,o.failed,f.last,f.latency,f."withoutPage",f."withoutVisitor",
+        et.data as "eventTypes",rs.data as reasons
+      from receipts r,latest l,outbox o,facts f,event_types et,reasons rs
+    `);
+    const accepted = aggregate?.accepted ?? 0,
+      rejected = aggregate?.rejected ?? 0,
+      duplicates = aggregate?.duplicates ?? 0;
+    const eventTypes = JSON.parse(aggregate?.eventTypes ?? '[]') as { event: string; count: number }[];
+    const reasons = JSON.parse(aggregate?.reasons ?? '[]') as { reason: string; count: number }[];
     return {
       scope,
-      status: qualityStatus(state, accepted, rejected + (outbox?.failed ?? 0)),
+      status: qualityStatus(state, accepted, rejected + (aggregate?.failed ?? 0)),
       configuredEnabled: state.configured,
       publishedEnabled: state.published,
-      pendingConversions: outbox?.pending ?? 0,
-      failedConversions: outbox?.failed ?? 0,
+      pendingConversions: aggregate?.pending ?? 0,
+      failedConversions: aggregate?.failed ?? 0,
       acceptedEvents: accepted,
       rejectedEvents: rejected,
       duplicateEvents: duplicates,
       rejectionRate: cmsStatRate(rejected, accepted + rejected + duplicates),
       duplicateRate: cmsStatRate(duplicates, accepted + rejected + duplicates),
-      lastReceivedAt: latest?.received ? new Date(latest.received).toISOString() : null,
-      lastEventAt: facts?.last ? new Date(facts.last).toISOString() : null,
-      latencyP95Ms: facts?.latency == null ? null : Math.round(Number(facts.latency)),
-      eventsWithoutPage: facts?.withoutPage ?? 0,
-      eventsWithoutVisitor: facts?.withoutVisitor ?? 0,
+      lastReceivedAt: aggregate?.received ? new Date(aggregate.received).toISOString() : null,
+      lastEventAt: aggregate?.last ? new Date(aggregate.last).toISOString() : null,
+      latencyP95Ms: aggregate?.latency == null ? null : Math.round(Number(aggregate.latency)),
+      eventsWithoutPage: aggregate?.withoutPage ?? 0,
+      eventsWithoutVisitor: aggregate?.withoutVisitor ?? 0,
       eventTypes,
       reasons,
     };
@@ -510,14 +617,29 @@ export async function getCmsStatsQuality(q: CmsStatsQuery): Promise<CmsStatQuali
 export async function getCmsStatsOptions(q: CmsStatsQuery): Promise<CmsStatOptions> {
   await assertCmsStatisticsAccess(q.siteId);
   const scope = resolveCmsStatsWindow(q);
+  return withCmsStatsCache(optionsCache, cmsStatsCacheKey('options', q), () => computeCmsStatsOptions(q, scope));
+}
+
+async function computeCmsStatsOptions(q: CmsStatsQuery, scope: CmsStatScope): Promise<CmsStatOptions> {
   return readSnapshot(async (tx) => {
-    const result: CmsStatOptions = { content: [], channel: [], author: [], release: [] };
-    for (const dimension of ['content', 'channel', 'author', 'release'] as const) {
+    const dimensions = ['content', 'channel', 'author', 'release'] as const;
+    const branches = dimensions.map((dimension) => {
       const group = grouping(dimension);
-      result[dimension] = await tx.execute<{ value: string; label: string }>(
-        sql`select ${group.key} as value,max(${group.label}) as label from ${cmsStatisticsSource()} e where ${cmsStatisticsWhere(q, scope)} and ${group.condition} group by 1 order by label,value limit 200`,
-      );
-    }
+      return sql`(select ${dimension}::text as dimension,${group.key} as value,max(${group.label}) as label
+        from filtered e where ${group.condition} group by 1,2 order by label,value limit 200)`;
+    });
+    const rows = await tx.execute<{
+      dimension: (typeof dimensions)[number];
+      value: string;
+      label: string;
+    }>(sql`with filtered as materialized (
+        select e.* from ${cmsStatisticsSource()} e where ${cmsStatisticsWhere(q, scope)}
+      ) ${sql.join(branches, sql` union all `)}`);
+    const result: CmsStatOptions = { content: [], channel: [], author: [], release: [] };
+    for (const row of rows) result[row.dimension].push({ value: row.value, label: row.label });
+    const byLabelThenValue = (a: { label: string; value: string }, b: { label: string; value: string }) =>
+      a.label < b.label ? -1 : a.label > b.label ? 1 : a.value < b.value ? -1 : a.value > b.value ? 1 : 0;
+    for (const dimension of dimensions) result[dimension].sort(byLabelThenValue);
     return result;
   });
 }
@@ -526,19 +648,36 @@ export async function getCmsStatsOptions(q: CmsStatsQuery): Promise<CmsStatOptio
 export async function getCmsVisitStatsV2(q: CmsStatsQuery) {
   await assertCmsStatisticsAccess(q.siteId);
   const scope = resolveCmsStatsWindow(q);
+  return withCmsStatsCache(visitsCache, cmsStatsCacheKey('visits', q), () => computeCmsVisitStatsV2(q, scope));
+}
+
+async function computeCmsVisitStatsV2(q: CmsStatsQuery, scope: CmsStatScope) {
   return readSnapshot(async (tx) => {
     const current = await metrics(tx, q, scope);
     const rows = await trend(tx, { ...q, granularity: 'day' }, { ...scope, granularity: 'day' });
-    const days = await tx.execute<{
-      day: string;
-      pv: number;
-      uv: number;
-      ips: number;
-    }>(sql`select to_char(e.created_at at time zone ${scope.timeZone},'YYYY-MM-DD') as day,
-      count(distinct ${property('pageViewId')})::int as pv,count(distinct ${property('visitorId')})::int as uv,count(distinct e.ip)::int as ips from ${cmsStatisticsSource()} e
-      where ${cmsStatisticsWhere(q, { ...scope, startTime: new Date(Date.now() - 3 * 86400000).toISOString(), endTime: scope.watermark })} and e.event_name='cms.page_view' group by 1`);
-    const labels = await tx.execute<{ today: string; yesterday: string }>(
-      sql`select to_char(${scope.watermark}::timestamptz at time zone ${scope.timeZone},'YYYY-MM-DD') as today,to_char((${scope.watermark}::timestamptz at time zone ${scope.timeZone})-interval '1 day','YYYY-MM-DD') as yesterday`,
+    const dayRows = await tx.execute<{
+      today: string;
+      yesterday: string;
+      day: string | null;
+      pv: number | null;
+      uv: number | null;
+      ips: number | null;
+    }>(sql`
+      with label as (
+        select to_char(${scope.watermark}::timestamptz at time zone ${scope.timeZone},'YYYY-MM-DD') as today,
+          to_char((${scope.watermark}::timestamptz at time zone ${scope.timeZone})-interval '1 day','YYYY-MM-DD') as yesterday
+      ), day_rows as (
+        select to_char(e.created_at at time zone ${scope.timeZone},'YYYY-MM-DD') as day,
+          count(distinct ${property('pageViewId')})::int as pv,count(distinct ${property('visitorId')})::int as uv,count(distinct e.ip)::int as ips
+        from ${cmsStatisticsSource()} e
+        where ${cmsStatisticsWhere(q, { ...scope, startTime: new Date(Date.now() - 3 * 86400000).toISOString(), endTime: scope.watermark })} and e.event_name='cms.page_view'
+        group by 1
+      )
+      select label.today,label.yesterday,day_rows.day,day_rows.pv,day_rows.uv,day_rows.ips from label left join day_rows on true order by day_rows.day
+    `);
+    const labels = dayRows[0];
+    const days = dayRows.filter(
+      (row): row is typeof row & { day: string; pv: number; uv: number; ips: number } => row.day !== null,
     );
     const metric = (key?: string) => {
       const hit = days.find((row) => row.day === key);
@@ -547,15 +686,30 @@ export async function getCmsVisitStatsV2(q: CmsStatsQuery) {
     const contents = await tx.execute<SqlMetricRow>(
       sql`${cmsStatsAggregateCte(q, scope, 'content')} select * from metrics order by pv desc,key limit 20`,
     );
-    const devices = await tx.execute<{ deviceType: 'pc' | 'mobile' | 'bot'; pv: number }>(
-      sql`select case when e.device_type in ('mobile','tablet') then 'mobile' else 'pc' end as "deviceType",count(distinct ${property('pageViewId')})::int as pv from ${cmsStatisticsSource()} e where ${cmsStatisticsWhere(q, scope)} and e.event_name='cms.page_view' group by 1`,
-    );
-    const referrers = await tx.execute<{ host: string; pv: number }>(
-      sql`select ${property('referrerHost')} as host,count(distinct ${property('pageViewId')})::int as pv from ${cmsStatisticsSource()} e where ${cmsStatisticsWhere(q, scope)} and e.event_name='cms.page_view' and nullif(${property('referrerHost')},'') is not null group by 1 order by pv desc,host limit 10`,
-    );
+    const breakdown = await tx.execute<{ kind: 'device' | 'referrer'; key: string; pv: number }>(sql`
+      with page_views as materialized (
+        select e.device_type,e.properties from ${cmsStatisticsSource()} e
+        where ${cmsStatisticsWhere(q, scope)} and e.event_name='cms.page_view'
+      )
+      select * from (
+        (select 'device'::text as kind,case when e.device_type in ('mobile','tablet') then 'mobile' else 'pc' end as key,
+          count(distinct ${property('pageViewId')})::int as pv
+        from page_views e group by 2)
+        union all
+        (select 'referrer'::text as kind,${property('referrerHost')} as key,count(distinct ${property('pageViewId')})::int as pv
+        from page_views e where nullif(${property('referrerHost')},'') is not null group by 2 order by pv desc,key limit 10)
+      ) breakdown order by kind,pv desc,key
+    `);
+    const devices = breakdown
+      .filter((row) => row.kind === 'device')
+      .map((row) => ({ deviceType: row.key as 'pc' | 'mobile' | 'bot', pv: row.pv }));
+    const referrers = breakdown
+      .filter((row) => row.kind === 'referrer')
+      .slice(0, 10)
+      .map((row) => ({ host: row.key, pv: row.pv }));
     return {
-      today: metric(labels[0]?.today),
-      yesterday: metric(labels[0]?.yesterday),
+      today: metric(labels?.today),
+      yesterday: metric(labels?.yesterday),
       totalPv: current.pv,
       trend: rows.map(({ date, pv, uv }) => ({ date, pv, uv })),
       topContents: contents.map((row) => ({
@@ -573,25 +727,43 @@ export async function getCmsVisitStatsV2(q: CmsStatsQuery) {
 export async function getCmsSearchAnalyticsV2(q: CmsStatsQuery) {
   await assertCmsStatisticsAccess(q.siteId);
   const scope = resolveCmsStatsWindow(q);
+  return withCmsStatsCache(searchCache, cmsStatsCacheKey('search', q), () => computeCmsSearchAnalyticsV2(q, scope));
+}
+
+async function computeCmsSearchAnalyticsV2(q: CmsStatsQuery, scope: CmsStatScope) {
   return readSnapshot(async (tx) => {
     const current = await metrics(tx, q, scope);
     const rows = await trend(tx, { ...q, granularity: 'day' }, { ...scope, granularity: 'day' });
-    const terms = await tx.execute<{
+    const keywordRows = await tx.execute<{
+      kind: 'top' | 'zero';
       keyword: string;
       count: number;
-      avgResults: number;
-      zero: number;
-    }>(sql`select lower(trim(${property('keyword')})) as keyword,count(distinct ${property('searchId')})::int as count,
-      round(avg((${property('resultCount')})::numeric))::int as "avgResults",count(distinct ${property('searchId')}) filter(where (${property('resultCount')})::int=0)::int as zero
-      from ${cmsStatisticsSource()} e where ${cmsStatisticsWhere(q, scope)} and e.event_name='cms.search' group by 1 order by count desc,keyword limit 20`);
-    const zero = await tx.execute<{ keyword: string; count: number }>(
-      sql`select lower(trim(${property('keyword')})) as keyword,count(distinct ${property('searchId')})::int as count from ${cmsStatisticsSource()} e where ${cmsStatisticsWhere(q, scope)} and e.event_name='cms.search' and (${property('resultCount')})::int=0 group by 1 order by count desc,keyword limit 20`,
-    );
+      avgResults: number | null;
+    }>(sql`
+      with search_base as materialized (
+        select lower(trim(${property('keyword')})) as keyword,nullif(${property('searchId')},'') as search_id,
+          (${property('resultCount')})::int as result_count
+        from ${cmsStatisticsSource()} e where ${cmsStatisticsWhere(q, scope)} and e.event_name='cms.search'
+      ), terms as (
+        select keyword,count(distinct search_id)::int as count,round(avg(result_count))::int as "avgResults",
+          count(distinct search_id) filter(where result_count=0)::int as zero
+        from search_base group by keyword
+      )
+      (select 'top'::text as kind,keyword,count,"avgResults" from terms order by count desc,keyword limit 20)
+      union all
+      (select 'zero'::text as kind,keyword,zero as count,"avgResults" from terms where zero>0 order by zero desc,keyword limit 20)
+    `);
+    const topKeywords = keywordRows
+      .filter((row) => row.kind === 'top')
+      .map(({ keyword, count, avgResults }) => ({ keyword, count, avgResults: avgResults ?? 0 }));
+    const noResultKeywords = keywordRows
+      .filter((row) => row.kind === 'zero')
+      .map(({ keyword, count }) => ({ keyword, count }));
     return {
       total: current.searches,
       trend: rows.map(({ date, searches }) => ({ date, count: searches })),
-      topKeywords: terms.map(({ keyword, count, avgResults }) => ({ keyword, count, avgResults })),
-      noResultKeywords: zero,
+      topKeywords,
+      noResultKeywords,
     };
   });
 }

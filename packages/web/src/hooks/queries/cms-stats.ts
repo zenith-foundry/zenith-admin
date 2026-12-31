@@ -20,7 +20,11 @@ export const cmsStatKeys = {
 };
 
 export function useCmsStatsOverview(query: CmsStatsQuery) {
-  return useApiQuery(cmsStatContract.overview, { query }, { enabled: query.siteId > 0, refetchInterval: 60_000 });
+  return useApiQuery(
+    cmsStatContract.overview,
+    { query },
+    { enabled: query.siteId > 0, refetchInterval: 60_000, refetchIntervalInBackground: false },
+  );
 }
 export function useCmsStatsReport(query: CmsStatsReportQuery, enabled = true) {
   return useApiQuery(
@@ -30,7 +34,11 @@ export function useCmsStatsReport(query: CmsStatsReportQuery, enabled = true) {
   );
 }
 export function useCmsStatsQuality(query: CmsStatsQuery) {
-  return useApiQuery(cmsStatContract.quality, { query }, { enabled: query.siteId > 0, refetchInterval: 60_000 });
+  return useApiQuery(
+    cmsStatContract.quality,
+    { query },
+    { enabled: query.siteId > 0, refetchInterval: 60_000, refetchIntervalInBackground: false },
+  );
 }
 export function useCmsStatsOptions(query: CmsStatsQuery) {
   return useApiQuery(cmsStatContract.options, { query }, { enabled: query.siteId > 0 });
@@ -77,6 +85,7 @@ export function useCmsVisitStats(siteId: number | undefined, days: number) {
     {
       enabled: siteId !== undefined,
       refetchInterval: 60_000,
+      refetchIntervalInBackground: false,
     },
   );
 }
@@ -98,6 +107,7 @@ export function useCmsDashboardStats(siteId: number | undefined) {
     {
       enabled: siteId !== undefined,
       refetchInterval: 60_000,
+      refetchIntervalInBackground: false,
     },
   );
 }
@@ -114,14 +124,19 @@ export function useCmsTelemetryDeliveries(
   return useApiQuery(
     cmsTelemetryAdminContract.deliveries,
     { params: { id: siteId }, query },
-    { enabled: siteId > 0 && enabled, refetchInterval: 15_000, placeholderData: keepPreviousData },
+    {
+      enabled: siteId > 0 && enabled,
+      refetchInterval: 15_000,
+      refetchIntervalInBackground: false,
+      placeholderData: keepPreviousData,
+    },
   );
 }
 export function useCmsTelemetryDeliverySummary(siteId: number) {
   return useApiQuery(
     cmsTelemetryAdminContract.deliverySummary,
     { params: { id: siteId } },
-    { enabled: siteId > 0, refetchInterval: 15_000 },
+    { enabled: siteId > 0, refetchInterval: 15_000, refetchIntervalInBackground: false },
   );
 }
 export function useReplayCmsTelemetryDelivery() {

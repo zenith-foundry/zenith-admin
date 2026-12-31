@@ -199,6 +199,11 @@ export function publicationReadExecutor() {
   return executorScope.getStore() ? snapshotDb : auditedDb;
 }
 
+/** 调用方已显式绑定事务执行器时，缓存必须绕过，避免读取外部快照或污染事务结果。 */
+export function hasExplicitDbExecutor(): boolean {
+  return Boolean(executorScope.getStore());
+}
+
 /** Explicit transaction scope for CMS generation rendering. It never changes other requests. */
 export function withDbExecutor<T>(executor: DbTransaction, fn: () => Promise<T>): Promise<T> {
   return executorScope.run(executor, fn);
