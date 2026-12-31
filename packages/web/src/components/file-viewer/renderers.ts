@@ -21,9 +21,13 @@ export const fileViewerRenderers = [
   ),
   deferredRenderer('data', ['data-asset'], () => import('@file-viewer/renderer-data').then((m) => m.dataRenderer)),
   deferredRenderer('geo', ['geo'], () => import('@file-viewer/renderer-geo').then((m) => m.geoRenderer)),
-  deferredRenderer('text', ['code', 'markdown'], () =>
-    import('@file-viewer/renderer-text').then((m) => m.textRenderer),
-  ),
+  ...(import.meta.env.VITE_ZENITH_ENTRY === 'approval'
+    ? []
+    : [
+        deferredRenderer('text', ['code', 'markdown'], () =>
+          import('@file-viewer/renderer-text').then((m) => m.textRenderer),
+        ),
+      ]),
   deferredRenderer('archive', ['archive'], () =>
     import('@file-viewer/renderer-archive').then((m) => m.archiveRenderer),
   ),

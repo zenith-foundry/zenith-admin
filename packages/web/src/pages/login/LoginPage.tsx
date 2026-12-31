@@ -35,7 +35,6 @@ import { useLoginForm, type FieldRules } from './login-form';
 import { LoginField, LoginFormError } from './LoginField';
 import type { DirectoryLoginValues } from './DirectoryLoginModal';
 import { CAPTCHA_BOX_STYLE, PRIMARY_BUTTON_STYLE } from './login-styles';
-import SliderCaptcha from '@/components/captcha/SliderCaptcha';
 import { useLoginSliderCaptcha } from './use-login-slider-captcha';
 import './LoginPage.css';
 
@@ -45,6 +44,7 @@ const ForgotPasswordModal = lazy(() => import('./ForgotPasswordModal'));
 const DirectoryLoginModal = lazy(() => import('./DirectoryLoginModal'));
 const SessionConflictModal = lazy(() => import('./SessionConflictModal'));
 const MfaLoginForm = lazy(() => import('./MfaLoginForm'));
+const SliderCaptcha = lazy(() => import('@/components/captcha/SliderCaptcha'));
 
 const { Title, Text } = Typography;
 
@@ -450,15 +450,17 @@ export default function LoginPage({ onLogin, onVerifyMfa, onRegister }: Readonly
       />
       {captchaRequired && captchaProvider === 'slider' ? (
         activeCaptcha?.slider ? (
-          <SliderCaptcha
-            key={activeCaptcha.captchaId}
-            slider={activeCaptcha.slider}
-            disabled={loading || slider.verifying}
-            verified={Boolean(slider.token)}
-            onChange={slider.setAnswer}
-            onRelease={(result) => void slider.release(result)}
-            onRefresh={captchaEnabled ? fetchCaptcha : undefined}
-          />
+          <Suspense fallback={<Spin size="small" />}>
+            <SliderCaptcha
+              key={activeCaptcha.captchaId}
+              slider={activeCaptcha.slider}
+              disabled={loading || slider.verifying}
+              verified={Boolean(slider.token)}
+              onChange={slider.setAnswer}
+              onRelease={(result) => void slider.release(result)}
+              onRefresh={captchaEnabled ? fetchCaptcha : undefined}
+            />
+          </Suspense>
         ) : (
           <div style={{ fontSize: 13, color: 'var(--semi-color-text-2)', marginTop: 8 }}>验证码加载中…</div>
         )

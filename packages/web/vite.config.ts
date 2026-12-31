@@ -230,6 +230,7 @@ export default defineConfig(({ command, mode }) => {
     base,
     define: {
       'import.meta.env.VITE_APP_VERSION': JSON.stringify(appVersion),
+      'import.meta.env.VITE_ZENITH_ENTRY': JSON.stringify(entry),
     },
     plugins: [
       builtinMenuIconPlugin(),
@@ -254,14 +255,14 @@ export default defineConfig(({ command, mode }) => {
           'puml',
           'data',
           'geo',
-          'text',
+          ...(entry === 'approval' ? [] : ['text' as const]),
         ],
         inject: false,
         copyAssets: { baseDir: 'file-viewer', mode: 'both' },
         chunkStrategy: 'none',
         stabilizeInteropChunks: false,
       }),
-      react({ compiler: true }),
+      react({ compiler: process.env.ZENITH_REACT_DIAGNOSTICS === '1' ? { reportDiagnostics: true } : true }),
       ...(isElectron ? [] : [cspMetaPlugin()]),
       ...(pwaEnabled
         ? [
@@ -290,8 +291,12 @@ export default defineConfig(({ command, mode }) => {
               },
               workbox: {
                 cacheId: `zenith-${deploymentId}`,
-                // 只缓存静态资源（JS/CSS/字体/图片），API 请求完全走网络
-                globPatterns: ['**/*.{js,css,woff2,png,svg,ico}'],
+                // 只预缓存入口、应用壳与其基础样式。其他资源首次访问时再请求。
+                globPatterns: [
+                  '{index,member,approval}.html',
+                  'assets*/{initial-*,vendor-react-core-*,vite-runtime-*,rolldown-runtime-*,app-shell-*}.{js,css}',
+                  'assets*/index-*.css',
+                ],
                 // 超大懒加载文档引擎（univerjs/rtf 等）超过 workbox 2MiB 上限，排除出预缓存，按需经网络加载
                 // 预缓存只保留应用壳与轻量路由资源；文档引擎/图表/地图/编辑器/播放器等重库按需网络加载，
                 // 避免 Service Worker 首次安装预下载几十 MB 资源。
@@ -680,7 +685,7 @@ export default defineConfig(({ command, mode }) => {
                 test: /node_modules/,
                 priority: 5,
                 entriesAware: true,
-                entriesAwareMergeThreshold: entry === 'main' ? 1024 : 768,
+                entriesAwareMergeThreshold: entry === 'main' ? 1536 : 768,
               },
             ],
           },

@@ -38,11 +38,16 @@ const PDFPreviewPanel = lazy(() =>
 // File Viewer 重型渲染器懒加载，避免影响首屏
 const FileViewerPreviewPanel = lazy(() => import('@/components/FileViewerPreviewPanel'));
 // react-markdown 懒加载
-const MarkdownPreviewPanel = lazy(() => import('@/components/MarkdownPreviewPanel'));
+const MarkdownPreviewPanel =
+  import.meta.env.VITE_ZENITH_ENTRY === 'approval'
+    ? undefined
+    : lazy(() => import('@/components/MarkdownPreviewPanel'));
 // Semi JsonViewer 懒加载
-const JsonPreviewPanel = lazy(() => import('@/components/JsonPreviewPanel'));
+const JsonPreviewPanel =
+  import.meta.env.VITE_ZENITH_ENTRY === 'approval' ? undefined : lazy(() => import('@/components/JsonPreviewPanel'));
 // Monaco Editor 懒加载（代码/纯文本文件预览）
-const MonacoPreviewPanel = lazy(() => import('@/components/MonacoPreviewPanel'));
+const MonacoPreviewPanel =
+  import.meta.env.VITE_ZENITH_ENTRY === 'approval' ? undefined : lazy(() => import('@/components/MonacoPreviewPanel'));
 
 interface FilePreviewModalProps {
   fileUrl: string;
@@ -202,6 +207,16 @@ function PreviewSidebarShell({
         </Suspense>
       </div>
     </div>
+  );
+}
+
+function PlainTextPreview({ text }: Readonly<{ text: string }>) {
+  return (
+    <pre
+      style={{ flex: 1, overflow: 'auto', padding: 12, margin: 0, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}
+    >
+      {text}
+    </pre>
   );
 }
 
@@ -490,7 +505,11 @@ export default function FilePreviewModal({
     const isRawText = previewData.text.startsWith('\u0000PLAINTEXT\u0000');
     const displayContent = isRawText ? previewData.text.slice('\u0000PLAINTEXT\u0000'.length) : previewData.text;
     return renderPreviewShell(
-      <MarkdownPreviewPanel content={displayContent} rawText={isRawText} style={{ flex: 1, minHeight: 0 }} />,
+      MarkdownPreviewPanel ? (
+        <MarkdownPreviewPanel content={displayContent} rawText={isRawText} style={{ flex: 1, minHeight: 0 }} />
+      ) : (
+        <PlainTextPreview text={displayContent} />
+      ),
       'min(900px, 92vw)',
       '90vh',
     );
@@ -498,7 +517,11 @@ export default function FilePreviewModal({
 
   if (previewData?.kind === 'json') {
     return renderPreviewShell(
-      <JsonPreviewPanel content={previewData.text} style={{ flex: 1, minHeight: 0 }} />,
+      JsonPreviewPanel ? (
+        <JsonPreviewPanel content={previewData.text} style={{ flex: 1, minHeight: 0 }} />
+      ) : (
+        <PlainTextPreview text={previewData.text} />
+      ),
       'min(900px, 92vw)',
       '88vh',
     );
@@ -506,7 +529,11 @@ export default function FilePreviewModal({
 
   if (previewData?.kind === 'code' || previewData?.kind === 'plainText') {
     return renderPreviewShell(
-      <MonacoPreviewPanel content={previewData.text} fileName={fileName} style={{ flex: 1, minHeight: 0 }} />,
+      MonacoPreviewPanel ? (
+        <MonacoPreviewPanel content={previewData.text} fileName={fileName} style={{ flex: 1, minHeight: 0 }} />
+      ) : (
+        <PlainTextPreview text={previewData.text} />
+      ),
       'min(1100px, 92vw)',
       '90vh',
     );
