@@ -5,7 +5,7 @@ import type {
   WorkflowDeduplicateStrategy,
 } from '@zenith/shared/workflow';
 import { resolveApproverDedupMode } from '@zenith/shared/workflow';
-import type { TaskAction } from '../../../lib/workflow-engine';
+import type { TaskAction } from '../workflow-engine';
 
 /** 审批人经运行时策略过滤后为空时的原因（用于自动通过任务的可解释性留痕） */
 export type AssigneeEmptiedReason = 'sameInitiator' | 'dedup' | null;

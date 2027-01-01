@@ -36,7 +36,7 @@ import { requireFirstRow, requireRow } from '../../lib/db-assert';
 import { buildListResult } from '../../lib/list-query';
 import { formatDateTime, formatNullableDateTime, formatTimestamps } from '../../lib/datetime';
 import { evaluateDecisionTable, isOutputExpression } from '../../lib/rules-engine';
-import { evaluateExpression, validateExpression } from '../../lib/workflow-expression';
+import { evaluateExpression, validateExpression } from '@zenith/workflow-engine/workflow-expression';
 import { validateRuleCell } from '@zenith/shared/rules';
 import { diffDecisionSnapshots } from '../../lib/rules-version-diff';
 import { cachedRuleRuntime, invalidateRuleRuntimeCache } from './rules-runtime-cache';

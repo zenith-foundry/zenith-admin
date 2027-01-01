@@ -11,7 +11,7 @@ import {
 } from '../../db/schema';
 import { toDefinitionSnapshot } from './instances/shared';
 import { formatDateTime } from '../../lib/datetime';
-import { buildMigrationNodes } from '../../lib/workflow-migration';
+import { buildMigrationNodes } from '@zenith/workflow-engine/workflow-migration';
 import { requireRow } from '../../lib/db-assert';
 import { requireMonitorWorkflowInstance, workflowMonitorScope } from './workflow-access';
 import { issueWorkflowPreview, assertWorkflowPreview } from './operation-preview';

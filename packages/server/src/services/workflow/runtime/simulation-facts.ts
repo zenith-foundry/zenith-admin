@@ -16,7 +16,7 @@ import {
 import { resolveActiveDelegate } from '../workflow-delegations.service';
 import { resolveFormSnapshot } from '../workflow-forms.service';
 import type { WorkflowFlowData } from '@zenith/shared/workflow';
-import type { MemoryRuntimeFacts } from './memory';
+import type { MemoryRuntimeFacts } from '@zenith/workflow-engine/runtime/memory';
 
 /** Reads current organization and published assets; it cannot write runtime instances or effects. */
 export function createSimulationFacts(tenantId = currentCreateTenantId()): MemoryRuntimeFacts {

@@ -6,6 +6,7 @@ export default defineConfig({
   test: {
     projects: [
       'packages/shared/vitest.config.ts',
+      'packages/workflow-engine/vitest.config.ts',
       'packages/server/vitest.config.ts',
       'packages/web/vitest.app.config.ts',
     ],

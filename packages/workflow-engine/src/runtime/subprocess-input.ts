@@ -1,4 +1,4 @@
-import type { TaskAction } from '../../../lib/workflow-engine';
+import type { TaskAction } from '../workflow-engine';
 
 /**
  * 根据子流程节点配置的 subProcessFieldMapping，构造子实例 formData。

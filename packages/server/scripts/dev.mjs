@@ -19,6 +19,7 @@ const DEV_ROOT = path.join(ROOT, '.dev');
 const WATCHED_ROOTS = [
   path.join(ROOT, 'src'),
   path.resolve(ROOT, '../shared/src'),
+  path.resolve(ROOT, '../workflow-engine/src'),
   path.resolve(ROOT, '../analytics-sdk/src'),
 ];
 const SPLIT = process.argv.includes('--split');
@@ -219,6 +220,7 @@ const devBundlePlugin = {
       if (!p || p.startsWith('.') || p.startsWith('/') || p.startsWith('\\') || /^[a-zA-Z]:[\\/]/.test(p)) return null;
       if (p.startsWith('node:') || p.startsWith('data:') || p.startsWith('file:') || p.startsWith('bun:')) return null;
       if (p === '@zenith/shared' || p.startsWith('@zenith/shared/')) return null;
+      if (p === '@zenith/workflow-engine' || p.startsWith('@zenith/workflow-engine/')) return null;
       if (p === '@zenith/analytics-sdk' || p.startsWith('@zenith/analytics-sdk/')) return null;
       // 工作区源码会打进 .dev 输出：其依赖若不在 server 可见的 node_modules（pnpm 严格布局不会提升），
       // 交由 esbuild 从来源包解析并打包，避免运行时在 .dev/build-N/chunks 下找不到包。

@@ -1,5 +1,5 @@
 import type { WorkflowFlowData } from '@zenith/shared/workflow';
-import { findReturnPrevTarget } from '../../../lib/workflow-engine';
+import { findReturnPrevTarget } from '../workflow-engine';
 
 /** Persistent and memory runtimes choose the same rejection destination. */
 export function runtimeRejectRoute(flow: WorkflowFlowData | null | undefined, nodeKey: string, approvedKeys: string[]) {

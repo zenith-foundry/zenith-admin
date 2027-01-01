@@ -83,7 +83,7 @@ export function readModuleReferences(source, filename = 'module.ts') {
 const isFile = (path) => existsSync(path) && statSync(path).isFile();
 
 export function buildFileGraph(root = workspaceRoot) {
-  const paths = ['server', 'shared', 'analytics-sdk'].flatMap((pkg) =>
+  const paths = ['server', 'shared', 'workflow-engine', 'analytics-sdk'].flatMap((pkg) =>
     listSourceFiles(join(root, `packages/${pkg}/src`)),
   );
   const nodes = new Set(paths.map((path) => normalizePath(relative(root, path))));
@@ -102,7 +102,7 @@ export function buildFileGraph(root = workspaceRoot) {
   };
   const resolveSpecifier = (file, specifier) => {
     if (specifier.startsWith('@zenith/')) {
-      const match = specifier.match(/^@zenith\/(shared|analytics-sdk)(?:\/(.*))?$/);
+      const match = specifier.match(/^@zenith\/(shared|workflow-engine|analytics-sdk)(?:\/(.*))?$/);
       if (!match) return null;
       const base = join(root, `packages/${match[1]}/src`, match[2] ?? 'index');
       return sourcePath(base) ?? null;
@@ -167,7 +167,7 @@ function relevant(path) {
   return (
     /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|tsconfig\.base\.json|vitest\.config\.mts)$/.test(path) ||
     path === '.github/workflows/ci.yml' ||
-    /^packages\/(?:server|shared|analytics-sdk)\//.test(path)
+    /^packages\/(?:server|shared|workflow-engine|analytics-sdk)\//.test(path)
   );
 }
 

@@ -10,7 +10,7 @@ import type {
   RuleScorecardVariable,
   RuleScorecardVariableTrace,
 } from '@zenith/shared/rules';
-import { evaluateExpression } from './workflow-expression';
+import { evaluateExpression } from '@zenith/workflow-engine/workflow-expression';
 
 export interface ScorecardLike {
   baseScore: number;

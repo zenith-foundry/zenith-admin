@@ -5,9 +5,9 @@ import { workflowInstances, workflowTasks } from '../../../db/schema';
 import type { WorkflowFlowData } from '@zenith/shared/workflow';
 import type { DbExecutor } from '../../../db/types';
 import { enqueueJob, enqueueWorkflowJobsInTx, type EnqueueJobInput } from '../../../lib/workflow-jobs/engine';
-import { computeTimeoutAt } from '../../../lib/workflow-timeout';
+import { computeTimeoutAt } from '@zenith/workflow-engine/workflow-timeout';
 import type { WorkflowTriggerNodeConfig } from '@zenith/shared/workflow';
-import { runtimeDelayWakeAt } from '../runtime/clock';
+import { runtimeDelayWakeAt } from '@zenith/workflow-engine/runtime/clock';
 
 /**
  * 子实例结束后入队 subprocess_join 作业唤醒/汇聚父任务（不同步直接调用 resumeParentSubProcess）。

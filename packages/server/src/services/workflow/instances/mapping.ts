@@ -14,7 +14,7 @@ import {
   type WorkflowFormType,
   type WorkflowInstanceFormSnapshot,
 } from '@zenith/shared/workflow';
-import { type TaskAction } from '../../../lib/workflow-engine';
+import { type TaskAction } from '@zenith/workflow-engine/workflow-engine';
 import { HTTPException } from 'hono/http-exception';
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../../db';

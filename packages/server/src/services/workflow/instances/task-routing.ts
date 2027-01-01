@@ -13,7 +13,7 @@ import {
   workflowSignGroups,
   workflowNodeActivations,
 } from '../../../db/schema';
-import { getAncestorNodeKeys } from '../../../lib/workflow-engine';
+import { getAncestorNodeKeys } from '@zenith/workflow-engine/workflow-engine';
 import { HTTPException } from 'hono/http-exception';
 import { buildStarterContext } from '../workflow-assignee-resolver.service';
 import { mapInstance, mapTask } from './mapping';

@@ -16,7 +16,7 @@ import { tenantCondition } from '../../lib/tenant';
 import { buildWhere, keywordCondition } from '../../lib/where-helpers';
 import { requireFirstRow } from '../../lib/db-assert';
 import { formatDateTime, formatNullableDateTime } from '../../lib/datetime';
-import { validateExpression } from '../../lib/workflow-expression';
+import { validateExpression } from '@zenith/workflow-engine/workflow-expression';
 import { evaluateDecisionFlowSteps } from '../../lib/rules-flow';
 import { resolveRuntimeDecisionTable, resolveDecisionTableForTest, findWorkflowGatewayUsages } from './rules.service';
 import { recordRuleExecution, snapshotRuleScope } from './rules-executions.service';

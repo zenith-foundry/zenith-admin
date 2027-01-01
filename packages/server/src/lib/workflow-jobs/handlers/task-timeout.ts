@@ -1,4 +1,4 @@
-import { runtimeTimeoutAction } from '../../../services/workflow/runtime/effect-policy';
+import { runtimeTimeoutAction } from '@zenith/workflow-engine/runtime/effect-policy';
 import { and, eq, inArray, isNull, ne } from 'drizzle-orm';
 import type { WorkflowTimeoutConfig } from '@zenith/shared/workflow';
 import { db } from '../../../db';
@@ -12,7 +12,7 @@ import {
 } from '../../../services/workflow/workflow-instances.service';
 import { resolveTimeoutTransferTarget } from '../../../services/workflow/workflow-assignee-resolver.service';
 import { loadTaskHandledUserIds } from '../../../services/workflow/instances/transfers';
-import { computeTimeoutAt } from '../../workflow-timeout';
+import { computeTimeoutAt } from '@zenith/workflow-engine/workflow-timeout';
 import { workflowEventBus } from '../../workflow-event-bus';
 import logger from '../../logger';
 import { enqueueJob } from '../engine';

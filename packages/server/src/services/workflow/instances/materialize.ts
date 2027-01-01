@@ -1,8 +1,12 @@
 // ─── 任务行物化与令牌推进（拆分自 workflow-instances.service.ts）───
 import { eq, and, inArray } from 'drizzle-orm';
 import { workflowDecisionExecutions, workflowInstances, workflowTasks, workflowTokens } from '../../../db/schema';
-import { type TaskAction } from '../../../lib/workflow-engine';
-import { type AdvanceTrigger, type BranchPath, type PendingDecision } from '../../../lib/workflow-token-engine';
+import { type TaskAction } from '@zenith/workflow-engine/workflow-engine';
+import {
+  type AdvanceTrigger,
+  type BranchPath,
+  type PendingDecision,
+} from '@zenith/workflow-engine/workflow-token-engine';
 import type { WorkflowResolvedApproveMethod, WorkflowFlowData, WorkflowStarterContext } from '@zenith/shared/workflow';
 import { HTTPException } from 'hono/http-exception';
 import { createDeptTree, resolveAssigneeIds } from '../workflow-assignee-resolver.service';
@@ -17,8 +21,8 @@ import { workflowNodeActivations } from '../../../db/schema';
 import { cancelApprovalActivations, reconcileApprovalActivation } from './approval-state';
 import { optionalExactTenantCondition } from '../../../lib/tenant';
 
-import { executeWorkflow, type RuntimeTrigger } from '../runtime/execute';
-import { expandRuntimeTasks, type ExpandedTaskRows } from '../runtime/expand-tasks';
+import { executeWorkflow, type RuntimeTrigger } from '@zenith/workflow-engine/runtime/execute';
+import { expandRuntimeTasks, type ExpandedTaskRows } from '@zenith/workflow-engine/runtime/expand-tasks';
 import { insertMaterializedTasks } from './materialize-tasks';
 
 type ExpandTasksContext = {

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { PgDialect } from 'drizzle-orm/pg-core';
 import type { SQL } from 'drizzle-orm';
 import type { DbExecutor } from '../../../db/types';
-import type { TaskAction } from '../../../lib/workflow-engine';
+import type { TaskAction } from '@zenith/workflow-engine/workflow-engine';
 
 vi.mock('../workflow-assignee-resolver.service', () => ({ resolveAssigneeIds: vi.fn(async () => []) }));
 

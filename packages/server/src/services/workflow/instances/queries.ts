@@ -42,7 +42,7 @@ import {
 import { HTTPException } from 'hono/http-exception';
 import { currentUser, hasPermission } from '../../../lib/context';
 import { isSuperAdmin, getUserPermissions } from '../../../lib/permissions';
-import { predictRemainingPath } from '../../../lib/workflow-engine';
+import { predictRemainingPath } from '@zenith/workflow-engine/workflow-engine';
 import { buildStarterContext, createPreviewAssigneeResolver } from '../workflow-assignee-resolver.service';
 import { enrichPredictedApprovers } from '../workflow-path-prediction';
 import { mapInstanceComments } from '../workflow-comments.service';

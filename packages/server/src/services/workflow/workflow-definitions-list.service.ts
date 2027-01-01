@@ -16,7 +16,7 @@ import { pageOffset } from '../../lib/pagination';
 import { tenantCondition } from '../../lib/tenant';
 import { buildListResult } from '../../lib/list-query';
 import { requireRow } from '../../lib/db-assert';
-import { sanitizeFlowDataForRead } from '../../lib/workflow-flow-normalize';
+import { sanitizeFlowDataForRead } from '@zenith/workflow-engine/workflow-flow-normalize';
 import { HTTPException } from 'hono/http-exception';
 import { currentUser } from '../../lib/context';
 

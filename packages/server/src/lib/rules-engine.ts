@@ -22,7 +22,7 @@ import type {
   RuleDecisionTableSettings,
 } from '@zenith/shared/rules';
 import { matchDecisionRows, resolveDecisionHits } from '@zenith/shared/rules';
-import { evaluateExpression } from './workflow-expression';
+import { evaluateExpression } from '@zenith/workflow-engine/workflow-expression';
 
 interface DecisionTableLike {
   hitPolicy: RuleHitPolicy;

@@ -122,7 +122,7 @@ export function referenceTarget(file, specifier, nodes) {
   let base;
   if (specifier.startsWith('.')) base = posix.normalize(posix.join(posix.dirname(file), specifier));
   else {
-    const match = specifier.match(/^@zenith\/(shared|analytics-sdk)(?:\/(.*))?$/);
+    const match = specifier.match(/^@zenith\/(shared|workflow-engine|analytics-sdk)(?:\/(.*))?$/);
     if (!match) return null;
     base = `packages/${match[1]}/src/${match[2] ?? 'index'}`;
   }
@@ -328,7 +328,7 @@ export function analyzeSnapshot(snapshot, { label, moves = {} } = {}) {
       sourceTreeHash: sha256(JSON.stringify(sourceHashes)),
     },
     scope: {
-      packages: ['server', 'shared', 'analytics-sdk'],
+      packages: ['server', 'shared', 'workflow-engine', 'analytics-sdk'],
       includesWeb: false,
       evidence: 'static-source-analysis',
       timingMeasured: false,

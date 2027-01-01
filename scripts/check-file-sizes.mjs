@@ -20,6 +20,7 @@ const ROOTS = [
   'packages/web/src',
   'packages/server/src',
   'packages/shared/src',
+  'packages/workflow-engine/src',
   'packages/host-agent/src',
   'packages/analytics-sdk/src',
 ];

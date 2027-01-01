@@ -11,7 +11,7 @@ import { requireRow } from '../../../lib/db-assert';
 import { exactTenantCondition, tenantCondition } from '../../../lib/tenant';
 import { buildWhere } from '../../../lib/where-helpers';
 import { getWorkflowBusinessAdapter, getWorkflowDefinitionBusinessAdapter } from '../../../lib/workflow-business';
-import { validateFlowData } from '../../../lib/workflow-engine';
+import { validateFlowData } from '@zenith/workflow-engine/workflow-engine';
 import { cancelJobs, WORKFLOW_ADVANCING_JOB_TYPES } from '../../../lib/workflow-jobs/engine';
 import { workflowTransaction } from '../../../lib/workflow-jobs/lease';
 import { bindWorkflowFormAttachments, releaseWorkflowAttachments } from '../workflow-attachments.service';

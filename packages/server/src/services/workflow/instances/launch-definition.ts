@@ -1,5 +1,5 @@
 import { onInvalidate } from '../../../lib/invalidation-bus';
-import { validateFlowData } from '../../../lib/workflow-engine';
+import { validateFlowData } from '@zenith/workflow-engine/workflow-engine';
 import type { WorkflowDefinitionRow } from '../../../db/schema';
 import type { WorkflowFlowData } from '@zenith/shared/workflow';
 import { flowUsesStarterConditions } from './initiator-select';

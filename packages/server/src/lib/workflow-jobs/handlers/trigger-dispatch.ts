@@ -1,4 +1,4 @@
-import { runtimeTriggerData } from '../../../services/workflow/runtime/trigger-data';
+import { runtimeTriggerData } from '@zenith/workflow-engine/runtime/trigger-data';
 import { runWorkflowJobStep } from '../steps';
 import { throwIfWorkflowExternalEffectUncertain } from '../external-effects';
 import { eq } from 'drizzle-orm';

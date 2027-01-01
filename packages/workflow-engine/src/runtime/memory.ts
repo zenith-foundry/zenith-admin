@@ -21,9 +21,9 @@ import {
   resolveWorkflowActionButton,
 } from '@zenith/shared/workflow';
 import type { RuleRef } from '@zenith/shared/rules';
-import type { TokenSnapshot, AdvanceTrigger } from '../../../lib/workflow-token-engine';
-import { validateFlowData } from '../../../lib/workflow-engine';
-import { computeTimeoutAt } from '../../../lib/workflow-timeout';
+import type { TokenSnapshot, AdvanceTrigger } from '../workflow-token-engine';
+import { validateFlowData } from '../workflow-engine';
+import { computeTimeoutAt } from '../workflow-timeout';
 import { executeWorkflow, planRuntimeActivation, runtimeTaskIdentity, type RuntimeTrigger } from './execute';
 import { expandRuntimeTasks, type ExpandedTaskRow } from './expand-tasks';
 import { applyRuntimeAssigneePolicy } from './assignee-policy';

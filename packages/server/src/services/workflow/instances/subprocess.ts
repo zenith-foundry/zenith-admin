@@ -1,4 +1,4 @@
-import { runtimeSubprocessOutcome } from '../runtime/effect-policy';
+import { runtimeSubprocessOutcome } from '@zenith/workflow-engine/runtime/effect-policy';
 import { prepareWorkflowInstanceNumber, recordWorkflowInstanceNumber } from '../workflow-numbering.service';
 import { normalizeInstanceFormData } from './form-derived';
 import { bindWorkflowFormAttachments } from '../workflow-attachments.service';
@@ -8,7 +8,7 @@ import { enqueueSubprocessJoin } from './async-jobs';
 import { eq, and, inArray } from 'drizzle-orm';
 import { db } from '../../../db';
 import { workflowInstances, workflowTasks, workflowDefinitions, users } from '../../../db/schema';
-import { validateFlowData, type TaskAction } from '../../../lib/workflow-engine';
+import { validateFlowData, type TaskAction } from '@zenith/workflow-engine/workflow-engine';
 import { stableStringify } from '@zenith/shared/core';
 import type { WorkflowFlowData, WorkflowEventActor } from '@zenith/shared/workflow';
 import { buildStarterContext } from '../workflow-assignee-resolver.service';
@@ -22,8 +22,8 @@ import { advanceAndMaterialize } from './materialize';
 import { emitInstanceEvent, emitNodeEvent, emitTaskEvent, toDefinitionSnapshot } from './shared';
 import { approveTaskCore, rejectTaskCore } from './task-actions';
 
-export { buildChildFormData, resolveMultiItems } from '../runtime/subprocess-input';
-import { buildChildFormData, resolveMultiItems } from '../runtime/subprocess-input';
+export { buildChildFormData, resolveMultiItems } from '@zenith/workflow-engine/runtime/subprocess-input';
+import { buildChildFormData, resolveMultiItems } from '@zenith/workflow-engine/runtime/subprocess-input';
 
 function buildSubProcessItemKey(parentTaskId: number, index: number, item: unknown): string {
   const digest = createHash('sha256')

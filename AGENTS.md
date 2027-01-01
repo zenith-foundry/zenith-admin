@@ -95,6 +95,7 @@ flowchart LR
 | `packages/server` | Hono API、CMS SSR/静态化、领域服务、持久化、后台任务、事件订阅与基础设施适配 |
 | `packages/web` | React 多入口应用、页面与组件、查询缓存和请求适配 |
 | `packages/shared` | 领域类型、Zod schema、常量、跨运行时工具和 seed |
+| `packages/workflow-engine` | 流程引擎纯内核：Token 推进、图执行、表达式与仿真运行时；只依赖 `shared`，不访问数据库与基础设施 |
 | `packages/analytics-sdk` | 浏览器行为、性能、错误与会话回放采集（含 CMS 采集入口） |
 | `packages/host-agent` | 独立的宿主运维执行进程，复用 Shared 的 Host Agent 协议 |
 | `packages/electron` | 桌面容器、主进程、preload 与在线升级，封装 Web 构建产物 |
@@ -102,7 +103,7 @@ flowchart LR
 
 依赖保持单向：
 
-- `shared` 位于依赖图底部，不依赖 `server` 或 `web`；
+- `shared` 位于依赖图底部，不依赖 `server` 或 `web`；`workflow-engine` 只依赖 `shared`，由 `server` 装配，不引入 DB、租户、上下文、事件或通知等基础设施；
 - `server`、`web`、`analytics-sdk` 和 `host-agent` 复用 `shared` 契约；
 - `web` 与 `server` 不直接导入彼此代码，只通过网络协议协作；
 - `electron` 复用 Web 产物，不承载后端业务逻辑。

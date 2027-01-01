@@ -11,5 +11,5 @@
   },
   "include": ["src", "src/domain-manifest.json", "src/db/rls-table-classification.json"],
   "exclude": ["src/**/*.typecheck.ts", "src/cms/islands/**"],
-  "references": [{ "path": "../shared" }]
+  "references": [{ "path": "../shared" }, { "path": "../workflow-engine" }]
 }

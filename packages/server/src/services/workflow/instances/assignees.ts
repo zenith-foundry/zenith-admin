@@ -1,9 +1,9 @@
 // ─── 审批人运行时策略（去重/同发起人替换/管理员兜底）（拆分自 workflow-instances.service.ts）───
 import { eq, ne, and, desc, sql, type SQL } from 'drizzle-orm';
 import { workflowTasks } from '../../../db/schema';
-import { type TaskAction } from '../../../lib/workflow-engine';
+import { type TaskAction } from '@zenith/workflow-engine/workflow-engine';
 import type { WorkflowFlowData } from '@zenith/shared/workflow';
-import { applyRuntimeAssigneePolicy } from '../runtime/assignee-policy';
+import { applyRuntimeAssigneePolicy } from '@zenith/workflow-engine/runtime/assignee-policy';
 import { resolveAssigneeIds } from '../workflow-assignee-resolver.service';
 import type { DbExecutor } from '../../../db/types';
 
@@ -11,7 +11,7 @@ export {
   type AssigneeRuntimeResult,
   type AssigneeEmptiedReason,
   type AssigneeRuntimeOutcome,
-} from '../runtime/assignee-policy';
+} from '@zenith/workflow-engine/runtime/assignee-policy';
 
 export async function applyAssigneeRuntimeStrategies(
   task: TaskAction,

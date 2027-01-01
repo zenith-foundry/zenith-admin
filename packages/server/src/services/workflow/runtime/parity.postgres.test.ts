@@ -12,7 +12,7 @@ import {
 import { runWithCurrentUser } from '../../../lib/context';
 import { advanceAndMaterialize, checkNodeCompletion } from '../instances/materialize';
 import { recordSlotOutcome } from '../instances/approval-state';
-import { MemoryWorkflowRuntime } from './memory';
+import { MemoryWorkflowRuntime } from '@zenith/workflow-engine/runtime/memory';
 import { createSimulationFacts } from './simulation-facts';
 import { simulateWorkflow } from '../workflow-simulation.service';
 import { registerEventConsumer, sealEventConsumerRegistry } from '../../../lib/domain-events/registry';

@@ -1,4 +1,4 @@
-import { normalizeDefinitionFlowData } from '../../lib/workflow-flow-normalize';
+import { normalizeDefinitionFlowData } from '@zenith/workflow-engine/workflow-flow-normalize';
 import { asc, desc, eq } from 'drizzle-orm';
 import { db } from '../../db';
 import { workflowTemplates, workflowDefinitions, workflowForms } from '../../db/schema';

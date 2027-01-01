@@ -49,7 +49,7 @@ import { getSchedulerIntrospection } from '../../lib/pg-boss-scheduler';
 import { getSettings } from '../../lib/settings';
 import { tenantCondition } from '../../lib/tenant';
 import { getWorkflowEventBusIntrospection } from '../../lib/workflow-event-bus';
-import { validateFlowData } from '../../lib/workflow-engine';
+import { validateFlowData } from '@zenith/workflow-engine/workflow-engine';
 import { mapTriggerExecution as mapSharedTriggerExecution } from './workflow-trigger-executions.service';
 import { jobExecutionsWithJob } from './workflow-job-execution-helpers';
 import { buildWhere } from '../../lib/where-helpers';

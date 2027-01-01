@@ -18,7 +18,7 @@ import type {
   RuleFlowStepTrace,
 } from '@zenith/shared/rules';
 import { evaluateDecisionTable } from './rules-engine';
-import { evaluateExpression } from './workflow-expression';
+import { evaluateExpression } from '@zenith/workflow-engine/workflow-expression';
 
 export interface FlowTableLike {
   hitPolicy: RuleHitPolicy;

@@ -1,11 +1,28 @@
-import type { WorkflowNodeConfig, WorkflowFlowData, WorkflowResolvedApproveMethod } from '@zenith/shared/workflow';
+import type {
+  WorkflowNodeConfig,
+  WorkflowFlowData,
+  WorkflowResolvedApproveMethod,
+  WorkflowTaskStatus,
+  WorkflowNodeType,
+} from '@zenith/shared/workflow';
 import { classifyWorkflowNode } from '@zenith/shared/workflow';
-import type { workflowTasks } from '../../../db/schema';
-import { resolveRuntimeApproveMethod, type TaskAction } from '../../../lib/workflow-engine';
+import { resolveRuntimeApproveMethod, type TaskAction } from '../workflow-engine';
 import type { AssigneeRuntimeResult } from './assignee-policy';
 
-export type ExpandedTaskRow = Omit<typeof workflowTasks.$inferInsert, 'activationId' | 'taskKind'> & {
-  taskKind?: (typeof workflowTasks.$inferInsert)['taskKind'];
+/** 任务展开产物：仅包含运行时创建任务所需的字段，由服务层补齐激活轮次/槽位等持久化字段。 */
+export type ExpandedTaskRow = {
+  instanceId: number;
+  nodeKey: string;
+  nodeName: string;
+  nodeType: WorkflowNodeType;
+  assigneeId: number | null;
+  status: WorkflowTaskStatus;
+  comment?: string | null;
+  actionAt?: Date | null;
+  externalCallbackId?: string;
+  delegatedFromId?: number | null;
+  delegationMode?: 'full' | 'suggest' | null;
+  taskKind?: 'approval' | 'suggestion' | 'cc' | 'excluded' | 'system';
   taskOrder?: number | null;
   approveMethod?: WorkflowResolvedApproveMethod | null;
   approveRatio?: number | null;

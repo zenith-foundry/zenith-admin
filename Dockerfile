@@ -15,6 +15,7 @@ RUN apk add --no-cache python3 make g++
 # Copy workspace manifests first (leverages Docker layer cache)
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/shared/package.json ./packages/shared/
+COPY packages/workflow-engine/package.json ./packages/workflow-engine/
 COPY packages/analytics-sdk/package.json ./packages/analytics-sdk/
 COPY packages/server/package.json ./packages/server/
 COPY packages/web/package.json ./packages/web/
@@ -27,14 +28,16 @@ RUN pnpm install --frozen-lockfile
 COPY tsconfig.base.json ./
 COPY docker/build-studio.mjs docker/patch-shared-exports.mjs ./docker/
 COPY packages/shared ./packages/shared
+COPY packages/workflow-engine ./packages/workflow-engine
 COPY packages/analytics-sdk ./packages/analytics-sdk
 COPY packages/server ./packages/server
 COPY packages/web ./packages/web
 COPY packages/host-agent ./packages/host-agent
 
-# Build: shared → host-agent → analytics-sdk → server → web
+# Build: shared → workflow-engine → host-agent → analytics-sdk → server → web
 # (server build also subsets the bundled Noto Sans SC into assets/fonts/NotoSansSC-Regular.subset.otf)
 RUN pnpm --filter @zenith/shared run build \
+ && pnpm --filter @zenith/workflow-engine run build \
  && pnpm --filter @zenith/host-agent run build \
  && pnpm --filter @zenith/analytics-sdk run build \
  && pnpm --filter @zenith/server run build \
@@ -55,7 +58,8 @@ RUN node docker/build-studio.mjs packages/web/dist/studio
 # The source package.json exports TypeScript files (for tsx dev), which plain
 # Node.js cannot execute. After the build, we switch exports to the compiled dist
 # (directory entries like "./analytics" map to "./dist/analytics/index.js").
-RUN node docker/patch-shared-exports.mjs packages/shared
+RUN node docker/patch-shared-exports.mjs packages/shared \
+ && node docker/patch-shared-exports.mjs packages/workflow-engine
 
 # ─── Stage 2: Server production image ────────────────────────────────────────
 FROM node:26-alpine AS server
@@ -67,6 +71,7 @@ RUN npm install --global pnpm@12.31.0
 # Copy workspace manifests for production dependency install
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/shared/package.json ./packages/shared/
+COPY packages/workflow-engine/package.json ./packages/workflow-engine/
 COPY packages/analytics-sdk/package.json ./packages/analytics-sdk/
 COPY packages/server/package.json ./packages/server/
 COPY packages/web/package.json ./packages/web/
@@ -82,10 +87,12 @@ RUN apk add --no-cache libstdc++ tzdata \
  && pnpm install --frozen-lockfile --prod --filter @zenith/server... \
  && apk del .build-deps
 
-# Overwrite shared package.json with the patched version (exports → dist/)
-# and copy compiled shared JS (the symlink target needs the dist files)
+# Overwrite workspace package manifests with the patched versions (exports → dist/)
+# and copy compiled JS (the symlink targets need the dist files)
 COPY --from=builder /app/packages/shared/package.json ./packages/shared/
 COPY --from=builder /app/packages/shared/dist ./packages/shared/dist
+COPY --from=builder /app/packages/workflow-engine/package.json ./packages/workflow-engine/
+COPY --from=builder /app/packages/workflow-engine/dist ./packages/workflow-engine/dist
 
 # Copy compiled server, Drizzle migration files and bundled runtime assets (CJK font for PDF export,
 # subset or full per PDF_FONT) from the layout assembled by package-server.mjs
@@ -121,6 +128,7 @@ RUN npm install --global pnpm@12.31.0
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/shared/package.json ./packages/shared/
+COPY packages/workflow-engine/package.json ./packages/workflow-engine/
 COPY packages/analytics-sdk/package.json ./packages/analytics-sdk/
 COPY packages/server/package.json ./packages/server/
 COPY packages/web/package.json ./packages/web/

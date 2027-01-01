@@ -1,7 +1,7 @@
-import { runtimeStartForm } from '../runtime/start-form';
+import { runtimeStartForm } from '@zenith/workflow-engine/runtime/start-form';
 // ─── 发起人自选审批人与表单起始权限（拆分自 workflow-instances.service.ts）───
-import { applyRuntimeInitiatorSelections } from '../runtime/initiator-selection';
-import { advanceTokens } from '../../../lib/workflow-token-engine';
+import { applyRuntimeInitiatorSelections } from '@zenith/workflow-engine/runtime/initiator-selection';
+import { advanceTokens } from '@zenith/workflow-engine/workflow-token-engine';
 import type { WorkflowFlowData, WorkflowStarterContext, WorkflowPathPlanOptions } from '@zenith/shared/workflow';
 import { findNextApproverSelectNodes } from '@zenith/shared/workflow';
 import { HTTPException } from 'hono/http-exception';

@@ -7,7 +7,7 @@
 
 基于 **Hono v5 + React 19 + Semi Design v2 + Drizzle ORM** 的全栈后台管理系统。涵盖认证授权（OAuth / 企业 SSO）、组织架构（含通讯录同步）、权限控制、运行时设置、通知中心（事件驱动多渠道触达）、会话中心（IM / 音视频通话）、日志审计、告警中心、在线会话、定时任务、文件存储、企业网盘、缓存管理、低代码工作流、规则引擎、智能助手（Mastra 驱动的 AI 对话 / 智能体 / RAG 知识库）、全局搜索、数据分析、报表中心（BI）、支付中心（含对账）、会员体系（含 C 端门户）、公众号管理、增长运营（短链 / 营销）、开放平台、CMS 内容管理、知识中心（Wiki）、物联网（IoT）、服务器运维（Web 终端 / SSH / Docker）等完整业务场景，并内置可选的 **多租户（Multi-Tenant）** 与 **License 授权** 支持。
 
-项目采用 **pnpm monorepo** 结构：后端使用 Hono v5 + PostgreSQL 提供 API、CMS SSR 与异步任务运行时，前端使用 React 19 + Vite 8 + Semi Design v2 + TanStack Router 构建管理后台、会员门户与移动审批入口；`shared` 包统一维护前后端契约、共享类型、常量与 Zod 校验 schema，`analytics-sdk` 承接浏览器行为采集，`electron` 封装桌面端构建产物。
+项目采用 **pnpm monorepo** 结构：后端使用 Hono v5 + PostgreSQL 提供 API、CMS SSR 与异步任务运行时，前端使用 React 19 + Vite 8 + Semi Design v2 + TanStack Router 构建管理后台、会员门户与移动审批入口；`shared` 包统一维护前后端契约、共享类型、常量与 Zod 校验 schema，`workflow-engine` 提供流程引擎纯内核，`analytics-sdk` 承接浏览器行为采集，`electron` 封装桌面端构建产物。
 
 ---
 
@@ -334,10 +334,10 @@ pnpm run dev:web        # 仅启动前端
 ### 5. 生产构建
 
 ```bash
-pnpm run build          # 顺序构建：shared → analytics-sdk → server → web
+pnpm run build          # 顺序构建：shared → workflow-engine → host-agent → analytics-sdk → server → web
 ```
 
-构建产物：`packages/analytics-sdk/dist/`、后端 `packages/server/dist/`、前端 `packages/web/dist/`。
+构建产物：`packages/workflow-engine/dist/`、`packages/analytics-sdk/dist/`、后端 `packages/server/dist/`、前端 `packages/web/dist/`。
 
 > 完整部署说明（进程角色、Docker Compose、Nginx 反代等）参见文档站：[部署说明](https://zenith-foundry.github.io/zenith-admin/guide/deployment) 与 [Docker 部署](https://zenith-foundry.github.io/zenith-admin/guide/docker)。
 

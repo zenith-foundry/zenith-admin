@@ -17,8 +17,12 @@ import type {
   WorkflowFlowData,
   WorkflowNodeConfig,
 } from '@zenith/shared/workflow';
-import { edgeHasCondition, validateFlowData, workflowConditionSignature } from './workflow-engine';
-import { validateExpression } from './workflow-expression';
+import {
+  edgeHasCondition,
+  validateFlowData,
+  workflowConditionSignature,
+} from '@zenith/workflow-engine/workflow-engine';
+import { validateExpression } from '@zenith/workflow-engine/workflow-expression';
 import { formatDateTime } from './datetime';
 import { clamp } from '@zenith/shared/core';
 

@@ -6,6 +6,7 @@ Zenith Admin 是一个 pnpm workspace monorepo。Server 提供业务 API、后�
 zenith-admin/
 ├── packages/
 │   ├── shared/          # 领域契约、校验、常量与种子数据
+│   ├── workflow-engine/ # 流程引擎纯内核（Token 推进、图执行与仿真运行时）
 │   ├── server/          # API、Worker、Subscriber 与 CMS
 │   ├── web/             # 三个 React 入口
 │   ├── analytics-sdk/   # 浏览器埋点、性能与错误采集
@@ -59,6 +60,10 @@ React 19、Vite 8 和 Semi Design v2 构成 Web 工作区。`entries.json` 定�
 `src/{domain}/contracts/` 保存实体 schema 以及操作的方法、路径、入参与响应。业务域同时维护相应的校验、常量和类型。Server 路由与 OpenAPI、Web 调用使用同一套契约。
 
 模块以 `@zenith/shared/{domain}` 子路径导入，公开入口以 `packages/shared/package.json` 的 `exports` 为准。`src/seed/` 提供菜单、权限配置和初始数据。运行时设置由 `src/settings/modules/` 和注册表维护。见[运行时设置](../backend/settings.md)。
+
+## `packages/workflow-engine`
+
+`src/` 是流程引擎的无基础设施依赖内核：Token 路径推进、图执行与任务展开、审批人策略、表达式求值、流程版本对比与内存仿真运行时。只依赖 `@zenith/shared`、`dayjs`、`jsep` 与 `hono/http-exception`，不访问数据库、租户、权限或通知；数据库对象与身份/通知等适配由 `packages/server/src/services/workflow/` 通过端口注入。见[引擎架构与执行模型](../workflow/architecture.md)。
 
 ## `packages/analytics-sdk`
 

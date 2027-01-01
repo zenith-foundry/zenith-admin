@@ -11,8 +11,8 @@ import {
   evaluateCondition,
   evaluateConditionGroups,
   validateFlowData,
-} from '../../lib/workflow-engine';
-import { MemoryWorkflowRuntime } from './runtime/memory';
+} from '@zenith/workflow-engine/workflow-engine';
+import { MemoryWorkflowRuntime } from '@zenith/workflow-engine/runtime/memory';
 import { createSimulationFacts } from './runtime/simulation-facts';
 import { analyzeWorkflowHealth } from '../../lib/workflow-health';
 import { getCreateTenantId, tenantCondition } from '../../lib/tenant';

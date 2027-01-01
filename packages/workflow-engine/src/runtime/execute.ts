@@ -6,8 +6,8 @@ import {
   type TokenSnapshot,
   type PendingDecision,
   type NewTokenSpec,
-} from '../../../lib/workflow-token-engine';
-import type { TaskAction } from '../../../lib/workflow-engine';
+} from '../workflow-token-engine';
+import type { TaskAction } from '../workflow-engine';
 import type { ExpandedTaskRows, ExpandedTaskRow } from './expand-tasks';
 
 export type RuntimeTrigger =

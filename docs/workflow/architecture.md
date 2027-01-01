@@ -16,7 +16,7 @@ flowchart TD
   Worker --> Events["领域事件消费者与外部调用"]
 ```
 
-`workflow-token-engine.ts` 的 `advanceTokens()` 计算路径，实例服务通过 `advanceAndMaterialize()` 在事务内保存 Token、任务、审批轮次和实例结果。`workflow-engine.ts` 提供结构校验、条件和图遍历工具，不负责独立落库推进。仿真复用 Token 路径计算，在内存中生成模拟任务与结果。
+`packages/workflow-engine/src/workflow-token-engine.ts` 的 `advanceTokens()` 计算路径，实例服务通过 `advanceAndMaterialize()` 在事务内保存 Token、任务、审批轮次和实例结果。同一包的 `workflow-engine.ts` 提供结构校验、条件和图遍历工具，不负责独立落库推进。仿真复用 Token 路径计算，在内存中生成模拟任务与结果；数据库、身份与通知等适配仍在 Server 侧通过端口注入。
 
 ## 定义、版本与实例快照
 
@@ -51,9 +51,9 @@ API 角色处理请求和 WebSocket，Worker 角色执行后台作业。工作�
 | 层 | 位置 |
 | --- | --- |
 | 契约、图、表单与审批纯逻辑 | `packages/shared/src/workflow/`，API 契约在 `contracts/` |
+| 流程引擎纯内核（Token 推进、图执行、表达式、仿真运行时） | `packages/workflow-engine/src/`，只依赖 `@zenith/shared` |
 | API 与动作门禁 | `packages/server/src/routes/workflow/` |
 | 定义、实例、协作、自动化与集成服务 | `packages/server/src/services/workflow/` |
-| Token 推进 | `packages/server/src/lib/workflow-token-engine.ts` |
 | 作业租约、领取、步骤与 handler | `packages/server/src/lib/workflow-jobs/` |
 | 数据模型 | `packages/server/src/db/schema/workflow.ts`、`workflow-job-effects.ts` |
 | 前端页面与公共容器 | `packages/web/src/pages/workflow/`、`components/workflow/` |

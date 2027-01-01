@@ -1,4 +1,4 @@
-import { runtimeFailureDisposition } from '../runtime/effect-policy';
+import { runtimeFailureDisposition } from '@zenith/workflow-engine/runtime/effect-policy';
 import { settleInstanceInTx } from './settlement';
 import { requireMonitorWorkflowInstance } from '../workflow-access';
 import { createStandaloneActivation } from './approval-state';

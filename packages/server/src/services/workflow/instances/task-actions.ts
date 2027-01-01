@@ -18,7 +18,7 @@ import { workflowTransaction } from '../../../lib/workflow-jobs/lease';
 import { eq, and, desc, or, inArray } from 'drizzle-orm';
 import { db } from '../../../db';
 import { workflowInstances, workflowTasks, users } from '../../../db/schema';
-import { runtimeRejectRoute } from '../runtime/reject-route';
+import { runtimeRejectRoute } from '@zenith/workflow-engine/runtime/reject-route';
 import type {
   WorkflowEventActor,
   WorkflowActionButtonKey,

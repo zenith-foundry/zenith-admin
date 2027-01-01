@@ -73,6 +73,7 @@
     "@xmldom/xmldom": "^0.9.12",
     "@zenith/analytics-sdk": "workspace:*",
     "@zenith/shared": "workspace:*",
+    "@zenith/workflow-engine": "workspace:*",
     "ali-oss": "^6.23.0",
     "archiver": "^8.0.0",
     "bcryptjs": "^3.0.3",

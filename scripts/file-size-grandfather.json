@@ -55,7 +55,7 @@
     "packages/server/src/services/wiki/docs.service.ts": 1036,
     "packages/server/src/services/workflow/instances/queries.ts": 1044,
     "packages/server/src/services/workflow/instances/task-actions.ts": 1121,
-    "packages/server/src/services/workflow/runtime/memory.ts": 1092,
+    "packages/workflow-engine/src/runtime/memory.ts": 1092,
     "packages/server/src/services/workflow/workflow-assignee-resolver.service.ts": 832,
     "packages/server/src/services/workflow/workflow-definitions.service.ts": 888,
     "packages/server/src/services/workflow/workflow-engine-introspection.service.ts": 1303,

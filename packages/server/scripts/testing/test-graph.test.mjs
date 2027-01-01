@@ -79,6 +79,7 @@ test('root config, lockfile, SDK, test infrastructure and unknown files require 
     'tsconfig.base.json',
     '.github/workflows/ci.yml',
     'packages/analytics-sdk/src/index.ts',
+    'packages/workflow-engine/src/index.ts',
     `${prefix}src/test-utils/contract.ts`,
     `${prefix}src/unknown.ts`,
   ]) {

@@ -3,8 +3,8 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { WorkflowFlowData } from '@zenith/shared/workflow';
 import type { DbExecutor } from '../../../db/types';
 import { workflowApprovalSlots, workflowNodeActivations, workflowTasks } from '../../../db/schema';
-import { planRuntimeActivation, runtimeTaskIdentity } from '../runtime/execute';
-import type { ExpandedTaskRow } from '../runtime/expand-tasks';
+import { planRuntimeActivation, runtimeTaskIdentity } from '@zenith/workflow-engine/runtime/execute';
+import type { ExpandedTaskRow } from '@zenith/workflow-engine/runtime/expand-tasks';
 import { armNewTasksAsyncJobs } from './async-jobs';
 
 function executeMaterializationWrite<T>(

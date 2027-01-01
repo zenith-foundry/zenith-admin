@@ -1,5 +1,5 @@
 import type { WorkflowTriggerNodeConfig } from '@zenith/shared/workflow';
-import { renderWorkflowTemplate } from '../../../lib/workflow-jobs/handlers/shared';
+import { renderWorkflowTemplate } from '../workflow-template';
 
 /** Form mutation semantics shared by durable jobs and isolated memory effects. */
 export function runtimeTriggerData(config: WorkflowTriggerNodeConfig, base: Record<string, unknown>) {

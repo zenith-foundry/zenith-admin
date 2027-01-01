@@ -28,7 +28,7 @@ import { getUserEffectiveAccess, runWithFreshUserPermissions } from '../../lib/p
 import { exactTenantCondition, optionalExactTenantCondition } from '../../lib/tenant';
 import { resolveGroupMemberUserIds } from '../../lib/user-group-access';
 import { buildWhere, keywordCondition } from '../../lib/where-helpers';
-import { evaluateExpression, ExpressionError } from '../../lib/workflow-expression';
+import { evaluateExpression, ExpressionError } from '@zenith/workflow-engine/workflow-expression';
 import { decide } from '../platform/rules-runtime.service';
 import { findEnabledUserInTenant } from '../../lib/user-nicknames';
 import { createDeptTree, type DeptTree } from './workflow-assignee-dept-tree';

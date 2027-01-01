@@ -64,9 +64,9 @@ import {
   collectFlowAssigneeIds,
   normalizeDefinitionFlowData,
   sanitizeFlowDataForRead,
-} from '../../lib/workflow-flow-normalize';
+} from '@zenith/workflow-engine/workflow-flow-normalize';
 import { analyzeWorkflowHealth } from '../../lib/workflow-health';
-import { buildVersionDiff } from '../../lib/workflow-version-diff';
+import { buildVersionDiff } from '@zenith/workflow-engine/workflow-version-diff';
 import type { WorkflowFlowData } from '@zenith/shared/workflow';
 import { WORKFLOW_SCHEMA_VERSION, collectReferencedFormFieldKeys } from '@zenith/shared/workflow';
 import { HTTPException } from 'hono/http-exception';

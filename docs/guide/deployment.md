@@ -91,7 +91,7 @@ pnpm --filter @zenith/server run start:migrate
 pnpm --filter @zenith/server start
 ```
 
-`pnpm --filter @zenith/server start` 直接运行 `dist/index.js`，迁移与 seed 分别执行。GitHub Release 的 Server zip 包含 `dist/`、`drizzle/`、`assets/fonts/`、打包后的 `package.json`（工作区依赖已转为版本范围）与 `pnpm-workspace.yaml` 安装策略，运行时仍需依赖与可供 Node 加载的 `@zenith/shared` 工作区编译产物。 [项目维护](./contributing.md#版本发布)
+`pnpm --filter @zenith/server start` 直接运行 `dist/index.js`，迁移与 seed 分别执行。GitHub Release 的 Server zip 包含 `dist/`、`drizzle/`、`assets/fonts/`、打包后的 `package.json`（工作区依赖已转为版本范围）与 `pnpm-workspace.yaml` 安装策略，运行时仍需依赖与可供 Node 加载的 `@zenith/shared`、`@zenith/workflow-engine` 工作区编译产物。 [项目维护](./contributing.md#版本发布)
 
 ### 多实例与本地存储
 
