@@ -10,6 +10,7 @@ zenith-admin/
 │   ├── server/          # API、Worker、Subscriber 与 CMS
 │   ├── web/             # 三个 React 入口
 │   ├── analytics-sdk/   # 浏览器埋点、性能与错误采集
+│   ├── host-agent/      # 独立的宿主运维执行进程
 │   └── electron/        # 桌面窗口、preload 与在线升级
 ├── docs/                # VitePress 文档站
 ├── docker/              # 反向代理、容器入口与 Studio 构建
@@ -79,4 +80,4 @@ React 19、Vite 8 和 Semi Design v2 构成 Web 工作区。`entries.json` 定�
 
 ## 分层原则
 
-常规业务调用从 Web 页面经域 hooks、契约调用层与请求适配器进入 API。Server 通过中间件与路由接收请求，再进入 Service 和数据库或外部适配器。Shared 位于依赖图底部，Server、Web 和 SDK 复用它的契约与类型。Electron 使用同一 Web 构建链路打包桌面界面。
+常规业务调用从 Web 页面经域 hooks、契约调用层与请求适配器进入 API。Server 通过中间件与路由接收请求，再进入 Service 和数据库或外部适配器。Shared 位于依赖图底部；Workflow Engine 只依赖 Shared 并由 Server 装配；Server、Web 和 SDK 复用 Shared 的契约与类型。Electron 使用同一 Web 构建链路打包桌面界面。

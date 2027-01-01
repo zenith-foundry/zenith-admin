@@ -29,7 +29,7 @@ pnpm run db:seed       # 强制写入内置管理员、菜单、字典及各业�
 
 ## 构建
 
-根 `build` 依次构建 `shared`、`analytics-sdk`、`server` 和 `web`。Web 生产构建需要 `VITE_DEPLOYMENT_ID`，示例使用 `local` 进行本机验证。实际部署需要使用该环境的稳定标识。见[子路径部署与存储隔离](./browser-storage-isolation.md)。
+根 `build` 依次构建 `shared`、`workflow-engine`、`host-agent`、`analytics-sdk`、`server` 和 `web`。Web 生产构建需要 `VITE_DEPLOYMENT_ID`，示例使用 `local` 进行本机验证。实际部署需要使用该环境的稳定标识。见[子路径部署与存储隔离](./browser-storage-isolation.md)。
 
 ::: code-group
 
@@ -60,16 +60,16 @@ VS Code 安装 TypeScript 7 原生预览扩展（`TypeScriptTeam.native-preview`
 
 | 命令 | 检查范围 |
 | --- | --- |
-| `pnpm run lint` | Shared、Server、Analytics SDK 和 Web。Oxlint 启用 `--type-aware`，类型感知规则由 `tsrs-lint` 后端执行，告警以 warning 输出且不阻塞命令；Server 同时执行 `verify-layers` 与契约 / 岛屿类型检查，Web 同时执行 Stylelint |
+| `pnpm run lint` | Shared、Workflow Engine、Host Agent、Server、Analytics SDK 和 Web。Oxlint 启用 `--type-aware`，类型感知规则由 `tsrs-lint` 后端执行，告警以 warning 输出且不阻塞命令；Server 同时执行 `verify-layers` 与契约 / 岛屿类型检查，Web 同时执行 Stylelint；末尾执行文件行数门禁 |
 | `pnpm run format` / `pnpm run format:check` | 使用 oxfmt 格式化 / 检查本次变更文件（相对 `HEAD`，或通过 `--base <ref>` 指定基线）。存量代码尚未全量迁移，新增与修改文件按增量接入 |
 | `pnpm run format:all` / `pnpm run format:all:check` | 使用 oxfmt 格式化 / 检查全仓文件（忽略规则见 `.oxfmtrc.json`）。大范围格式化前注意文件行数门禁 |
-| `pnpm test` | Shared、Server 和 Web 的全量测试 |
-| `pnpm run test:shared` / `pnpm run test:server` / `pnpm run test:web` | 只运行对应工作区的测试 |
+| `pnpm test` | Shared、Workflow Engine、Host Agent、Server 和 Web 的全量测试 |
+| `pnpm run test:shared` / `pnpm run test:server` / `pnpm run test:web` | 只运行对应工作区的测试；Workflow Engine 可使用 `pnpm --filter @zenith/workflow-engine run test` |
 | `pnpm run test:server:domain identity` | Identity 领域用例、关联跨域组和领域契约 |
 | `pnpm run test:server:affected --base origin/master --dry-run` | 查看 Server 受影响的测试计划。去掉 `--dry-run` 执行计划 |
 | `pnpm run test:server:graph` | 校验 Server 测试选择器与分片 |
 | `pnpm run verify:split` | 使用隔离 PostgreSQL 数据库和独立 Redis 键前缀，验证 API 先就绪、两个 Worker 上线后任务只执行一次 |
-| `pnpm --filter @zenith/server run verify:split --compiled` | 对 Shared、Analytics SDK 和 Server 编译产物运行同一验证，执行前需构建这三个工作区 |
+| `pnpm --filter @zenith/server run verify:split --compiled` | 对 Shared、Workflow Engine、Analytics SDK 和 Server 编译产物运行同一验证，执行前需构建这些工作区 |
 | `pnpm --filter @zenith/web run check:bundle` | 检查 Web 构建产物的包体预算与预览依赖边界 |
 
 拆分验证使用本地 PostgreSQL 与 Redis，数据库账号需要创建临时库的权限。脚本会迁移、初始化并清理该临时库。

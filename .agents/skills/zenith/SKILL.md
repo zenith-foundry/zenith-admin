@@ -8,7 +8,7 @@ user-invocable: true
 # Zenith Admin 开发辅助 Skill
 
 Zenith Admin 是基于 **Hono + React + Drizzle ORM** 的全栈后台管理系统，pnpm monorepo 结构
-（`packages/server` + `packages/web` + `packages/shared`）。
+（`packages/server` + `packages/web` + `packages/shared` + `packages/workflow-engine`）。
 前后端 API 契约（路径、入参、响应形状）统一定义在 `packages/shared/src/{业务域}/contracts/`，
 服务端路由、前端 hooks 与 OpenAPI 文档都由契约派生。
 

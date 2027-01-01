@@ -21,6 +21,8 @@
 - `packages/server/package.json`
 - `packages/web/package.json`
 - `packages/shared/package.json`
+- `packages/workflow-engine/package.json`
+- `packages/host-agent/package.json`
 - `packages/analytics-sdk/package.json`
 - `packages/electron/package.json`
 
@@ -78,11 +80,13 @@ CI 绿灯后才打；CI 红了就修复再推，tag 未推送就不会产生 Rel
 git diff --name-only <上一版本tag>..HEAD
 ```
 
-按依赖图归类（shared 被 server / analytics-sdk / web 依赖，analytics-sdk 被 server / web 依赖）：
+按依赖图归类（shared 被 server / workflow-engine / host-agent / analytics-sdk / web 依赖；workflow-engine 被 server 依赖；analytics-sdk 被 server / web 依赖）：
 
 | 变更路径 | 需本地验证的包 |
 | --- | --- |
 | `packages/shared/**` | 全部（等价全量，直接走 5c） |
+| `packages/workflow-engine/**` | workflow-engine + server |
+| `packages/host-agent/**` | host-agent |
 | `packages/analytics-sdk/**` | analytics-sdk + server + web |
 | `packages/server/**` | server |
 | `packages/web/**` | web |
@@ -148,9 +152,9 @@ vitest 的并发度、超时与隔离策略已在 `packages/server/vitest.config
 
 各路的通过标准：
 
-- **lint**：`pnpm run lint` 依次跑 shared / server / analytics-sdk / web 四包 oxlint，**0 error**（warning 不阻塞）
-- **test**：`pnpm test` 依次跑 Shared、Server（含选择器守卫）与 Web，全部通过
-- **build**：`pnpm run build`（shared → analytics-sdk → server → web，依赖链**必须**串行）成功即可。
+- **lint**：`pnpm run lint` 依次跑 shared / workflow-engine / host-agent / server / analytics-sdk / web 的 oxlint 与文件行数门禁，**0 error**（warning 不阻塞）
+- **test**：`pnpm test` 依次跑 Shared、Workflow Engine、Host Agent、Server（含选择器守卫）与 Web，全部通过
+- **build**：`pnpm run build`（shared → workflow-engine → host-agent → analytics-sdk → server → web，依赖链**必须**串行）成功即可。
 - **docs**：`pnpm run docs:build` 输出 `build complete`
 
 ---

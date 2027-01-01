@@ -29,7 +29,7 @@ TypeScript 编译与类型检查由精确固定版本的 `tsrs@7.1.0` 提供，�
 
 ## 版本发布
 
-1. 同步根目录与五个工作区的 `package.json` 版本，运行 `pnpm install --lockfile-only`。
+1. 同步根目录与全部工作区的 `package.json` 版本，运行 `pnpm install --lockfile-only`。
 2. 在 `docs/changelog/index.md` 添加对应的 `## vX.Y.Z - YYYY-MM-DD` 段落，作为 Release Notes。
 3. 按变更范围运行 lint、测试和构建。Web 生产构建需要部署标识，文档与发布说明用 `pnpm run docs:build` 校验。
 4. 提交到 `master` 并确认 CI 通过，在目标提交创建并推送 `vX.Y.Z` tag。

@@ -80,12 +80,14 @@ cd packages/server
 pnpm exec tsx src/index.ts
 ```
 
-运行编译产物时，在部署专用的 checkout 中构建 Shared 和 Server。Web 也需要由此 checkout 构建时，先完成 Web 构建，再运行 `patch-shared-exports.mjs` 将工作区包的导出切换到编译产物。
+运行编译产物时，在部署专用的 checkout 中构建 Shared、Workflow Engine 和 Server。Web 也需要由此 checkout 构建时，先完成 Web 构建，再运行 `patch-shared-exports.mjs` 将工作区包的导出切换到编译产物。
 
 ```bash
 pnpm --filter @zenith/shared run build
+pnpm --filter @zenith/workflow-engine run build
 pnpm --filter @zenith/server run build
 node docker/patch-shared-exports.mjs packages/shared
+node docker/patch-shared-exports.mjs packages/workflow-engine
 pnpm --filter @zenith/server run start:migrate
 (cd packages/server && node dist/db/seed.js)
 pnpm --filter @zenith/server start

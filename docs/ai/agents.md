@@ -13,7 +13,7 @@
 | 文档定位 | 说明 AGENTS.md 的边界，并指向 `constraints.md` / `constraints-frontend.md` 与 Zenith Skill |
 | 系统上下文 | 客户端、Web、SDK、Server、PostgreSQL、Redis、文件存储、外部平台之间的关系 |
 | 核心边界 | Web、Server、Shared、数据库、Redis、Worker / Subscriber 的职责 |
-| 主要目录职责与依赖 | `packages/server`、`packages/web`、`packages/shared`、`packages/analytics-sdk`、`packages/electron`、`docs` |
+| 主要目录职责与依赖 | `packages/server`、`packages/web`、`packages/shared`、`packages/workflow-engine`、`packages/analytics-sdk`、`packages/host-agent`、`packages/electron`、`docs` |
 | 业务域组织 | shared、server routes、server services、db schema、web hooks/pages、seed 的纵向切分方式 |
 | 后端分层与运行时 | `src/index.ts`、`src/bootstrap/`、`src/app.ts`、middleware、routes、services、db、lib |
 | 前端运行时 | 多入口、TanStack Query、Request Adapter、管理员/会员认证隔离 |
