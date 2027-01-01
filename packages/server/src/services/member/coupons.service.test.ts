@@ -200,22 +200,28 @@ describe('issueCoupon', () => {
   });
 
   it('固定有效期模板 expireAt 取 validEnd', async () => {
-    const validEnd = new Date('2026-12-31T23:59:59');
-    const coupon = makeCoupon({
-      validType: 'fixed',
-      validStart: new Date('2026-01-01T00:00:00'),
-      validEnd,
-      validDays: null,
-    });
-    mockHappyPathUntilGrant(coupon);
-    dbMock.$count.mockResolvedValueOnce(0);
-    dbMock.update.mockReturnValueOnce(createChain([{ id: coupon.id }]));
-    const insertChain = createChain([makeMemberCoupon({ expireAt: validEnd })]);
-    dbMock.insert.mockReturnValueOnce(insertChain);
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-07-05T12:00:00'));
+    try {
+      const validEnd = new Date('2026-12-31T23:59:59');
+      const coupon = makeCoupon({
+        validType: 'fixed',
+        validStart: new Date('2026-01-01T00:00:00'),
+        validEnd,
+        validDays: null,
+      });
+      mockHappyPathUntilGrant(coupon);
+      dbMock.$count.mockResolvedValueOnce(0);
+      dbMock.update.mockReturnValueOnce(createChain([{ id: coupon.id }]));
+      const insertChain = createChain([makeMemberCoupon({ expireAt: validEnd })]);
+      dbMock.insert.mockReturnValueOnce(insertChain);
 
-    await issueCoupon(1, 7);
+      await issueCoupon(1, 7);
 
-    expect(insertChain.values.mock.calls[0][0].expireAt).toBe(validEnd);
+      expect(insertChain.values.mock.calls[0][0].expireAt).toBe(validEnd);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('perLimit=0（不限领）跳过行锁与计数', async () => {
