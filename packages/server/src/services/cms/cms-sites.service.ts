@@ -38,7 +38,7 @@ import {
 } from './cms-template-refs.service';
 import { isCmsPlatformAdmin } from './cms-access';
 import { mergeCmsSiteSettings, normalizeNewCmsSiteSettings, redactCmsSiteSettings } from './cms-site-settings';
-import { cmsCdnPurgeHostAllowlist, validateCdnPurgeEndpoint } from './cms-cdn-policy';
+import { assertCdnPurgeSetting } from './cms-cdn-policy';
 import { isThemeRegistered } from '../../cms/themes/registry';
 import { acquireCmsSitePublishLock, lockCmsSiteForMutation } from './cms-site-publish-lock.service';
 import { enqueueCmsPublishOutboxes, insertCmsSiteRefsRebuildOutbox } from './cms-publish-outbox.service';
@@ -60,18 +60,6 @@ import {
 } from './cms-site-inheritance.service';
 import { planCmsSiteMove, validateCmsSiteEnablement } from './cms-site-hierarchy-policy';
 import { buildTree } from '@zenith/shared/core';
-
-function assertCdnPurgeSetting(settings: Record<string, unknown>): void {
-  const rawUrl = typeof settings.cdnPurgeUrl === 'string' ? settings.cdnPurgeUrl.trim() : '';
-  if (!rawUrl) return;
-  try {
-    validateCdnPurgeEndpoint(rawUrl, cmsCdnPurgeHostAllowlist());
-  } catch (error) {
-    throw new HTTPException(400, {
-      message: error instanceof Error ? error.message : 'CDN purge URL 配置无效',
-    });
-  }
-}
 
 // ─── 站点配置内存缓存（前台按 Host 高频查找；写操作后失效）──────────────────────
 let siteCache: {

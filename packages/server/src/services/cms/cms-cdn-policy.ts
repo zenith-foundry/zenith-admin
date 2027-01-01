@@ -1,4 +1,5 @@
 import { isIP } from 'node:net';
+import { HTTPException } from 'hono/http-exception';
 
 export const CMS_CDN_HTTP_SAFETY_OPTIONS = {
   ssrfProtection: true,
@@ -54,4 +55,16 @@ export function validateCdnPurgeEndpoint(rawUrl: string, allowlist: readonly str
     throw new Error('CDN purge URL 域名不在 CMS_CDN_PURGE_HOST_ALLOWLIST 中');
   }
   return url;
+}
+
+export function assertCdnPurgeSetting(settings: Record<string, unknown>): void {
+  const rawUrl = typeof settings.cdnPurgeUrl === 'string' ? settings.cdnPurgeUrl.trim() : '';
+  if (!rawUrl) return;
+  try {
+    validateCdnPurgeEndpoint(rawUrl, cmsCdnPurgeHostAllowlist());
+  } catch (error) {
+    throw new HTTPException(400, {
+      message: error instanceof Error ? error.message : 'CDN purge URL 配置无效',
+    });
+  }
 }
