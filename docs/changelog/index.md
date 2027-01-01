@@ -4,6 +4,20 @@
 
 ---
 
+## v4.39.0 - 2027-01-01
+
+### Changed
+
+- 流程引擎纯内核独立为工作区包 `@zenith/workflow-engine`，包含 Token 路径推进、图执行与任务展开、审批人策略、表达式求值、版本对比与内存仿真运行时；仅依赖 `@zenith/shared`、`dayjs`、`jsep` 与 `hono/http-exception`，数据库、身份、通知等适配继续由 Server 注入。
+- 构建、测试、lint 与容器镜像同步纳入 `@zenith/workflow-engine`，构建顺序为 `shared → workflow-engine → host-agent → analytics-sdk → server → web`；发布流程的版本同步清单补全全部工作区包。
+
+### 升级说明
+
+- 无数据库迁移。
+- 以编译产物方式运行 Server 时，需先构建 `@zenith/workflow-engine`，并在启动前执行 `node docker/patch-shared-exports.mjs packages/workflow-engine` 切换其导出到编译产物；使用仓库 Dockerfile 无需额外步骤。
+
+---
+
 ## v4.38.0 - 2026-12-31
 
 ### Changed
