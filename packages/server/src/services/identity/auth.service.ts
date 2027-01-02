@@ -794,8 +794,8 @@ export async function saveMyFavoriteMenus(menuIds: number[]): Promise<number[]> 
 export async function getMyProfile() {
   const authUser = currentUser();
   const userId = authUser.userId;
-  const user = requireRow(
-    await db.query.users.findFirst({
+  const [profile, recentLogins] = await Promise.all([
+    db.query.users.findFirst({
       where: eq(users.id, userId),
       with: {
         department: { columns: { id: true, name: true } },
@@ -818,8 +818,15 @@ export async function getMyProfile() {
         },
       },
     }),
-    '用户不存在',
-  );
+    // 登录时已先写 loginLogs，首页可直接展示本次登录。
+    db
+      .select({ createdAt: loginLogs.createdAt, ip: loginLogs.ip })
+      .from(loginLogs)
+      .where(and(eq(loginLogs.userId, userId), eq(loginLogs.eventType, 'login'), eq(loginLogs.status, 'success')))
+      .orderBy(desc(loginLogs.createdAt))
+      .limit(1),
+  ]);
+  const user = requireRow(profile, '用户不存在');
   const userRoleList = user.userRoles
     .filter(({ role }) => role.status === 'enabled')
     .map(({ role: r }) => ({
@@ -831,20 +838,13 @@ export async function getMyProfile() {
       ...formatTimestamps(r),
     }));
   const superAdmin = isSuperAdmin({ roles: userRoleList.map((r) => r.code), tenantId: user.tenantId });
-  const [requirePasswordChange, tenantRows, impersonation, access, recentLogins] = await Promise.all([
+  const [requirePasswordChange, tenantRows, impersonation, access] = await Promise.all([
     checkPasswordExpiry(user),
     user.tenantId
       ? db.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, user.tenantId)).limit(1)
       : Promise.resolve([] as { name: string }[]),
     authUser.impersonation ? getImpersonationState(authUser.impersonation.id) : Promise.resolve(null),
     superAdmin ? { permissions: ['*'], nextPermissionBoundaryAt: null } : getUserEffectiveAccess(user.id),
-    // 登录时已先写 loginLogs，首页可直接展示本次登录。
-    db
-      .select({ createdAt: loginLogs.createdAt, ip: loginLogs.ip })
-      .from(loginLogs)
-      .where(and(eq(loginLogs.userId, userId), eq(loginLogs.eventType, 'login'), eq(loginLogs.status, 'success')))
-      .orderBy(desc(loginLogs.createdAt))
-      .limit(1),
   ]);
   const { permissions, nextPermissionBoundaryAt: permissionBoundary } = access;
   const tenantName = tenantRows[0]?.name ?? null;
