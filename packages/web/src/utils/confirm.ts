@@ -2,6 +2,7 @@ import { Modal } from '@douyinfe/semi-ui';
 import { createElement } from 'react';
 import { ExclusiveHotkeyScope } from '@/components/ExclusiveHotkeyScope';
 import type { ModalReactProps } from '@douyinfe/semi-ui/lib/es/modal';
+import { ApiError } from '@/lib/query';
 
 /**
  * 危险操作确认弹窗。
@@ -18,8 +19,23 @@ import type { ModalReactProps } from '@douyinfe/semi-ui/lib/es/modal';
  * confirmDanger({ title: `停用「${name}」？`, content: '停用后不再对外可见', onOk: () => disable(id) });
  */
 export function confirmDanger(options: ModalReactProps) {
+  const onOk = options.onOk;
   return Modal.confirm({
     ...options,
+    // 失败已由统一错误层提示（ApiError.reported）：确认操作按失败结束并关闭弹窗，避免停留无反馈；
+    // 未提示的错误继续抛出，保留弹窗让调用方处理。
+    ...(onOk
+      ? {
+          onOk: async (...args: Parameters<NonNullable<ModalReactProps['onOk']>>) => {
+            try {
+              return await onOk(...args);
+            } catch (error) {
+              if (error instanceof ApiError && error.reported) return;
+              throw error;
+            }
+          },
+        }
+      : {}),
     // 确认框可见期间独占键盘作用域，避免背景 Mod+S / Mod+Z 等快捷键穿透
     content: createElement(ExclusiveHotkeyScope, null, options.content ?? null),
     // 允许调用点覆盖（如需要 theme='light' 的弱化样式）
