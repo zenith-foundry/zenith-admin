@@ -82,8 +82,12 @@ export function useGlobalErrorHandler() {
 
     function handleUnhandledRejection(event: PromiseRejectionEvent) {
       const reason = event.reason;
-      // 业务错误（unwrap 抛出）：request 层已弹出错误 Toast，避免重复提示；属预期流程，不上报
-      if (reason instanceof ApiError) return;
+      // 业务错误（unwrap 抛出）：已标记 reported 的由传输层 / 命令层提示过，避免重复；
+      // 未标记的说明调用方漏掉了提示，兜底弹一次但仍不上报业务错误监控。
+      if (reason instanceof ApiError) {
+        if (!reason.reported) showToast(`操作失败：${reason.message}`);
+        return;
+      }
       // 提交中断标记：由 abortSubmit() 抛出，页面已自行提示
       if (reason instanceof SubmitAborted) return;
       const message = reason instanceof Error ? reason.message : String(reason || '发生了未处理的异步错误');

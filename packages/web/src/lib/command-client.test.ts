@@ -8,6 +8,9 @@ import { getCommandRecordsSnapshot, rememberCommandRecord, resetCommandRecordsFo
 import { request } from '@/utils/request';
 import { memberRequest } from '@/member/utils/member-request';
 import { approvalRequest } from '@/approval/lib/approval-request';
+import { showRequestErrorToast } from '@/utils/request-toast';
+
+vi.mock('@/utils/request-toast', () => ({ showRequestErrorToast: vi.fn(), showRequestWarningToast: vi.fn() }));
 
 const contract = defineContract('/api/command-client-probe', {
   create: op.post('/', {
@@ -58,6 +61,7 @@ beforeEach(() => {
   clearDirectIntentStatesForTest();
   resetCommandRecordsForTest();
   localStorage.clear();
+  vi.mocked(showRequestErrorToast).mockReset();
 });
 
 afterEach(() => {
@@ -142,6 +146,9 @@ describe('direct apiRaw intent key lifecycle', () => {
     });
     const failed = await apiRaw(contract.durable, { body: { name: 'a' } }, { client });
     expect(failed.code).toBe(422);
+    expect(failed.reported).toBe(true);
+    expect(showRequestErrorToast).toHaveBeenCalledOnce();
+    expect(showRequestErrorToast).toHaveBeenCalledWith('validation failed', null);
     expect(getCommandRecordsSnapshot().some((record) => record.commandId === accepted.commandId)).toBe(false);
     const key1 = idempotencyKeyOf(client, 0);
 

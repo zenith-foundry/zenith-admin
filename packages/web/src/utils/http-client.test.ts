@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpClient, takeAuthInvalidatedReason } from './http-client';
 import { clearAccessToken, getAccessToken, setAccessToken } from './auth-session';
+import { showRequestErrorToast } from './request-toast';
 
 vi.mock('./request-toast', () => ({ showRequestErrorToast: vi.fn(), showRequestWarningToast: vi.fn() }));
 
@@ -65,6 +66,7 @@ beforeEach(() => {
   localStorage.clear();
   clearAccessToken('access-token');
   clearAccessToken('member-token');
+  vi.mocked(showRequestErrorToast).mockReset();
   fetchMock.mockReset().mockImplementation(async () => Response.json({ code: 0, message: 'ok', data: null }));
   vi.stubGlobal('fetch', fetchMock);
 });
@@ -218,6 +220,33 @@ describe('HttpClient retry metadata', () => {
     expect(result).toMatchObject({ code: status, message: '命令暂不可重试', data: null, reason });
     if (status === 409) expect('retryAfterSeconds' in result).toBe(false);
     else expect(result).toMatchObject({ retryAfterSeconds: 2 });
+  });
+});
+
+describe('HttpClient business error metadata', () => {
+  it('marks non-silent business errors reported with request id and toasts once', async () => {
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ code: 400, message: '参数错误', data: null }, { headers: { 'X-Request-Id': 'req-business-1' } }),
+    );
+    const result = await createClient().post('/resource', {});
+    expect(result).toMatchObject({
+      code: 400,
+      message: '参数错误',
+      reported: true,
+      requestId: 'req-business-1',
+    });
+    expect(showRequestErrorToast).toHaveBeenCalledOnce();
+    expect(showRequestErrorToast).toHaveBeenCalledWith('参数错误', 'req-business-1');
+  });
+
+  it('keeps silent business errors unreported and does not toast', async () => {
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ code: 400, message: '参数错误', data: null }, { headers: { 'X-Request-Id': 'req-silent-1' } }),
+    );
+    const result = await createClient().post('/resource', {}, { silent: true });
+    expect(result).toMatchObject({ code: 400, requestId: 'req-silent-1' });
+    expect(result.reported).toBeUndefined();
+    expect(showRequestErrorToast).not.toHaveBeenCalled();
   });
 });
 

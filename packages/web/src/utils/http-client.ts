@@ -12,8 +12,14 @@ import {
   setStoredRefreshToken,
 } from './auth-session';
 
-/** ApiResponse 扩展：限流时携带 retryAfterSeconds */
-export type ApiResponseWithMeta<T> = ApiResponse<T> & { retryAfterSeconds?: number };
+/** ApiResponse 扩展：限流元信息、服务端关联 ID 与“已提示”标记 */
+export type ApiResponseWithMeta<T> = ApiResponse<T> & {
+  retryAfterSeconds?: number;
+  /** 已通过传输层向用户展示错误 / 警告提示，调用方无需重复 Toast */
+  reported?: boolean;
+  /** 服务端响应头 X-Request-Id，用于错误提示展示关联 ID */
+  requestId?: string | null;
+};
 
 function parseRetryAfterSeconds(response: Response): number | undefined {
   const raw = response.headers.get('Retry-After');
@@ -292,8 +298,9 @@ export class HttpClient {
   }
 
   private fail<T>(silent: boolean | undefined, message: string, code = -1): ApiResponseWithMeta<T> {
-    if (!silent) showRequestErrorToast(message);
-    return { code, message, data: null as unknown as T };
+    const reported = !silent;
+    if (reported) showRequestErrorToast(message);
+    return { code, message, data: null as unknown as T, reported };
   }
 
   private async sendWithAuth(
@@ -407,21 +414,31 @@ export class HttpClient {
     }
 
     const retryAfterSeconds = parseRetryAfterSeconds(res);
+    const requestId = res.headers.get('X-Request-Id');
 
     if (res.status === 429) {
       try {
         const data = (await res.json()) as ApiResponse<T>;
         assertCurrent();
-        if (!silent) showRequestErrorToast(data.message || '请求过于频繁，请稍后再试');
-        return retryAfterSeconds ? { ...data, retryAfterSeconds } : data;
+        const reported = !silent;
+        if (reported) showRequestErrorToast(data.message || '请求过于频繁，请稍后再试', requestId);
+        return {
+          ...data,
+          requestId,
+          ...(reported ? { reported: true } : {}),
+          ...(retryAfterSeconds ? { retryAfterSeconds } : {}),
+        };
       } catch {
         assertCurrent();
         const msg = '请求过于频繁，请稍后再试';
-        if (!silent) showRequestErrorToast(msg);
+        const reported = !silent;
+        if (reported) showRequestErrorToast(msg, requestId);
         return {
           code: 429,
           message: msg,
           data: null as unknown as T,
+          requestId,
+          reported,
           ...(retryAfterSeconds ? { retryAfterSeconds } : {}),
         };
       }
@@ -434,24 +451,43 @@ export class HttpClient {
         assertCurrent();
         detail = parsed.data ?? {};
         globalThis.dispatchEvent(new CustomEvent('maintenance:enabled', { detail }));
-        if (!silent) showRequestWarningToast(parsed.message || '系统维护中，请稍后重试');
-        return { code: 503, message: parsed.message || '系统维护中，请稍后重试', data: null as unknown as T };
+        const reported = !silent;
+        if (reported) showRequestWarningToast(parsed.message || '系统维护中，请稍后重试');
+        return {
+          code: 503,
+          message: parsed.message || '系统维护中，请稍后重试',
+          data: null as unknown as T,
+          requestId,
+          reported,
+        };
       } catch {
         assertCurrent();
         globalThis.dispatchEvent(new CustomEvent('maintenance:enabled', { detail }));
-        return { code: 503, message: '系统维护中，请稍后重试', data: null as unknown as T };
+        return {
+          code: 503,
+          message: '系统维护中，请稍后重试',
+          data: null as unknown as T,
+          requestId,
+          reported: false,
+        };
       }
     }
 
     try {
       const data: ApiResponse<T> = await res.json();
       assertCurrent();
-      if (data.code !== 0 && !silent) {
+      const reported = data.code !== 0 && !silent;
+      if (reported) {
         // 附上响应头里的业务关联 ID：用户报障时可直接复制给管理员按链路排查
-        showRequestErrorToast(data.message || '操作失败', res.headers.get('X-Request-Id'));
+        showRequestErrorToast(data.message || '操作失败', requestId);
       }
       // Command Kernel 的 425 / 503 等可重试响应可能携带 Retry-After，与 429 共用倒计时元信息。
-      return retryAfterSeconds !== undefined ? { ...data, retryAfterSeconds } : data;
+      return {
+        ...data,
+        requestId,
+        ...(reported ? { reported: true } : {}),
+        ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}),
+      };
     } catch (error) {
       assertCurrent();
       if (error instanceof Error && error.name === 'AbortError') throw error;

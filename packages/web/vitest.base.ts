@@ -10,12 +10,13 @@ export const webTestBase: UserConfig = {
   plugins: [react()],
   resolve: {
     alias: [
-      { find: '@', replacement: fileURLToPath(new URL('./src', import.meta.url)) },
       // 纯逻辑测试不加载 Semi UI；提示交互由页面实测覆盖。
+      // 必须排在 `@` 别名前，否则 `@/utils/request-toast` 会先命中真实文件。
       {
-        find: /^(?:\.\/|@\/utils\/)request-toast(?:\.tsx)?$/,
+        find: /^(?:\.\/|\.\.\/utils\/|@\/utils\/)request-toast(?:\.tsx)?$/,
         replacement: fileURLToPath(new URL('./src/test-utils/request-toast-stub.ts', import.meta.url)),
       },
+      { find: '@', replacement: fileURLToPath(new URL('./src', import.meta.url)) },
     ],
   },
   test: {

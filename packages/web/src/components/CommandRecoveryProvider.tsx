@@ -4,6 +4,7 @@ import { isCommandTerminal } from '@zenith/shared/core';
 import { useCommandStatus } from '@/hooks/queries/commands';
 import type { ApiCallOptions, ApiClient } from '@/lib/contract-query';
 import { publicRequest } from '@/utils/request';
+import { showRequestErrorToast } from '@/utils/request-toast';
 import { isTransientCommandCode } from '@/lib/command-idempotency';
 import {
   commandAccountKey,
@@ -41,7 +42,12 @@ function RecoveredCommandWatcher({ record, client }: Readonly<{ record: StoredCo
     }
     if (!status || !isCommandTerminal(status.status)) return;
     removeCommandRecord(commandId);
-    if (status.status === 'succeeded') invalidateQueriesAfterCommand(qc, { resourceKey });
+    if (status.status === 'succeeded') {
+      invalidateQueriesAfterCommand(qc, { resourceKey });
+      return;
+    }
+    showRequestErrorToast(status.error ?? status.message ?? '命令执行失败');
+    invalidateQueriesAfterCommand(qc, { resourceKey });
   }, [commandId, query.error, query.isError, qc, resourceKey, status]);
 
   return null;

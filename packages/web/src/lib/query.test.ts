@@ -35,6 +35,27 @@ describe('unwrap', () => {
   it('message 为空时生成默认错误信息', () => {
     expect(() => unwrap({ code: 500, message: '', data: null })).toThrowError('请求失败（code=500）');
   });
+
+  it('保留关联 ID 与已提示标记', () => {
+    try {
+      unwrap({ code: 400, message: '参数错误', data: null, requestId: 'req-123', reported: true } as never);
+      expect.unreachable('应当抛出 ApiError');
+    } catch (err) {
+      expect(err).toBeInstanceOf(ApiError);
+      expect((err as ApiError).requestId).toBe('req-123');
+      expect((err as ApiError).reported).toBe(true);
+    }
+  });
+
+  it('未提供元数据时默认未提示且无关联 ID', () => {
+    try {
+      unwrap({ code: 400, message: '参数错误', data: null });
+      expect.unreachable('应当抛出 ApiError');
+    } catch (err) {
+      expect((err as ApiError).requestId).toBeNull();
+      expect((err as ApiError).reported).toBe(false);
+    }
+  });
 });
 
 describe('toQueryString', () => {

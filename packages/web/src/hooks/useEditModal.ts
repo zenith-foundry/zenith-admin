@@ -52,8 +52,10 @@ export interface EditContext<TRecord> {
 }
 
 export interface UseEditModalOptions<TRecord extends { id: number }, TValues, TPayload = TValues> {
-  /** 实体中文名，用于自动生成标题「新增角色 / 编辑角色」；不传则需自行覆盖 title */
+  /** 实体中文名，用于自动生成标题「新增角色 / 编辑角色」；不传时需通过 title 覆盖 */
   readonly entityName?: string;
+  /** 覆盖默认标题；操作型弹窗（发送 / 检测等）可传固定标题，或按新增 / 编辑返回不同文案 */
+  readonly title?: string | ((ctx: { isEdit: boolean }) => string);
   readonly save: SaveMutationLike<TRecord, TPayload>;
   /**
    * 详情查询 hook。传入后弹窗打开时自动按 id 拉取，并在详情到达时重挂载表单。
@@ -155,6 +157,7 @@ export function useEditModal<TRecord extends { id: number }, TValues = Partial<T
 ): UseEditModalReturn<TRecord> {
   const {
     entityName = '',
+    title,
     save,
     useDetail,
     toValues,
@@ -235,9 +238,8 @@ export function useEditModal<TRecord extends { id: number }, TValues = Partial<T
     try {
       saved = await save.mutateAsync({ id: editingRecord?.id, values: payload });
     } catch (err) {
-      // silent mutation 的业务错误兜底提示：showRequestErrorToast 自带同内容去重，
-      // 非 silent 场景 http 层已弹过同文案时这里会被丢弃，不会出现双 Toast
-      if (err instanceof ApiError) showRequestErrorToast(err.message);
+      // 传输层 / 命令层已提示过的错误（reported）不重复弹；仅对 silent mutation 等未提示错误兜底
+      if (err instanceof ApiError && !err.reported) showRequestErrorToast(err.message, err.requestId);
       // 抛出以保持弹窗打开并让确定按钮退出 loading（其余真错误由全局兜底处理）
       abortSubmit('save-failed');
     }
@@ -257,7 +259,7 @@ export function useEditModal<TRecord extends { id: number }, TValues = Partial<T
     openEdit,
     close,
     modalProps: {
-      title: `${isEdit ? '编辑' : '新增'}${entityName}`,
+      title: typeof title === 'function' ? title({ isEdit }) : (title ?? `${isEdit ? '编辑' : '新增'}${entityName}`),
       visible,
       onOk: submit,
       onCancel: close,

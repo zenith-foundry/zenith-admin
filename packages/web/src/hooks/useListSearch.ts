@@ -15,7 +15,7 @@ import { usePagination, type UsePaginationReturn } from '@/hooks/usePagination';
 import { RememberListFiltersContext } from '@/hooks/usePreferences';
 import { clearListFilterSnapshot, readListFilterSnapshot, writeListFilterSnapshot } from '@/lib/list-filter-memory';
 import { readRelationListSnapshot, registerRelationList } from '@/lib/entity-relation-navigation';
-import { decodeListFilters, encodeListFilters } from '@/lib/list-url-state';
+import { decodeListFilters, encodeListFilters, listFiltersEqual } from '@/lib/list-url-state';
 import { useListUrl } from './useListUrl';
 import type { ZodRawShape } from 'zod';
 
@@ -238,14 +238,22 @@ export function useListSearch<T>({
     return setter as (value: T[K]) => void;
   }, []);
 
-  const invalidate = useCallback(() => {
-    if (!refetchOnSearch) return;
-    for (const queryKey of [listKey, ...(extraKeys ?? [])]) {
-      void queryClient.invalidateQueries({ queryKey });
-    }
-    // key 通常是页面里的字面量数组，每次渲染引用都不同，按值快照做依赖
-    // oxlint-disable-next-line react/exhaustive-deps
-  }, [queryClient, refetchOnSearch, JSON.stringify(listKey), JSON.stringify(extraKeys)]);
+  const invalidate = useCallback(
+    (strategy: 'active' | 'mark-stale' = 'active') => {
+      if (!refetchOnSearch) return;
+      // 主列表：条件变化时只把旧缓存标脏而不立即重取（旧 key 马上失活）；等新 key 渲染后自行回源。
+      // 条件不变时保持原语义，失效当前活跃查询实现「查询即刷新」。
+      void queryClient.invalidateQueries(
+        strategy === 'mark-stale' ? { queryKey: listKey, refetchType: 'none' } : { queryKey: listKey },
+      );
+      for (const queryKey of extraKeys ?? []) {
+        void queryClient.invalidateQueries({ queryKey });
+      }
+      // key 通常是页面里的字面量数组，每次渲染引用都不同，按值快照做依赖
+      // oxlint-disable-next-line react/exhaustive-deps
+    },
+    [queryClient, refetchOnSearch, JSON.stringify(listKey), JSON.stringify(extraKeys)],
+  );
 
   const { active: urlActive, update: updateUrl } = listUrl;
   const commitSearch = useCallback(
@@ -264,36 +272,46 @@ export function useListSearch<T>({
     [urlActive, updateUrl, initialParams, pagination.pageSize, resetPageKeys, setPage],
   );
 
+  /** 提交后主列表查询 key 是否保持不变：条件相同且已在第 1 页，此时需要失效当前活跃查询刷新 */
+  const invalidationStrategy = useCallback(
+    (params: T): 'active' | 'mark-stale' =>
+      pagination.page === 1 && listFiltersEqual(submittedParams, params, initialParams) ? 'active' : 'mark-stale',
+    [initialParams, pagination.page, submittedParams],
+  );
+
   const applySearch = useCallback(
     (params: T) => {
+      const strategy = invalidationStrategy(params);
       commitSearch(params);
       setDraftParams(params);
       rememberSubmitted(params);
-      invalidate();
+      invalidate(strategy);
       markSearch();
       onSearch?.();
     },
-    [commitSearch, invalidate, markSearch, onSearch, rememberSubmitted],
+    [commitSearch, invalidate, invalidationStrategy, markSearch, onSearch, rememberSubmitted],
   );
 
   const handleSearch = useCallback(() => {
+    const strategy = invalidationStrategy(draftParams);
     commitSearch(draftParams);
     rememberSubmitted(draftParams);
-    invalidate();
+    invalidate(strategy);
     markSearch();
     onSearch?.();
-  }, [commitSearch, draftParams, invalidate, markSearch, onSearch, rememberSubmitted]);
+  }, [commitSearch, draftParams, invalidate, invalidationStrategy, markSearch, onSearch, rememberSubmitted]);
 
   const handleReset = useCallback(() => {
     // defaults 为函数时每次重置都重新求值，保证「最近 7 天」这类相对区间是最新的
     const next = typeof defaults === 'function' ? (defaults as () => T)() : defaults;
+    const strategy = invalidationStrategy(next);
     setDraftParams(next);
     commitSearch(next);
     forgetSubmitted();
-    invalidate();
+    invalidate(strategy);
     markSearch();
     onReset?.();
-  }, [commitSearch, invalidate, markSearch, onReset, defaults, forgetSubmitted]);
+  }, [commitSearch, invalidate, invalidationStrategy, markSearch, onReset, defaults, forgetSubmitted]);
 
   const bind = useCallback(
     <K extends keyof T, R>(key: K, parse?: (raw: R) => T[K]) => {

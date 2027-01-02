@@ -14,7 +14,6 @@ import {
   isCommandTerminal,
   resourceKeyOf,
   type AnyOperation,
-  type ApiResponse,
   type BodyOf,
   type EmptyInput,
   type InputOf,
@@ -29,7 +28,8 @@ import {
   type CommandAccepted,
   type CommandStatusView,
 } from '@zenith/shared/platform';
-import { request, type RequestOptions } from '@/utils/request';
+import { request, type ApiResponseWithMeta, type RequestOptions } from '@/utils/request';
+import { showRequestErrorToast } from '@/utils/request-toast';
 import { LOOKUP_STALE_TIME, toQueryString, unwrap } from '@/lib/query';
 import {
   clearIntentIdempotencyKey,
@@ -70,11 +70,11 @@ import {
 export interface ApiClient {
   /** 命令幂等账户分区；行政端缺省，会员 / 移动审批入口在自己客户端实例上声明 */
   readonly commandClientKey?: CommandClientKey;
-  get<T>(url: string, opts?: RequestOptions): Promise<ApiResponse<T>>;
-  post<T>(url: string, body?: unknown, opts?: RequestOptions): Promise<ApiResponse<T>>;
-  put<T>(url: string, body?: unknown, opts?: RequestOptions): Promise<ApiResponse<T>>;
-  patch<T>(url: string, body?: unknown, opts?: RequestOptions): Promise<ApiResponse<T>>;
-  delete<T>(url: string, body?: unknown, opts?: RequestOptions): Promise<ApiResponse<T>>;
+  get<T>(url: string, opts?: RequestOptions): Promise<ApiResponseWithMeta<T>>;
+  post<T>(url: string, body?: unknown, opts?: RequestOptions): Promise<ApiResponseWithMeta<T>>;
+  put<T>(url: string, body?: unknown, opts?: RequestOptions): Promise<ApiResponseWithMeta<T>>;
+  patch<T>(url: string, body?: unknown, opts?: RequestOptions): Promise<ApiResponseWithMeta<T>>;
+  delete<T>(url: string, body?: unknown, opts?: RequestOptions): Promise<ApiResponseWithMeta<T>>;
 }
 
 export interface ApiCallOptions extends RequestOptions {
@@ -131,12 +131,13 @@ function withContractHeaders(
 export async function apiRaw<Op extends AnyOperation>(
   op: Op,
   ...args: [...InputArgs<Op>, options?: ApiCallOptions]
-): Promise<ApiResponse<OutputOf<Op>>> {
+): Promise<ApiResponseWithMeta<OutputOf<Op>>> {
   const [rawInput, rawOptions] = splitArgs<Op>(op, args);
   if (op.kind !== 'json') {
     throw new Error(`契约操作「${op.name}」为 ${op.kind} 响应，请使用 request.download(urlOf(op, input)) 等二进制通道`);
   }
   const { client = request, ...baseOptions } = rawOptions ?? {};
+  const silent = baseOptions.silent === true;
   let requestOptions = withContractHeaders(baseOptions, (rawInput as LooseInput)?.headers);
   const clientKey = resolveCommandClientKey(client, requestOptions);
   const accountKey = commandAccountKey(clientKey);
@@ -166,7 +167,10 @@ export async function apiRaw<Op extends AnyOperation>(
       accountKey,
       createdAt: Date.now(),
     });
-    const settled = await awaitDurableCommand<OutputOf<Op>>(accepted, client, requestOptions);
+    const settled = reportResponseError(
+      await awaitDurableCommand<OutputOf<Op>>(accepted, client, requestOptions),
+      silent,
+    );
     const terminal =
       isCommandTerminalFailure(settled) ||
       (settled.code !== 0 && settled.code !== 504 && !isTransientCommandCode(settled.code));
@@ -174,8 +178,19 @@ export async function apiRaw<Op extends AnyOperation>(
     settleDirect(settled.code, terminal);
     return settled;
   }
-  settleDirect(response.code);
-  return response;
+  const finalResponse = reportResponseError(response, silent);
+  settleDirect(finalResponse.code);
+  return finalResponse;
+}
+
+/**
+ * 数据层兜底错误提示：非静默请求的失败若传输层尚未标记 reported（典型为 durable 命令轮询失败、
+ * 或自定义客户端未内置提示），在这里补一次并带上关联 ID，保证 ApiError 被调用方静默忽略时用户仍有反馈。
+ */
+function reportResponseError<T>(response: ApiResponseWithMeta<T>, silent: boolean): ApiResponseWithMeta<T> {
+  if (response.code === 0 || silent || response.reported) return response;
+  showRequestErrorToast(response.message || '操作失败', response.requestId ?? null);
+  return { ...response, reported: true };
 }
 
 export function resolveCommandClientKey(
@@ -217,7 +232,7 @@ async function awaitDurableCommand<T>(
   accepted: CommandAccepted,
   client: ApiClient,
   options: RequestOptions,
-): Promise<ApiResponse<T>> {
+): Promise<ApiResponseWithMeta<T>> {
   const deadline = Date.now() + DURABLE_COMMAND_MAX_WAIT_MS;
   const statusUrl = fillPath(commandContract.detail.fullPath, { id: accepted.commandId });
   let pollDelay = DURABLE_COMMAND_POLL_MS;
@@ -229,7 +244,7 @@ async function awaitDurableCommand<T>(
         pollDelay = Math.min(Math.round(pollDelay * 1.5), DURABLE_COMMAND_MAX_POLL_MS);
         continue;
       }
-      return { code: res.code, message: res.message, data: null as unknown as T };
+      return { code: res.code, message: res.message, data: null as unknown as T, requestId: res.requestId };
     }
     const status = res.data;
     if (isCommandTerminal(status.status)) {
@@ -238,12 +253,14 @@ async function awaitDurableCommand<T>(
           code: 0,
           message: status.message ?? 'success',
           data: status.result as T,
+          requestId: res.requestId,
         };
       }
       return markCommandTerminalFailure({
         code: status.resultStatus && status.resultStatus >= 400 ? status.resultStatus : 500,
         message: status.error ?? status.message ?? '命令执行失败',
         data: null as unknown as T,
+        requestId: res.requestId,
       });
     }
     if (Date.now() >= deadline) {
@@ -251,6 +268,7 @@ async function awaitDurableCommand<T>(
         code: 504,
         message: '命令仍在处理中，请稍后重试或刷新状态查看结果',
         data: null as unknown as T,
+        requestId: res.requestId,
       };
     }
     await abortableDelay(pollDelay, options.signal ?? undefined);

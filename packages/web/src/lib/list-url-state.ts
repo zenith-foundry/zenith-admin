@@ -24,6 +24,37 @@ export function encodeListFilters(filters: unknown, defaults: unknown): string {
   });
 }
 
+function sortObjectKeys(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sortObjectKeys);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>)
+        .sort(([left], [right]) => left.localeCompare(right))
+        .map(([key, item]) => [key, sortObjectKeys(item)]),
+    );
+  }
+  return value;
+}
+
+function normalizeComparableFilters(value: unknown): unknown {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+  // 空串 / null / undefined 在查询参数映射里会被 compact 掉，这里同样归一为缺失
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>).filter(([, item]) => item !== '' && item != null),
+  );
+}
+
+/** 比较两组筛选条件内容是否等价（与键顺序、默认值占位及空值省略无关）。 */
+export function listFiltersEqual(left: unknown, right: unknown, defaults: unknown): boolean {
+  try {
+    const normalize = (value: unknown) =>
+      JSON.stringify(sortObjectKeys(JSON.parse(encodeListFilters(normalizeComparableFilters(value), defaults))));
+    return normalize(left) === normalize(right);
+  } catch {
+    return false;
+  }
+}
+
 export const listFilterDate = z.preprocess((value) => {
   if (!value || typeof value !== 'object' || Object.keys(value).length !== 1) return value;
   const iso = dateValue.safeParse((value as Record<string, unknown>)[dateTag]);

@@ -8,7 +8,8 @@ let activeToastId: string | null = null;
 let lastToastKey = '';
 
 function showRequestToast(type: RequestToastType, content: string, correlationId?: string | null): void {
-  const key = `${type}:${content}:${correlationId ?? ''}`;
+  // 去重只看类型与文案：同一错误无论调用方是否携带关联 ID 都不重复弹窗，保留第一次已展示的提示
+  const key = `${type}:${content}`;
 
   // 同内容且 toast 仍可见：直接丢弃，避免高频同错误下反复关旧开新造成闪烁
   if (activeToastId && key === lastToastKey) {

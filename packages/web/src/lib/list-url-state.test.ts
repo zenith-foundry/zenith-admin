@@ -3,6 +3,7 @@ import { idQuery, keywordQuery, queryBool, queryEnum } from '@zenith/shared/core
 import {
   decodeListFilters,
   encodeListFilters,
+  listFiltersEqual,
   listUrlPage,
   listUrlPageSize,
   parseListUrlValue,
@@ -47,5 +48,15 @@ describe('list URL state', () => {
     expect(parseListUrlValue(listUrlPage, '-1')).toBeUndefined();
     expect(parseListUrlValue(listUrlPage, '1.2')).toBeUndefined();
     expect(parseListUrlValue(listUrlPageSize, '201')).toBeUndefined();
+  });
+
+  it('compares filter content ignoring key order and default omissions', () => {
+    const defaults = { status: undefined, keyword: undefined };
+    expect(listFiltersEqual({ status: 'disabled', keyword: 'a' }, { keyword: 'a', status: 'disabled' }, defaults)).toBe(
+      true,
+    );
+    expect(listFiltersEqual({}, { status: undefined, keyword: undefined }, defaults)).toBe(true);
+    expect(listFiltersEqual({}, { keyword: '' }, defaults)).toBe(true);
+    expect(listFiltersEqual({ status: 'disabled' }, { status: 'enabled' }, defaults)).toBe(false);
   });
 });

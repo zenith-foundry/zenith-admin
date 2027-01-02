@@ -5,6 +5,7 @@ import { commandContract } from '@zenith/shared/platform';
 import { resolveCommandClientKey, useApiQuery, type ApiCallOptions } from '@/lib/contract-query';
 import { ApiError } from '@/lib/query';
 import { isTransientCommandCode } from '@/lib/command-idempotency';
+import { showRequestErrorToast } from '@/utils/request-toast';
 import {
   commandAccountKey,
   commandOperationKeyOf,
@@ -90,10 +91,15 @@ export function useRecoverableCommand(op: AnyOperation, options?: RecoverableCom
     }
     if (!status || !isCommandTerminal(status.status)) return;
     removeCommandRecord(commandId);
+    // 记录落盘了资源键时定向失效；旧账本记录无资源键则由当前 op 派生（页面 op 与命令同源）
+    const resourceKey = matchedResourceKey ?? resourceKeyOf(op.basePath);
     if (status.status === 'succeeded') {
-      // 记录落盘了资源键时定向失效；旧账本记录无资源键则由当前 op 派生（页面 op 与命令同源）
-      invalidateQueriesAfterCommand(qc, { resourceKey: matchedResourceKey ?? resourceKeyOf(op.basePath) });
+      invalidateQueriesAfterCommand(qc, { resourceKey });
+      return;
     }
+    // 失败命令可能已落库部分结果（如订阅消息发送失败记录），提示并刷新对应资源
+    showRequestErrorToast(status.error ?? status.message ?? '命令执行失败');
+    invalidateQueriesAfterCommand(qc, { resourceKey });
   }, [commandId, matchedResourceKey, op, query.error, query.isError, qc, status]);
 
   return {
