@@ -191,8 +191,9 @@ const APP_SHELL = new RegExp(
 );
 
 // 富文本/Markdown 渲染依赖与通用小工具：只被页面按需使用，不应并入壳层也会加载的 vendor-common。
+// react-is 也被 react-vchart 使用，按消费方分包，避免图表加载 Markdown 依赖。
 const VENDOR_RICH_TEXT =
-  /node_modules[\\/](?:dompurify|micromark[^\\/]*|mdast-util-[^\\/]+|hast-util-[^\\/]+|unist-util-[^\\/]+|property-information|vfile[^\\/]*|unified|remark[^\\/]*|rehype-[^\\/]+|react-markdown|markdown-table|ccount|decode-named-character-reference|estree-util-[^\\/]+|html-url-attributes|inline-style-parser|longest-streak|space-separated-tokens|comma-separated-tokens|stringify-entities|style-to-object|trim-lines|bail|devlop|escape-string-regexp|is-plain-obj|trough|extend|@ungap[\\/]structured-clone|react-is)[\\/]/;
+  /node_modules[\\/](?:dompurify|micromark[^\\/]*|mdast-util-[^\\/]+|hast-util-[^\\/]+|unist-util-[^\\/]+|property-information|vfile[^\\/]*|unified|remark[^\\/]*|rehype-[^\\/]+|react-markdown|markdown-table|ccount|decode-named-character-reference|estree-util-[^\\/]+|html-url-attributes|inline-style-parser|longest-streak|space-separated-tokens|comma-separated-tokens|stringify-entities|style-to-object|trim-lines|bail|devlop|escape-string-regexp|is-plain-obj|trough|extend|@ungap[\\/]structured-clone)[\\/]/;
 const VENDOR_AUX =
   /node_modules[\\/](?:hash-wasm|ipaddr\.js|jsonc-parser|qrcode\.react|topojson-client|@turf[\\/]|simplify-geometry|simplify-geojson|eventemitter3)[\\/]/;
 export default defineConfig(({ command, mode }) => {

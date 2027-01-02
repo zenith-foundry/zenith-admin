@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { lazy, Suspense, useEffect, useRef } from 'react';
 import { Modal, Toast } from '@douyinfe/semi-ui';
 import { Phone, PhoneOff, Video } from 'lucide-react';
 import { UserAvatar } from '@/components/UserAvatar';
@@ -6,8 +6,9 @@ import { useAuth } from '@/hooks/useAuth';
 import { useWebSocket } from '@/hooks/useWebSocket';
 import { callManager } from './callManager';
 import { useCallManager } from './useCallManager';
-import { CallWindow } from './CallWindow';
 import type { CallParticipant } from './callManager';
+
+const CallWindow = lazy(() => import('./CallWindow').then(({ CallWindow }) => ({ default: CallWindow })));
 
 /** 远端音频持久播放：独立于可见 UI（最小化后仍可听），统一在此播放避免与视频元素重复出声 */
 function RemoteAudio({ participant }: Readonly<{ participant: CallParticipant }>) {
@@ -174,7 +175,9 @@ export default function CallOverlayHost() {
 
       {/* 通话窗口（呼叫中 / 通话中） */}
       {(snapshot.phase === 'outgoing' || snapshot.phase === 'connected') && (
-        <CallWindow snapshot={snapshot} self={self} />
+        <Suspense fallback={null}>
+          <CallWindow snapshot={snapshot} self={self} />
+        </Suspense>
       )}
     </>
   );
