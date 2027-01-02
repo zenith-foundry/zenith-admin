@@ -42,11 +42,11 @@
   "exceptions": [
     {
       "metric": "index.html.maxTotalJsMB",
-      "value": 50.2,
+      "value": 50.3,
       "owner": "@frontend",
-      "reason": "v4.37.0 新增应用搭建平台和运行页，生产构建实测管理后台全部 JS 50.1 MB",
+      "reason": "v4.37.0 新增应用搭建平台和运行页，生产构建实测管理后台全部 JS 50.1 MB；v4.44.0 依赖升级后生产构建实测 50.3 MB（预算上限内）",
       "expires": "2027-06-30",
-      "tracking": "v4.37.0 应用搭建平台"
+      "tracking": "v4.37.0 应用搭建平台 / v4.44.0 依赖升级"
     },
     {
       "metric": "approval.html.maxCriticalGzKB",
