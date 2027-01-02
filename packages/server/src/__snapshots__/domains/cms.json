@@ -43,6 +43,7 @@
   "GET /api/cms/components/:id",
   "GET /api/cms/components/:id/impact",
   "GET /api/cms/components/:id/versions",
+  "GET /api/cms/components/:id/versions/:versionId",
   "GET /api/cms/components/all",
   "GET /api/cms/content-collections",
   "GET /api/cms/content-collections/:id",
