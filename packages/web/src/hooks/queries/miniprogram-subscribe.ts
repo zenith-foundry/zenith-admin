@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import {
   miniprogramSubscribeSendContract,
   miniprogramSubscribeTemplateContract,
@@ -46,10 +47,19 @@ export const { keys: miniprogramSubscribeSendKeys, useList: useMiniprogramSubscr
   miniprogramSubscribeSendContract,
 );
 
+export function invalidateMiniprogramSubscribeSends(qc: QueryClient) {
+  return qc.invalidateQueries({ queryKey: miniprogramSubscribeSendKeys.lists });
+}
+
 export function useSendMiniprogramSubscribe() {
+  const qc = useQueryClient();
   return useApiMutation(miniprogramSubscribeSendContract.send, {
-    invalidate: (qc) => {
-      void qc.invalidateQueries({ queryKey: miniprogramSubscribeSendKeys.lists });
+    invalidate: (queryClient) => {
+      void invalidateMiniprogramSubscribeSends(queryClient);
+    },
+    // 发送失败时服务端仍可能落库一条 failed 记录（如内容安全拦截），失败后同样刷新列表使其可见
+    onError: () => {
+      void invalidateMiniprogramSubscribeSends(qc);
     },
   });
 }

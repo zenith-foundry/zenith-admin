@@ -54,7 +54,7 @@ export default function SubscribeSendsPage() {
   const { tableProps } = page;
 
   const templatesQuery = useMiniprogramSubscribeTemplateList(
-    { accountId: currentId ?? 0, page: 1, pageSize: 100 },
+    { accountId: currentId ?? 0, status: 'enabled', page: 1, pageSize: 100 },
     !!currentId,
   );
   const templateOptions = (templatesQuery.data?.list ?? []).map((t) => ({
@@ -63,6 +63,7 @@ export default function SubscribeSendsPage() {
   }));
 
   const sendModal = useEditModal<MiniprogramSubscribeSend, SendFormValues, SendMiniprogramSubscribeInput>({
+    title: '发送订阅消息',
     save: useSaveMiniprogramSubscribeSend(),
     defaults: { templateId: '', openid: '', page: '', dataJson: '{}' },
     beforeSave: (values) => {
