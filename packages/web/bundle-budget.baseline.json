@@ -50,11 +50,11 @@
     },
     {
       "metric": "approval.html.maxCriticalGzKB",
-      "value": 243.6,
+      "value": 243.8,
       "owner": "@frontend",
-      "reason": "v4.23.0 移除移动审批入口对管理员/会员请求客户端的共享层依赖后实测 243.6 KB gz；历史例外 255 / 231 已合并收紧",
+      "reason": "v4.23.0 移除移动审批入口对管理员/会员请求客户端的共享层依赖后实测 243.6 KB gz；v4.43.0 统一请求错误上报元数据后实测 243.7~243.8 KB gz（预算上限内）",
       "expires": "2027-06-30",
-      "tracking": "React Compiler 全量接入 / v4.14.0 Command Kernel 客户端 / v4.17.0 命令恢复账本"
+      "tracking": "React Compiler 全量接入 / v4.14.0 Command Kernel 客户端 / v4.17.0 命令恢复账本 / v4.43.0 统一错误提示"
     },
     {
       "metric": "approval.html.maxTotalJsMB",
@@ -122,27 +122,27 @@
     },
     {
       "metric": "index.html.routes.AdminLayout.maxGzKB",
-      "value": 398.4,
+      "value": 398.5,
       "owner": "@frontend",
-      "reason": "v4.38.0 表格偏好拆分独立上下文后实测 AdminLayout 394.7 KB gz；v4.41.0 修正侧边栏回调依赖后 React Compiler 完整编译 AdminLayout，实测 398.4 KB gz（预算上限 410，图表与通话依赖已移出后续加载链）",
+      "reason": "v4.38.0 表格偏好拆分独立上下文后实测 AdminLayout 394.7 KB gz；v4.41.0 修正侧边栏回调依赖后 React Compiler 完整编译 AdminLayout，实测 398.4 KB gz；v4.43.0 统一请求错误上报与确认弹窗失败收口后实测 398.5 KB gz（预算上限 410，图表与通话依赖已移出后续加载链）",
       "expires": "2027-06-30",
-      "tracking": "v4.38.0 偏好按字段订阅 / v4.41.0 首页与布局性能优化"
+      "tracking": "v4.38.0 偏好按字段订阅 / v4.41.0 首页与布局性能优化 / v4.43.0 统一错误提示"
     },
     {
       "metric": "index.html.routes.DashboardPage.maxGzKB",
-      "value": 338.1,
+      "value": 338.2,
       "owner": "@frontend",
-      "reason": "v4.38.0 表格偏好拆分独立上下文后实测 DashboardPage 337.7 KB gz；v4.41.0 共享包微调后实测 338.1 KB gz（预算上限 350）",
+      "reason": "v4.38.0 表格偏好拆分独立上下文后实测 DashboardPage 337.7 KB gz；v4.41.0 共享包微调后实测 338.1 KB gz；v4.43.0 统一请求错误上报后实测 338.2 KB gz（预算上限 350）",
       "expires": "2027-06-30",
-      "tracking": "v4.38.0 偏好按字段订阅 / v4.41.0 首页与布局性能优化"
+      "tracking": "v4.38.0 偏好按字段订阅 / v4.41.0 首页与布局性能优化 / v4.43.0 统一错误提示"
     },
     {
       "metric": "index.html.authenticatedFirstScreen.maxGzKB",
-      "value": 724.2,
+      "value": 724.7,
       "owner": "@frontend",
-      "reason": "v4.41.0 修正侧边栏回调依赖后 React Compiler 完整编译 AdminLayout，管理后台认证首屏实测 724.2 KB gz（预算上限 740；图表与通话窗口继续按需加载）",
+      "reason": "v4.41.0 修正侧边栏回调依赖后 React Compiler 完整编译 AdminLayout，管理后台认证首屏实测 724.2 KB gz；v4.43.0 统一请求错误上报与确认弹窗失败收口后实测 724.6~724.7 KB gz（预算上限 740；图表与通话窗口继续按需加载）",
       "expires": "2027-06-30",
-      "tracking": "v4.41.0 首页与布局性能优化"
+      "tracking": "v4.41.0 首页与布局性能优化 / v4.43.0 统一错误提示"
     }
   ],
   "history": [
