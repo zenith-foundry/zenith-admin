@@ -4,6 +4,20 @@
 
 ---
 
+## v4.44.0 - 2027-01-02
+
+### Changed
+
+#### 依赖升级
+- 前后端与工具链直接依赖升级至最新可用版本（含 minor）：Hono 5.0.7、`@hono/zod-openapi` 1.8.0、`@hono/swagger-ui` 0.6.6、pg-boss 12.44.1、postgres 4.4.0、nodemailer 11.4.1、`@node-saml/node-saml` 5.3.0、docx 9.24.0、file-viewer 3.4.5、`@tanstack/react-query` 5.109.0、`@tanstack/react-pacer` 0.25.0、`@tanstack/react-virtual` 3.15.7、`@visactor/vchart` 2.2.3、lucide-react 1.98.0、lunar-typescript 1.9.1、html-to-image 2.3.105、dompurify 3.5.3、electron 45.8.3、tsrs / `@tsrs/win32-x64` 7.1.2 等；Web 端 OpenTelemetry API / Resources 保持与 `sdk-trace-web` 2.x 兼容的版本。
+- 适配 pg-boss 12.44.1 警告事件顶层 `type` 字段，保留 `schema_drift` / `bam_failed` 自定义告警类型；重新生成 Iconify 静态资产清单。
+
+### 升级说明
+
+- 无数据库迁移。
+
+---
+
 ## v4.43.0 - 2027-01-02
 
 ### Fixed
