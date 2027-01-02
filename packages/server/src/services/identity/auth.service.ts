@@ -133,7 +133,7 @@ import { hashPassword, verifyPassword } from '../../lib/password';
 import { randomBytes } from 'node:crypto';
 import { config } from '../../config';
 import { sendMail } from '../../lib/email';
-import { isSuperAdmin, getUserPermissions, getUserPermissionBoundary } from '../../lib/permissions';
+import { isSuperAdmin, getUserEffectiveAccess } from '../../lib/permissions';
 import { hasCaptchaAnswer, verifyCaptcha } from '../../lib/captcha';
 import { issueLoginCaptchaChallenge } from '../../lib/login-captcha-challenge';
 import { isPlatformAdmin, isTenantActive } from '../../lib/tenant';
@@ -830,26 +830,26 @@ export async function getMyProfile() {
       status: r.status,
       ...formatTimestamps(r),
     }));
-  const [requirePasswordChange, tenantRows, impersonation] = await Promise.all([
+  const superAdmin = isSuperAdmin({ roles: userRoleList.map((r) => r.code), tenantId: user.tenantId });
+  const [requirePasswordChange, tenantRows, impersonation, access, recentLogins] = await Promise.all([
     checkPasswordExpiry(user),
     user.tenantId
       ? db.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, user.tenantId)).limit(1)
       : Promise.resolve([] as { name: string }[]),
     authUser.impersonation ? getImpersonationState(authUser.impersonation.id) : Promise.resolve(null),
+    superAdmin ? { permissions: ['*'], nextPermissionBoundaryAt: null } : getUserEffectiveAccess(user.id),
+    // 登录时已先写 loginLogs，首页可直接展示本次登录。
+    db
+      .select({ createdAt: loginLogs.createdAt, ip: loginLogs.ip })
+      .from(loginLogs)
+      .where(and(eq(loginLogs.userId, userId), eq(loginLogs.eventType, 'login'), eq(loginLogs.status, 'success')))
+      .orderBy(desc(loginLogs.createdAt))
+      .limit(1),
   ]);
-  const superAdmin = isSuperAdmin({ roles: userRoleList.map((r) => r.code), tenantId: user.tenantId });
-  const permissions = superAdmin ? ['*'] : await getUserPermissions(user.id);
-  const permissionBoundary = superAdmin ? null : await getUserPermissionBoundary(user.id);
+  const { permissions, nextPermissionBoundaryAt: permissionBoundary } = access;
   const tenantName = tenantRows[0]?.name ?? null;
   const { password: _pw, preferences: _prefs, department, userPositions: _up, userRoles: _ur, ...userInfo } = user;
 
-  // 首页展示本次登录：取最近 1 条成功登录（登录时已先写 loginLogs，本次请求能查到自己这次）
-  const recentLogins = await db
-    .select({ createdAt: loginLogs.createdAt, ip: loginLogs.ip })
-    .from(loginLogs)
-    .where(and(eq(loginLogs.userId, userId), eq(loginLogs.eventType, 'login'), eq(loginLogs.status, 'success')))
-    .orderBy(desc(loginLogs.createdAt))
-    .limit(1);
   const latestLogin = recentLogins[0] ?? null;
 
   return {

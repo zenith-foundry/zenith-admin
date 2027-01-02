@@ -51,24 +51,42 @@ export async function getSchedulerRunHealth(): Promise<JobSourceRawSummary> {
   const now = new Date();
   const since = new Date(now.getTime() - 86_400_000);
   const hour = new Date(now.getTime() - 3_600_000);
+  // 仅运行中的任务需要超时配置。两组聚合各返回一行，共用同一条 SQL 的快照。
+  const running = db
+    .select({
+      running: sql<number>`count(*)::int`.as('running'),
+      stuck: sql<number>`count(*) filter (where ${overdueSchedulerRunCondition(now)})::int`.as('stuck'),
+    })
+    .from(systemSchedulerRuns)
+    .leftJoin(systemSchedulerTaskConfigs, eq(systemSchedulerTaskConfigs.taskName, systemSchedulerRuns.taskName))
+    .where(eq(systemSchedulerRuns.status, 'running'))
+    .as('running_stats');
+  const completed = db
+    .select({
+      failed24h: sql<number>`count(*) filter (where ${systemSchedulerRuns.status} = 'failed')::int`.as('failed_24h'),
+      succeeded24h: sql<number>`count(*) filter (where ${systemSchedulerRuns.status} = 'success')::int`.as(
+        'succeeded_24h',
+      ),
+      failed1h:
+        sql<number>`count(*) filter (where ${systemSchedulerRuns.status} = 'failed' and ${systemSchedulerRuns.endedAt} >= ${sql.param(hour, systemSchedulerRuns.endedAt)})::int`.as(
+          'failed_1h',
+        ),
+    })
+    .from(systemSchedulerRuns)
+    .where(and(inArray(systemSchedulerRuns.status, ['success', 'failed']), gte(systemSchedulerRuns.endedAt, since)))
+    .as('completed_stats');
   const [depthsResult, runsResult, oldestResult] = await Promise.allSettled([
     getQueueDepths(),
     db
       .select({
-        running: sql<number>`count(*) filter (where ${systemSchedulerRuns.status} = 'running')::int`,
-        stuck: sql<number>`count(*) filter (where ${overdueSchedulerRunCondition(now)})::int`,
-        failed24h: sql<number>`count(*) filter (where ${systemSchedulerRuns.status} = 'failed' and ${systemSchedulerRuns.endedAt} >= ${sql.param(since, systemSchedulerRuns.startedAt)})::int`,
-        succeeded24h: sql<number>`count(*) filter (where ${systemSchedulerRuns.status} = 'success' and ${systemSchedulerRuns.endedAt} >= ${sql.param(since, systemSchedulerRuns.startedAt)})::int`,
-        failed1h: sql<number>`count(*) filter (where ${systemSchedulerRuns.status} = 'failed' and ${systemSchedulerRuns.endedAt} >= ${sql.param(hour, systemSchedulerRuns.startedAt)})::int`,
+        running: running.running,
+        stuck: running.stuck,
+        failed24h: completed.failed24h,
+        succeeded24h: completed.succeeded24h,
+        failed1h: completed.failed1h,
       })
-      .from(systemSchedulerRuns)
-      .leftJoin(systemSchedulerTaskConfigs, eq(systemSchedulerTaskConfigs.taskName, systemSchedulerRuns.taskName))
-      .where(
-        or(
-          eq(systemSchedulerRuns.status, 'running'),
-          and(inArray(systemSchedulerRuns.status, ['success', 'failed']), gte(systemSchedulerRuns.endedAt, since)),
-        ),
-      ),
+      .from(running)
+      .crossJoin(completed),
     db.execute<{ age: number | null }>(sql`
       select floor(extract(epoch from (${sql.param(now, systemSchedulerRuns.startedAt)}::timestamptz - min(start_after))))::int as age
       from pgboss.job

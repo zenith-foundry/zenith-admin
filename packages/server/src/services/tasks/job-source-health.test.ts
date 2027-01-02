@@ -34,8 +34,9 @@ function query(fragment: SQL) {
 // oxlint-disable-next-line typescript/no-explicit-any
 function chain(rows: unknown[]): any {
   const result: Record<string, unknown> = {};
-  for (const method of ['from', 'where', 'innerJoin', 'leftJoin', 'orderBy', 'limit', 'groupBy'])
+  for (const method of ['from', 'where', 'innerJoin', 'leftJoin', 'crossJoin', 'orderBy', 'limit', 'groupBy'])
     result[method] = vi.fn(() => result);
+  result.as = vi.fn(() => result);
   result.then = (resolve: (value: unknown) => unknown) => Promise.resolve(rows).then(resolve);
   return result;
 }
@@ -93,7 +94,12 @@ describe('core job source health semantics', () => {
       { ready: 4, deferred: 99, active: 1 },
       { ready: 2, deferred: 50, active: 0 },
     ]);
-    select.mockReturnValue(chain([{ running: 1, stuck: 1, failed24h: 2, succeeded24h: 8, failed1h: 1 }]));
+    const running = chain([]);
+    const completed = chain([]);
+    select
+      .mockReturnValueOnce(running)
+      .mockReturnValueOnce(completed)
+      .mockReturnValueOnce(chain([{ running: 1, stuck: 1, failed24h: 2, succeeded24h: 8, failed1h: 1 }]));
     execute.mockResolvedValue([{ age: 45 }]);
     const result = await getSchedulerRunHealth();
     expect(result.counts.pending).toBe(6);
@@ -101,7 +107,11 @@ describe('core job source health semantics', () => {
     expect(query(overdueSchedulerRunCondition(now)!).sql).toContain(
       'coalesce("system_scheduler_task_configs"."timeout_ms", 1800000)',
     );
-    expect(query(select.mock.calls[0][0].failed24h).sql).toContain('"ended_at" >=');
+    expect(running.leftJoin).toHaveBeenCalledOnce();
+    expect(completed.leftJoin).not.toHaveBeenCalled();
+    expect(query(completed.where.mock.calls[0][0]).sql).toContain('"ended_at" >=');
+    expect(result.counts).toMatchObject({ running: 1, stuck: 1, failed24h: 2, succeeded24h: 8 });
+    expect(result.failed1h).toBe(1);
   });
 
   it('cron uses seconds for timeout and existing missed-run/consecutive-failure rules', async () => {
