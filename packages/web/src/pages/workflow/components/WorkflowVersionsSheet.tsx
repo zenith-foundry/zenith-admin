@@ -11,7 +11,11 @@ import { ConfigurableTable } from '@/components/ConfigurableTable';
 import { listTableProps } from '@/components/list-page';
 import { createOperationColumn } from '@/components/ResponsiveTableActions';
 import type { ColumnProps } from '@douyinfe/semi-ui/lib/es/table';
-import type { WorkflowDefinition, WorkflowDefinitionVersion, WorkflowVersionDiff } from '@zenith/shared/workflow';
+import type {
+  WorkflowDefinition,
+  WorkflowDefinitionVersionSummary,
+  WorkflowVersionDiff,
+} from '@zenith/shared/workflow';
 import WorkflowVersionDiffView from './WorkflowVersionDiffView';
 import {
   useRestoreWorkflowDefinitionVersion,
@@ -64,7 +68,7 @@ export default function WorkflowVersionsSheet({
 
   const loadDiff = (left: number, right: number) => setDiffParams({ left, right });
 
-  const handleRestore = (ver: WorkflowDefinitionVersion) => {
+  const handleRestore = (ver: WorkflowDefinitionVersionSummary) => {
     Modal.confirm({
       title: `确认恢复到 v${ver.version}？`,
       content: '当前未保存的修改将被覆盖，流程将转为草稿状态，需要重新发布。',
@@ -87,12 +91,12 @@ export default function WorkflowVersionsSheet({
     void loadDiff(Math.min(a, b), Math.max(a, b));
   };
 
-  const columns: ColumnProps<WorkflowDefinitionVersion>[] = [
+  const columns: ColumnProps<WorkflowDefinitionVersionSummary>[] = [
     { title: '版本号', dataIndex: 'version', width: 90, render: (v: number) => <Tag color="blue">v{v}</Tag> },
     { title: '名称', dataIndex: 'name' },
     { title: '发布人', dataIndex: 'publishedByName', width: 120, render: (v?: string) => v || EMPTY_PLACEHOLDER },
     dateTimeColumn('发布时间', 'publishedAt'),
-    createOperationColumn<WorkflowDefinitionVersion>({
+    createOperationColumn<WorkflowDefinitionVersionSummary>({
       width: 180,
       desktopInlineKeys: ['diff', 'restore'],
       actions: (record) => [

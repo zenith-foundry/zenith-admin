@@ -28,9 +28,9 @@ export const workflowDefinitionKeys = {
   published: contractKey(workflowDefinitionContract.published),
   /** 某定义全部版本页的公共前缀：key 的对象段按部分匹配，只给 params 即命中任意分页 */
   versions: (definitionId: number | null | undefined) =>
-    [...contractKey(workflowDefinitionContract.versions), { params: { id: definitionId ?? 0 } }] as const,
+    [...contractKey(workflowDefinitionContract.versionSummaries), { params: { id: definitionId ?? 0 } }] as const,
   versionList: (definitionId: number | null | undefined, params: { page: number; pageSize: number }) =>
-    contractKey(workflowDefinitionContract.versions, { params: { id: definitionId ?? 0 }, query: params }),
+    contractKey(workflowDefinitionContract.versionSummaries, { params: { id: definitionId ?? 0 }, query: params }),
   diff: (params: WorkflowVersionDiffParams) =>
     contractKey(workflowDefinitionContract.diff, {
       params: { id: params.definitionId ?? 0 },
@@ -98,7 +98,7 @@ export function useWorkflowDefinitionVersions(
   enabled = true,
 ) {
   return useApiQuery(
-    workflowDefinitionContract.versions,
+    workflowDefinitionContract.versionSummaries,
     { params: { id: definitionId ?? 0 }, query: params },
     { enabled: enabled && !!definitionId, placeholderData: keepPreviousData },
   );

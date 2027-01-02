@@ -364,18 +364,51 @@ export async function publishDefinition(id: number) {
   return getDefinition(updated.id);
 }
 
-export async function listVersions(
-  definitionId: number,
-  query: QueryOutputOf<typeof workflowDefinitionContract.versions>,
-) {
-  const { page, pageSize } = query;
-  // 校验定义存在 + 租户可见
-  const [def] = await db.select().from(workflowDefinitions).where(findDefinition(definitionId)).limit(1);
+async function versionScope(definitionId: number) {
+  const [def] = await db
+    .select({ tenantId: workflowDefinitions.tenantId })
+    .from(workflowDefinitions)
+    .where(findDefinition(definitionId))
+    .limit(1);
   requireRow(def, '流程定义不存在');
   const where = and(
     eq(workflowDefinitionVersions.definitionId, definitionId),
     exactTenantCondition(workflowDefinitionVersions.tenantId, def.tenantId),
   );
+  return { where, tenantId: def.tenantId };
+}
+
+export async function listVersionSummaries(
+  definitionId: number,
+  { page, pageSize }: QueryOutputOf<typeof workflowDefinitionContract.versionSummaries>,
+) {
+  const { where } = await versionScope(definitionId);
+  return buildListResult({
+    page,
+    pageSize,
+    count: () => db.$count(workflowDefinitionVersions, where),
+    rows: () =>
+      db.query.workflowDefinitionVersions.findMany({
+        where,
+        columns: { id: true, version: true, name: true, publishedAt: true },
+        with: { publishedByUser: { columns: { nickname: true } } },
+        orderBy: desc(workflowDefinitionVersions.version),
+        limit: pageSize,
+        offset: pageOffset(page, pageSize),
+      }),
+    map: ({ publishedByUser, publishedAt, ...row }) => ({
+      ...row,
+      publishedAt: formatDateTime(publishedAt),
+      publishedByName: publishedByUser?.nickname ?? null,
+    }),
+  });
+}
+
+export async function listVersions(
+  definitionId: number,
+  { page, pageSize }: QueryOutputOf<typeof workflowDefinitionContract.versions>,
+) {
+  const { where, tenantId } = await versionScope(definitionId);
   return buildListResult({
     page,
     pageSize,
@@ -394,7 +427,7 @@ export async function listVersions(
         const forms = await db
           .select({ id: workflowForms.id, name: workflowForms.name, schema: workflowForms.schema })
           .from(workflowForms)
-          .where(and(inArray(workflowForms.id, formIds), exactTenantCondition(workflowForms.tenantId, def.tenantId)));
+          .where(and(inArray(workflowForms.id, formIds), exactTenantCondition(workflowForms.tenantId, tenantId)));
         for (const f of forms) formMap.set(f.id, { name: f.name, schema: f.schema });
       }
       return rows.map((r) =>

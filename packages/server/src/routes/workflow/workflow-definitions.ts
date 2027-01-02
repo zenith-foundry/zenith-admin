@@ -24,6 +24,7 @@ const {
   batchEnableDefinitions,
   batchDeleteDefinitions,
   listVersions,
+  listVersionSummaries,
   restoreVersion,
   duplicateDefinition,
   exportDefinition,
@@ -117,6 +118,10 @@ const listVersionsRoute = defineContractRoute(workflowDefinitionContract.version
   handler: async (c) => c.json(okBody(await listVersions(c.req.valid('param').id, c.req.valid('query'))), 200),
 });
 
+const listVersionSummariesRoute = defineContractRoute(workflowDefinitionContract.versionSummaries, {
+  handler: async (c) => c.json(okBody(await listVersionSummaries(c.req.valid('param').id, c.req.valid('query'))), 200),
+});
+
 const restoreVersionRoute = defineContractRoute(workflowDefinitionContract.restoreVersion, {
   handler: async (c) => {
     const { id, versionId } = c.req.valid('param');
@@ -185,6 +190,7 @@ mountCrud(
     batchEnableRoute,
     batchDeleteRoute,
     listVersionsRoute,
+    listVersionSummariesRoute,
     restoreVersionRoute,
     duplicateRoute,
     exportRoute,

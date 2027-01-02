@@ -162,6 +162,12 @@ export const workflowDefinitionVersionSchema = z
 
 export type WorkflowDefinitionVersion = z.infer<typeof workflowDefinitionVersionSchema>;
 
+export const workflowDefinitionVersionSummarySchema = workflowDefinitionVersionSchema
+  .pick({ id: true, version: true, name: true, publishedAt: true, publishedByName: true })
+  .meta({ id: 'WorkflowDefinitionVersionSummary' });
+
+export type WorkflowDefinitionVersionSummary = z.infer<typeof workflowDefinitionVersionSummarySchema>;
+
 /** 流程定义导出 JSON（自包含：流程图 + 表单结构） */
 export const workflowDefinitionExportSchema = z
   .object({
@@ -696,6 +702,13 @@ export const workflowDefinitionContract = defineContract(
       query: paginationQuery,
       response: paginated(workflowDefinitionVersionSchema),
       summary: '历史版本列表',
+    }),
+    versionSummaries: op.get('/{id}/versions/summary', {
+      access: { permission: 'workflow:definition:list' },
+      params: idParam,
+      query: paginationQuery,
+      response: paginated(workflowDefinitionVersionSummarySchema),
+      summary: '历史版本摘要列表',
     }),
     restoreVersion: op.post('/{id}/versions/{versionId}/restore', {
       command: {

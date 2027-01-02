@@ -42,6 +42,7 @@
   "GET /api/workflows/definitions/:id/diff",
   "GET /api/workflows/definitions/:id/export",
   "GET /api/workflows/definitions/:id/versions",
+  "GET /api/workflows/definitions/:id/versions/summary",
   "GET /api/workflows/definitions/all",
   "GET /api/workflows/definitions/published",
   "GET /api/workflows/delegations",
