@@ -18,6 +18,20 @@ import { rethrowPgUniqueViolation } from '../../lib/db-errors';
 import { freezeCmsMediaForAssets } from './cms-media.service';
 import { validateCmsTaxonomyTags } from './cms-vocabularies.service';
 
+async function loadAssetRights(tx: DbExecutor, ids: number[]) {
+  const rows = ids.length
+    ? await tx
+        .select({
+          resourceId: cmsAssetRights.resourceId,
+          revoked: cmsAssetRights.revoked,
+          expiresAt: cmsAssetRights.expiresAt,
+        })
+        .from(cmsAssetRights)
+        .where(inArray(cmsAssetRights.resourceId, ids))
+    : [];
+  return new Map(rows.map((row) => [row.resourceId, row]));
+}
+
 /** Freeze definitions and binary identities before the immutable revision is inserted. */
 export async function freezeCmsRevisionDependencies(
   tx: DbExecutor,
@@ -83,27 +97,25 @@ export async function freezeCmsRevisionDependencies(
   ].sort((a, b) => a - b);
   const assetVersions: Record<string, number> = { ...snapshot.assetVersions };
   const urls = new Map<number, string>();
+  const rightsById = await loadAssetRights(tx, ids);
+  const pinnedIds = [...new Set(ids.map((id) => assetVersions[id]).filter(Boolean))];
+  const pinnedVersions = pinnedIds.length
+    ? await tx
+        .select({ id: cmsAssetVersions.id, resourceId: cmsAssetVersions.resourceId, url: cmsAssetVersions.url })
+        .from(cmsAssetVersions)
+        .where(and(eq(cmsAssetVersions.siteId, siteId), inArray(cmsAssetVersions.id, pinnedIds)))
+    : [];
+  const versionsById = new Map(pinnedVersions.map((row) => [row.id, row]));
   for (const id of ids) {
-    const [rights] = await tx.select().from(cmsAssetRights).where(eq(cmsAssetRights.resourceId, id)).limit(1);
+    const rights = rightsById.get(id);
     if (rights?.revoked || (rights?.expiresAt && rights.expiresAt <= new Date()))
       throw new HTTPException(400, { message: `素材 #${id} 已撤权或授权过期` });
-    const pinned = assetVersions[String(id)];
+    const pinned = assetVersions[id];
+    // 未固定的素材仍按资源 ID 顺序加锁创建版本。
+    const retained = versionsById.get(pinned);
     const version = pinned
-      ? (
-          await tx
-            .select()
-            .from(cmsAssetVersions)
-            .where(
-              and(
-                eq(cmsAssetVersions.id, pinned),
-                eq(cmsAssetVersions.resourceId, id),
-                eq(cmsAssetVersions.siteId, siteId),
-              ),
-            )
-            .limit(1)
-        )[0]
+      ? requireRow(retained?.resourceId === id ? retained : undefined, '素材修订不存在')
       : await ensureCmsAssetVersion(tx, id, siteId);
-    requireRow(version, '素材修订不存在');
     assetVersions[String(id)] = version.id;
     urls.set(id, version.url);
   }
@@ -114,17 +126,14 @@ export async function freezeCmsRevisionDependencies(
   for (const [id, result] of Object.entries(media)) result.sourceUrl = urls.get(Number(id));
   // Subtitles are content dependencies too: later revocation of the subtitle
   // must suppress old published content just like revocation of the video.
-  for (const result of Object.values(media))
-    if (result.subtitle) {
-      const [rights] = await tx
-        .select()
-        .from(cmsAssetRights)
-        .where(eq(cmsAssetRights.resourceId, result.subtitle.resourceId))
-        .limit(1);
-      if (rights?.revoked || (rights?.expiresAt && rights.expiresAt <= new Date()))
-        throw new HTTPException(400, { message: '关联字幕素材已撤权或授权过期' });
-      assetVersions[String(result.subtitle.resourceId)] = result.subtitle.assetVersionId;
-    }
+  const subtitles = Object.values(media).flatMap((result) => (result.subtitle ? [result.subtitle] : []));
+  const subtitleRights = await loadAssetRights(tx, [...new Set(subtitles.map((subtitle) => subtitle.resourceId))]);
+  for (const subtitle of subtitles) {
+    const rights = subtitleRights.get(subtitle.resourceId);
+    if (rights?.revoked || (rights?.expiresAt && rights.expiresAt <= new Date()))
+      throw new HTTPException(400, { message: '关联字幕素材已撤权或授权过期' });
+    assetVersions[subtitle.resourceId] = subtitle.assetVersionId;
+  }
   const bodyDocument = normalizeCmsContentDocument(frozen.body ?? '', frozen.bodyDocument ?? undefined);
   return {
     schemaVersionId,
