@@ -21,6 +21,8 @@ import { useAuth } from '@/hooks/useAuth';
 import { usePermission } from '@/hooks/usePermission';
 import { usePreferences } from '@/hooks/usePreferences';
 import { useHeaderPopupTrigger } from '@/hooks/useHeaderPopupTrigger';
+import { useMyAnnouncementUnreadCount } from '@/hooks/queries/announcements';
+import { useMyInAppMessageUnreadCount } from '@/hooks/queries/in-app-messages';
 import { AccountSwitcherModal } from './AccountSwitcher';
 import { confirmDanger } from '@/utils/confirm';
 import './AccountSwitcher.css';
@@ -29,8 +31,6 @@ import './AccountSwitcher.css';
 export function UserDropdown({
   user,
   navigate,
-  unreadCount,
-  announcementUnreadCount,
   feedbackEntryEnabled,
   preferencesEntryEnabled,
   setFeedbackVisible,
@@ -46,8 +46,6 @@ export function UserDropdown({
 }: Readonly<{
   user: Omit<User, 'password'>;
   navigate: AdminNavigate;
-  unreadCount: number;
-  announcementUnreadCount: number;
   feedbackEntryEnabled: boolean;
   preferencesEntryEnabled: boolean;
   setFeedbackVisible: (visible: boolean) => void;
@@ -62,6 +60,8 @@ export function UserDropdown({
   onLogout: () => void;
 }>) {
   const { preferences, hasEditablePreferences } = usePreferences();
+  const { data: unreadCount = 0 } = useMyInAppMessageUnreadCount();
+  const { data: announcementUnreadCount = 0 } = useMyAnnouncementUnreadCount();
   // 顶栏用户区形态（偏好设置「顶栏用户信息」）：默认仅头像
   const displayMode = preferences.userDisplayMode ?? 'avatar';
   const showAvatar = displayMode !== 'name';

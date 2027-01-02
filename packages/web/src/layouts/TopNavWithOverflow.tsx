@@ -1,15 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Nav } from '@douyinfe/semi-ui';
-import { decorateBadgeText } from './admin/utils';
-
-export type TopNavItem = {
-  itemKey: string;
-  text: React.ReactNode;
-  icon?: React.ReactNode;
-  items?: TopNavItem[];
-  badge?: { count: number; overflowCount?: number };
-  isExternal?: boolean;
-};
+import { decorateBadgeText, type NavItem } from './admin/utils';
+import { useChatNavItems } from './admin/useMenuDerived';
 
 /** 与 Semi Nav 的 renderWrapper 签名兼容（额外字段被忽略） */
 type RenderWrapper = (args: {
@@ -27,7 +19,7 @@ type SemiNavItem = {
 };
 
 type Props = Readonly<{
-  items: TopNavItem[];
+  items: NavItem[];
   selectedKeys: string[];
   /** 复用 AdminLayout 的 renderWrapper：内链包 NavLink、外链包 a */
   renderWrapper: RenderWrapper;
@@ -41,8 +33,8 @@ type Props = Readonly<{
 const MORE_KEY = '__topnav_more__';
 const MORE_TEXT = '更多';
 
-/** TopNavItem 树 → Semi Nav items，把徽标注入 text 节点 */
-function toSemiItems(items: TopNavItem[]): SemiNavItem[] {
+/** 导航树 → Semi Nav items，把徽标注入 text 节点 */
+function toSemiItems(items: NavItem[]): SemiNavItem[] {
   return items.map((item) => {
     const node: SemiNavItem = {
       itemKey: item.itemKey,
@@ -69,7 +61,8 @@ export function TopNavWithOverflow({ items, selectedKeys, renderWrapper, classNa
   const probeRef = useRef<HTMLDivElement>(null);
   const [visibleCount, setVisibleCount] = useState(items.length);
 
-  const semiItems = useMemo(() => toSemiItems(items), [items]);
+  const itemsWithBadges = useChatNavItems(items);
+  const semiItems = useMemo(() => toSemiItems(itemsWithBadges), [itemsWithBadges]);
 
   // 隐藏探测 Nav：渲染全部项 + 一个「更多」Sub（带占位子项以带出展开箭头），仅用于测量
   const probeItems = useMemo<SemiNavItem[]>(

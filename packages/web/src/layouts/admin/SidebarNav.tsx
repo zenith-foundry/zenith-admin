@@ -3,6 +3,7 @@ import { ConfigProvider, Nav } from '@douyinfe/semi-ui';
 import AppLogo from '@/components/AppLogo';
 import { config } from '@/config';
 import { decorateNavItemsWithBadges, type NavItem } from './utils';
+import { useChatNavItems } from './useMenuDerived';
 
 const EMPTY_OPEN_KEYS: string[] = [];
 
@@ -13,6 +14,7 @@ export const SidebarNav = memo(function SidebarNav({
   onMouseEnter,
   onMouseLeave,
   items,
+  showChatUnread,
   effectiveCollapsed,
   currentSelectedKeys,
   openKeys,
@@ -30,6 +32,7 @@ export const SidebarNav = memo(function SidebarNav({
   onMouseEnter: () => void;
   onMouseLeave: () => void;
   items: NavItem[];
+  showChatUnread: boolean;
   effectiveCollapsed: boolean;
   currentSelectedKeys: string[];
   openKeys: string[];
@@ -45,9 +48,10 @@ export const SidebarNav = memo(function SidebarNav({
   toggleIconPosition?: 'left' | 'right';
 }>) {
   // 未读徽标：展开态拼在文字后，收起态显示图标红点
+  const itemsWithBadges = useChatNavItems(items, showChatUnread);
   const decoratedItems = useMemo(
-    () => decorateNavItemsWithBadges(items, effectiveCollapsed),
-    [items, effectiveCollapsed],
+    () => decorateNavItemsWithBadges(itemsWithBadges, effectiveCollapsed),
+    [itemsWithBadges, effectiveCollapsed],
   );
   return (
     <aside ref={sidebarRef} className={sidebarClassName} onMouseEnter={onMouseEnter} onMouseLeave={onMouseLeave}>

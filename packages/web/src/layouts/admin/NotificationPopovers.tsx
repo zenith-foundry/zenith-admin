@@ -1,4 +1,6 @@
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
+import { lazy, Suspense, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Badge, Button, Empty, List, Popover, Tooltip, Typography } from '@douyinfe/semi-ui';
 import { Bell, Megaphone } from 'lucide-react';
 import type { AdminNavigate } from './navigation';
@@ -7,6 +9,26 @@ import DateTimeText from '@/components/DateTimeText';
 import SemanticStatus from '@/components/SemanticStatus';
 import { emptyIllustration } from '@/components/EmptyIllustration';
 import { useHeaderPopupTrigger } from '@/hooks/useHeaderPopupTrigger';
+import {
+  announcementKeys,
+  useMarkAllMyAnnouncementsRead,
+  useMarkMyAnnouncementRead,
+  useMyAnnouncementDetail,
+  useMyAnnouncementUnreadCount,
+  usePublishedAnnouncements,
+} from '@/hooks/queries/announcements';
+import {
+  useMarkMyInAppMessageRead,
+  useMyInAppMessageUnreadCount,
+  useMyInAppMessages,
+} from '@/hooks/queries/in-app-messages';
+import { useMarkAllInboxMessagesRead } from '@/hooks/queries/inbox';
+import { markAllMessagesRead, updateMessageRead } from './utils';
+
+const AnnouncementDetailModal = lazy(() => import('@/components/AnnouncementDetailModal'));
+const MessageDetailModal = lazy(() =>
+  import('./LayoutModals').then(({ MessageDetailModal }) => ({ default: MessageDetailModal })),
+);
 
 const HOVER_DELAYS = { enter: 200, leave: 300 } as const;
 
@@ -202,105 +224,145 @@ function NotificationPopover<T extends NotificationItem>({
 
 // 公告悬浮弹层（顶栏喇叭图标）
 export function AnnouncementPopover({
-  announcementPopVisible,
-  setAnnouncementPopVisible,
   fetchRecentAnnouncements,
-  recentAnnouncements,
-  markAnnouncementAsRead,
-  markAllAnnouncementsAsRead,
-  markAllReadPending,
-  setSelectedAnnouncement,
-  announcementUnreadCount,
+  setAnnouncementUnreadCount,
   navigate,
 }: Readonly<{
-  announcementPopVisible: boolean;
-  setAnnouncementPopVisible: Dispatch<SetStateAction<boolean>>;
   fetchRecentAnnouncements: () => void;
-  recentAnnouncements: MyAnnouncementListItem[];
-  markAnnouncementAsRead: (id: number) => void;
-  markAllAnnouncementsAsRead: () => void;
-  markAllReadPending: boolean;
-  setSelectedAnnouncement: Dispatch<SetStateAction<MyAnnouncementListItem | null>>;
-  announcementUnreadCount: number;
+  setAnnouncementUnreadCount: (update: (count: number) => number) => void;
   navigate: AdminNavigate;
 }>) {
+  const queryClient = useQueryClient();
+  const [visible, setVisible] = useState(false);
+  const [selected, setSelected] = useState<MyAnnouncementListItem | null>(null);
+  const { data: items = [] } = usePublishedAnnouncements({ enabled: visible });
+  const { data: unreadCount = 0 } = useMyAnnouncementUnreadCount();
+  const { data: detail } = useMyAnnouncementDetail(selected?.id, selected !== null, true);
+  const markRead = useMarkMyAnnouncementRead();
+  const markAllRead = useMarkAllMyAnnouncementsRead();
+
   return (
-    <NotificationPopover
-      visible={announcementPopVisible}
-      setVisible={setAnnouncementPopVisible}
-      onOpen={fetchRecentAnnouncements}
-      title="最新公告"
-      emptyText="暂无公告"
-      items={recentAnnouncements}
-      summaryOf={(item) => item.excerpt}
-      timeOf={(item) => item.publishTime ?? item.createdAt}
-      onItemClick={(item) => {
-        if (!item.isRead) markAnnouncementAsRead(item.id);
-        setSelectedAnnouncement(item);
-      }}
-      onMarkRead={(item) => markAnnouncementAsRead(item.id)}
-      onMarkAllRead={markAllAnnouncementsAsRead}
-      markAllReadLoading={markAllReadPending}
-      viewAllPath="/announcements"
-      unreadCount={announcementUnreadCount}
-      navigate={navigate}
-      icon={<Megaphone size={16} strokeWidth={1.5} />}
-      iconTitle="公告中心"
-      actionClassName="admin-header-action--announce"
-    />
+    <>
+      <NotificationPopover
+        visible={visible}
+        setVisible={setVisible}
+        onOpen={fetchRecentAnnouncements}
+        title="最新公告"
+        emptyText="暂无公告"
+        items={items}
+        summaryOf={(item) => item.excerpt}
+        timeOf={(item) => item.publishTime ?? item.createdAt}
+        onItemClick={(item) => {
+          if (!item.isRead) markRead.mutate({ params: { id: item.id } });
+          setSelected(item);
+        }}
+        onMarkRead={(item) => markRead.mutate({ params: { id: item.id } })}
+        onMarkAllRead={() =>
+          markAllRead.mutate(
+            {},
+            {
+              onSuccess: () => {
+                queryClient.setQueryData<MyAnnouncementListItem[]>(announcementKeys.published, (prev) =>
+                  prev?.some((item) => !item.isRead) ? markAllMessagesRead(prev) : prev,
+                );
+                setAnnouncementUnreadCount(() => 0);
+              },
+            },
+          )
+        }
+        markAllReadLoading={markAllRead.isPending}
+        viewAllPath="/announcements"
+        unreadCount={unreadCount}
+        navigate={navigate}
+        icon={<Megaphone size={16} strokeWidth={1.5} />}
+        iconTitle="公告中心"
+        actionClassName="admin-header-action--announce"
+      />
+      {selected && (
+        <Suspense fallback={null}>
+          <AnnouncementDetailModal
+            announcement={detail ? { ...detail, isRead: selected.isRead } : { ...selected, content: selected.excerpt }}
+            visible
+            onClose={() => setSelected(null)}
+          />
+        </Suspense>
+      )}
+    </>
   );
 }
 
 // 站内信悬浮弹层（顶栏铃铛图标）
 export function MessagePopover({
-  messagePopVisible,
-  setMessagePopVisible,
   fetchInAppMessages,
-  inAppMessages,
-  markAsRead,
-  markAllAsRead,
-  markAllReadPending,
-  setSelectedMessage,
-  unreadCount,
+  setInAppMessages,
+  setUnreadCount,
   navigate,
 }: Readonly<{
-  messagePopVisible: boolean;
-  setMessagePopVisible: Dispatch<SetStateAction<boolean>>;
   fetchInAppMessages: () => void;
-  inAppMessages: InAppMessageListItem[];
-  markAsRead: (id: number) => void;
-  markAllAsRead: () => void;
-  markAllReadPending: boolean;
-  setSelectedMessage: Dispatch<SetStateAction<InAppMessageListItem | null>>;
-  unreadCount: number;
+  setInAppMessages: Dispatch<SetStateAction<InAppMessageListItem[]>>;
+  setUnreadCount: Dispatch<SetStateAction<number>>;
   navigate: AdminNavigate;
 }>) {
+  const [visible, setVisible] = useState(false);
+  const [selected, setSelected] = useState<InAppMessageListItem | null>(null);
+  const { data: items = [] } = useMyInAppMessages({ enabled: visible });
+  const { data: unreadCount = 0 } = useMyInAppMessageUnreadCount();
+  const markRead = useMarkMyInAppMessageRead();
+  const markAllRead = useMarkAllInboxMessagesRead();
+  const markAsRead = (id: number) => {
+    markRead.mutate(
+      { params: { id } },
+      {
+        onSuccess: () => {
+          setInAppMessages(updateMessageRead(id));
+          setUnreadCount((count) => Math.max(0, count - 1));
+        },
+      },
+    );
+  };
+
   return (
-    <NotificationPopover
-      visible={messagePopVisible}
-      setVisible={setMessagePopVisible}
-      onOpen={fetchInAppMessages}
-      title="最新站内信"
-      emptyText="暂无站内信"
-      items={inAppMessages}
-      summaryOf={(item) => item.excerpt}
-      labelOf={(item) => <SemanticStatus status={item.type} />}
-      timeOf={(item) => item.createdAt}
-      onItemClick={(item) => {
-        if (!item.isRead) markAsRead(item.id);
-        // 带深链的消息（如待办提醒）直接跳转对应页面并自动弹出详情
-        if (item.link) navigate(item.link);
-        else setSelectedMessage(item);
-      }}
-      onMarkRead={(item) => markAsRead(item.id)}
-      onMarkAllRead={markAllAsRead}
-      markAllReadLoading={markAllReadPending}
-      viewAllPath="/inbox"
-      unreadCount={unreadCount}
-      navigate={navigate}
-      icon={<Bell size={16} strokeWidth={1.5} />}
-      iconTitle="站内信"
-      actionClassName="admin-header-action--message"
-    />
+    <>
+      <NotificationPopover
+        visible={visible}
+        setVisible={setVisible}
+        onOpen={fetchInAppMessages}
+        title="最新站内信"
+        emptyText="暂无站内信"
+        items={items}
+        summaryOf={(item) => item.excerpt}
+        labelOf={(item) => <SemanticStatus status={item.type} />}
+        timeOf={(item) => item.createdAt}
+        onItemClick={(item) => {
+          if (!item.isRead) markAsRead(item.id);
+          if (item.link) navigate(item.link);
+          else setSelected(item);
+        }}
+        onMarkRead={(item) => markAsRead(item.id)}
+        onMarkAllRead={() =>
+          markAllRead.mutate(
+            { body: {} },
+            {
+              onSuccess: () => {
+                setInAppMessages((prev) => (prev.some((item) => !item.isRead) ? markAllMessagesRead(prev) : prev));
+                setUnreadCount(0);
+              },
+            },
+          )
+        }
+        markAllReadLoading={markAllRead.isPending}
+        viewAllPath="/inbox"
+        unreadCount={unreadCount}
+        navigate={navigate}
+        icon={<Bell size={16} strokeWidth={1.5} />}
+        iconTitle="站内信"
+        actionClassName="admin-header-action--message"
+      />
+      {selected && (
+        <Suspense fallback={null}>
+          <MessageDetailModal selectedMessage={selected} setSelectedMessage={setSelected} />
+        </Suspense>
+      )}
+    </>
   );
 }

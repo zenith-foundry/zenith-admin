@@ -13,7 +13,7 @@ import { Notification } from '@douyinfe/semi-ui';
 import type { AdminNavigate } from './navigation';
 import { TOKEN_KEY } from '@zenith/shared/core';
 import { getAccessToken } from '@/utils/auth-session';
-import type { InAppMessage } from '@zenith/shared/messaging';
+import type { InAppMessage, InAppMessageListItem } from '@zenith/shared/messaging';
 import type { WsMessage } from '@zenith/shared/platform';
 import { subscribeWsStatus, useWebSocket } from '@/hooks/useWebSocket';
 import { useOptionalPreferences } from '@/hooks/usePreferences';
@@ -51,7 +51,7 @@ export function useLayoutWs({
   refreshInboxLists: () => void;
   applyAnnouncementEvent: (msg: AnnouncementWsMessage) => void;
   refetchAfterReconnect: () => void;
-  setInAppMessages: Dispatch<SetStateAction<InAppMessage[]>>;
+  setInAppMessages: Dispatch<SetStateAction<InAppMessageListItem[]>>;
   setUnreadCount: Dispatch<SetStateAction<number>>;
   setChatUnreadCount: Dispatch<SetStateAction<number>>;
   recentInAppMessageRef: MutableRefObject<Map<string, number>>;

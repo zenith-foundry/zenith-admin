@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo } from 'react';
 import type { Menu } from '@zenith/shared/identity';
 import type { FlatMenuItem } from '@/components/MenuSearchInput';
 import type { NavLayout } from '@/hooks/usePreferences';
+import { useChatUnreadCount } from '@/hooks/queries/chat';
 import { useLucideIconVersion } from '@/utils/icons';
 import { menuToNavItem, findAncestorKeys, findBreadcrumbs, type NavItem, type BreadcrumbData } from './utils';
 
@@ -51,27 +52,25 @@ export function useBreadcrumbData(menuTree: Menu[], pathname: string, breadcrumb
   return { currentSectionKeys, displayBreadcrumbs };
 }
 
-export function useNavItems(menuTree: Menu[], chatUnreadCount: number) {
+export function useNavItems(menuTree: Menu[]) {
   const iconVersion = useLucideIconVersion();
-  // 深层转换（递归遍历整棵菜单树 + 为每个节点创建图标元素）只依赖菜单本身。
-  // 聊天未读数每来一条消息就变，若与此处合并会导致整棵导航树被重建。
-  const baseNavItems = useMemo(
+  return useMemo(
     () => menuTree.map(menuToNavItem).filter((item): item is NavItem => item !== null),
     // 图标集合异步加载完成后重建 nav 项以补齐菜单图标
     // oxlint-disable-next-line react/exhaustive-deps
     [menuTree, iconVersion],
   );
+}
 
-  // 未读徽标只影响顶层 /chat 一项，浅层重建即可；无未读时直接透传保持引用不变
-  const navItems = useMemo(() => {
-    if (chatUnreadCount <= 0) return baseNavItems;
-    if (!baseNavItems.some((item) => item.itemKey === '/chat')) return baseNavItems;
-    return baseNavItems.map((item) =>
-      item.itemKey === '/chat' ? { ...item, badge: { count: chatUnreadCount, overflowCount: 99 } } : item,
+/** 徽标在导航组件内订阅，布局的路由和菜单状态只依赖基础菜单树。 */
+export function useChatNavItems(items: NavItem[], enabled = true) {
+  const { data: unreadCount = 0 } = useChatUnreadCount(enabled);
+  return useMemo(() => {
+    if (!enabled || unreadCount <= 0 || !items.some((item) => item.itemKey === '/chat')) return items;
+    return items.map((item) =>
+      item.itemKey === '/chat' ? { ...item, badge: { count: unreadCount, overflowCount: 99 } } : item,
     );
-  }, [baseNavItems, chatUnreadCount]);
-
-  return navItems;
+  }, [items, enabled, unreadCount]);
 }
 
 export function useMenuMaps(menuTree: Menu[]) {
@@ -145,8 +144,7 @@ export function useAutoTopKey(
 
 export function useMixedNavItems(navLayout: NavLayout, navItems: NavItem[], effectiveTopKey: string | null) {
   const mixedTopNavItems = useMemo(
-    // 保留 badge 字段：mixed 顶栏由 TopNavWithOverflow 渲染徽标（如聊天未读）
-    () => navItems.map(({ itemKey, text, icon, isExternal, badge }) => ({ itemKey, text, icon, isExternal, badge })),
+    () => navItems.map(({ itemKey, text, icon, isExternal }) => ({ itemKey, text, icon, isExternal })),
     [navItems],
   );
 

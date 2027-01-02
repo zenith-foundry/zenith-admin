@@ -349,10 +349,11 @@ export function useChannelMessages(params: ChannelMessageParams) {
  * H5 保留手写 useQuery：queryFn 是纯客户端派生计算（对会话列表缓存求和），不是单次 `api(op)`；
  * key 见 `chatKeys.unreadCount` 的说明（资源根 + 客户端伪操作名，刻意不挂在 conversations 之下）。
  */
-export function useChatUnreadCount() {
+export function useChatUnreadCount(enabled = true) {
   const qc = useQueryClient();
   return useQuery({
     queryKey: chatKeys.unreadCount,
+    enabled,
     queryFn: () =>
       qc
         .fetchQuery(conversationsQueryOptions())

@@ -1,22 +1,11 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useRef } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { hashKey, useQueryClient } from '@tanstack/react-query';
 import type { InAppMessage, InAppMessageListItem, MyAnnouncementListItem } from '@zenith/shared/messaging';
 import type { WsMessage } from '@zenith/shared/platform';
-import {
-  announcementKeys,
-  useMarkAllMyAnnouncementsRead,
-  useMarkMyAnnouncementRead,
-  useMyAnnouncementUnreadCount,
-  usePublishedAnnouncements,
-} from '@/hooks/queries/announcements';
-import {
-  inAppMessageKeys,
-  MINE_PAGE_SIZE,
-  useMyInAppMessageUnreadCount,
-  useMyInAppMessages,
-} from '@/hooks/queries/in-app-messages';
-import { chatKeys, useChatUnreadCount } from '@/hooks/queries/chat';
+import { announcementKeys } from '@/hooks/queries/announcements';
+import { inAppMessageKeys, MINE_PAGE_SIZE } from '@/hooks/queries/in-app-messages';
+import { chatKeys } from '@/hooks/queries/chat';
 import { markAnnouncementRead, prependUnique } from './utils';
 
 type PublishedAnnouncement = MyAnnouncementListItem;
@@ -26,35 +15,16 @@ type AnnouncementWsMessage = Extract<WsMessage, { type: `announcement:${string}`
 const PUBLISHED_LIMIT = 20;
 const MINE_KEY_HASH = hashKey(inAppMessageKeys.mine);
 
-/**
- * 顶栏公告 / 站内信。
- *
- * 数据全部由 TanStack Query 持有；对外仍暴露 setInAppMessages / setUnreadCount
- * 这类 setter 形状，但底层改写为 setQueryData——WebSocket 推送（useLayoutWs）
- * 因此无需改动，同时消息列表与未读数不再出现「本地 state 与缓存各存一份」。
- */
-export function useInAppNotifications() {
+/** 推送和顶栏共用同一份查询缓存，查询订阅由显示未读数或列表的组件持有。 */
+export function useNotificationCache() {
   const queryClient = useQueryClient();
-  const [announcementPopVisible, setAnnouncementPopVisible] = useState(false);
-  const [selectedAnnouncement, setSelectedAnnouncement] = useState<MyAnnouncementListItem | null>(null);
-  const [messagePopVisible, setMessagePopVisible] = useState(false);
-  const [selectedMessage, setSelectedMessage] = useState<InAppMessageListItem | null>(null);
   const recentInAppMessageRef = useRef(new Map<string, number>());
 
-  // 铃铛徽标只需要未读数；消息 / 公告列表在弹层首次打开时才请求，避免每个页面首屏常驻拉列表。
-  const { data: inAppMessages = [] } = useMyInAppMessages({ enabled: messagePopVisible });
-  const { data: unreadCount = 0 } = useMyInAppMessageUnreadCount();
-  const { data: announcementUnreadCount = 0 } = useMyAnnouncementUnreadCount();
-  const { data: recentAnnouncements = [] } = usePublishedAnnouncements({ enabled: announcementPopVisible });
-  const markAnnouncementReadMutation = useMarkMyAnnouncementRead();
-  const markAllAnnouncementReadMutation = useMarkAllMyAnnouncementsRead();
-
-  // WebSocket 推送直接写缓存，保持与既有 setState 调用形状一致
-  const setInAppMessages: Dispatch<SetStateAction<InAppMessage[]>> = useCallback(
+  const setInAppMessages: Dispatch<SetStateAction<InAppMessageListItem[]>> = useCallback(
     (update) => {
-      queryClient.setQueryData<{ list: InAppMessage[]; total: number }>(inAppMessageKeys.mine, (prev) => {
+      queryClient.setQueryData<{ list: InAppMessageListItem[]; total: number }>(inAppMessageKeys.mine, (prev) => {
         const list = prev?.list ?? [];
-        const next = typeof update === 'function' ? (update as (p: InAppMessage[]) => InAppMessage[])(list) : update;
+        const next = typeof update === 'function' ? update(list) : update;
         return { list: next, total: prev?.total ?? next.length };
       });
     },
@@ -200,49 +170,12 @@ export function useInAppNotifications() {
     fetchRecentAnnouncements();
   }, [fetchInAppMessages, fetchRecentAnnouncements]);
 
-  /** 已读后的气泡 / 未读数刷新由 `useMarkMyAnnouncementRead` 的失效契约负责，这里不再重复失效（重复会取消并重发在途请求） */
-  const markAnnouncementAsRead = useCallback(
-    (id: number) => {
-      markAnnouncementReadMutation.mutate({ params: { id } });
-    },
-    [markAnnouncementReadMutation],
-  );
-
-  /** 弹层「全部已读」：与单条同一套失效契约，成功时先同步写入气泡列表与未读数，避免两段回源跳变 */
-  const markAllAnnouncementsAsRead = useCallback(() => {
-    markAllAnnouncementReadMutation.mutate(
-      {},
-      {
-        onSuccess: () => {
-          queryClient.setQueryData<PublishedAnnouncement[]>(announcementKeys.published, (prev) =>
-            prev?.some((a) => !a.isRead) ? prev.map((a) => (a.isRead ? a : { ...a, isRead: true })) : prev,
-          );
-          setAnnouncementUnreadCount(() => 0);
-        },
-      },
-    );
-  }, [markAllAnnouncementReadMutation, queryClient, setAnnouncementUnreadCount]);
-
   return {
-    inAppMessages,
     setInAppMessages,
-    unreadCount,
     setUnreadCount,
-    announcementUnreadCount,
-    announcementPopVisible,
-    setAnnouncementPopVisible,
-    recentAnnouncements,
-    selectedAnnouncement,
-    setSelectedAnnouncement,
-    messagePopVisible,
-    setMessagePopVisible,
-    selectedMessage,
-    setSelectedMessage,
+    setAnnouncementUnreadCount,
     recentInAppMessageRef,
     fetchRecentAnnouncements,
-    markAnnouncementAsRead,
-    markAllAnnouncementsAsRead,
-    markAllAnnouncementReadPending: markAllAnnouncementReadMutation.isPending,
     fetchInAppMessages,
     prependInAppMessage,
     refreshInboxLists,
@@ -252,12 +185,11 @@ export function useInAppNotifications() {
 }
 
 // ─── 聊天未读数 ────────────────────────────────────────────────────────────
-export function useChatUnread() {
+export function useSetChatUnreadCount() {
   const queryClient = useQueryClient();
-  const { data: chatUnreadCount = 0 } = useChatUnreadCount();
 
-  const setChatUnreadCount: Dispatch<SetStateAction<number>> = useCallback(
-    (update) => {
+  return useCallback(
+    (update: SetStateAction<number>) => {
       queryClient.setQueryData<number>(chatKeys.unreadCount, (prev) => {
         const count = prev ?? 0;
         return typeof update === 'function' ? (update as (p: number) => number)(count) : update;
@@ -265,6 +197,4 @@ export function useChatUnread() {
     },
     [queryClient],
   );
-
-  return { chatUnreadCount, setChatUnreadCount };
 }

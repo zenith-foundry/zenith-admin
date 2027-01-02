@@ -5,6 +5,7 @@ import { Menu as MenuIcon, Search } from 'lucide-react';
 import AppLogo from '@/components/AppLogo';
 import { config } from '@/config';
 import { decorateNavItemsWithBadges, type NavItem } from './utils';
+import { useChatNavItems } from './useMenuDerived';
 
 // 移动端顶栏（汉堡菜单 + 品牌 + 头部操作区）
 export function MobileHeader({
@@ -74,7 +75,8 @@ export function MobileNavSheet({
   toggleIconPosition?: 'left' | 'right';
 }>) {
   // 未读徽标拼进文字（抽屉恒为展开态）
-  const decoratedItems = useMemo(() => decorateNavItemsWithBadges(navItems), [navItems]);
+  const itemsWithBadges = useChatNavItems(navItems);
+  const decoratedItems = useMemo(() => decorateNavItemsWithBadges(itemsWithBadges), [itemsWithBadges]);
   return (
     <SideSheet
       className="admin-mobile-nav-sheet"

@@ -3,6 +3,7 @@ import { Badge, ConfigProvider, Nav, Tooltip } from '@douyinfe/semi-ui';
 import AppLogo from '@/components/AppLogo';
 import type { DoubleRailStyle, DoubleSubStyle } from '@/hooks/usePreferences';
 import { decorateNavItemsWithBadges, type NavItem } from './utils';
+import { useChatNavItems } from './useMenuDerived';
 
 const EMPTY_OPEN_KEYS: string[] = [];
 
@@ -60,6 +61,7 @@ export const DoubleSidebar = memo(function DoubleSidebar({
   );
   const showRailText = railStyle === 'icon-text';
   const activeTopItem = navItems.find((item) => item.itemKey === effectiveTopKey);
+  const itemsWithBadges = useChatNavItems(navItems);
   return (
     <aside
       ref={sidebarRef}
@@ -79,7 +81,7 @@ export const DoubleSidebar = memo(function DoubleSidebar({
             </button>
           )}
           <div className="double-sidebar__rail-list" role="navigation" aria-label="分组导航">
-            {navItems.map((item) => {
+            {itemsWithBadges.map((item) => {
               const isActive = effectiveTopKey === item.itemKey;
               return (
                 <Tooltip key={item.itemKey} content={item.text} position="right">

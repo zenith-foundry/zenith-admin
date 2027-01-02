@@ -24,8 +24,6 @@ import { useTabsStore } from '@/hooks/useTabsStore';
 import { TabsMetaContext } from '@/hooks/useTabMeta';
 import AdminPageHost from './admin/AdminPageHost';
 import { useWorkflowRealtime } from '@/hooks/useWorkflowNotifications';
-import { useMarkMyInAppMessageRead } from '@/hooks/queries/in-app-messages';
-import { useMarkAllInboxMessagesRead } from '@/hooks/queries/inbox';
 import { config } from '@/config';
 import NProgress from '@/components/NProgress';
 import Watermark from '@/components/Watermark';
@@ -35,8 +33,6 @@ const QuickChatButton = lazy(() => import('@/components/QuickChatButton'));
 const CallOverlayHost = lazy(() => import('@/webrtc/CallOverlayHost'));
 const ChatNotifierHost = lazy(() => import('@/pages/chat/ChatNotifierHost'));
 const LockScreen = lazy(() => import('@/components/LockScreen').then((m) => ({ default: m.LockScreen })));
-// 公告详情弹窗拖 FileAttachment→FilePreviewModal 依赖链，改为打开时按需加载
-const AnnouncementDetailModal = lazy(() => import('@/components/AnnouncementDetailModal'));
 // 偏好抽屉正文（ColorPicker / Radio / Select 等仅此处使用）首次打开时才下载
 const PreferencesSheetBody = lazy(() => import('./admin/PreferencesSheetBody'));
 const FeedbackWidget = lazy(() =>
@@ -48,9 +44,6 @@ const ShortcutsModal = lazy(() =>
 const LockPasswordModal = lazy(() =>
   import('./admin/LayoutModals').then(({ LockPasswordModal }) => ({ default: LockPasswordModal })),
 );
-const MessageDetailModal = lazy(() =>
-  import('./admin/LayoutModals').then(({ MessageDetailModal }) => ({ default: MessageDetailModal })),
-);
 const TaskTray = lazy(() => import('@/components/TaskTray'));
 import { TabSwitcher } from './TabSwitcher';
 import { TabBarItem } from './admin/TabBarItem';
@@ -58,7 +51,7 @@ import { useLockScreen } from '@/hooks/useLockScreen';
 import { useFavoriteMenus } from '@/hooks/useFavoriteMenus';
 import { useRecentMenus } from '@/hooks/useRecentMenus';
 import { usePageTracker } from '@/hooks/usePageTracker';
-import { findNavItemAncestorKeys, updateMessageRead, computeTabClosableFlags } from './admin/utils';
+import { findNavItemAncestorKeys, computeTabClosableFlags } from './admin/utils';
 import { useMySettings } from '@/hooks/queries/settings-projections';
 import { useFullscreen } from './admin/useFullscreen';
 import { usePreferencesPanel } from './admin/usePreferencesPanel';
@@ -67,8 +60,7 @@ import { useTabsBarScroll } from './admin/useTabsBarScroll';
 import { useAutoHideHeader } from './admin/useAutoHideHeader';
 import { useMaintenanceBanner } from './admin/useMaintenanceBanner';
 import { useTenantSwitch } from './admin/useTenantSwitch';
-import { useInAppNotifications, useChatUnread } from './admin/useInAppNotifications';
-import { useMyAnnouncementDetail } from '@/hooks/queries/announcements';
+import { useNotificationCache, useSetChatUnreadCount } from './admin/useNotificationCache';
 import { useLayoutWs } from './admin/useLayoutWs';
 import { useSidebarOpenKeys } from './admin/useSidebarOpenKeys';
 import { useLayoutShortcuts } from './admin/useLayoutShortcuts';
@@ -289,46 +281,18 @@ export default function AdminLayout({ user, onLogout, menus: menuTree }: AdminLa
 
   // ─── 公告 ──────────────────────────────────────────────────────────────────
   const {
-    inAppMessages,
     setInAppMessages,
-    unreadCount,
     setUnreadCount,
-    announcementUnreadCount,
-    announcementPopVisible,
-    setAnnouncementPopVisible,
-    recentAnnouncements,
-    selectedAnnouncement,
-    setSelectedAnnouncement,
-    messagePopVisible,
-    setMessagePopVisible,
-    selectedMessage,
-    setSelectedMessage,
+    setAnnouncementUnreadCount,
     recentInAppMessageRef,
     fetchRecentAnnouncements,
-    markAnnouncementAsRead,
-    markAllAnnouncementsAsRead,
-    markAllAnnouncementReadPending,
     fetchInAppMessages,
     prependInAppMessage,
     refreshInboxLists,
     applyAnnouncementEvent,
     refetchAfterReconnect,
-  } = useInAppNotifications();
-
-  // 顶栏公告气泡只带导语：打开详情时拉全文（失败静默回退导语充作正文）
-  const announcementDetailQuery = useMyAnnouncementDetail(
-    selectedAnnouncement?.id,
-    selectedAnnouncement !== null,
-    true,
-  );
-  const selectedAnnouncementForModal = selectedAnnouncement
-    ? announcementDetailQuery.data
-      ? { ...announcementDetailQuery.data, isRead: selectedAnnouncement.isRead }
-      : { ...selectedAnnouncement, content: selectedAnnouncement.excerpt }
-    : null;
-
-  // ─── 聊天未读数 ────────────────────────────────────────────────────────────
-  const { chatUnreadCount, setChatUnreadCount } = useChatUnread();
+  } = useNotificationCache();
+  const setChatUnreadCount = useSetChatUnreadCount();
 
   // ─── 工作流实时刷新 ─────────────────────────────────────────────────────────
   useWorkflowRealtime();
@@ -351,36 +315,6 @@ export default function AdminLayout({ user, onLogout, menus: menuTree }: AdminLa
     navigate,
   });
 
-  const markMyMessageRead = useMarkMyInAppMessageRead();
-  const markAsRead = (id: number) => {
-    markMyMessageRead.mutate(
-      { params: { id } },
-      {
-        onSuccess: () => {
-          setInAppMessages(updateMessageRead(id));
-          setUnreadCount((c) => Math.max(0, c - 1));
-        },
-      },
-    );
-  };
-
-  // 铃铛「全部已读」：与收件箱页共用同一契约操作与失效（列表 / 详情 / 未读数），
-  // 成功回调内同步写入铃铛列表与未读数，避免两个回源 GET 先后到达造成两段跳变
-  const markAllInboxRead = useMarkAllInboxMessagesRead();
-  const markAllAsRead = useCallback(() => {
-    markAllInboxRead.mutate(
-      { body: {} },
-      {
-        onSuccess: () => {
-          setInAppMessages((prev) =>
-            prev.some((m) => !m.isRead) ? prev.map((m) => (m.isRead ? m : { ...m, isRead: true })) : prev,
-          );
-          setUnreadCount(0);
-        },
-      },
-    );
-  }, [markAllInboxRead, setInAppMessages, setUnreadCount]);
-
   const { currentSectionKeys, displayBreadcrumbs } = useBreadcrumbData(
     menuTree,
     location.pathname,
@@ -400,7 +334,7 @@ export default function AdminLayout({ user, onLogout, menus: menuTree }: AdminLa
     setIsContentFullscreen,
   });
 
-  const navItems = useNavItems(menuTree, chatUnreadCount);
+  const navItems = useNavItems(menuTree);
 
   const handleSidebarOpenChange = useCallback(
     ({ openKeys: nextOpenKeys }: { openKeys?: (string | number)[] }) => {
@@ -422,7 +356,7 @@ export default function AdminLayout({ user, onLogout, menus: menuTree }: AdminLa
       const validSet = new Set([...ancestors, target]);
       setOpenKeys(next.filter((k) => validSet.has(k)));
     },
-    [openKeys, preferences.sidebarAccordion, navItems],
+    [openKeys, preferences.sidebarAccordion, navItems, setOpenKeys],
   );
 
   const { resolveTitle, resolveIcon } = useMenuMaps(menuTree);
@@ -634,27 +568,14 @@ export default function AdminLayout({ user, onLogout, menus: menuTree }: AdminLa
         <TaskTray />
       </Suspense>
       <AnnouncementPopover
-        announcementPopVisible={announcementPopVisible}
-        setAnnouncementPopVisible={setAnnouncementPopVisible}
         fetchRecentAnnouncements={fetchRecentAnnouncements}
-        recentAnnouncements={recentAnnouncements}
-        markAnnouncementAsRead={markAnnouncementAsRead}
-        markAllAnnouncementsAsRead={markAllAnnouncementsAsRead}
-        markAllReadPending={markAllAnnouncementReadPending}
-        setSelectedAnnouncement={setSelectedAnnouncement}
-        announcementUnreadCount={announcementUnreadCount}
+        setAnnouncementUnreadCount={setAnnouncementUnreadCount}
         navigate={navigate}
       />
       <MessagePopover
-        messagePopVisible={messagePopVisible}
-        setMessagePopVisible={setMessagePopVisible}
         fetchInAppMessages={fetchInAppMessages}
-        inAppMessages={inAppMessages}
-        markAsRead={markAsRead}
-        markAllAsRead={markAllAsRead}
-        markAllReadPending={markAllInboxRead.isPending}
-        setSelectedMessage={setSelectedMessage}
-        unreadCount={unreadCount}
+        setInAppMessages={setInAppMessages}
+        setUnreadCount={setUnreadCount}
         navigate={navigate}
       />
       {(preferences.showThemeToggle ?? true) && (
@@ -667,13 +588,7 @@ export default function AdminLayout({ user, onLogout, menus: menuTree }: AdminLa
         setMobilePagesVisible={setMobilePagesVisible}
         mobileQuickPagesPanel={mobileQuickPagesPanel}
       />
-      <MoreDropdown
-        navigate={navigate}
-        announcementUnreadCount={announcementUnreadCount}
-        unreadCount={unreadCount}
-        mode={mode}
-        handleThemeModeChange={handleThemeModeChange}
-      />
+      <MoreDropdown navigate={navigate} mode={mode} handleThemeModeChange={handleThemeModeChange} />
       {(preferences.showFullscreen ?? true) && (
         <Tooltip content={isFullscreen ? '退出全屏' : '全屏显示'} position="bottom" clickTriggerToHide>
           <button
@@ -690,8 +605,6 @@ export default function AdminLayout({ user, onLogout, menus: menuTree }: AdminLa
       <UserDropdown
         user={user}
         navigate={navigate}
-        unreadCount={unreadCount}
-        announcementUnreadCount={announcementUnreadCount}
         feedbackEntryEnabled={feedbackEntryEnabled}
         preferencesEntryEnabled={preferencesEntryEnabled}
         setFeedbackVisible={setFeedbackVisible}
@@ -1014,6 +927,7 @@ export default function AdminLayout({ user, onLogout, menus: menuTree }: AdminLa
               onMouseEnter={handleSidebarMouseEnter}
               onMouseLeave={handleSidebarMouseLeave}
               items={navLayout === 'mixed' ? mixedSidebarItems : navItems}
+              showChatUnread={navLayout === 'vertical'}
               effectiveCollapsed={effectiveCollapsed}
               currentSelectedKeys={currentSelectedKeys}
               openKeys={openKeys}
@@ -1184,24 +1098,7 @@ export default function AdminLayout({ user, onLogout, menus: menuTree }: AdminLa
         <ChatNotifierHost userId={user.id} />
       </Suspense>
 
-      {/* ===== 消息详情 Modal ===== */}
       <ExportConfigHost />
-      {selectedMessage !== null && (
-        <Suspense fallback={null}>
-          <MessageDetailModal selectedMessage={selectedMessage} setSelectedMessage={setSelectedMessage} />
-        </Suspense>
-      )}
-
-      {/* ===== 公告详情 Modal ===== */}
-      {selectedAnnouncement !== null && (
-        <Suspense fallback={null}>
-          <AnnouncementDetailModal
-            announcement={selectedAnnouncementForModal}
-            visible
-            onClose={() => setSelectedAnnouncement(null)}
-          />
-        </Suspense>
-      )}
     </div>
   );
 

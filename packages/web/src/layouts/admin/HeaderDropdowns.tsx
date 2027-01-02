@@ -5,6 +5,8 @@ import type { AdminNavigate } from './navigation';
 import type { ThemeMode } from '@/hooks/useTheme';
 import { usePreferences } from '@/hooks/usePreferences';
 import { useHeaderPopupTrigger } from '@/hooks/useHeaderPopupTrigger';
+import { useMyAnnouncementUnreadCount } from '@/hooks/queries/announcements';
+import { useMyInAppMessageUnreadCount } from '@/hooks/queries/in-app-messages';
 import { themeLabelMap } from './constants';
 
 export function ThemeModeDropdown({
@@ -85,18 +87,16 @@ export function PagesDropdown({
 // 窄屏「更多」下拉：聚合公告 / 消息 / 颜色模式
 export function MoreDropdown({
   navigate,
-  announcementUnreadCount,
-  unreadCount,
   mode,
   handleThemeModeChange,
 }: Readonly<{
   navigate: AdminNavigate;
-  announcementUnreadCount: number;
-  unreadCount: number;
   mode: ThemeMode;
   handleThemeModeChange: (newMode: ThemeMode) => void;
 }>) {
   const { canEditPreference } = usePreferences();
+  const { data: unreadCount = 0 } = useMyInAppMessageUnreadCount();
+  const { data: announcementUnreadCount = 0 } = useMyAnnouncementUnreadCount();
   const [visible, setVisible] = useState(false);
   const { popupKey, popupProps, triggerProps, tooltipEnabled } = useHeaderPopupTrigger({ visible, setVisible });
   return (
