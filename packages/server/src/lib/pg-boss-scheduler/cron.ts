@@ -558,6 +558,7 @@ export async function connectScheduler(provision = false): Promise<void> {
   createdBoss.on('bam', (event) => {
     if (event.status === 'failed') {
       recordSchedulerWarning({
+        type: 'bam_failed',
         message: `异步迁移 ${event.name}（${event.table}）失败：${event.error ?? '未知错误'}`,
         data: { type: 'bam_failed', ...event },
       });

@@ -3,7 +3,7 @@
  * 执行门禁 schedulerExecutesJobs / assertExecutesJobs 同样归属本模块，对外唯一门户是门面 lib/pg-boss-scheduler.ts。
  */
 import { uniquePositiveInts } from '@zenith/shared/core';
-import type { PgBoss, Queue, Warning } from 'pg-boss';
+import type { PgBoss, Queue } from 'pg-boss';
 import type { SystemSchedulerAlertChannel } from '@zenith/shared/chat';
 import type { SystemSchedulerTaskBase } from '@zenith/shared/platform';
 import { SCHEDULER_WARNING_SEVERE_TYPES, schedulerWarningLabel } from '@zenith/shared/platform';
@@ -26,9 +26,20 @@ export interface SchedulerWarningRecord {
 const SCHEDULER_WARNINGS_LIMIT = 20;
 const recentSchedulerWarnings: SchedulerWarningRecord[] = [];
 
-export function recordSchedulerWarning(warning: Warning): void {
+export interface SchedulerWarningInput {
+  type: string;
+  message: string;
+  data?: object;
+}
+
+export function recordSchedulerWarning(warning: SchedulerWarningInput): void {
   const data = (warning.data ?? {}) as { type?: unknown };
-  const type = typeof data.type === 'string' ? data.type : 'unknown';
+  const type =
+    typeof warning.type === 'string' && warning.type
+      ? warning.type
+      : typeof data.type === 'string'
+        ? data.type
+        : 'unknown';
   const record: SchedulerWarningRecord = { type, message: warning.message, at: formatDateTime(new Date()) };
   // 同类同文案只保留最新一条，避免每个维护周期重复刷屏
   const existing = recentSchedulerWarnings.findIndex((w) => w.type === type && w.message === warning.message);
@@ -322,6 +333,7 @@ export async function refreshSchedulerHealth(): Promise<void> {
       .filter(Boolean)
       .join('；');
     recordSchedulerWarning({
+      type: 'schema_drift',
       message: `pg-boss schema v${schemaVersion} 存在漂移：${summary}（运行 pnpm exec pg-boss doctor 查看修复语句）`,
       data: { type: 'schema_drift', issues },
     });

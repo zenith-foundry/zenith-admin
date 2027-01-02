@@ -20,12 +20,12 @@
   "dependencies": {
     "@zenith/shared": "workspace:*",
     "dayjs": "^1.11.23",
-    "hono": "^5.0.5",
+    "hono": "^5.0.7",
     "jsep": "^1.6.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
-    "tsc-alias": "^1.9.12",
+    "tsc-alias": "^1.9.13",
     "vitest": "^5.1.2"
   }
 }
