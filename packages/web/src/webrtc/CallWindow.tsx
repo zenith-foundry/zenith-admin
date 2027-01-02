@@ -138,11 +138,12 @@ export function CallWindow({ snapshot, self }: Readonly<{ snapshot: CallSnapshot
         style={{
           flex: 1,
           minHeight: 0,
+          overflowY: 'auto',
           padding: '0 20px 12px',
           display: 'grid',
           gap: 12,
           gridTemplateColumns: `repeat(${cols}, 1fr)`,
-          alignContent: 'center',
+          alignContent: 'safe center',
           justifyItems: 'stretch',
         }}
       >
