@@ -4,6 +4,19 @@
 
 ---
 
+## v4.42.0 - 2027-01-02
+
+### Changed
+
+- 数据库：按当前完整 schema 重建 `0000_security-bootstrap`、`0001_baseline`、`0002_integrity-triggers`、`0003_rls-enforcement` 四条基准迁移，移除 `0004`–`0020` 增量迁移与历史快照。
+- 数据库：将应用搭建平台 schema / 发布角色 / 不可变触发器、权限版本推进函数与触发器、任务配置快照租户一致性触发器、任务摘要函数与生成列统一收敛到基准迁移，并同步最新租户表 `FORCE ROW LEVEL SECURITY` 清单与 RLS 策略。
+
+### 升级说明
+
+- **数据库迁移基线已重建，旧库 `__drizzle_migrations` 记录与新迁移链不兼容。** 已有环境升级前请备份数据并停止全部 API / Worker / `all` 进程，按[迁移基线重建](../guide/deployment.md#迁移基线重建)指引在空库执行 `pnpm run db:migrate` 与 `pnpm run db:seed`，再导入业务数据；全新安装不受影响。
+
+---
+
 ## v4.41.0 - 2027-01-02
 
 ### Added
