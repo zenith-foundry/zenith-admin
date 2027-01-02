@@ -1,2 +1,0 @@
-DROP INDEX "async_tasks_payload_trgm_idx";--> statement-breakpoint
-CREATE INDEX "async_tasks_search_payload_trgm_idx" ON "async_tasks" USING gin ((("payload" - 'configurationCapture' - 'configurationCaptures')::text) gin_trgm_ops);

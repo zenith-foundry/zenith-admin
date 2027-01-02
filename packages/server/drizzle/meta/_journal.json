@@ -5,148 +5,29 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1798597677051,
+      "when": 1798879118435,
       "tag": "0000_security-bootstrap",
       "breakpoints": true
     },
     {
       "idx": 1,
       "version": "7",
-      "when": 1798597707283,
+      "when": 1798879153730,
       "tag": "0001_baseline",
       "breakpoints": true
     },
     {
       "idx": 2,
       "version": "7",
-      "when": 1798597724649,
+      "when": 1798879159875,
       "tag": "0002_integrity-triggers",
       "breakpoints": true
     },
     {
       "idx": 3,
       "version": "7",
-      "when": 1798597730947,
+      "when": 1798879163048,
       "tag": "0003_rls-enforcement",
-      "breakpoints": true
-    },
-    {
-      "idx": 4,
-      "version": "7",
-      "when": 1798600795010,
-      "tag": "0004_married_talisman",
-      "breakpoints": true
-    },
-    {
-      "idx": 5,
-      "version": "7",
-      "when": 1798609623631,
-      "tag": "0005_pink_bishop",
-      "breakpoints": true
-    },
-    {
-      "idx": 6,
-      "version": "7",
-      "when": 1798609676449,
-      "tag": "0006_app-builder-runtime",
-      "breakpoints": true
-    },
-    {
-      "idx": 7,
-      "version": "7",
-      "when": 1798616278157,
-      "tag": "0007_tan_chimera",
-      "breakpoints": true
-    },
-    {
-      "idx": 8,
-      "version": "7",
-      "when": 1798617191938,
-      "tag": "0008_classy_misty_knight",
-      "breakpoints": true
-    },
-    {
-      "idx": 9,
-      "version": "7",
-      "when": 1798678125150,
-      "tag": "0009_huge_mastermind",
-      "breakpoints": true
-    },
-    {
-      "idx": 10,
-      "version": "7",
-      "when": 1798678962789,
-      "tag": "0010_conscious_cerebro",
-      "breakpoints": true
-    },
-    {
-      "idx": 11,
-      "version": "7",
-      "when": 1798680640604,
-      "tag": "0011_living_stingray",
-      "breakpoints": true
-    },
-    {
-      "idx": 12,
-      "version": "7",
-      "when": 1798690320391,
-      "tag": "0012_exotic_the_initiative",
-      "breakpoints": true
-    },
-    {
-      "idx": 13,
-      "version": "7",
-      "when": 1798704119857,
-      "tag": "0013_permission_versions",
-      "breakpoints": true
-    },
-    {
-      "idx": 14,
-      "version": "7",
-      "when": 1798704904350,
-      "tag": "0014_task_configuration_snapshots",
-      "breakpoints": true
-    },
-    {
-      "idx": 15,
-      "version": "7",
-      "when": 1798705131697,
-      "tag": "0015_task_content_search",
-      "breakpoints": true
-    },
-    {
-      "idx": 16,
-      "version": "7",
-      "when": 1798706009938,
-      "tag": "0016_ai_message_tree",
-      "breakpoints": true
-    },
-    {
-      "idx": 17,
-      "version": "7",
-      "when": 1798706585453,
-      "tag": "0017_bounded_search",
-      "breakpoints": true
-    },
-    {
-      "idx": 18,
-      "version": "7",
-      "when": 1798708610637,
-      "tag": "0018_seek_order_indexes",
-      "breakpoints": true
-    },
-    {
-      "idx": 19,
-      "version": "7",
-      "when": 1798719962112,
-      "tag": "0019_cooing_slipstream",
-      "breakpoints": true
-    },
-    {
-      "idx": 20,
-      "version": "7",
-      "when": 1798720629107,
-      "tag": "0020_wise_killer_shrike",
       "breakpoints": true
     }
   ]

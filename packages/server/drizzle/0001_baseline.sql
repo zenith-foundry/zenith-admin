@@ -1101,6 +1101,13 @@ CREATE TABLE "data_mask_policies" (
 	CONSTRAINT "data_mask_policies_entity_field_unique" UNIQUE("entity","field")
 );
 --> statement-breakpoint
+CREATE TABLE "async_task_configuration_snapshots" (
+	"task_id" integer PRIMARY KEY NOT NULL,
+	"snapshot" jsonb NOT NULL,
+	"tenant_id" integer
+);
+--> statement-breakpoint
+ALTER TABLE "async_task_configuration_snapshots" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "async_task_items" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "async_task_items_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"task_id" integer NOT NULL,
@@ -1146,12 +1153,15 @@ CREATE TABLE "async_tasks" (
 	"title" varchar(128) NOT NULL,
 	"status" "async_task_status" DEFAULT 'pending' NOT NULL,
 	"payload" jsonb DEFAULT '{}'::jsonb NOT NULL,
+	"import_entity" text GENERATED ALWAYS AS (case when task_type in ('data-import', 'data-import-preview') then payload ->> 'entity' end) STORED,
 	"total_count" integer,
 	"processed_count" integer DEFAULT 0 NOT NULL,
 	"failed_count" integer DEFAULT 0 NOT NULL,
 	"progress_note" varchar(256),
 	"checkpoint" jsonb,
 	"result" jsonb,
+	"payload_summary" jsonb GENERATED ALWAYS AS (async_task_data_summary(payload)) STORED,
+	"result_summary" jsonb GENERATED ALWAYS AS (async_task_data_summary(result)) STORED,
 	"error_message" text,
 	"cancel_requested" boolean DEFAULT false NOT NULL,
 	"attempts" integer DEFAULT 0 NOT NULL,
@@ -1976,6 +1986,11 @@ CREATE TABLE "identity_permission_policies" (
 );
 --> statement-breakpoint
 ALTER TABLE "identity_permission_policies" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
+CREATE TABLE "identity_permission_versions" (
+	"user_key" integer PRIMARY KEY NOT NULL,
+	"version" uuid DEFAULT gen_random_uuid() NOT NULL
+);
+--> statement-breakpoint
 CREATE TABLE "identity_role_versions" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "identity_role_versions_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"role_id" integer NOT NULL,
@@ -5640,7 +5655,9 @@ CREATE TABLE "ai_messages" (
 	"kb_references" jsonb,
 	"images" jsonb,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	"tenant_id" integer
+	"tenant_id" integer,
+	CONSTRAINT "ai_messages_conversation_message" UNIQUE("conversation_id","id"),
+	CONSTRAINT "ai_messages_parent_precedes_child" CHECK ("ai_messages"."parent_id" < "ai_messages"."id")
 );
 --> statement-breakpoint
 ALTER TABLE "ai_messages" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
@@ -6434,7 +6451,8 @@ CREATE TABLE "members" (
 	"nickname" varchar(32) NOT NULL,
 	"avatar" varchar(256),
 	"gender" varchar(20),
-	"birthday" varchar(20),
+	"birthday" date,
+	"birthday_month_day" integer GENERATED ALWAYS AS (extract(month from birthday)::integer * 100 + extract(day from birthday)::integer) STORED,
 	"status" "member_status" DEFAULT 'active' NOT NULL,
 	"level_id" integer,
 	"vip_expire_at" timestamp with time zone,
@@ -6670,6 +6688,123 @@ CREATE TABLE "client_devices" (
 	CONSTRAINT "client_devices_device_id_unique" UNIQUE("device_id")
 );
 --> statement-breakpoint
+CREATE TABLE "app_builder_apps" (
+	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "app_builder_apps_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
+	"tenant_id" integer,
+	"key" varchar(32) NOT NULL,
+	"name" varchar(100) NOT NULL,
+	"draft" jsonb NOT NULL,
+	"draft_delivery" jsonb,
+	"revision" integer DEFAULT 1 NOT NULL,
+	"active_version" integer,
+	"created_by" integer,
+	"updated_by" integer,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "app_builder_apps_tenant_key_unique" UNIQUE NULLS NOT DISTINCT("tenant_id","key")
+);
+--> statement-breakpoint
+ALTER TABLE "app_builder_apps" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
+CREATE TABLE "app_builder_model_tables" (
+	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "app_builder_model_tables_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
+	"tenant_id" integer,
+	"app_id" integer NOT NULL,
+	"model_key" varchar(32) NOT NULL,
+	"table_name" varchar(63) NOT NULL,
+	"model" jsonb NOT NULL,
+	"release_version" integer NOT NULL,
+	"created_by" integer,
+	"updated_by" integer,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "app_builder_model_tables_app_model_unique" UNIQUE("app_id","model_key"),
+	CONSTRAINT "app_builder_model_tables_table_name_unique" UNIQUE("table_name")
+);
+--> statement-breakpoint
+ALTER TABLE "app_builder_model_tables" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
+CREATE TABLE "app_builder_publication_inputs" (
+	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "app_builder_publication_inputs_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
+	"tenant_id" integer,
+	"app_id" integer NOT NULL,
+	"task_id" integer NOT NULL,
+	"input" jsonb NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "app_builder_publication_inputs_task_unique" UNIQUE("task_id")
+);
+--> statement-breakpoint
+ALTER TABLE "app_builder_publication_inputs" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
+CREATE TABLE "app_builder_recovery_rows" (
+	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "app_builder_recovery_rows_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
+	"tenant_id" integer,
+	"app_id" integer NOT NULL,
+	"version" integer NOT NULL,
+	"model_key" varchar(32) NOT NULL,
+	"record_id" integer NOT NULL,
+	"snapshot" jsonb NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "app_builder_recovery_row_unique" UNIQUE("app_id","version","model_key","record_id")
+);
+--> statement-breakpoint
+ALTER TABLE "app_builder_recovery_rows" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
+CREATE TABLE "app_builder_releases" (
+	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "app_builder_releases_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
+	"tenant_id" integer,
+	"app_id" integer NOT NULL,
+	"version" integer NOT NULL,
+	"revision" integer NOT NULL,
+	"definition" jsonb NOT NULL,
+	"manifest" jsonb NOT NULL,
+	"checksum" varchar(64) NOT NULL,
+	"migration" jsonb,
+	"recovery" jsonb,
+	"restored_from" integer,
+	"publication_task_id" integer,
+	"delivery" jsonb,
+	"created_by" integer,
+	"updated_by" integer,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "app_builder_releases_app_version_unique" UNIQUE("app_id","version"),
+	CONSTRAINT "app_builder_releases_publication_task_unique" UNIQUE("publication_task_id")
+);
+--> statement-breakpoint
+ALTER TABLE "app_builder_releases" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
+CREATE TABLE "app_builder_audit" (
+	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "app_builder_audit_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
+	"tenant_id" integer,
+	"app_id" integer NOT NULL,
+	"model" varchar(32),
+	"record_id" integer,
+	"event" varchar(48) NOT NULL,
+	"actor_id" integer,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
+ALTER TABLE "app_builder_audit" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
+CREATE TABLE "app_builder_changes" (
+	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "app_builder_changes_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
+	"tenant_id" integer,
+	"app_id" integer NOT NULL,
+	"model" varchar(32) NOT NULL,
+	"record_id" integer NOT NULL,
+	"action" varchar(32) NOT NULL,
+	"release_version" integer NOT NULL,
+	"record_revision" integer NOT NULL,
+	"values" jsonb NOT NULL,
+	"plan" jsonb,
+	"workflow_definition_id" integer,
+	"workflow_instance_id" integer,
+	"workflow_approver_id" integer,
+	"status" varchar(16) DEFAULT 'pending' NOT NULL,
+	"revision" integer DEFAULT 1 NOT NULL,
+	"requested_by" integer NOT NULL,
+	"decided_by" integer,
+	"decided_at" timestamp with time zone,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
+ALTER TABLE "app_builder_changes" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "deploy_releases" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "deploy_releases_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"app_id" integer NOT NULL,
@@ -7665,6 +7800,7 @@ CREATE TABLE "report_folders" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "report_folders_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"tenant_id" integer,
 	"parent_id" integer,
+	"ancestor_ids" integer[] DEFAULT '{}' NOT NULL,
 	"name" varchar(64) NOT NULL,
 	"resource_type" "report_resource_type" NOT NULL,
 	"owner_id" integer,
@@ -11021,6 +11157,8 @@ CREATE UNIQUE INDEX "members_email_unique" ON "members" USING btree ("email") WH
 CREATE UNIQUE INDEX "members_username_unique" ON "members" USING btree ("username") WHERE "members"."deleted_at" is null;--> statement-breakpoint
 CREATE UNIQUE INDEX "members_invite_code_unique" ON "members" USING btree ("invite_code") WHERE "members"."invite_code" is not null;--> statement-breakpoint
 CREATE UNIQUE INDEX "client_devices_push_reg_unique" ON "client_devices" USING btree ("push_provider","push_registration_id");--> statement-breakpoint
+CREATE UNIQUE INDEX "app_builder_changes_pending_record_uq" ON "app_builder_changes" USING btree ("app_id","model","record_id") WHERE "app_builder_changes"."status" = 'pending';--> statement-breakpoint
+CREATE UNIQUE INDEX "app_builder_changes_workflow_instance_uq" ON "app_builder_changes" USING btree ("workflow_instance_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "deploy_releases_current_unique" ON "deploy_releases" USING btree ("target_id","host_id") WHERE "deploy_releases"."is_current" = true;--> statement-breakpoint
 CREATE UNIQUE INDEX "deploy_runs_target_active_unique" ON "deploy_runs" USING btree ("target_id") WHERE "deploy_runs"."status" in ('pending', 'running');--> statement-breakpoint
 CREATE UNIQUE INDEX "mp_accounts_tenant_appid_uq" ON "mp_accounts" USING btree (coalesce("tenant_id", 0),"app_id");--> statement-breakpoint
@@ -11280,6 +11418,8 @@ ALTER TABLE "upload_sessions" ADD CONSTRAINT "upload_sessions_created_by_users_i
 ALTER TABLE "upload_sessions" ADD CONSTRAINT "upload_sessions_updated_by_users_id_fk" FOREIGN KEY ("updated_by") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "data_mask_policies" ADD CONSTRAINT "data_mask_policies_created_by_users_id_fk" FOREIGN KEY ("created_by") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "data_mask_policies" ADD CONSTRAINT "data_mask_policies_updated_by_users_id_fk" FOREIGN KEY ("updated_by") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "async_task_configuration_snapshots" ADD CONSTRAINT "async_task_configuration_snapshots_task_id_async_tasks_id_fk" FOREIGN KEY ("task_id") REFERENCES "public"."async_tasks"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "async_task_configuration_snapshots" ADD CONSTRAINT "async_task_configuration_snapshots_tenant_id_tenants_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenants"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "async_task_items" ADD CONSTRAINT "async_task_items_task_id_async_tasks_id_fk" FOREIGN KEY ("task_id") REFERENCES "public"."async_tasks"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "async_task_items" ADD CONSTRAINT "async_task_items_tenant_id_tenants_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenants"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "async_task_subjects" ADD CONSTRAINT "async_task_subjects_task_id_async_tasks_id_fk" FOREIGN KEY ("task_id") REFERENCES "public"."async_tasks"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -12010,6 +12150,7 @@ ALTER TABLE "ai_knowledge_bases" ADD CONSTRAINT "ai_knowledge_bases_user_id_user
 ALTER TABLE "ai_knowledge_bases" ADD CONSTRAINT "ai_knowledge_bases_tenant_id_tenants_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenants"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "ai_messages" ADD CONSTRAINT "ai_messages_conversation_id_ai_conversations_id_fk" FOREIGN KEY ("conversation_id") REFERENCES "public"."ai_conversations"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "ai_messages" ADD CONSTRAINT "ai_messages_tenant_id_tenants_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenants"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "ai_messages" ADD CONSTRAINT "ai_messages_parent_in_conversation" FOREIGN KEY ("conversation_id","parent_id") REFERENCES "public"."ai_messages"("conversation_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "ai_prompt_template_versions" ADD CONSTRAINT "ai_prompt_template_versions_template_id_ai_prompt_templates_id_fk" FOREIGN KEY ("template_id") REFERENCES "public"."ai_prompt_templates"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "ai_prompt_template_versions" ADD CONSTRAINT "ai_prompt_template_versions_created_by_users_id_fk" FOREIGN KEY ("created_by") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "ai_prompt_template_versions" ADD CONSTRAINT "ai_prompt_template_versions_tenant_id_tenants_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenants"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -12146,6 +12287,26 @@ ALTER TABLE "app_releases" ADD CONSTRAINT "app_releases_updated_by_users_id_fk" 
 ALTER TABLE "client_apps" ADD CONSTRAINT "client_apps_created_by_users_id_fk" FOREIGN KEY ("created_by") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "client_apps" ADD CONSTRAINT "client_apps_updated_by_users_id_fk" FOREIGN KEY ("updated_by") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "client_devices" ADD CONSTRAINT "client_devices_app_id_client_apps_id_fk" FOREIGN KEY ("app_id") REFERENCES "public"."client_apps"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "app_builder_apps" ADD CONSTRAINT "app_builder_apps_tenant_id_tenants_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenants"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "app_builder_apps" ADD CONSTRAINT "app_builder_apps_created_by_users_id_fk" FOREIGN KEY ("created_by") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "app_builder_apps" ADD CONSTRAINT "app_builder_apps_updated_by_users_id_fk" FOREIGN KEY ("updated_by") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "app_builder_model_tables" ADD CONSTRAINT "app_builder_model_tables_tenant_id_tenants_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenants"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "app_builder_model_tables" ADD CONSTRAINT "app_builder_model_tables_app_id_app_builder_apps_id_fk" FOREIGN KEY ("app_id") REFERENCES "public"."app_builder_apps"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "app_builder_model_tables" ADD CONSTRAINT "app_builder_model_tables_created_by_users_id_fk" FOREIGN KEY ("created_by") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "app_builder_model_tables" ADD CONSTRAINT "app_builder_model_tables_updated_by_users_id_fk" FOREIGN KEY ("updated_by") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "app_builder_publication_inputs" ADD CONSTRAINT "app_builder_publication_inputs_tenant_id_tenants_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenants"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "app_builder_publication_inputs" ADD CONSTRAINT "app_builder_publication_inputs_app_id_app_builder_apps_id_fk" FOREIGN KEY ("app_id") REFERENCES "public"."app_builder_apps"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "app_builder_publication_inputs" ADD CONSTRAINT "app_builder_publication_inputs_task_id_async_tasks_id_fk" FOREIGN KEY ("task_id") REFERENCES "public"."async_tasks"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "app_builder_recovery_rows" ADD CONSTRAINT "app_builder_recovery_rows_tenant_id_tenants_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenants"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "app_builder_recovery_rows" ADD CONSTRAINT "app_builder_recovery_rows_app_id_app_builder_apps_id_fk" FOREIGN KEY ("app_id") REFERENCES "public"."app_builder_apps"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "app_builder_releases" ADD CONSTRAINT "app_builder_releases_tenant_id_tenants_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenants"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "app_builder_releases" ADD CONSTRAINT "app_builder_releases_app_id_app_builder_apps_id_fk" FOREIGN KEY ("app_id") REFERENCES "public"."app_builder_apps"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "app_builder_releases" ADD CONSTRAINT "app_builder_releases_created_by_users_id_fk" FOREIGN KEY ("created_by") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "app_builder_releases" ADD CONSTRAINT "app_builder_releases_updated_by_users_id_fk" FOREIGN KEY ("updated_by") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "app_builder_audit" ADD CONSTRAINT "app_builder_audit_tenant_id_tenants_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenants"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "app_builder_audit" ADD CONSTRAINT "app_builder_audit_app_id_app_builder_apps_id_fk" FOREIGN KEY ("app_id") REFERENCES "public"."app_builder_apps"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "app_builder_changes" ADD CONSTRAINT "app_builder_changes_tenant_id_tenants_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenants"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "app_builder_changes" ADD CONSTRAINT "app_builder_changes_app_id_app_builder_apps_id_fk" FOREIGN KEY ("app_id") REFERENCES "public"."app_builder_apps"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "deploy_releases" ADD CONSTRAINT "deploy_releases_app_id_client_apps_id_fk" FOREIGN KEY ("app_id") REFERENCES "public"."client_apps"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "deploy_releases" ADD CONSTRAINT "deploy_releases_target_id_deploy_targets_id_fk" FOREIGN KEY ("target_id") REFERENCES "public"."deploy_targets"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "deploy_releases" ADD CONSTRAINT "deploy_releases_host_id_ops_hosts_id_fk" FOREIGN KEY ("host_id") REFERENCES "public"."ops_hosts"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -13079,7 +13240,8 @@ CREATE INDEX "upload_sessions_tenant_idx" ON "upload_sessions" USING btree ("ten
 CREATE INDEX "upload_sessions_created_at_idx" ON "upload_sessions" USING btree ("created_at");--> statement-breakpoint
 CREATE INDEX "upload_sessions_status_idx" ON "upload_sessions" USING btree ("status");--> statement-breakpoint
 CREATE INDEX "upload_sessions_module_status_idx" ON "upload_sessions" USING btree ("module","status");--> statement-breakpoint
-CREATE INDEX "async_task_items_task_idx" ON "async_task_items" USING btree ("task_id");--> statement-breakpoint
+CREATE INDEX "async_task_configuration_snapshots_tenant_idx" ON "public"."async_task_configuration_snapshots" USING btree ("tenant_id");--> statement-breakpoint
+CREATE INDEX "async_task_items_task_cursor_idx" ON "async_task_items" USING btree ("task_id","id");--> statement-breakpoint
 CREATE INDEX "async_task_items_task_status_idx" ON "async_task_items" USING btree ("task_id","status");--> statement-breakpoint
 CREATE INDEX "async_task_subjects_entity_idx" ON "async_task_subjects" USING btree ("tenant_id","entity_type","entity_key","task_id");--> statement-breakpoint
 CREATE INDEX "async_task_subjects_task_idx" ON "async_task_subjects" USING btree ("task_id");--> statement-breakpoint
@@ -13091,8 +13253,10 @@ CREATE INDEX "async_tasks_status_lane_run_idx" ON "async_tasks" USING btree ("st
 CREATE INDEX "async_tasks_status_completed_idx" ON "async_tasks" USING btree ("status","completed_at");--> statement-breakpoint
 CREATE INDEX "async_tasks_created_by_idx" ON "async_tasks" USING btree ("created_by");--> statement-breakpoint
 CREATE INDEX "async_tasks_created_at_idx" ON "async_tasks" USING btree ("created_at");--> statement-breakpoint
+CREATE INDEX "async_tasks_tenant_created_idx" ON "async_tasks" USING btree ("tenant_id","created_at");--> statement-breakpoint
+CREATE INDEX "async_tasks_tenant_creator_idx" ON "async_tasks" USING btree ("tenant_id","created_by","id");--> statement-breakpoint
 CREATE INDEX "async_tasks_correlation_idx" ON "async_tasks" USING btree ("correlation_id");--> statement-breakpoint
-CREATE INDEX "async_tasks_payload_trgm_idx" ON "async_tasks" USING gin (("payload"::text) gin_trgm_ops);--> statement-breakpoint
+CREATE INDEX "async_tasks_search_payload_trgm_idx" ON "async_tasks" USING gin ((("payload" - 'configurationCapture' - 'configurationCaptures')::text) gin_trgm_ops);--> statement-breakpoint
 CREATE INDEX "async_tasks_result_trgm_idx" ON "async_tasks" USING gin (("result"::text) gin_trgm_ops);--> statement-breakpoint
 CREATE INDEX "export_daily_usage_period_idx" ON "export_daily_usage" USING btree ("period");--> statement-breakpoint
 CREATE INDEX "export_job_downloads_tenant_idx" ON "export_job_downloads" USING btree ("tenant_id");--> statement-breakpoint
@@ -13291,17 +13455,18 @@ CREATE INDEX "replay_sessions_status_activity_idx" ON "replay_sessions" USING bt
 CREATE INDEX "replay_sessions_tenant_idx" ON "replay_sessions" USING btree ("tenant_id");--> statement-breakpoint
 CREATE INDEX "replay_sessions_user_idx" ON "replay_sessions" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "replay_sessions_member_idx" ON "replay_sessions" USING btree ("member_id");--> statement-breakpoint
+CREATE INDEX "replay_sessions_trigger_types_idx" ON "replay_sessions" USING gin (jsonb_path_query_array("triggers", '$[*].type'));--> statement-breakpoint
 CREATE INDEX "source_maps_release_idx" ON "source_maps" USING btree ("release","file_name");--> statement-breakpoint
 CREATE INDEX "source_maps_tenant_idx" ON "source_maps" USING btree ("tenant_id");--> statement-breakpoint
-CREATE INDEX "user_events_created_idx" ON "user_events" USING btree ("created_at");--> statement-breakpoint
+CREATE INDEX "user_events_created_idx" ON "user_events" USING btree ("created_at","id");--> statement-breakpoint
 CREATE INDEX "user_events_type_idx" ON "user_events" USING btree ("event_type");--> statement-breakpoint
 CREATE INDEX "user_events_name_idx" ON "user_events" USING btree ("event_name");--> statement-breakpoint
-CREATE INDEX "user_events_page_idx" ON "user_events" USING btree ("page_path");--> statement-breakpoint
+CREATE INDEX "user_events_page_idx" ON "user_events" USING btree ("page_path" varchar_pattern_ops);--> statement-breakpoint
 CREATE INDEX "user_events_user_idx" ON "user_events" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "user_events_session_idx" ON "user_events" USING btree ("session_id");--> statement-breakpoint
 CREATE INDEX "user_events_distinct_idx" ON "user_events" USING btree ("distinct_id");--> statement-breakpoint
 CREATE INDEX "user_events_member_idx" ON "user_events" USING btree ("member_id");--> statement-breakpoint
-CREATE INDEX "user_events_tenant_created_type_idx" ON "user_events" USING btree ("tenant_id","created_at","event_type");--> statement-breakpoint
+CREATE INDEX "user_events_tenant_created_type_idx" ON "user_events" USING btree ("tenant_id","created_at","id","event_type");--> statement-breakpoint
 CREATE INDEX "user_events_tenant_created_name_idx" ON "user_events" USING btree ("tenant_id","created_at","event_name");--> statement-breakpoint
 CREATE INDEX "user_events_tenant_distinct_created_idx" ON "user_events" USING btree ("tenant_id","distinct_id","created_at","id");--> statement-breakpoint
 CREATE INDEX "user_events_tenant_app_received_idx" ON "user_events" USING btree ("tenant_id","app_id","received_at");--> statement-breakpoint
@@ -13314,6 +13479,7 @@ CREATE INDEX "user_events_properties_gin_idx" ON "user_events" USING gin ("prope
 CREATE INDEX "user_events_cms_site_created_idx" ON "user_events" USING btree (("properties"->>'cmsSiteId'),"created_at") WHERE "user_events"."properties" @> '{"cmsSchemaVersion":2,"trustedCms":true}'::jsonb;--> statement-breakpoint
 CREATE INDEX "user_events_cms_page_created_idx" ON "user_events" USING btree (("properties"->>'pageViewId'),"created_at") WHERE "user_events"."properties" @> '{"cmsSchemaVersion":2,"trustedCms":true}'::jsonb;--> statement-breakpoint
 CREATE INDEX "user_events_anon_pending_idx" ON "user_events" USING btree ("anonymous_id") WHERE "user_events"."user_id" IS NULL AND "user_events"."member_id" IS NULL AND "user_events"."anonymous_id" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX "announcement_reads_user_announcement_idx" ON "announcement_reads" USING btree ("user_id","announcement_id");--> statement-breakpoint
 CREATE INDEX "announcements_tenant_idx" ON "announcements" USING btree ("tenant_id");--> statement-breakpoint
 CREATE INDEX "announcements_title_trgm_idx" ON "announcements" USING gin ("title" gin_trgm_ops);--> statement-breakpoint
 CREATE INDEX "workflow_approval_slots_activation_idx" ON "workflow_approval_slots" USING btree ("activation_id");--> statement-breakpoint
@@ -13393,6 +13559,8 @@ CREATE INDEX "workflow_task_urges_task_idx" ON "workflow_task_urges" USING btree
 CREATE INDEX "workflow_task_urges_instance_idx" ON "workflow_task_urges" USING btree ("instance_id");--> statement-breakpoint
 CREATE INDEX "workflow_tasks_instance_status_idx" ON "workflow_tasks" USING btree ("instance_id","status");--> statement-breakpoint
 CREATE INDEX "workflow_tasks_assignee_status_idx" ON "workflow_tasks" USING btree ("assignee_id","status");--> statement-breakpoint
+CREATE INDEX "workflow_tasks_assignee_status_created_id_idx" ON "workflow_tasks" USING btree ("assignee_id","status","created_at" DESC NULLS LAST,"id" DESC NULLS LAST);--> statement-breakpoint
+CREATE INDEX "workflow_tasks_assignee_status_action_idx" ON "workflow_tasks" USING btree ("assignee_id","status","action_at" DESC NULLS LAST);--> statement-breakpoint
 CREATE INDEX "workflow_templates_tenant_idx" ON "workflow_templates" USING btree ("tenant_id");--> statement-breakpoint
 CREATE INDEX "workflow_tokens_tenant_idx" ON "workflow_tokens" USING btree ("tenant_id");--> statement-breakpoint
 CREATE INDEX "workflow_tokens_instance_status_idx" ON "workflow_tokens" USING btree ("instance_id","status");--> statement-breakpoint
@@ -13479,6 +13647,7 @@ CREATE INDEX "channel_conversations_user_idx" ON "channel_conversations" USING b
 CREATE INDEX "channel_menus_channel_idx" ON "channel_menus" USING btree ("channel_id");--> statement-breakpoint
 CREATE INDEX "channel_message_targets_user_idx" ON "channel_message_targets" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "channel_messages_channel_idx" ON "channel_messages" USING btree ("channel_id");--> statement-breakpoint
+CREATE INDEX "channel_messages_channel_sent_idx" ON "channel_messages" USING btree ("channel_id","id") WHERE "channel_messages"."status" = 'sent';--> statement-breakpoint
 CREATE INDEX "channel_messages_scheduled_due_idx" ON "channel_messages" USING btree ("scheduled_at") WHERE "channel_messages"."status" = 'scheduled';--> statement-breakpoint
 CREATE INDEX "channel_quick_replies_channel_idx" ON "channel_quick_replies" USING btree ("channel_id");--> statement-breakpoint
 CREATE INDEX "channel_subscriptions_user_idx" ON "channel_subscriptions" USING btree ("user_id");--> statement-breakpoint
@@ -13594,10 +13763,14 @@ CREATE INDEX "ai_agents_user_idx" ON "ai_agents" USING btree ("user_id");--> sta
 CREATE INDEX "ai_arena_votes_user_idx" ON "ai_arena_votes" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "ai_conversations_user_idx" ON "ai_conversations" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "ai_conversations_tenant_idx" ON "ai_conversations" USING btree ("tenant_id");--> statement-breakpoint
+CREATE INDEX "ai_kb_chunks_kb_doc_id_idx" ON "ai_kb_chunks" USING btree ("kb_id","doc_id","id");--> statement-breakpoint
+CREATE INDEX "ai_kb_documents_kb_created_idx" ON "ai_kb_documents" USING btree ("kb_id","created_at" DESC NULLS LAST);--> statement-breakpoint
+CREATE INDEX "ai_kb_documents_kb_source_url_idx" ON "ai_kb_documents" USING btree ("kb_id","source_url");--> statement-breakpoint
 CREATE INDEX "ai_knowledge_bases_user_idx" ON "ai_knowledge_bases" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "ai_knowledge_bases_name_trgm_idx" ON "ai_knowledge_bases" USING gin ("name" gin_trgm_ops);--> statement-breakpoint
 CREATE INDEX "ai_messages_conversation_idx" ON "ai_messages" USING btree ("conversation_id","created_at");--> statement-breakpoint
-CREATE INDEX "ai_messages_created_at_idx" ON "ai_messages" USING btree ("created_at");--> statement-breakpoint
+CREATE INDEX "ai_messages_siblings_idx" ON "ai_messages" USING btree ("conversation_id","parent_id","role","id");--> statement-breakpoint
+CREATE INDEX "ai_messages_created_at_idx" ON "ai_messages" USING btree ("created_at","id");--> statement-breakpoint
 CREATE INDEX "ai_prompt_templates_user_idx" ON "ai_prompt_templates" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "ai_shared_conversations_conversation_idx" ON "ai_shared_conversations" USING btree ("conversation_id");--> statement-breakpoint
 CREATE INDEX "ai_shared_conversations_user_idx" ON "ai_shared_conversations" USING btree ("user_id");--> statement-breakpoint
@@ -13660,7 +13833,9 @@ CREATE INDEX "member_wallet_transactions_operator_idx" ON "member_wallet_transac
 CREATE INDEX "member_wallet_tx_member_idx" ON "member_wallet_transactions" USING btree ("member_id");--> statement-breakpoint
 CREATE INDEX "member_wallet_tx_biz_idx" ON "member_wallet_transactions" USING btree ("biz_type","biz_id");--> statement-breakpoint
 CREATE INDEX "members_tenant_idx" ON "members" USING btree ("tenant_id");--> statement-breakpoint
+CREATE INDEX "members_active_birthday_idx" ON "members" USING btree ("birthday_month_day") WHERE "members"."status" = 'active' and "members"."deleted_at" is null and "members"."deactivation_requested_at" is null;--> statement-breakpoint
 CREATE INDEX "members_status_idx" ON "members" USING btree ("status");--> statement-breakpoint
+CREATE INDEX "members_tenant_status_level_created_idx" ON "members" USING btree ("tenant_id","status","level_id","created_at");--> statement-breakpoint
 CREATE INDEX "members_invited_by_idx" ON "members" USING btree ("invited_by");--> statement-breakpoint
 CREATE INDEX "members_deactivation_pending_idx" ON "members" USING btree ("deactivation_requested_at") WHERE "members"."deactivation_requested_at" is not null and "members"."deleted_at" is null;--> statement-breakpoint
 CREATE INDEX "members_nickname_trgm_idx" ON "members" USING gin ("nickname" gin_trgm_ops);--> statement-breakpoint
@@ -13673,6 +13848,8 @@ CREATE INDEX "monitor_alert_events_notify_status_idx" ON "monitor_alert_events" 
 CREATE INDEX "monitor_alert_events_handle_status_idx" ON "monitor_alert_events" USING btree ("handle_status");--> statement-breakpoint
 CREATE INDEX "monitor_alert_events_triggered_idx" ON "monitor_alert_events" USING btree ("triggered_at");--> statement-breakpoint
 CREATE INDEX "monitor_alert_events_tenant_idx" ON "monitor_alert_events" USING btree ("tenant_id");--> statement-breakpoint
+CREATE INDEX "monitor_alert_events_tenant_triggered_idx" ON "monitor_alert_events" USING btree ("tenant_id","triggered_at");--> statement-breakpoint
+CREATE INDEX "monitor_alert_events_firing_idx" ON "monitor_alert_events" USING btree ("tenant_id","triggered_at") WHERE "monitor_alert_events"."status" = 'firing';--> statement-breakpoint
 CREATE INDEX "monitor_alert_rules_tenant_idx" ON "monitor_alert_rules" USING btree ("tenant_id");--> statement-breakpoint
 CREATE INDEX "monitor_alert_rules_enabled_idx" ON "monitor_alert_rules" USING btree ("enabled");--> statement-breakpoint
 CREATE INDEX "sql_query_samples_at_idx" ON "sql_query_samples" USING btree ("sampled_at");--> statement-breakpoint
@@ -13683,6 +13860,11 @@ CREATE INDEX "app_artifacts_release_idx" ON "app_artifacts" USING btree ("releas
 CREATE INDEX "app_release_events_app_time_idx" ON "app_release_events" USING btree ("app_id","created_at");--> statement-breakpoint
 CREATE INDEX "client_devices_app_active_idx" ON "client_devices" USING btree ("app_id","last_active_at");--> statement-breakpoint
 CREATE INDEX "client_devices_subject_idx" ON "client_devices" USING btree ("subject_type","subject_id");--> statement-breakpoint
+CREATE INDEX "app_builder_apps_tenant_idx" ON "app_builder_apps" USING btree ("tenant_id");--> statement-breakpoint
+CREATE INDEX "app_builder_model_tables_tenant_idx" ON "app_builder_model_tables" USING btree ("tenant_id");--> statement-breakpoint
+CREATE INDEX "app_builder_releases_tenant_app_idx" ON "app_builder_releases" USING btree ("tenant_id","app_id");--> statement-breakpoint
+CREATE INDEX "app_builder_audit_tenant_app_idx" ON "app_builder_audit" USING btree ("tenant_id","app_id","id");--> statement-breakpoint
+CREATE INDEX "app_builder_changes_tenant_app_idx" ON "app_builder_changes" USING btree ("tenant_id","app_id","model","id");--> statement-breakpoint
 CREATE INDEX "deploy_releases_target_host_idx" ON "deploy_releases" USING btree ("target_id","host_id");--> statement-breakpoint
 CREATE INDEX "deploy_run_hosts_status_started_idx" ON "deploy_run_hosts" USING btree ("status","started_at");--> statement-breakpoint
 CREATE INDEX "deploy_runs_target_created_idx" ON "deploy_runs" USING btree ("target_id","created_at");--> statement-breakpoint
@@ -13805,6 +13987,7 @@ CREATE INDEX "report_delivery_runs_status_completed_idx" ON "report_delivery_run
 CREATE INDEX "report_folders_tenant_type_status_idx" ON "report_folders" USING btree ("tenant_id","resource_type","status");--> statement-breakpoint
 CREATE INDEX "report_folders_parent_sort_idx" ON "report_folders" USING btree ("parent_id","sort");--> statement-breakpoint
 CREATE INDEX "report_folders_owner_idx" ON "report_folders" USING btree ("owner_id");--> statement-breakpoint
+CREATE INDEX "report_folders_ancestor_ids_idx" ON "report_folders" USING gin ("ancestor_ids") WHERE "report_folders"."ancestor_ids" <> '{}'::integer[];--> statement-breakpoint
 CREATE INDEX "report_print_templates_tenant_status_idx" ON "report_print_templates" USING btree ("tenant_id","status");--> statement-breakpoint
 CREATE INDEX "report_print_templates_folder_idx" ON "report_print_templates" USING btree ("folder_id");--> statement-breakpoint
 CREATE INDEX "report_print_templates_owner_idx" ON "report_print_templates" USING btree ("owner_id");--> statement-breakpoint
@@ -13816,6 +13999,7 @@ CREATE INDEX "report_asset_templates_folder_idx" ON "report_asset_templates" USI
 CREATE INDEX "report_asset_templates_owner_idx" ON "report_asset_templates" USING btree ("owner_id");--> statement-breakpoint
 CREATE INDEX "report_asset_usage_logs_resource_time_idx" ON "report_asset_usage_logs" USING btree ("tenant_id","resource_type","resource_id","occurred_at");--> statement-breakpoint
 CREATE INDEX "report_asset_usage_logs_user_time_idx" ON "report_asset_usage_logs" USING btree ("user_id","occurred_at");--> statement-breakpoint
+CREATE INDEX "report_asset_usage_logs_tenant_time_idx" ON "report_asset_usage_logs" USING btree ("tenant_id","occurred_at");--> statement-breakpoint
 CREATE INDEX "report_chatbi_messages_user_idx" ON "report_chatbi_messages" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "report_chatbi_messages_session_time_idx" ON "report_chatbi_messages" USING btree ("session_id","created_at");--> statement-breakpoint
 CREATE INDEX "report_chatbi_messages_tenant_user_time_idx" ON "report_chatbi_messages" USING btree ("tenant_id","user_id","created_at");--> statement-breakpoint
@@ -13862,8 +14046,8 @@ CREATE INDEX "report_query_cost_logs_tenant_time_idx" ON "report_query_cost_logs
 CREATE INDEX "report_query_cost_logs_user_time_idx" ON "report_query_cost_logs" USING btree ("user_id","occurred_at");--> statement-breakpoint
 CREATE INDEX "report_query_cost_logs_dataset_time_idx" ON "report_query_cost_logs" USING btree ("dataset_id","occurred_at");--> statement-breakpoint
 CREATE INDEX "report_query_quotas_enabled_idx" ON "report_query_quotas" USING btree ("tenant_id","enabled");--> statement-breakpoint
-CREATE INDEX "report_resource_acls_resource_idx" ON "report_resource_acls" USING btree ("tenant_id","resource_type","resource_id");--> statement-breakpoint
-CREATE INDEX "report_resource_acls_subject_idx" ON "report_resource_acls" USING btree ("tenant_id","subject_type","subject_id");--> statement-breakpoint
+CREATE INDEX "report_resource_acls_resource_idx" ON "report_resource_acls" USING btree ("tenant_id","resource_type","resource_id","inherit_from_folder");--> statement-breakpoint
+CREATE INDEX "report_resource_acls_subject_idx" ON "report_resource_acls" USING btree ("tenant_id","resource_type","subject_type","subject_id","inherit_from_folder","resource_id");--> statement-breakpoint
 CREATE INDEX "report_resource_acls_expires_idx" ON "report_resource_acls" USING btree ("expires_at");--> statement-breakpoint
 CREATE INDEX "report_resource_transfers_resource_idx" ON "report_resource_transfers" USING btree ("tenant_id","resource_type","resource_id");--> statement-breakpoint
 CREATE INDEX "report_resource_transfers_owner_status_idx" ON "report_resource_transfers" USING btree ("to_owner_id","status","created_at");--> statement-breakpoint
@@ -14137,6 +14321,7 @@ CREATE POLICY "tenant_isolation" ON "managed_files" AS PERMISSIVE FOR ALL TO "ze
 CREATE POLICY "tenant_isolation" ON "upload_chunks" AS PERMISSIVE FOR ALL TO "zenith_app", "zenith_readonly" USING (app_security.is_exempt() OR "upload_chunks"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "upload_chunks"."tenant_id" IS NULL)) WITH CHECK (app_security.is_exempt() OR "upload_chunks"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "upload_chunks"."tenant_id" IS NULL));--> statement-breakpoint
 CREATE POLICY "tenant_isolation" ON "upload_session_bindings" AS PERMISSIVE FOR ALL TO "zenith_app", "zenith_readonly" USING (app_security.is_exempt() OR "upload_session_bindings"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "upload_session_bindings"."tenant_id" IS NULL)) WITH CHECK (app_security.is_exempt() OR "upload_session_bindings"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "upload_session_bindings"."tenant_id" IS NULL));--> statement-breakpoint
 CREATE POLICY "tenant_isolation" ON "upload_sessions" AS PERMISSIVE FOR ALL TO "zenith_app", "zenith_readonly" USING (app_security.is_exempt() OR "upload_sessions"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "upload_sessions"."tenant_id" IS NULL)) WITH CHECK (app_security.is_exempt() OR "upload_sessions"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "upload_sessions"."tenant_id" IS NULL));--> statement-breakpoint
+CREATE POLICY "tenant_isolation" ON "async_task_configuration_snapshots" AS PERMISSIVE FOR ALL TO "zenith_app", "zenith_readonly" USING (app_security.is_exempt() OR "async_task_configuration_snapshots"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "async_task_configuration_snapshots"."tenant_id" IS NULL)) WITH CHECK (app_security.is_exempt() OR "async_task_configuration_snapshots"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "async_task_configuration_snapshots"."tenant_id" IS NULL));--> statement-breakpoint
 CREATE POLICY "tenant_isolation" ON "async_task_items" AS PERMISSIVE FOR ALL TO "zenith_app", "zenith_readonly" USING (app_security.is_exempt() OR "async_task_items"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "async_task_items"."tenant_id" IS NULL)) WITH CHECK (app_security.is_exempt() OR "async_task_items"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "async_task_items"."tenant_id" IS NULL));--> statement-breakpoint
 CREATE POLICY "tenant_isolation" ON "async_task_subjects" AS PERMISSIVE FOR ALL TO "zenith_app", "zenith_readonly" USING (app_security.is_exempt() OR "async_task_subjects"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "async_task_subjects"."tenant_id" IS NULL)) WITH CHECK (app_security.is_exempt() OR "async_task_subjects"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "async_task_subjects"."tenant_id" IS NULL));--> statement-breakpoint
 CREATE POLICY "tenant_isolation" ON "async_tasks" AS PERMISSIVE FOR ALL TO "zenith_app", "zenith_readonly" USING (app_security.is_exempt() OR "async_tasks"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "async_tasks"."tenant_id" IS NULL)) WITH CHECK (app_security.is_exempt() OR "async_tasks"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "async_tasks"."tenant_id" IS NULL));--> statement-breakpoint
@@ -14398,6 +14583,13 @@ CREATE POLICY "tenant_isolation" ON "members" AS PERMISSIVE FOR ALL TO "zenith_a
 CREATE POLICY "tenant_isolation" ON "monitor_alert_events" AS PERMISSIVE FOR ALL TO "zenith_app", "zenith_readonly" USING (app_security.is_exempt() OR "monitor_alert_events"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "monitor_alert_events"."tenant_id" IS NULL)) WITH CHECK (app_security.is_exempt() OR "monitor_alert_events"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "monitor_alert_events"."tenant_id" IS NULL));--> statement-breakpoint
 CREATE POLICY "tenant_isolation" ON "monitor_alert_rules" AS PERMISSIVE FOR ALL TO "zenith_app", "zenith_readonly" USING (app_security.is_exempt() OR "monitor_alert_rules"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "monitor_alert_rules"."tenant_id" IS NULL)) WITH CHECK (app_security.is_exempt() OR "monitor_alert_rules"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "monitor_alert_rules"."tenant_id" IS NULL));--> statement-breakpoint
 CREATE POLICY "tenant_isolation" ON "app_artifacts" AS PERMISSIVE FOR ALL TO "zenith_app", "zenith_readonly" USING (app_security.is_exempt() OR "app_artifacts"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "app_artifacts"."tenant_id" IS NULL)) WITH CHECK (app_security.is_exempt() OR "app_artifacts"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "app_artifacts"."tenant_id" IS NULL));--> statement-breakpoint
+CREATE POLICY "tenant_isolation" ON "app_builder_apps" AS PERMISSIVE FOR ALL TO "zenith_app", "zenith_readonly" USING (app_security.is_exempt() OR "app_builder_apps"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "app_builder_apps"."tenant_id" IS NULL)) WITH CHECK (app_security.is_exempt() OR "app_builder_apps"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "app_builder_apps"."tenant_id" IS NULL));--> statement-breakpoint
+CREATE POLICY "tenant_isolation" ON "app_builder_model_tables" AS PERMISSIVE FOR ALL TO "zenith_app", "zenith_readonly" USING (app_security.is_exempt() OR "app_builder_model_tables"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "app_builder_model_tables"."tenant_id" IS NULL)) WITH CHECK (app_security.is_exempt() OR "app_builder_model_tables"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "app_builder_model_tables"."tenant_id" IS NULL));--> statement-breakpoint
+CREATE POLICY "tenant_isolation" ON "app_builder_publication_inputs" AS PERMISSIVE FOR ALL TO "zenith_app", "zenith_readonly" USING (app_security.is_exempt() OR "app_builder_publication_inputs"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "app_builder_publication_inputs"."tenant_id" IS NULL)) WITH CHECK (app_security.is_exempt() OR "app_builder_publication_inputs"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "app_builder_publication_inputs"."tenant_id" IS NULL));--> statement-breakpoint
+CREATE POLICY "tenant_isolation" ON "app_builder_recovery_rows" AS PERMISSIVE FOR ALL TO "zenith_app", "zenith_readonly" USING (app_security.is_exempt() OR "app_builder_recovery_rows"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "app_builder_recovery_rows"."tenant_id" IS NULL)) WITH CHECK (app_security.is_exempt() OR "app_builder_recovery_rows"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "app_builder_recovery_rows"."tenant_id" IS NULL));--> statement-breakpoint
+CREATE POLICY "tenant_isolation" ON "app_builder_releases" AS PERMISSIVE FOR ALL TO "zenith_app", "zenith_readonly" USING (app_security.is_exempt() OR "app_builder_releases"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "app_builder_releases"."tenant_id" IS NULL)) WITH CHECK (app_security.is_exempt() OR "app_builder_releases"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "app_builder_releases"."tenant_id" IS NULL));--> statement-breakpoint
+CREATE POLICY "tenant_isolation" ON "app_builder_audit" AS PERMISSIVE FOR ALL TO "zenith_app", "zenith_readonly" USING (app_security.is_exempt() OR "app_builder_audit"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "app_builder_audit"."tenant_id" IS NULL)) WITH CHECK (app_security.is_exempt() OR "app_builder_audit"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "app_builder_audit"."tenant_id" IS NULL));--> statement-breakpoint
+CREATE POLICY "tenant_isolation" ON "app_builder_changes" AS PERMISSIVE FOR ALL TO "zenith_app", "zenith_readonly" USING (app_security.is_exempt() OR "app_builder_changes"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "app_builder_changes"."tenant_id" IS NULL)) WITH CHECK (app_security.is_exempt() OR "app_builder_changes"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "app_builder_changes"."tenant_id" IS NULL));--> statement-breakpoint
 CREATE POLICY "tenant_isolation" ON "mp_accounts" AS PERMISSIVE FOR ALL TO "zenith_app", "zenith_readonly" USING (app_security.is_exempt() OR "mp_accounts"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "mp_accounts"."tenant_id" IS NULL)) WITH CHECK (app_security.is_exempt() OR "mp_accounts"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "mp_accounts"."tenant_id" IS NULL));--> statement-breakpoint
 CREATE POLICY "tenant_isolation" ON "mp_auto_replies" AS PERMISSIVE FOR ALL TO "zenith_app", "zenith_readonly" USING (app_security.is_exempt() OR "mp_auto_replies"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "mp_auto_replies"."tenant_id" IS NULL)) WITH CHECK (app_security.is_exempt() OR "mp_auto_replies"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "mp_auto_replies"."tenant_id" IS NULL));--> statement-breakpoint
 CREATE POLICY "tenant_isolation" ON "mp_broadcasts" AS PERMISSIVE FOR ALL TO "zenith_app", "zenith_readonly" USING (app_security.is_exempt() OR "mp_broadcasts"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "mp_broadcasts"."tenant_id" IS NULL)) WITH CHECK (app_security.is_exempt() OR "mp_broadcasts"."tenant_id" = app_security.tenant_id() OR (app_security.is_tenantless() AND "mp_broadcasts"."tenant_id" IS NULL));--> statement-breakpoint

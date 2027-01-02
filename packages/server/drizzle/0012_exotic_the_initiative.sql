@@ -1,1 +1,0 @@
-ALTER TABLE "app_builder_changes" ADD COLUMN "plan" jsonb;

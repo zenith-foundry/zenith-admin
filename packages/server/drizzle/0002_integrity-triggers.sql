@@ -1038,3 +1038,77 @@ CREATE TRIGGER tenant_reference_consistency BEFORE INSERT OR UPDATE OF tenant_id
 --> statement-breakpoint
 CREATE TRIGGER tenant_reference_consistency BEFORE INSERT OR UPDATE OF tenant_id, coupon_id ON "public"."checkin_milestones" FOR EACH ROW EXECUTE FUNCTION app_security.enforce_tenant_references('coupons', 'id', 'coupon_id', 'inherited', 'int');
 --> statement-breakpoint
+
+
+-- 应用搭建平台发布版本不可变保护与最小授权（原 0006 迁移收敛）
+CREATE OR REPLACE FUNCTION app_security.protect_app_builder_release_immutable()
+RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  -- 允许随所属应用 / 租户删除而级联清理；直接改写或删除发布版本仍然拒绝。
+  IF TG_OP = 'DELETE' AND NOT EXISTS (SELECT 1 FROM app_builder_apps WHERE id = OLD.app_id) THEN
+    RETURN OLD;
+  END IF;
+  RAISE EXCEPTION 'app_builder_releases 为不可变发布版本，禁止 %', TG_OP;
+END;
+$$;
+--> statement-breakpoint
+REVOKE ALL ON FUNCTION app_security.protect_app_builder_release_immutable() FROM PUBLIC;
+--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION app_security.protect_app_builder_release_immutable() TO zenith_app;
+--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION app_security.protect_app_builder_release_immutable() TO zenith_app_builder_publisher;
+--> statement-breakpoint
+CREATE TRIGGER app_builder_releases_immutable
+BEFORE UPDATE OR DELETE ON app_builder_releases
+FOR EACH ROW EXECUTE FUNCTION app_security.protect_app_builder_release_immutable();
+--> statement-breakpoint
+
+-- 权限版本推进（原 0013 迁移收敛）：主体 / 角色 / 菜单 / 订阅关系变更时推进版本
+CREATE FUNCTION app_security.advance_permission_version() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+DECLARE
+  previous_key integer;
+  next_key integer;
+BEGIN
+  IF TG_LEVEL = 'STATEMENT' THEN
+    next_key := 0;
+  ELSE
+    IF TG_OP <> 'INSERT' THEN previous_key := (to_jsonb(OLD) ->> TG_ARGV[0])::integer; END IF;
+    IF TG_OP <> 'DELETE' THEN next_key := (to_jsonb(NEW) ->> TG_ARGV[0])::integer; END IF;
+  END IF;
+  INSERT INTO public.identity_permission_versions(user_key, version)
+  SELECT user_key, gen_random_uuid()
+  FROM (SELECT DISTINCT k AS user_key FROM unnest(ARRAY[previous_key, next_key]) AS a(k) WHERE k IS NOT NULL) keys
+  ORDER BY user_key
+  ON CONFLICT (user_key) DO UPDATE SET version = EXCLUDED.version;
+  RETURN NULL;
+END $$;
+--> statement-breakpoint
+CREATE TRIGGER users_permission_version
+AFTER INSERT OR UPDATE OF status, tenant_id, department_id, user_data_scope OR DELETE ON "users"
+FOR EACH ROW EXECUTE FUNCTION app_security.advance_permission_version('id');
+--> statement-breakpoint
+DO $$
+DECLARE
+  name text;
+BEGIN
+  FOREACH name IN ARRAY ARRAY['user_roles', 'user_dept_scopes', 'user_menus', 'user_group_members',
+    'identity_user_permissions', 'identity_access_grants'] LOOP
+    EXECUTE format('CREATE TRIGGER permission_version AFTER INSERT OR UPDATE OR DELETE ON %I FOR EACH ROW EXECUTE FUNCTION app_security.advance_permission_version(%L)', name, 'user_id');
+  END LOOP;
+  FOREACH name IN ARRAY ARRAY['menus', 'roles', 'role_dept_scopes', 'role_menus', 'user_groups', 'user_group_roles',
+    'identity_access_grant_items', 'tenants', 'billing_plans', 'billing_plan_versions', 'billing_plan_version_features'] LOOP
+    EXECUTE format('CREATE TRIGGER permission_version AFTER INSERT OR UPDATE OR DELETE ON %I FOR EACH STATEMENT EXECUTE FUNCTION app_security.advance_permission_version()', name);
+  END LOOP;
+END $$;
+--> statement-breakpoint
+CREATE TRIGGER billing_subscription_permission_version
+AFTER INSERT OR UPDATE OF status, plan_id, plan_version_id, tenant_id OR DELETE ON "billing_subscriptions"
+FOR EACH STATEMENT EXECUTE FUNCTION app_security.advance_permission_version();
+--> statement-breakpoint
+
+-- 任务配置快照租户一致性（原 0014 迁移收敛）
+CREATE TRIGGER tenant_consistency BEFORE INSERT OR UPDATE ON "public"."async_task_configuration_snapshots"
+FOR EACH ROW EXECUTE FUNCTION app_security.enforce_child_tenant('async_tasks', 'id', 'task_id', 'int');
+--> statement-breakpoint

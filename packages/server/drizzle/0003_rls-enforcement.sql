@@ -1,6 +1,6 @@
--- RLS 强制执行与动态分区策略（custom migration）。
--- 静态策略与 ENABLE ROW LEVEL SECURITY 由 Drizzle schema DSL 在 0001_baseline.sql 生成；
--- drizzle-kit 0.31.11 不生成 FORCE ROW LEVEL SECURITY，也无法表达分区子表策略，故保留此步骤。
+-- RLS 强制执行与动态分区策略（custom migration）
+-- 动态分区表的 ENABLE ROW LEVEL SECURITY 与 Drizzle schema DSL 由 0001_baseline.sql 生成，
+-- drizzle-kit 0.31.11 不能生成 FORCE ROW LEVEL SECURITY，也无法表达分区子表策略，故保留此补丁。
 
 ALTER TABLE "public"."ai_agents" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "public"."ai_arena_votes" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
@@ -35,9 +35,17 @@ ALTER TABLE "public"."announcement_recipients" FORCE ROW LEVEL SECURITY;--> stat
 ALTER TABLE "public"."announcements" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "public"."api_access_logs" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "public"."app_artifacts" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "public"."app_builder_apps" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "public"."app_builder_audit" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "public"."app_builder_changes" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "public"."app_builder_model_tables" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "public"."app_builder_publication_inputs" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "public"."app_builder_recovery_rows" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "public"."app_builder_releases" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "public"."app_webhook_attempts" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "public"."app_webhook_deliveries" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "public"."app_webhook_subscriptions" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "public"."async_task_configuration_snapshots" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "public"."async_task_items" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "public"."async_task_subjects" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "public"."async_tasks" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
@@ -457,3 +465,12 @@ BEGIN
     GRANT EXECUTE ON FUNCTION public.pg_stat_statements_reset(oid, oid, bigint) TO zenith_app;
   END IF;
 END $$;
+
+-- 应用搭建平台恢复行仅由发布角色读写（原 0009 迁移收敛）
+REVOKE ALL ON TABLE "public"."app_builder_recovery_rows" FROM "zenith_app", "zenith_readonly", PUBLIC;--> statement-breakpoint
+GRANT SELECT, INSERT ON TABLE "public"."app_builder_recovery_rows" TO "zenith_app_builder_publisher";--> statement-breakpoint
+GRANT USAGE ON SEQUENCE "public"."app_builder_recovery_rows_id_seq" TO "zenith_app_builder_publisher";--> statement-breakpoint
+
+-- 权限版本表只读授权（原 0013 迁移收敛）
+GRANT SELECT ON "identity_permission_versions" TO zenith_app;--> statement-breakpoint
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON "identity_permission_versions" FROM zenith_app;

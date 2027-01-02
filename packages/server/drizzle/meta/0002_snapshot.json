@@ -1,6 +1,6 @@
 {
-  "id": "cfa6a043-eeef-4d79-a9d4-1b17a023fec4",
-  "prevId": "061c48a8-c143-45c1-85b6-0a1277b4856c",
+  "id": "0d971cf7-02eb-4be1-8193-d60661d4ba6c",
+  "prevId": "6d563a7e-5055-4a96-9706-be4acc6f95da",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -7145,6 +7145,92 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.async_task_configuration_snapshots": {
+      "name": "async_task_configuration_snapshots",
+      "schema": "",
+      "columns": {
+        "task_id": {
+          "name": "task_id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "snapshot": {
+          "name": "snapshot",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "async_task_configuration_snapshots_tenant_idx": {
+          "name": "async_task_configuration_snapshots_tenant_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "async_task_configuration_snapshots_task_id_async_tasks_id_fk": {
+          "name": "async_task_configuration_snapshots_task_id_async_tasks_id_fk",
+          "tableFrom": "async_task_configuration_snapshots",
+          "columnsFrom": [
+            "task_id"
+          ],
+          "tableTo": "async_tasks",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "async_task_configuration_snapshots_tenant_id_tenants_id_fk": {
+          "name": "async_task_configuration_snapshots_tenant_id_tenants_id_fk",
+          "tableFrom": "async_task_configuration_snapshots",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "tableTo": "tenants",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "tenant_isolation": {
+          "name": "tenant_isolation",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": [
+            "zenith_app",
+            "zenith_readonly"
+          ],
+          "using": "app_security.is_exempt() OR \"async_task_configuration_snapshots\".\"tenant_id\" = app_security.tenant_id() OR (app_security.is_tenantless() AND \"async_task_configuration_snapshots\".\"tenant_id\" IS NULL)",
+          "withCheck": "app_security.is_exempt() OR \"async_task_configuration_snapshots\".\"tenant_id\" = app_security.tenant_id() OR (app_security.is_tenantless() AND \"async_task_configuration_snapshots\".\"tenant_id\" IS NULL)"
+        }
+      },
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
     "public.async_task_items": {
       "name": "async_task_items",
       "schema": "",
@@ -7233,11 +7319,17 @@
         }
       },
       "indexes": {
-        "async_task_items_task_idx": {
-          "name": "async_task_items_task_idx",
+        "async_task_items_task_cursor_idx": {
+          "name": "async_task_items_task_cursor_idx",
           "columns": [
             {
               "expression": "task_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -7592,6 +7684,16 @@
           "notNull": true,
           "default": "'{}'::jsonb"
         },
+        "import_entity": {
+          "name": "import_entity",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "generated": {
+            "type": "stored",
+            "as": "case when task_type in ('data-import', 'data-import-preview') then payload ->> 'entity' end"
+          }
+        },
         "total_count": {
           "name": "total_count",
           "type": "integer",
@@ -7629,6 +7731,26 @@
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false
+        },
+        "payload_summary": {
+          "name": "payload_summary",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false,
+          "generated": {
+            "type": "stored",
+            "as": "async_task_data_summary(payload)"
+          }
+        },
+        "result_summary": {
+          "name": "result_summary",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false,
+          "generated": {
+            "type": "stored",
+            "as": "async_task_data_summary(result)"
+          }
         },
         "error_message": {
           "name": "error_message",
@@ -7921,6 +8043,54 @@
           "method": "btree",
           "concurrently": false
         },
+        "async_tasks_tenant_created_idx": {
+          "name": "async_tasks_tenant_created_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "async_tasks_tenant_creator_idx": {
+          "name": "async_tasks_tenant_creator_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
         "async_tasks_correlation_idx": {
           "name": "async_tasks_correlation_idx",
           "columns": [
@@ -7936,11 +8106,11 @@
           "method": "btree",
           "concurrently": false
         },
-        "async_tasks_payload_trgm_idx": {
-          "name": "async_tasks_payload_trgm_idx",
+        "async_tasks_search_payload_trgm_idx": {
+          "name": "async_tasks_search_payload_trgm_idx",
           "columns": [
             {
-              "expression": "(\"payload\"::text) gin_trgm_ops",
+              "expression": "((\"payload\" - 'configurationCapture' - 'configurationCaptures')::text) gin_trgm_ops",
               "isExpression": true,
               "asc": true,
               "nulls": "last"
@@ -16462,6 +16632,32 @@
       },
       "checkConstraints": {},
       "isRLSEnabled": true
+    },
+    "public.identity_permission_versions": {
+      "name": "identity_permission_versions",
+      "schema": "",
+      "columns": {
+        "user_key": {
+          "name": "user_key",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
     },
     "public.identity_role_versions": {
       "name": "identity_role_versions",
@@ -26228,6 +26424,21 @@
           "with": {},
           "method": "btree",
           "concurrently": false
+        },
+        "replay_sessions_trigger_types_idx": {
+          "name": "replay_sessions_trigger_types_idx",
+          "columns": [
+            {
+              "expression": "jsonb_path_query_array(\"triggers\", '$[*].type')",
+              "isExpression": true,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "gin",
+          "concurrently": false
         }
       },
       "foreignKeys": {
@@ -26801,6 +27012,12 @@
               "isExpression": false,
               "asc": true,
               "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
             }
           ],
           "isUnique": false,
@@ -26845,7 +27062,8 @@
               "expression": "page_path",
               "isExpression": false,
               "asc": true,
-              "nulls": "last"
+              "nulls": "last",
+              "opclass": "varchar_pattern_ops"
             }
           ],
           "isUnique": false,
@@ -26924,6 +27142,12 @@
             },
             {
               "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -27353,7 +27577,29 @@
           "notNull": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "announcement_reads_user_announcement_idx": {
+          "name": "announcement_reads_user_announcement_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "announcement_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
       "foreignKeys": {
         "announcement_reads_announcement_id_announcements_id_fk": {
           "name": "announcement_reads_announcement_id_announcements_id_fk",
@@ -35344,6 +35590,66 @@
               "expression": "status",
               "isExpression": false,
               "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "workflow_tasks_assignee_status_created_id_idx": {
+          "name": "workflow_tasks_assignee_status_created_id_idx",
+          "columns": [
+            {
+              "expression": "assignee_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "workflow_tasks_assignee_status_action_idx": {
+          "name": "workflow_tasks_assignee_status_action_idx",
+          "columns": [
+            {
+              "expression": "assignee_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "action_at",
+              "isExpression": false,
+              "asc": false,
               "nulls": "last"
             }
           ],
@@ -45087,6 +45393,28 @@
           "isUnique": false,
           "with": {},
           "method": "btree",
+          "concurrently": false
+        },
+        "channel_messages_channel_sent_idx": {
+          "name": "channel_messages_channel_sent_idx",
+          "columns": [
+            {
+              "expression": "channel_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "where": "\"channel_messages\".\"status\" = 'sent'",
           "concurrently": false
         },
         "channel_messages_scheduled_due_idx": {
@@ -58491,7 +58819,35 @@
           "notNull": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "ai_kb_chunks_kb_doc_id_idx": {
+          "name": "ai_kb_chunks_kb_doc_id_idx",
+          "columns": [
+            {
+              "expression": "kb_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "doc_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
       "foreignKeys": {
         "ai_kb_chunks_kb_id_ai_knowledge_bases_id_fk": {
           "name": "ai_kb_chunks_kb_id_ai_knowledge_bases_id_fk",
@@ -58631,7 +58987,50 @@
           "notNull": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "ai_kb_documents_kb_created_idx": {
+          "name": "ai_kb_documents_kb_created_idx",
+          "columns": [
+            {
+              "expression": "kb_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "ai_kb_documents_kb_source_url_idx": {
+          "name": "ai_kb_documents_kb_source_url_idx",
+          "columns": [
+            {
+              "expression": "kb_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "source_url",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
       "foreignKeys": {
         "ai_kb_documents_kb_id_ai_knowledge_bases_id_fk": {
           "name": "ai_kb_documents_kb_id_ai_knowledge_bases_id_fk",
@@ -58998,11 +59397,50 @@
           "method": "btree",
           "concurrently": false
         },
+        "ai_messages_siblings_idx": {
+          "name": "ai_messages_siblings_idx",
+          "columns": [
+            {
+              "expression": "conversation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "parent_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "role",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
         "ai_messages_created_at_idx": {
           "name": "ai_messages_created_at_idx",
           "columns": [
             {
               "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -59040,10 +59478,34 @@
           ],
           "onUpdate": "no action",
           "onDelete": "cascade"
+        },
+        "ai_messages_parent_in_conversation": {
+          "name": "ai_messages_parent_in_conversation",
+          "tableFrom": "ai_messages",
+          "columnsFrom": [
+            "conversation_id",
+            "parent_id"
+          ],
+          "tableTo": "ai_messages",
+          "columnsTo": [
+            "conversation_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "ai_messages_conversation_message": {
+          "name": "ai_messages_conversation_message",
+          "columns": [
+            "conversation_id",
+            "id"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
       "policies": {
         "tenant_isolation": {
           "name": "tenant_isolation",
@@ -59057,7 +59519,12 @@
           "withCheck": "app_security.is_exempt() OR \"ai_messages\".\"tenant_id\" = app_security.tenant_id() OR (app_security.is_tenantless() AND \"ai_messages\".\"tenant_id\" IS NULL)"
         }
       },
-      "checkConstraints": {},
+      "checkConstraints": {
+        "ai_messages_parent_precedes_child": {
+          "name": "ai_messages_parent_precedes_child",
+          "value": "\"ai_messages\".\"parent_id\" < \"ai_messages\".\"id\""
+        }
+      },
       "isRLSEnabled": true
     },
     "public.ai_prompt_template_versions": {
@@ -67287,9 +67754,19 @@
         },
         "birthday": {
           "name": "birthday",
-          "type": "varchar(20)",
+          "type": "date",
           "primaryKey": false,
           "notNull": false
+        },
+        "birthday_month_day": {
+          "name": "birthday_month_day",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "generated": {
+            "type": "stored",
+            "as": "extract(month from birthday)::integer * 100 + extract(day from birthday)::integer"
+          }
         },
         "status": {
           "name": "status",
@@ -67429,6 +67906,22 @@
           "method": "btree",
           "concurrently": false
         },
+        "members_active_birthday_idx": {
+          "name": "members_active_birthday_idx",
+          "columns": [
+            {
+              "expression": "birthday_month_day",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "where": "\"members\".\"status\" = 'active' and \"members\".\"deleted_at\" is null and \"members\".\"deactivation_requested_at\" is null",
+          "concurrently": false
+        },
         "members_phone_unique": {
           "name": "members_phone_unique",
           "columns": [
@@ -67498,6 +67991,39 @@
           "columns": [
             {
               "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "members_tenant_status_level_created_idx": {
+          "name": "members_tenant_status_level_created_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "level_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -67938,6 +68464,49 @@
           "isUnique": false,
           "with": {},
           "method": "btree",
+          "concurrently": false
+        },
+        "monitor_alert_events_tenant_triggered_idx": {
+          "name": "monitor_alert_events_tenant_triggered_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "triggered_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "monitor_alert_events_firing_idx": {
+          "name": "monitor_alert_events_firing_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "triggered_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "where": "\"monitor_alert_events\".\"status\" = 'firing'",
           "concurrently": false
         }
       },
@@ -69750,6 +70319,1250 @@
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
+    },
+    "public.app_builder_apps": {
+      "name": "app_builder_apps",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "name": "app_builder_apps_id_seq",
+            "increment": "1",
+            "minValue": "1",
+            "maxValue": "2147483647",
+            "startWith": "1",
+            "cache": "1",
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
+          }
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "key": {
+          "name": "key",
+          "type": "varchar(32)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "draft": {
+          "name": "draft",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "draft_delivery": {
+          "name": "draft_delivery",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "active_version": {
+          "name": "active_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "app_builder_apps_tenant_idx": {
+          "name": "app_builder_apps_tenant_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "app_builder_apps_tenant_id_tenants_id_fk": {
+          "name": "app_builder_apps_tenant_id_tenants_id_fk",
+          "tableFrom": "app_builder_apps",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "tableTo": "tenants",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "app_builder_apps_created_by_users_id_fk": {
+          "name": "app_builder_apps_created_by_users_id_fk",
+          "tableFrom": "app_builder_apps",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "tableTo": "users",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "set null"
+        },
+        "app_builder_apps_updated_by_users_id_fk": {
+          "name": "app_builder_apps_updated_by_users_id_fk",
+          "tableFrom": "app_builder_apps",
+          "columnsFrom": [
+            "updated_by"
+          ],
+          "tableTo": "users",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "set null"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "app_builder_apps_tenant_key_unique": {
+          "name": "app_builder_apps_tenant_key_unique",
+          "columns": [
+            "tenant_id",
+            "key"
+          ],
+          "nullsNotDistinct": true
+        }
+      },
+      "policies": {
+        "tenant_isolation": {
+          "name": "tenant_isolation",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": [
+            "zenith_app",
+            "zenith_readonly"
+          ],
+          "using": "app_security.is_exempt() OR \"app_builder_apps\".\"tenant_id\" = app_security.tenant_id() OR (app_security.is_tenantless() AND \"app_builder_apps\".\"tenant_id\" IS NULL)",
+          "withCheck": "app_security.is_exempt() OR \"app_builder_apps\".\"tenant_id\" = app_security.tenant_id() OR (app_security.is_tenantless() AND \"app_builder_apps\".\"tenant_id\" IS NULL)"
+        }
+      },
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.app_builder_model_tables": {
+      "name": "app_builder_model_tables",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "name": "app_builder_model_tables_id_seq",
+            "increment": "1",
+            "minValue": "1",
+            "maxValue": "2147483647",
+            "startWith": "1",
+            "cache": "1",
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
+          }
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "app_id": {
+          "name": "app_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "model_key": {
+          "name": "model_key",
+          "type": "varchar(32)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "table_name": {
+          "name": "table_name",
+          "type": "varchar(63)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "model": {
+          "name": "model",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "release_version": {
+          "name": "release_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "app_builder_model_tables_tenant_idx": {
+          "name": "app_builder_model_tables_tenant_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "app_builder_model_tables_tenant_id_tenants_id_fk": {
+          "name": "app_builder_model_tables_tenant_id_tenants_id_fk",
+          "tableFrom": "app_builder_model_tables",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "tableTo": "tenants",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "app_builder_model_tables_app_id_app_builder_apps_id_fk": {
+          "name": "app_builder_model_tables_app_id_app_builder_apps_id_fk",
+          "tableFrom": "app_builder_model_tables",
+          "columnsFrom": [
+            "app_id"
+          ],
+          "tableTo": "app_builder_apps",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "app_builder_model_tables_created_by_users_id_fk": {
+          "name": "app_builder_model_tables_created_by_users_id_fk",
+          "tableFrom": "app_builder_model_tables",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "tableTo": "users",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "set null"
+        },
+        "app_builder_model_tables_updated_by_users_id_fk": {
+          "name": "app_builder_model_tables_updated_by_users_id_fk",
+          "tableFrom": "app_builder_model_tables",
+          "columnsFrom": [
+            "updated_by"
+          ],
+          "tableTo": "users",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "set null"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "app_builder_model_tables_app_model_unique": {
+          "name": "app_builder_model_tables_app_model_unique",
+          "columns": [
+            "app_id",
+            "model_key"
+          ],
+          "nullsNotDistinct": false
+        },
+        "app_builder_model_tables_table_name_unique": {
+          "name": "app_builder_model_tables_table_name_unique",
+          "columns": [
+            "table_name"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {
+        "tenant_isolation": {
+          "name": "tenant_isolation",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": [
+            "zenith_app",
+            "zenith_readonly"
+          ],
+          "using": "app_security.is_exempt() OR \"app_builder_model_tables\".\"tenant_id\" = app_security.tenant_id() OR (app_security.is_tenantless() AND \"app_builder_model_tables\".\"tenant_id\" IS NULL)",
+          "withCheck": "app_security.is_exempt() OR \"app_builder_model_tables\".\"tenant_id\" = app_security.tenant_id() OR (app_security.is_tenantless() AND \"app_builder_model_tables\".\"tenant_id\" IS NULL)"
+        }
+      },
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.app_builder_publication_inputs": {
+      "name": "app_builder_publication_inputs",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "name": "app_builder_publication_inputs_id_seq",
+            "increment": "1",
+            "minValue": "1",
+            "maxValue": "2147483647",
+            "startWith": "1",
+            "cache": "1",
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
+          }
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "app_id": {
+          "name": "app_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "task_id": {
+          "name": "task_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "input": {
+          "name": "input",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "app_builder_publication_inputs_tenant_id_tenants_id_fk": {
+          "name": "app_builder_publication_inputs_tenant_id_tenants_id_fk",
+          "tableFrom": "app_builder_publication_inputs",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "tableTo": "tenants",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "app_builder_publication_inputs_app_id_app_builder_apps_id_fk": {
+          "name": "app_builder_publication_inputs_app_id_app_builder_apps_id_fk",
+          "tableFrom": "app_builder_publication_inputs",
+          "columnsFrom": [
+            "app_id"
+          ],
+          "tableTo": "app_builder_apps",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "app_builder_publication_inputs_task_id_async_tasks_id_fk": {
+          "name": "app_builder_publication_inputs_task_id_async_tasks_id_fk",
+          "tableFrom": "app_builder_publication_inputs",
+          "columnsFrom": [
+            "task_id"
+          ],
+          "tableTo": "async_tasks",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "app_builder_publication_inputs_task_unique": {
+          "name": "app_builder_publication_inputs_task_unique",
+          "columns": [
+            "task_id"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {
+        "tenant_isolation": {
+          "name": "tenant_isolation",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": [
+            "zenith_app",
+            "zenith_readonly"
+          ],
+          "using": "app_security.is_exempt() OR \"app_builder_publication_inputs\".\"tenant_id\" = app_security.tenant_id() OR (app_security.is_tenantless() AND \"app_builder_publication_inputs\".\"tenant_id\" IS NULL)",
+          "withCheck": "app_security.is_exempt() OR \"app_builder_publication_inputs\".\"tenant_id\" = app_security.tenant_id() OR (app_security.is_tenantless() AND \"app_builder_publication_inputs\".\"tenant_id\" IS NULL)"
+        }
+      },
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.app_builder_recovery_rows": {
+      "name": "app_builder_recovery_rows",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "name": "app_builder_recovery_rows_id_seq",
+            "increment": "1",
+            "minValue": "1",
+            "maxValue": "2147483647",
+            "startWith": "1",
+            "cache": "1",
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
+          }
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "app_id": {
+          "name": "app_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "model_key": {
+          "name": "model_key",
+          "type": "varchar(32)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "record_id": {
+          "name": "record_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "snapshot": {
+          "name": "snapshot",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "app_builder_recovery_rows_tenant_id_tenants_id_fk": {
+          "name": "app_builder_recovery_rows_tenant_id_tenants_id_fk",
+          "tableFrom": "app_builder_recovery_rows",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "tableTo": "tenants",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "app_builder_recovery_rows_app_id_app_builder_apps_id_fk": {
+          "name": "app_builder_recovery_rows_app_id_app_builder_apps_id_fk",
+          "tableFrom": "app_builder_recovery_rows",
+          "columnsFrom": [
+            "app_id"
+          ],
+          "tableTo": "app_builder_apps",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "app_builder_recovery_row_unique": {
+          "name": "app_builder_recovery_row_unique",
+          "columns": [
+            "app_id",
+            "version",
+            "model_key",
+            "record_id"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {
+        "tenant_isolation": {
+          "name": "tenant_isolation",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": [
+            "zenith_app",
+            "zenith_readonly"
+          ],
+          "using": "app_security.is_exempt() OR \"app_builder_recovery_rows\".\"tenant_id\" = app_security.tenant_id() OR (app_security.is_tenantless() AND \"app_builder_recovery_rows\".\"tenant_id\" IS NULL)",
+          "withCheck": "app_security.is_exempt() OR \"app_builder_recovery_rows\".\"tenant_id\" = app_security.tenant_id() OR (app_security.is_tenantless() AND \"app_builder_recovery_rows\".\"tenant_id\" IS NULL)"
+        }
+      },
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.app_builder_releases": {
+      "name": "app_builder_releases",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "name": "app_builder_releases_id_seq",
+            "increment": "1",
+            "minValue": "1",
+            "maxValue": "2147483647",
+            "startWith": "1",
+            "cache": "1",
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
+          }
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "app_id": {
+          "name": "app_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "definition": {
+          "name": "definition",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "manifest": {
+          "name": "manifest",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "checksum": {
+          "name": "checksum",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "migration": {
+          "name": "migration",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "recovery": {
+          "name": "recovery",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "restored_from": {
+          "name": "restored_from",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "publication_task_id": {
+          "name": "publication_task_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "delivery": {
+          "name": "delivery",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "app_builder_releases_tenant_app_idx": {
+          "name": "app_builder_releases_tenant_app_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "app_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "app_builder_releases_tenant_id_tenants_id_fk": {
+          "name": "app_builder_releases_tenant_id_tenants_id_fk",
+          "tableFrom": "app_builder_releases",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "tableTo": "tenants",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "app_builder_releases_app_id_app_builder_apps_id_fk": {
+          "name": "app_builder_releases_app_id_app_builder_apps_id_fk",
+          "tableFrom": "app_builder_releases",
+          "columnsFrom": [
+            "app_id"
+          ],
+          "tableTo": "app_builder_apps",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "app_builder_releases_created_by_users_id_fk": {
+          "name": "app_builder_releases_created_by_users_id_fk",
+          "tableFrom": "app_builder_releases",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "tableTo": "users",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "set null"
+        },
+        "app_builder_releases_updated_by_users_id_fk": {
+          "name": "app_builder_releases_updated_by_users_id_fk",
+          "tableFrom": "app_builder_releases",
+          "columnsFrom": [
+            "updated_by"
+          ],
+          "tableTo": "users",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "set null"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "app_builder_releases_app_version_unique": {
+          "name": "app_builder_releases_app_version_unique",
+          "columns": [
+            "app_id",
+            "version"
+          ],
+          "nullsNotDistinct": false
+        },
+        "app_builder_releases_publication_task_unique": {
+          "name": "app_builder_releases_publication_task_unique",
+          "columns": [
+            "publication_task_id"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {
+        "tenant_isolation": {
+          "name": "tenant_isolation",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": [
+            "zenith_app",
+            "zenith_readonly"
+          ],
+          "using": "app_security.is_exempt() OR \"app_builder_releases\".\"tenant_id\" = app_security.tenant_id() OR (app_security.is_tenantless() AND \"app_builder_releases\".\"tenant_id\" IS NULL)",
+          "withCheck": "app_security.is_exempt() OR \"app_builder_releases\".\"tenant_id\" = app_security.tenant_id() OR (app_security.is_tenantless() AND \"app_builder_releases\".\"tenant_id\" IS NULL)"
+        }
+      },
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.app_builder_audit": {
+      "name": "app_builder_audit",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "name": "app_builder_audit_id_seq",
+            "increment": "1",
+            "minValue": "1",
+            "maxValue": "2147483647",
+            "startWith": "1",
+            "cache": "1",
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
+          }
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "app_id": {
+          "name": "app_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "model": {
+          "name": "model",
+          "type": "varchar(32)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "record_id": {
+          "name": "record_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "event": {
+          "name": "event",
+          "type": "varchar(48)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actor_id": {
+          "name": "actor_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "app_builder_audit_tenant_app_idx": {
+          "name": "app_builder_audit_tenant_app_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "app_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "app_builder_audit_tenant_id_tenants_id_fk": {
+          "name": "app_builder_audit_tenant_id_tenants_id_fk",
+          "tableFrom": "app_builder_audit",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "tableTo": "tenants",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "app_builder_audit_app_id_app_builder_apps_id_fk": {
+          "name": "app_builder_audit_app_id_app_builder_apps_id_fk",
+          "tableFrom": "app_builder_audit",
+          "columnsFrom": [
+            "app_id"
+          ],
+          "tableTo": "app_builder_apps",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "tenant_isolation": {
+          "name": "tenant_isolation",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": [
+            "zenith_app",
+            "zenith_readonly"
+          ],
+          "using": "app_security.is_exempt() OR \"app_builder_audit\".\"tenant_id\" = app_security.tenant_id() OR (app_security.is_tenantless() AND \"app_builder_audit\".\"tenant_id\" IS NULL)",
+          "withCheck": "app_security.is_exempt() OR \"app_builder_audit\".\"tenant_id\" = app_security.tenant_id() OR (app_security.is_tenantless() AND \"app_builder_audit\".\"tenant_id\" IS NULL)"
+        }
+      },
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.app_builder_changes": {
+      "name": "app_builder_changes",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "name": "app_builder_changes_id_seq",
+            "increment": "1",
+            "minValue": "1",
+            "maxValue": "2147483647",
+            "startWith": "1",
+            "cache": "1",
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
+          }
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "app_id": {
+          "name": "app_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "model": {
+          "name": "model",
+          "type": "varchar(32)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "record_id": {
+          "name": "record_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "action": {
+          "name": "action",
+          "type": "varchar(32)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "release_version": {
+          "name": "release_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "record_revision": {
+          "name": "record_revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "values": {
+          "name": "values",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "plan": {
+          "name": "plan",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "workflow_definition_id": {
+          "name": "workflow_definition_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "workflow_instance_id": {
+          "name": "workflow_instance_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "workflow_approver_id": {
+          "name": "workflow_approver_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pending'"
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "requested_by": {
+          "name": "requested_by",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "decided_by": {
+          "name": "decided_by",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "decided_at": {
+          "name": "decided_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "app_builder_changes_pending_record_uq": {
+          "name": "app_builder_changes_pending_record_uq",
+          "columns": [
+            {
+              "expression": "app_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "model",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "record_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "where": "\"app_builder_changes\".\"status\" = 'pending'",
+          "concurrently": false
+        },
+        "app_builder_changes_tenant_app_idx": {
+          "name": "app_builder_changes_tenant_app_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "app_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "model",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "app_builder_changes_workflow_instance_uq": {
+          "name": "app_builder_changes_workflow_instance_uq",
+          "columns": [
+            {
+              "expression": "workflow_instance_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "app_builder_changes_tenant_id_tenants_id_fk": {
+          "name": "app_builder_changes_tenant_id_tenants_id_fk",
+          "tableFrom": "app_builder_changes",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "tableTo": "tenants",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "app_builder_changes_app_id_app_builder_apps_id_fk": {
+          "name": "app_builder_changes_app_id_app_builder_apps_id_fk",
+          "tableFrom": "app_builder_changes",
+          "columnsFrom": [
+            "app_id"
+          ],
+          "tableTo": "app_builder_apps",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "tenant_isolation": {
+          "name": "tenant_isolation",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": [
+            "zenith_app",
+            "zenith_readonly"
+          ],
+          "using": "app_security.is_exempt() OR \"app_builder_changes\".\"tenant_id\" = app_security.tenant_id() OR (app_security.is_tenantless() AND \"app_builder_changes\".\"tenant_id\" IS NULL)",
+          "withCheck": "app_security.is_exempt() OR \"app_builder_changes\".\"tenant_id\" = app_security.tenant_id() OR (app_security.is_tenantless() AND \"app_builder_changes\".\"tenant_id\" IS NULL)"
+        }
+      },
+      "checkConstraints": {},
+      "isRLSEnabled": true
     },
     "public.deploy_releases": {
       "name": "deploy_releases",
@@ -82145,6 +83958,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "ancestor_ids": {
+          "name": "ancestor_ids",
+          "type": "integer[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'"
+        },
         "name": {
           "name": "name",
           "type": "varchar(64)",
@@ -82380,6 +84200,22 @@
           "isUnique": false,
           "with": {},
           "method": "btree",
+          "concurrently": false
+        },
+        "report_folders_ancestor_ids_idx": {
+          "name": "report_folders_ancestor_ids_idx",
+          "columns": [
+            {
+              "expression": "ancestor_ids",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "gin",
+          "where": "\"report_folders\".\"ancestor_ids\" <> '{}'::integer[]",
           "concurrently": false
         }
       },
@@ -83417,6 +85253,27 @@
           "columns": [
             {
               "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "occurred_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "report_asset_usage_logs_tenant_time_idx": {
+          "name": "report_asset_usage_logs_tenant_time_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -88640,6 +90497,12 @@
               "isExpression": false,
               "asc": true,
               "nulls": "last"
+            },
+            {
+              "expression": "inherit_from_folder",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
             }
           ],
           "isUnique": false,
@@ -88657,6 +90520,12 @@
               "nulls": "last"
             },
             {
+              "expression": "resource_type",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
               "expression": "subject_type",
               "isExpression": false,
               "asc": true,
@@ -88664,6 +90533,18 @@
             },
             {
               "expression": "subject_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "inherit_from_folder",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "resource_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

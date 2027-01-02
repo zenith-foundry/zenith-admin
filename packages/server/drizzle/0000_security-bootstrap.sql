@@ -151,3 +151,66 @@ BEGIN
     END;
   END IF;
 END $$;
+--> statement-breakpoint
+
+-- 应用搭建平台运行时基础设施（原 0006 迁移收敛）：受控 schema、发布角色与安全上下文函数
+CREATE SCHEMA IF NOT EXISTS app_builder;
+--> statement-breakpoint
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'zenith_app_builder_publisher') THEN
+    CREATE ROLE zenith_app_builder_publisher NOLOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+  END IF;
+END $$;
+--> statement-breakpoint
+GRANT zenith_app TO zenith_app_builder_publisher;
+--> statement-breakpoint
+REVOKE CREATE ON SCHEMA app_builder FROM zenith_app;
+--> statement-breakpoint
+GRANT USAGE ON SCHEMA app_builder TO zenith_app;
+--> statement-breakpoint
+GRANT USAGE, CREATE ON SCHEMA app_builder TO zenith_app_builder_publisher;
+--> statement-breakpoint
+GRANT USAGE ON SCHEMA app_builder TO zenith_readonly;
+--> statement-breakpoint
+
+CREATE OR REPLACE FUNCTION app_security.app_builder_app_id() RETURNS integer
+LANGUAGE sql STABLE PARALLEL SAFE AS $$
+  SELECT NULLIF(current_setting('app.app_builder_app_id', true), '')::integer
+$$;
+--> statement-breakpoint
+
+CREATE OR REPLACE FUNCTION app_security.app_builder_tenant_id() RETURNS integer
+LANGUAGE sql STABLE PARALLEL SAFE AS $$
+  SELECT NULLIF(current_setting('app.app_builder_tenant_id', true), '')::integer
+$$;
+--> statement-breakpoint
+
+REVOKE ALL ON FUNCTION app_security.app_builder_app_id() FROM PUBLIC;
+--> statement-breakpoint
+REVOKE ALL ON FUNCTION app_security.app_builder_tenant_id() FROM PUBLIC;
+--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION app_security.app_builder_app_id() TO zenith_app;
+--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION app_security.app_builder_tenant_id() TO zenith_app;
+--> statement-breakpoint
+
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'zenith_readonly') THEN
+    EXECUTE 'GRANT EXECUTE ON FUNCTION app_security.app_builder_app_id() TO zenith_readonly';
+    EXECUTE 'GRANT EXECUTE ON FUNCTION app_security.app_builder_tenant_id() TO zenith_readonly';
+  END IF;
+END $$;
+--> statement-breakpoint
+GRANT USAGE ON SCHEMA app_security TO zenith_app_builder_publisher;
+--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION app_security.app_builder_app_id() TO zenith_app_builder_publisher;
+--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION app_security.app_builder_tenant_id() TO zenith_app_builder_publisher;
+--> statement-breakpoint
+
+-- 共享 SQL 辅助函数（async_tasks 生成列引用，必须先于 0001_baseline.sql 创建）
+CREATE OR REPLACE FUNCTION "async_task_data_summary"(data jsonb) RETURNS jsonb LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$ SELECT CASE WHEN data IS NULL THEN NULL ELSE COALESCE((SELECT jsonb_object_agg(key, val) FROM (SELECT key, CASE WHEN jsonb_typeof(value) = 'string' THEN to_jsonb(left(value #>> '{}', 200)) ELSE value END AS val FROM jsonb_each(CASE WHEN jsonb_typeof(data) = 'object' THEN data ELSE '{}'::jsonb END) WHERE jsonb_typeof(value) IN ('string', 'number', 'boolean', 'null') AND key NOT IN ('configurationCapture', 'configurationCaptures') ORDER BY key LIMIT 48) AS scalar_fields), '{}'::jsonb) END $$;
+--> statement-breakpoint
