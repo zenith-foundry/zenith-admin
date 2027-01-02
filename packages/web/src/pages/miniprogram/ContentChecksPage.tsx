@@ -64,6 +64,7 @@ export default function ContentChecksPage() {
   useRecoverableCommand(miniprogramContentCheckContract.mediaCheck);
 
   const textModal = useEditModal<MiniprogramContentCheck, TextFormValues, TextCheckMiniprogramContentInput>({
+    title: '文本检测',
     save: useSaveMiniprogramTextCheck(),
     defaults: { openid: '', content: '', scene: 1 },
     beforeSave: (values) => ({
@@ -77,6 +78,7 @@ export default function ContentChecksPage() {
   });
 
   const mediaModal = useEditModal<MiniprogramContentCheck, MediaFormValues, MediaCheckMiniprogramContentInput>({
+    title: '媒体检测',
     save: useSaveMiniprogramMediaCheck(),
     defaults: { openid: '', mediaUrl: '', mediaType: 1, scene: 1 },
     beforeSave: (values) => ({
@@ -124,7 +126,8 @@ export default function ContentChecksPage() {
       dataIndex: 'label',
       width: 90,
       align: 'center' as const,
-      render: (v: number | null) => (v == null ? EMPTY_PLACEHOLDER : String(v)),
+      render: (v: number | null, record: MiniprogramContentCheck) =>
+        (record.result === 'risky' || record.result === 'review') && v != null ? String(v) : EMPTY_PLACEHOLDER,
     },
     { title: 'Trace ID', dataIndex: 'traceId', width: 200, render: renderEllipsis },
     { ...dateTimeColumn('创建时间', 'createdAt'), ...sortColumn('createdAt') },

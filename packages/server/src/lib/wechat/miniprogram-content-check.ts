@@ -28,7 +28,12 @@ export async function checkMiniprogramText(
   }
   const [row] = await db
     .insert(miniprogramContentChecks)
-    .values({ ...values, result: checked.suggest, label: checked.label })
+    .values({
+      ...values,
+      result: checked.suggest,
+      // 命中标签仅在需要人审 / 违规时有语义；通过时微信返回的 100 不代表命中，统一存空
+      label: checked.suggest === 'pass' ? null : checked.label,
+    })
     .returning();
   return row;
 }

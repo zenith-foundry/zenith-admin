@@ -158,30 +158,30 @@ export default function AccountsPage() {
         onClick: () => void handleTest(record),
       },
     ],
-    width: 240,
+    width: 220,
     desktopInlineKeys: ['edit', 'test'],
     menuAriaLabel: '小程序账号操作',
   });
 
   const columns = [
     { title: '小程序名称', dataIndex: 'name', minWidth: 160, render: renderEllipsis, ...sortColumn('name') },
-    { title: 'AppID', dataIndex: 'appId', width: 200, render: renderEllipsis },
+    { title: 'AppID', dataIndex: 'appId', width: 150, render: renderEllipsis },
     {
       title: '原始 ID',
       dataIndex: 'originalId',
-      width: 200,
+      width: 140,
       render: renderEllipsis,
     },
     {
       title: '类目',
       dataIndex: 'category',
-      width: 160,
+      width: 100,
       render: (v: string | null) => v || EMPTY_PLACEHOLDER,
     },
     {
       title: '默认',
       dataIndex: 'isDefault',
-      width: 80,
+      width: 70,
       align: 'center' as const,
       render: (v: boolean) =>
         v ? (
@@ -195,7 +195,7 @@ export default function AccountsPage() {
     {
       title: '加密模式',
       dataIndex: 'encryptMode',
-      width: 110,
+      width: 90,
       render: (v: MiniprogramEncryptMode) => MINIPROGRAM_ENCRYPT_MODE_LABELS[v],
     },
     createdAtColumn,

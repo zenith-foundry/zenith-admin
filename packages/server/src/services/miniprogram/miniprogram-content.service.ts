@@ -143,7 +143,7 @@ export async function handleMiniprogramContentCheckCallback(
     .update(miniprogramContentChecks)
     .set({
       result,
-      label: Number.isFinite(labelNum) ? Math.trunc(labelNum) : null,
+      label: result === 'pass' || !Number.isFinite(labelNum) ? null : Math.trunc(labelNum),
       errMsg: fields.errmsg ? fields.errmsg.slice(0, 500) : null,
       callbackAt: new Date(),
     })
